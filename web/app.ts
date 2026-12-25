@@ -1,5 +1,9 @@
 export {};
 const en = {
+  space: "Space",
+  nbsp: "Nonbreaking space",
+  narrow: "Narrow nonbreaking space",
+  tab: "Tab",
   reviewTitle: "Review matches",
   reviewHint:
     "Choose an original line for each uncertain match or addition. Each original can be used once. Automatic restores the initial comparison.",
@@ -43,6 +47,10 @@ const en = {
   error: "Could not load sample drafts. Reload to try again.",
 };
 const fr: typeof en = {
+  space: "Espace",
+  nbsp: "Espace insécable",
+  narrow: "Espace fine insécable",
+  tab: "Tabulation",
   reviewTitle: "Vérifier les correspondances",
   reviewHint:
     "Choisissez une ligne originale pour chaque correspondance incertaine ou ajout. Chaque ligne originale ne peut servir qu’une fois. Automatique rétablit la comparaison initiale.",
@@ -131,6 +139,19 @@ function select(next: Draft) {
   render();
 }
 
+// Keep the actual whitespace in the DOM for copying and reconstructing the draft.
+function describeSpace(value: string) {
+  const first = value[0];
+  if (!first || first.repeat(value.length) !== value) return;
+  const name = {
+    " ": copy.space,
+    "\u00a0": copy.nbsp,
+    "\u202f": copy.narrow,
+    "\t": copy.tab,
+  }[first];
+  if (name) return value.length === 1 ? name : name + " × " + value.length;
+}
+
 function render() {
   document.documentElement.lang = copy === en ? "en" : "fr";
   for (const key of [
@@ -202,6 +223,12 @@ function render() {
       for (const [kind, value] of row.runs) {
         const part = document.createElement(kind === "same" ? "span" : kind);
         part.textContent = value;
+        const description = kind === "same" ? undefined : describeSpace(value);
+        if (description) {
+          part.lang = document.documentElement.lang;
+          part.setAttribute("aria-label", description);
+          part.className = "spacing";
+        }
         block.append(part);
       }
     } else {

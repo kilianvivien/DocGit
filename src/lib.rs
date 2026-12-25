@@ -1,53 +1,10 @@
 //! Feasibility experiment for short, synthetic drafts.
 use serde_json::{Value, json};
-use similar::{Algorithm, ChangeTag, TextDiff};
+use similar::TextDiff;
 use unicode_segmentation::UnicodeSegmentation;
 
-fn tokens(text: &str) -> Vec<&str> {
-    let mut out = Vec::new();
-    let mut boundaries = text.split_word_bound_indices().peekable();
-    while let Some((start, word)) = boundaries.next() {
-        let mut end = start + word.len();
-        if word.chars().all(|c| c.is_ascii_digit()) {
-            while let Some(&(_, " " | "\u{a0}" | "\u{202f}")) = boundaries.peek() {
-                let Some((i, group)) = boundaries.clone().nth(1) else {
-                    break;
-                };
-                if group.len() != 3 || !group.bytes().all(|b| b.is_ascii_digit()) {
-                    break;
-                }
-                boundaries.next();
-                boundaries.next();
-                end = i + group.len();
-            }
-        }
-        out.push(&text[start..end]);
-    }
-    out
-}
-
-pub fn compare(old: &str, new: &str) -> Vec<(&'static str, String)> {
-    let (a, b) = (tokens(old), tokens(new));
-    let diff = TextDiff::configure()
-        .algorithm(Algorithm::Myers)
-        .diff_slices(&a, &b);
-    let mut runs: Vec<(&str, String)> = vec![];
-    for change in diff.iter_all_changes() {
-        let kind = match change.tag() {
-            ChangeTag::Equal => "same",
-            ChangeTag::Delete => "del",
-            ChangeTag::Insert => "ins",
-        };
-        if let Some((last, text)) = runs.last_mut()
-            && *last == kind
-        {
-            text.push_str(change.value())
-        } else {
-            runs.push((kind, change.value().to_owned()))
-        }
-    }
-    runs
-}
+mod words;
+pub use words::compare;
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Match {

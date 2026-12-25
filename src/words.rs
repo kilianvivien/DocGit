@@ -1,0 +1,153 @@
+//! Lossless word comparisons for the English and French review views.
+use similar::{Algorithm, DiffTag, TextDiff};
+use unicode_segmentation::UnicodeSegmentation;
+
+fn space(token: &str) -> bool {
+    matches!(token, " " | "\u{a0}" | "\u{202f}")
+}
+
+// Unicode word boundaries already keep comma and point decimals together.
+fn number(token: &str) -> bool {
+    token.starts_with(|c: char| c.is_ascii_digit())
+        && token
+            .chars()
+            .all(|c| c.is_ascii_digit() || matches!(c, ',' | '.' | '\u{202f}'))
+}
+
+fn number_end(parts: &[(usize, &str)], start: usize) -> Option<usize> {
+    let at = |i: usize| parts.get(i).map(|p| p.1).unwrap_or("");
+    let mut i = start;
+    match at(i) {
+        "n" | "N" if at(i + 1) == "°" => {
+            i += 2;
+            if space(at(i)) {
+                i += 1;
+            }
+        }
+        "+" | "-" | "−"
+            if i == 0 || space(at(i - 1)) || matches!(at(i - 1), "(" | "[" | "=" | "€" | "$") =>
+        {
+            i += 1
+        }
+        _ => {}
+    }
+    if !number(at(i)) {
+        return None;
+    }
+    // Stop at a decimal fraction, or a space followed by a non-triad.
+    while at(i).len() <= 3 && at(i).bytes().all(|b| b.is_ascii_digit()) && space(at(i + 1)) {
+        let group = at(i + 2);
+        if !number(group) || group.bytes().take_while(u8::is_ascii_digit).count() != 3 {
+            break;
+        }
+        i += 2;
+    }
+    Some(i + 1)
+}
+
+fn tokens(text: &str) -> Vec<&str> {
+    let parts: Vec<_> = text.split_word_bound_indices().collect();
+    let mut out = Vec::with_capacity(parts.len());
+    let mut i = 0;
+    while i < parts.len() {
+        let (start, word) = parts[i];
+        if let Some(end) = number_end(&parts, i) {
+            let limit = parts.get(end).map_or(text.len(), |part| part.0);
+            out.push(&text[start..limit]);
+            i = end;
+            continue;
+        }
+        // Keep a shared elided article with its apostrophe. Other contractions
+        // and names such as O’Neill remain single Unicode words.
+        if let Some((prefix, rest)) = word.split_once(['’', '\''])
+            && matches!(
+                prefix.to_ascii_lowercase().as_str(),
+                "l" | "d" | "j" | "m" | "t" | "s" | "n" | "c" | "qu"
+            )
+            && !rest.is_empty()
+        {
+            out.push(&word[..word.len() - rest.len()]);
+            out.push(rest);
+        } else {
+            out.push(word);
+        }
+        i += 1;
+    }
+    out
+}
+
+fn connector(words: &[&str]) -> bool {
+    match words {
+        [gap] => space(gap),
+        [left, word, right] => {
+            space(left)
+                && space(right)
+                && matches!(
+                    *word,
+                    "a" | "an"
+                        | "the"
+                        | "of"
+                        | "to"
+                        | "and"
+                        | "le"
+                        | "la"
+                        | "les"
+                        | "de"
+                        | "du"
+                        | "des"
+                        | "à"
+                        | "et"
+                )
+        }
+        _ => false,
+    }
+}
+
+fn prose(words: &[&str]) -> bool {
+    words.iter().any(|w| w.contains(char::is_alphabetic))
+        && !words.iter().any(|w| w.contains(char::is_numeric))
+}
+
+pub fn compare(old: &str, new: &str) -> Vec<(&'static str, String)> {
+    let (a, b) = (tokens(old), tokens(new));
+    let diff = TextDiff::configure()
+        .algorithm(Algorithm::Myers)
+        .diff_slices(&a, &b);
+    let ops = diff.ops();
+    let mut runs = Vec::new();
+    let mut i = 0;
+    while i < ops.len() {
+        let op = ops[i];
+        i += 1;
+        let mut left = op.old_range();
+        let mut right = op.new_range();
+        if op.tag() == DiffTag::Equal {
+            runs.push(("same", a[left].concat()));
+            continue;
+        }
+        // Only bridge prose replacements. Separate changes to numbers,
+        // punctuation, whitespace and pure additions remain inspectable.
+        if op.tag() == DiffTag::Replace && prose(&a[left.clone()]) && prose(&b[right.clone()]) {
+            while let [gap, next, ..] = &ops[i..] {
+                if gap.tag() != DiffTag::Equal
+                    || !connector(&a[gap.old_range()])
+                    || next.tag() != DiffTag::Replace
+                    || !prose(&a[next.old_range()])
+                    || !prose(&b[next.new_range()])
+                {
+                    break;
+                }
+                left.end = next.old_range().end;
+                right.end = next.new_range().end;
+                i += 2;
+            }
+        }
+        if !left.is_empty() {
+            runs.push(("del", a[left].concat()));
+        }
+        if !right.is_empty() {
+            runs.push(("ins", b[right].concat()));
+        }
+    }
+    runs
+}

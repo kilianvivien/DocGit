@@ -228,3 +228,58 @@ for (const [name, edits] of Object.entries(corpus.changes)) {
     );
   });
 }
+
+test("the browser renders the exact bilingual word groups, including whitespace", async ({
+  page,
+}) => {
+  const cases = fixture("words");
+  const documentText = (skip) =>
+    cases
+      .map(({ runs }) =>
+        runs
+          .filter(([kind]) => kind !== skip)
+          .map(([, value]) => value)
+          .join(""),
+      )
+      .join("\n");
+  await page.goto("/");
+  await pasteDrafts(page, documentText("ins"), documentText("del"));
+  const paragraphs = page.locator("article p");
+  await expect(paragraphs).toHaveCount(cases.length);
+  for (const [i, example] of cases.entries()) {
+    const runs = await paragraphs
+      .nth(i)
+      .evaluate((p) =>
+        Array.from(p.children, (element) => [
+          element.localName === "span" ? "same" : element.localName,
+          element.textContent,
+        ]),
+      );
+    expect.soft(runs, example.case).toEqual(example.runs);
+  }
+});
+
+test("whitespace labels follow the interface language without rewriting text", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await pasteDrafts(
+    page,
+    "Chaque année : en mars.",
+    "Chaque année\u00a0: en mars.",
+  );
+  const deletion = page.locator("article del");
+  const insertion = page.locator("article ins");
+  await expect(deletion).toHaveAttribute("aria-label", "Space");
+  await expect(insertion).toHaveAttribute("aria-label", "Nonbreaking space");
+  await page.locator("#language").click();
+  await expect(insertion).toHaveAttribute("aria-label", "Espace insécable");
+  expect(await insertion.textContent()).toBe("\u00a0");
+  expect(
+    await insertion.evaluate((el) => getComputedStyle(el, "::before").content),
+  ).toContain("Espace insécable");
+  await page.locator("#after").click();
+  expect(await page.locator("article p").textContent()).toBe(
+    "Chaque année\u00a0: en mars.",
+  );
+});

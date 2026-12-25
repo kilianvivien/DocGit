@@ -38,6 +38,10 @@ fn uncertain_pairs() {
 fn atomic_amounts_and_punctuation() {
     for (a, b) in [
         ("1 145 000", "1 150 000"),
+        ("−1 145 000,50", "−1 145 000,75"),
+        ("+1 145 000,50", "+1 145 000,75"),
+        ("n° 12", "n° 14"),
+        ("-1,200.00", "+1,200.00"),
         ("1,145,000", "1,150,000"),
         ("1 145 000", "1 150 000"),
     ] {
@@ -191,4 +195,28 @@ fn fictional_documents_match_expected_lines_and_edits() {
             assert_eq!(rows[*row]["runs"][2], json!(["ins", edits[i][1]]), "{name}");
         }
     }
+}
+
+#[test]
+fn word_groups_match_handwritten_runs() {
+    let cases: Value = serde_json::from_str(include_str!("../fixtures/words.json")).unwrap();
+    let mut failures = Vec::new();
+    for case in cases.as_array().unwrap() {
+        let expected = &case["runs"];
+        let reconstruct = |skip: &str| {
+            expected
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|run| run[0] != skip)
+                .map(|run| run[1].as_str().unwrap())
+                .collect::<String>()
+        };
+        let old = reconstruct("ins");
+        let new = reconstruct("del");
+        if json!(compare(&old, &new)) != *expected {
+            failures.push(case["case"].as_str().unwrap());
+        }
+    }
+    assert!(failures.is_empty(), "Unexpected grouping in {failures:?}");
 }

@@ -315,3 +315,13 @@ article p:empty {
 .resolved {
   color: var(--blue);
 }
+.spacing {
+  font-size: 0;
+}
+.spacing::before {
+  content: attr(aria-label);
+  padding: 0 0.3em;
+  font:
+    600 0.8rem/1.5 system-ui,
+    sans-serif;
+}

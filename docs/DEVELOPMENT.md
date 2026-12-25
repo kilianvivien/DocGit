@@ -18,6 +18,8 @@ Choose **Compare texts** in the sidebar to paste two short plain texts. Each lin
 
 In **Changes**, use **Review matches** to link an uncertain line or addition to an available original line. Check the original line number when two clauses are identical. **New line** confirms an addition. **Automatic** restores the initial result. Choose **Apply matches** to update the comparison or press Escape to cancel. A line can be linked only once. The choices last until reload or replacement of the comparison.
 
+In **Changes**, adjacent word replacements can appear as a single phrase. An edit consisting only of ordinary spaces, nonbreaking spaces, narrow nonbreaking spaces or tabs of one kind has a visible label. **Original** and **Returned** preserve the actual characters.
+
 ## Essai en français
 
 Exécutez les commandes ci-dessus à la racine du dépôt. Ouvrez le serveur local sur le port 4173. Choisissez **Français** si nécessaire. Sélectionnez un exemple, puis **Original**, **Modifications** ou **Retour**. Le changement de langue conserve le texte du document. Les exemples sont en lecture seule. Consultez **Original** pour retrouver les passages dont la correspondance est incertaine.
@@ -25,6 +27,8 @@ Exécutez les commandes ci-dessus à la racine du dépôt. Ouvrez le serveur loc
 Dans le volet latéral, choisissez **Comparer des textes**. Collez deux textes bruts de 80 lignes au maximum, dans la limite de 512 caractères par ligne et de 8 Kio par texte. La comparaison se fait localement. Les lignes originales sans correspondance figurent sous le texte reçu. **Ma comparaison** permet de revenir au résultat. Une nouvelle comparaison le remplace et le rechargement de la page l’efface.
 
 Dans **Modifications**, choisissez **Vérifier les correspondances**. Pour chaque ligne incertaine ou ajoutée, sélectionnez une ligne originale disponible ou **Nouvelle ligne**. Le numéro permet de distinguer deux passages identiques. **Automatique** rétablit le résultat initial. Choisissez **Appliquer** pour actualiser la comparaison ou appuyez sur Échap pour annuler.
+
+Dans **Modifications**, les mots remplacés peuvent être regroupés en une expression. Une étiquette signale les changements portant uniquement sur des espaces de même type ou des tabulations. **Original** et **Retour** conservent les caractères du texte.
 
 ## Reproducing fictional comparisons
 
@@ -39,10 +43,12 @@ The [four synthetic pairs](../fixtures/drafts.json) have [handwritten expectatio
 | Question | Current evidence | Still needed |
 |---|---|---|
 | 1. Matching | Generated pairs, moved articles, duplicate review and undo | Four public draft pairs and independently annotated matches |
-| 2. Word comparison | Amounts, punctuation, accents and exact reconstruction | Drafter review of grouping and missed changes |
+| 2. Word comparison | [Twelve bilingual examples](../fixtures/words.json) with exact change boundaries in native Rust and Chromium, plus randomized reconstruction | Drafter review of grouping and missed changes |
 | 3–4. Office files | Untested | Define the DOCX subset and run both round-trip studies |
 | 5. Browser core | Rust comparison runs in a Chromium worker | SQLite, large fixture, browser matrix and timings |
 | 6–8. Typing, usability and removal | Untested | Editor benchmark, moderated sessions and removal experiment |
+
+The [word comparison](../src/words.rs) starts from Unicode word boundaries. It recognizes common French elisions, numbered references and signed decimal amounts. It joins adjacent prose replacements across a single space or a short connector such as “of” or “du”. An unchanged comma, a substantive word or a numeric replacement keeps the edits separate. The handwritten examples check the exact visible changes, including spacing. They do not measure how often a professional drafter would prefer a different grouping.
 
 The experimental matcher reserves unique exact matches, then scores remaining pairs using word sequence similarity. It ignores numbered article prefixes for selection and flags competing candidates. The 0.70 minimum and 0.10 margin are provisional. The algorithm has no contextual anchors or explicit move markers yet. Do not use these results as production accuracy or performance estimates.
 

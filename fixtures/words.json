@@ -1,0 +1,50 @@
+[
+  {
+    "case": "adjacent words",
+    "runs": [["same","Each council shall publish the "],["del","annual budget"],["ins","revised estimate"],["same"," in April."]]
+  },
+  {
+    "case": "short English connector",
+    "runs": [["same","The committee will review the "],["del","terms of payment"],["ins","conditions of delivery"],["same"," this week."]]
+  },
+  {
+    "case": "French connector and elision",
+    "runs": [["same","Le conseil approuve l’"],["del","ouverture du marché"],["ins","extension du programme"],["same"," pour cette année."]]
+  },
+  {
+    "case": "straight apostrophe",
+    "runs": [["same","Les membres demandent qu'"],["del","elle"],["ins","il"],["same"," signe le rapport final."]]
+  },
+  {
+    "case": "signed grouped decimal amount",
+    "runs": [["same","Le solde annuel est de "],["del","−1 145 000,50"],["ins","+1 150 000,75"],["same"," euros."]]
+  },
+  {
+    "case": "reference with nonbreaking space",
+    "runs": [["same","Les parties appliquent la décision "],["del","n° 12"],["ins","n° 15"],["same"," dès demain."]]
+  },
+  {
+    "case": "unsigned range endpoint",
+    "runs": [["same","The report covers the years 2020-"],["del","2024"],["ins","2025"],["same"," inclusive."]]
+  },
+  {
+    "case": "punctuation separates edits",
+    "runs": [["same","The agency shall consult "],["del","towns"],["ins","cities"],["same",", "],["del","counties"],["ins","districts"],["same"," and regions annually."]]
+  },
+  {
+    "case": "independent amounts",
+    "runs": [["same","The committee meets after "],["del","30"],["ins","45"],["same"," and "],["del","60"],["ins","90"],["same"," days."]]
+  },
+  {
+    "case": "preserve a meaningful space",
+    "runs": [["same","Le rapport est publié"],["del"," "],["ins"," "],["same",": chaque année."]]
+  },
+  {
+    "case": "do not swallow surrounding punctuation",
+    "runs": [["same","The amount due is ("],["del","-1,200.00"],["ins","-1,400.00"],["same",") on Monday."]]
+  },
+  {
+    "case": "unchanged substantive word",
+    "runs": [["same","The chair shall publish "],["del","monthly"],["ins","annual"],["same"," reports "],["del","online"],["ins","locally"],["same"," for each member."]]
+  }
+]
