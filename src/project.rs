@@ -2,7 +2,7 @@
 use crate::{
     compare, map,
     plain::{Ids, Text},
-    store::{Backend, Candidate, Error, Id, Result, Signature, Store},
+    store::{Backend, Candidate, Error, Id, Operation, Result, Signature, Store},
 };
 use serde_json::{Value, json};
 use similar::{Algorithm, DiffOp, capture_diff_slices};
@@ -43,6 +43,14 @@ fn text<'a>(request: &'a Value, key: &str) -> Result<&'a str> {
 
 fn commit(id: &Value) -> Result<Id> {
     (id.as_str().and_then(Id::parse)).ok_or_else(|| Error::Unknown("commit".into()))
+}
+
+/// The branch or tag that an action was about. For a new name, the old one.
+fn short(operation: &Operation) -> &str {
+    let moves = &operation.moves;
+    let about = (moves.iter().find(|m| m.after.is_none())).or(moves.first());
+    let name = about.map_or("", |m| m.name.as_str());
+    name.splitn(3, '/').last().unwrap_or_default()
 }
 
 fn body(request: &Value) -> Result<&str> {
@@ -143,9 +151,31 @@ impl<B: Backend> Project<B> {
                 branch = name.to_owned();
             }
             "delete" => drop(self.store.delete_branch(&branch, &who(request)?)?),
+            "rename" => {
+                let name = text(request, "name")?;
+                self.store.rename_branch(&branch, name, &who(request)?)?;
+                branch = name.to_owned();
+            }
+            "tag" => {
+                let at = commit(&request["commit"])?;
+                self.store.tag(text(request, "name")?, at, &who(request)?)?;
+            }
+            "untag" => drop(
+                self.store
+                    .delete_tag(text(request, "name")?, &who(request)?)?,
+            ),
+            "restore" => {
+                let from = commit(&request["commit"])?;
+                self.store.restore(&branch, from, &who(request)?)?;
+            }
             "undo" => {
-                let (id, ..) = self.last()?.ok_or(Error::CannotUndo(0))?;
-                self.store.undo(id, &who(request)?)?;
+                let last = self.last()?.ok_or(Error::CannotUndo(0))?;
+                self.store.undo(last.id, &who(request)?)?;
+                // The branch on screen gets its old name back.
+                let head = format!("refs/heads/{branch}");
+                if last.kind == "rename" && last.moves.iter().any(|m| m.name == head) {
+                    branch = short(&last).to_owned();
+                }
             }
             "read" => {
                 let old = Text::read(&self.store.files(commit(&request["commit"])?)?)?;
@@ -169,17 +199,17 @@ impl<B: Backend> Project<B> {
     }
 
     /// The last action that has not been undone yet.
-    fn last(&self) -> Result<Option<(i64, String, String)>> {
+    fn last(&self) -> Result<Option<Operation>> {
         let mut done = Vec::new();
         for operation in self.store.operations()? {
-            let reversed: Vec<_> = (operation.moves.iter())
+            // A rename has two moves, and undoing it stores them in the other order.
+            let reversed: BTreeSet<_> = (operation.moves.iter())
                 .map(|m| (&m.name, m.after, m.before))
                 .collect();
             let undoes = matches!(operation.kind.as_str(), "undo" | "uncommit")
-                && done.last().is_some_and(|last: &crate::store::Operation| {
-                    (last.moves.iter())
-                        .map(|m| (&m.name, m.before, m.after))
-                        .eq(reversed)
+                && done.last().is_some_and(|last: &Operation| {
+                    let moves = last.moves.iter().map(|m| (&m.name, m.before, m.after));
+                    moves.collect::<BTreeSet<_>>() == reversed
                 });
             if undoes {
                 done.pop();
@@ -187,11 +217,7 @@ impl<B: Backend> Project<B> {
                 done.push(operation);
             }
         }
-        Ok(done.pop().filter(|o| o.kind != "start").map(|o| {
-            let name = o.moves.first().map_or("", |m| m.name.as_str());
-            let name = name.splitn(3, '/').last().unwrap_or_default().to_owned();
-            (o.id, o.kind, name)
-        }))
+        Ok(done.pop().filter(|o| o.kind != "start"))
     }
 
     fn state(&self, wanted: &str) -> Result<Value> {
@@ -212,7 +238,14 @@ impl<B: Backend> Project<B> {
                 })
             })
             .collect();
-        let undo = (self.last()?).map(|(_, kind, name)| json!({"kind": kind, "name": name}));
+        let undo = self.last()?.map(|last| {
+            let tag = last.moves.iter().any(|m| m.name.starts_with("refs/tags/"));
+            let kind = match last.kind.as_str() {
+                "delete" if tag => "untag",
+                kind => kind,
+            };
+            json!({"kind": kind, "name": short(&last)})
+        });
         Ok(json!({
             "title": now.title,
             "branch": branch,

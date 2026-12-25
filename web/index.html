@@ -142,10 +142,13 @@
               <div class="menu glass">
                 <div id="projectActions">
                   <button id="newBranch"></button>
-                  <button id="undo"></button>
+                  <button id="renameBranch"></button>
                   <button id="deleteBranch"></button>
                   <hr />
+                  <button id="undo"></button>
+                  <hr />
                   <button id="download"></button>
+                  <button id="deleteProject"></button>
                   <hr />
                 </div>
                 <button id="settings"></button>
@@ -164,6 +167,7 @@
             <use href="#i-history" /></svg
           ><span id="readingWhat"></span>
           <button id="branchOld" class="plain"></button>
+          <button id="restoreOld" class="plain"></button>
           <button id="back" class="plain"></button>
         </div>
         <div id="start" class="scroll">
@@ -198,6 +202,8 @@
                 <button id="read" class="plain"></button>
                 <button id="today" class="plain"></button>
                 <button id="branchHere" class="plain"></button>
+                <button id="tag" class="plain"></button>
+                <button id="restore" class="plain"></button>
               </div>
               <dl id="facts"></dl>
             </div>
@@ -283,6 +289,7 @@
         <div id="askFields"></div>
         <p id="askHint"></p>
         <p id="askFeedback" role="alert"></p>
+        <button type="button" id="askExtra" class="plain" hidden></button>
         <button type="button" id="askCancel"></button>
         <button id="askOk"></button>
       </form>

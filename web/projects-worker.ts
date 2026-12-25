@@ -214,6 +214,11 @@ const actions: Record<string, (message: any) => Answer | Promise<Answer>> = {
     if (state.error) discard(file);
     return { ...state, file };
   },
+  delete({ file }) {
+    if (!names().includes(file)) return { error: "unknown" };
+    discard(file);
+    return {};
+  },
   export({ file }) {
     // Between two requests no transaction is open, so the file is complete.
     return { bytes: pool.exportFile(file) };

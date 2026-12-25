@@ -33,6 +33,29 @@ const en = {
   undoCommit: "Undo commit",
   undoBranch: "Undo new branch",
   undoDelete: "Undo branch deletion",
+  undoRename: "Undo renaming",
+  undoTag: "Undo tag",
+  undoUntag: "Undo tag removal",
+  undoRestore: "Undo restore",
+  renameBranch: "Rename branch",
+  rename: "Rename",
+  deleteProject: "Delete project",
+  deleteThis: "Delete this project?",
+  deleteHint:
+    "The text, every branch and the whole history will be erased from this browser. This cannot be undone. Download the project first to keep a copy.",
+  remove: "Delete",
+  projectDeleted: "Project deleted",
+  tag: "Tag",
+  tagTitle: "Tag this commit",
+  tagName: "Tag name",
+  tagHint: "A tag is a fixed name for a commit, such as proposal or session-2.",
+  untag: "Remove tag",
+  restore: "Restore",
+  restoreOn: "Restore on",
+  restoreHint:
+    "This text comes back as a new commit. The commits made since stay in the history.",
+  restored: "Restored",
+  already: "The branch already has this text.",
   writing: "Document text",
   write: "Write",
   showTracks: "Tracks",
@@ -96,7 +119,7 @@ const en = {
     damaged: "Part of this project is damaged. Nothing was changed.",
     unknown: "This item no longer exists.",
     exists: "This name is already used.",
-    name: "Check the fields. Names of branches cannot contain spaces or special characters such as : ? * ~ ^.",
+    name: "Check the fields. Names of branches and tags cannot contain spaces or special characters such as : ? * ~ ^.",
     moved: "The project has changed since the preview. Try again.",
     nothing: "There is nothing to commit.",
     uncommitted: "Commit your changes first.",
@@ -139,6 +162,30 @@ const fr: typeof en = {
   undoCommit: "Annuler le commit",
   undoBranch: "Annuler la nouvelle branche",
   undoDelete: "Annuler la suppression de la branche",
+  undoRename: "Annuler le changement de nom",
+  undoTag: "Annuler l’étiquette",
+  undoUntag: "Annuler le retrait de l’étiquette",
+  undoRestore: "Annuler la restauration",
+  renameBranch: "Renommer la branche",
+  rename: "Renommer",
+  deleteProject: "Supprimer le projet",
+  deleteThis: "Supprimer ce projet ?",
+  deleteHint:
+    "Le texte, toutes les branches et tout l’historique seront effacés de ce navigateur. Cette action est définitive. Téléchargez d’abord le projet pour en garder une copie.",
+  remove: "Supprimer",
+  projectDeleted: "Projet supprimé",
+  tag: "Étiqueter",
+  tagTitle: "Étiqueter ce commit",
+  tagName: "Nom de l’étiquette",
+  tagHint:
+    "Une étiquette est un nom fixe donné à un commit, par exemple proposition ou séance-2.",
+  untag: "Retirer l’étiquette",
+  restore: "Restaurer",
+  restoreOn: "Restaurer sur",
+  restoreHint:
+    "Ce texte revient sous la forme d’un nouveau commit. Les commits faits depuis restent dans l’historique.",
+  restored: "Restauré",
+  already: "La branche contient déjà ce texte.",
   writing: "Texte du document",
   write: "Rédiger",
   showTracks: "Pistes",
@@ -203,7 +250,7 @@ const fr: typeof en = {
     damaged: "Une partie de ce projet est endommagée. Rien n’a été modifié.",
     unknown: "Cet élément n’existe plus.",
     exists: "Ce nom est déjà utilisé.",
-    name: "Vérifiez les champs. Un nom de branche ne peut contenir ni espace ni caractère spécial comme : ? * ~ ^.",
+    name: "Vérifiez les champs. Un nom de branche ou d’étiquette ne peut contenir ni espace ni caractère spécial comme : ? * ~ ^.",
     moved: "Le projet a changé depuis l’aperçu. Réessayez.",
     nothing: "Il n’y a rien à valider.",
     uncommitted: "Validez d’abord vos modifications.",
@@ -240,9 +287,13 @@ const picker = el<HTMLInputElement>("picker");
 const buttons = [
   "commit",
   "newBranch",
+  "renameBranch",
   "deleteBranch",
   "undo",
   "download",
+  "tag",
+  "restore",
+  "restoreOld",
 ] as const;
 
 let copy = en;
@@ -379,7 +430,7 @@ async function act(run: () => Promise<string | void>): Promise<string> {
 }
 
 /** Send one request. Its answer is the new state of the project. */
-async function change(request: object, who?: string) {
+async function change(request: object, who?: string, stay = false) {
   const branch = state!.branch;
   const reply = await send("run", {
     file,
@@ -388,7 +439,7 @@ async function change(request: object, who?: string) {
   if (reply.error) return reply.error as string;
   show(reply);
   reading = undefined;
-  if (view === "tracks") return loadMap(true);
+  if (view === "tracks") return loadMap(!stay);
 }
 
 /** Read the history again. After an action, the map shows where the branch now is. */
@@ -510,6 +561,7 @@ function dialog(
     preview?: Node[];
     fields?: Field[];
     ok?: string;
+    extra?: { label: string; run: () => void };
   },
   submit?: (values: Record<string, string>) => Promise<string | void>,
 ) {
@@ -518,6 +570,9 @@ function dialog(
   el("askPreview").replaceChildren(...(options.preview ?? []));
   el("askPreview").hidden = !options.preview;
   el("askFeedback").textContent = "";
+  el("askExtra").hidden = !options.extra;
+  el("askExtra").textContent = options.extra?.label ?? "";
+  el("askExtra").onclick = () => options.extra?.run();
   el("askCancel").textContent = submit ? copy.cancel : copy.close;
   const ok = el<HTMLButtonElement>("askOk");
   ok.hidden = !submit;
@@ -550,7 +605,11 @@ function dialog(
     else ask.close();
   };
   ask.showModal();
-  [...inputs.values()].find((input) => !input.value)?.focus();
+  const all = [...inputs.values()];
+  const next = all.find((input) => !input.value) ?? all[0];
+  // Without a field, the safe answer comes first.
+  if (next) (next.focus(), next.select());
+  else el("askCancel").focus();
 }
 
 el("newProject").onclick = () =>
@@ -651,6 +710,17 @@ el("showTracks").onclick = async () => {
       .querySelector("#stations [aria-pressed=true]")
       ?.scrollIntoView({ block: "nearest", inline: "center" });
 };
+/** The first line of a message. A restored commit names the one it came from. */
+function subject(commit: { message: string }): string {
+  const first = commit.message.split("\n", 1)[0];
+  const id = /^Restore ([0-9a-f]{64})$/.exec(first)?.[1];
+  if (!id) return first;
+  const from = map?.stations.find((station) => station.id === id);
+  // Restoring twice still shows the text that came back, not the steps in between.
+  const name = from ? subject(from) : id.slice(0, 10);
+  const prefix = `${copy.restored}: `;
+  return name.startsWith(prefix) ? name : prefix + name;
+}
 const station = () => map?.stations.find((station) => station.id === selected);
 el("read").onclick = () =>
   act(async () => {
@@ -659,8 +729,8 @@ el("read").onclick = () =>
     const request = { do: "read", commit: commit.id };
     const reply = await send("run", { file, request });
     if (reply.error) return reply.error;
-    const { id, message, time } = commit;
-    reading = { id, title: message.split("\n", 1)[0], time, text: reply.text };
+    const { id, time } = commit;
+    reading = { id, title: subject(commit), time, text: reply.text };
     view = "write";
     el("project").scrollTop = 0;
   });
@@ -675,7 +745,7 @@ el("branchOld").onclick = () => {
 el("today").onclick = () => compare(selected, "=" + state!.branch);
 el("branchHere").onclick = () => {
   const commit = station();
-  if (commit) newBranch(`${copy.startsAt}: ${commit.message}`, commit.id);
+  if (commit) newBranch(`${copy.startsAt}: ${subject(commit)}`, commit.id);
   else newBranch(copy.branchHint);
 };
 for (const key of ["from", "to"] as const) {
@@ -685,6 +755,108 @@ for (const key of ["from", "to"] as const) {
     compare(next.from, next.to);
   };
 }
+el("renameBranch").onclick = () =>
+  dialog(
+    {
+      title: copy.renameBranch,
+      ok: copy.rename,
+      fields: [{ key: "name", label: copy.branchName, value: state!.branch }],
+    },
+    ({ name }) => act(() => change({ do: "rename", name })),
+  );
+el("tag").onclick = () => {
+  const commit = station()?.id;
+  if (!commit) return;
+  dialog(
+    {
+      title: copy.tagTitle,
+      hint: copy.tagHint,
+      ok: copy.tag,
+      fields: [{ key: "name", label: copy.tagName }],
+    },
+    ({ name }) =>
+      act(() => change({ do: "tag", name, commit }, undefined, true)),
+  );
+};
+async function untag(name: string) {
+  await act(() => change({ do: "untag", name }, undefined, true));
+  el("tag").focus();
+}
+/** Show what comes back before adding it to the history. */
+async function restore(commit: string) {
+  let changes: Change[] = [];
+  const { branch } = state!;
+  const error = await act(async () => {
+    if (state!.uncommitted) return "uncommitted";
+    const [from, to] = [{ branch }, { commit }];
+    const reply = await send("run", {
+      file,
+      request: { do: "compare", from, to },
+    });
+    if (reply.error) return reply.error;
+    changes = reply.changes;
+    if (!changes.length) notice = () => copy.already;
+  });
+  if (error || !changes.length) return;
+  dialog(
+    {
+      title: `${copy.restoreOn} ${branch}`,
+      hint: copy.restoreHint,
+      ok: copy.restore,
+      preview: changes.map(line),
+      fields: [{ key: "who", label: copy.name, value: remembered() }],
+    },
+    ({ who }) =>
+      act(async () => {
+        const error = await change({ do: "restore", commit }, who);
+        if (error) return error;
+        remember(who);
+      }),
+  );
+}
+el("restore").onclick = () => {
+  const commit = station();
+  if (commit) restore(commit.id);
+};
+el("restoreOld").onclick = () => {
+  if (reading) restore(reading.id);
+};
+el("deleteProject").onclick = () => {
+  const gone = file;
+  const title = state?.title;
+  dialog(
+    {
+      title: copy.deleteThis,
+      hint: copy.deleteHint,
+      preview: title ? [new Text(title)] : undefined,
+      ok: copy.remove,
+      extra: { label: copy.download, run: () => el("download").click() },
+    },
+    async () => {
+      // Its last words need no saving, and a full disk must not prevent this.
+      if (working) return "moved";
+      working = true;
+      render();
+      await saving;
+      const reply = await send("delete", { file: gone });
+      working = false;
+      if (reply.error) {
+        render();
+        return reply.error;
+      }
+      clearTimeout(pause);
+      clearTimeout(latest);
+      latest = undefined;
+      forget();
+      file = state = undefined;
+      writing.value = stored = saveError = "";
+      hideProject();
+      notice = () => copy.projectDeleted;
+      el("start").hidden = false;
+      await refresh();
+    },
+  );
+};
 el("deleteBranch").onclick = () =>
   act(async () => {
     const error = await change({ do: "delete" });
@@ -783,7 +955,11 @@ function render() {
     "branchOld",
     "back",
     "newBranch",
+    "renameBranch",
     "deleteBranch",
+    "deleteProject",
+    "tag",
+    "restore",
     "write",
     "showTracks",
     "read",
@@ -792,6 +968,7 @@ function render() {
     "differences",
   ] as const)
     set(el(key), copy[key]);
+  set(el("restoreOld"), copy.restore);
   writing.setAttribute("aria-label", copy.writing);
   // The buttons stay enabled while working, because disabling one drops the focus.
   const ready = status === "ready";
@@ -830,14 +1007,20 @@ function render() {
   const editable = !!state && !state.readonly && ready;
   for (const key of buttons) el<HTMLButtonElement>(key).disabled = !editable;
   el<HTMLButtonElement>("download").disabled = !ready;
+  el<HTMLButtonElement>("deleteProject").disabled = !ready;
   el<HTMLButtonElement>("undo").disabled = !editable || !state?.undo;
   if ((state?.branches.length ?? 0) < 2)
     el<HTMLButtonElement>("deleteBranch").disabled = true;
-  const undo = { commit: copy.undoCommit, branch: copy.undoBranch };
-  set(
-    el("undo"),
-    { ...undo, delete: copy.undoDelete }[state?.undo?.kind ?? ""] ?? copy.undo,
-  );
+  const undo: Record<string, string> = {
+    commit: copy.undoCommit,
+    branch: copy.undoBranch,
+    delete: copy.undoDelete,
+    rename: copy.undoRename,
+    tag: copy.undoTag,
+    untag: copy.undoUntag,
+    restore: copy.undoRestore,
+  };
+  set(el("undo"), undo[state?.undo?.kind ?? ""] ?? copy.undo);
   // The text on screen is an old one, so there is nothing here to commit.
   if (reading) el<HTMLButtonElement>("commit").disabled = true;
   writing.readOnly = !state || state.readonly || working;
@@ -897,9 +1080,8 @@ function renderTracks(editable: boolean) {
     timeStyle: "short",
   });
   const commit = (id: string) => stations.find((station) => station.id === id)!;
-  const first = (text: string) => text.split("\n", 1)[0];
   const title = (key: string) =>
-    key.startsWith("=") ? copy.workingCopy : first(commit(key).message);
+    key.startsWith("=") ? copy.workingCopy : subject(commit(key));
   const lineName = (row: number) =>
     lines[row].name + (lines[row].live ? "" : ` (${copy.deletedLine})`);
 
@@ -939,6 +1121,9 @@ function renderTracks(editable: boolean) {
   set(el("stationTitle"), title(selected));
   el("read").hidden = live;
   el("today").hidden = live;
+  el("tag").hidden = live;
+  const head = lines.find((line) => line.live && line.name === state!.branch);
+  el("restore").hidden = live || selected === stations[head!.head!].id;
   el<HTMLButtonElement>("branchHere").disabled = !editable;
   // Uncommitted text of another branch would not come along, so offer this only where it is clear.
   el("branchHere").hidden = live && selected !== "=" + state!.branch;
@@ -954,7 +1139,7 @@ function renderTracks(editable: boolean) {
     if (station.who !== station.author)
       facts.push([copy.committer, station.who]);
     facts.push([copy.date, moment.format(station.time * 1000)]);
-    if (station.tags.length) facts.push([copy.tags, station.tags.join(", ")]);
+    for (const tag of station.tags) facts.push([copy.tags, tag]);
     facts.push(
       ["Commit", station.id.slice(0, 10)],
       [
@@ -963,15 +1148,27 @@ function renderTracks(editable: boolean) {
       ],
     );
   }
-  el("facts").replaceChildren(
-    ...facts.flatMap(([name, value]) => {
-      const term = document.createElement("dt");
-      term.textContent = name;
-      const text = document.createElement("dd");
-      text.textContent = value;
-      return name ? [term, text] : [text];
-    }),
-  );
+  // Unchanged facts stay in place, so the focus stays on their buttons.
+  const key = JSON.stringify([selected, editable, facts]);
+  if (el("facts").dataset.key !== key)
+    el("facts").replaceChildren(
+      ...facts.flatMap(([name, value], i) => {
+        const term = document.createElement("dt");
+        term.textContent = name;
+        const text = document.createElement("dd");
+        text.textContent = value;
+        if (name === copy.tags && editable) {
+          const button = document.createElement("button");
+          button.className = "untag";
+          button.textContent = "×";
+          button.setAttribute("aria-label", `${copy.untag} ${value}`);
+          button.onclick = () => untag(value);
+          text.append(button);
+        }
+        return name && name !== facts[i - 1]?.[0] ? [term, text] : [text];
+      }),
+    );
+  el("facts").dataset.key = key;
 
   set(el("fromLabel"), copy.from);
   set(el("toLabel"), copy.to);
@@ -981,7 +1178,7 @@ function renderTracks(editable: boolean) {
   for (const station of [...stations].reverse())
     names.set(
       station.id,
-      `${first(station.message)} · ${lines[station.line].name} · ${moment.format(station.time * 1000)}`,
+      `${subject(station)} · ${lines[station.line].name} · ${moment.format(station.time * 1000)}`,
     );
   for (const key of ["from", "to"] as const) {
     const choice = el<HTMLSelectElement>(key);

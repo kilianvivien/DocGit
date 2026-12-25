@@ -510,6 +510,9 @@ test("an unreadable project is kept and can be downloaded", async ({
   db.exec("PRAGMA application_id=1148150599");
   db.close();
   expect(native(path)[0]).toMatchObject({ title: "Ferry", text });
+  await more(page, "Delete project");
+  await page.locator("#askOk").click();
+  await expect(page.locator("#projectList button")).toHaveCount(0);
 });
 
 test("the tracks show where branches leave, and compare any two versions", async ({
@@ -615,4 +618,133 @@ test("on a small screen the sidebar gives way to the page", async ({
   const wide = () =>
     document.documentElement.scrollWidth > document.documentElement.clientWidth;
   expect(await page.evaluate(wide)).toBe(false);
+});
+
+test("branches are renamed, commits are tagged and restored, and undo reverses each", async ({
+  page,
+}) => {
+  await start(page);
+  await create(page);
+  await branch(page, "talks");
+  await commit(page, () => longer, "Longer deadline");
+  await more(page, "Rename branch");
+  const name = page.getByLabel("Branch name");
+  await expect(name).toHaveValue("talks");
+  await name.fill("main");
+  await page.locator("#askOk").click();
+  await expect(page.locator("#askFeedback")).toContainText("already used");
+  await name.fill("council");
+  await page.locator("#askOk").click();
+  await onBranch(page, "council");
+  await more(page, "Undo renaming");
+  await onBranch(page, "talks");
+  // The next undo reaches the commit, not the renaming again.
+  await page.locator("#more").click();
+  await expect(page.locator("#undo")).toHaveText("Undo commit");
+  await page.keyboard.press("Escape");
+
+  await page.locator("#showTracks").click();
+  const stations = page.locator("#stations button");
+  await expect(page.locator("#restore")).toBeHidden();
+  await stations.nth(0).click();
+  await page.locator("#tag").click();
+  await page.getByLabel("Tag name").fill("proposal");
+  await page.locator("#askOk").click();
+  await expect(stations.nth(0)).toContainText("proposal");
+  await expect(stations.nth(0)).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Remove tag proposal" }).click();
+  await expect(stations.nth(0)).not.toContainText("proposal");
+  await expect(page.locator("#tag")).toBeFocused();
+  await expect(stations.nth(0)).toHaveAttribute("aria-pressed", "true");
+  await more(page, "Undo tag removal");
+  await expect(stations.nth(0)).toContainText("proposal");
+
+  // Text that is not committed must not be replaced.
+  await page.locator("#write").click();
+  await page.locator("#writing").fill("Something else");
+  await page.locator("#showTracks").click();
+  await stations.nth(0).click();
+  await page.locator("#restore").click();
+  await expect(page.locator("#notice")).toHaveText(
+    "Commit your changes first.",
+  );
+  await page.locator("#write").click();
+  await page.locator("#writing").fill(longer);
+  await saved(page, true);
+  await page.locator("#showTracks").click();
+  await stations.nth(0).click();
+  await page.locator("#restore").click();
+  await expect(page.locator("#askPreview del")).toHaveText("45");
+  await expect(page.locator("#askPreview ins")).toHaveText("30");
+  await page.locator("#askOk").click();
+  await expect(stations).toHaveCount(3);
+  await expect(stations.nth(2)).toContainText("Restored: First version");
+  await page.locator("#write").click();
+  await expect(page.locator("#writing")).toHaveValue(text);
+  await more(page, "Undo restore");
+  await expect(page.locator("#writing")).toHaveValue(longer);
+
+  // From the page of an old commit too.
+  await page.locator("#showTracks").click();
+  await stations.nth(0).click();
+  await page.locator("#read").click();
+  await page.locator("#restoreOld").click();
+  await page.locator("#askOk").click();
+  await expect(page.locator("#reading")).toBeHidden();
+  await expect(page.locator("#writing")).toHaveValue(text);
+});
+
+test("a deleted project leaves nothing in the browser", async ({
+  page,
+}, info) => {
+  await start(page);
+  await create(page, "Other");
+  await create(page, "Ferry", "Marker 7Q. " + text);
+  await page.locator("#writing").fill("Not saved yet");
+  await more(page, "Delete project");
+  await expect(page.locator("#askCancel")).toBeFocused();
+  await page.locator("#askCancel").click();
+  await expect(page.locator("#writing")).toHaveValue("Not saved yet");
+  await more(page, "Delete project");
+  const [file] = await Promise.all([
+    page.waitForEvent("download"),
+    page.locator("#askExtra").click(),
+  ]);
+  const path = info.outputPath("last.docgit");
+  await file.saveAs(path);
+  expect(native(path)[0]).toMatchObject({ text: "Not saved yet" });
+  await page.locator("#askOk").click();
+  await expect(page.locator("#start")).toBeVisible();
+  await expect(page.locator("#projectsNote")).toHaveText("Project deleted");
+  await expect(page.locator("#projectList button")).toHaveText(["Other"]);
+  await expect(page.locator("#writing")).toHaveValue("");
+  await page.goto("/style.css");
+  const full = await page.evaluate(async () => {
+    const root = await navigator.storage.getDirectory();
+    const folder = await (
+      await root.getDirectoryHandle("docgit")
+    ).getDirectoryHandle(".opaque");
+    let full = 0;
+    for await (const file of folder.values())
+      if ((await file.getFile()).size > 4096) full++;
+    return full;
+  });
+  expect(full).toBe(1);
+  await start(page);
+  await page.locator("#projectList button").click();
+  await expect(page.locator("#writing")).toHaveValue(text);
+});
+
+test("the server sends the deployed security rules", async ({ page }) => {
+  const reply = await page.goto("/");
+  expect(reply.headers()["content-security-policy"]).toContain(
+    "connect-src 'self'",
+  );
+  const refused = await page.evaluate(() =>
+    fetch("https://example.com").then(
+      () => false,
+      () => true,
+    ),
+  );
+  expect(refused).toBe(true);
 });

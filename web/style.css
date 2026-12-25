@@ -848,6 +848,15 @@ dialog textarea,
 #facts dt {
   color: var(--dim);
 }
+#facts .untag {
+  margin-left: 6px;
+  padding: 0 8px;
+  border-radius: 99px;
+  background: var(--fill);
+}
+#askExtra {
+  float: left;
+}
 #facts dd {
   margin: 0;
   grid-column: 2;

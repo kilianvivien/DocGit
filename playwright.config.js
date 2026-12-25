@@ -9,7 +9,7 @@ export default defineConfig({
   testDir: "./tests",
   fullyParallel: true,
   webServer: {
-    command: "python3 -m http.server 4174 --bind 127.0.0.1 --directory dist",
+    command: "node tests/serve.js 4174",
     url,
   },
   use: {

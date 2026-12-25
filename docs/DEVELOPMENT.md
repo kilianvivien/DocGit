@@ -22,7 +22,7 @@ In **Changes**, use **Review matches** to link an uncertain line or addition to 
 
 In **Changes**, adjacent word replacements can appear as a single phrase. An edit consisting only of ordinary spaces, nonbreaking spaces, narrow nonbreaking spaces or tabs of one kind has a visible label. **Original** and **Returned** preserve the actual characters.
 
-Choose **New project** to write a plain text that is saved in this browser. Each line is a block. The text is saved 0.8 s after a pause and every 8 s during typing. **Commit** shows the changes before adding them to the history. The ⋯ menu holds new branches, branch deletion, undo and downloads. **Tracks** shows the history as a railway map. Choose a station to see its changes, read it, compare it with any other version, or start a branch from it. Hide the sidebar to write on a plain page. **Download project** gives a `.docgit` file, and **Open project** adds a copy of one. Browsers may clear their storage, so keep a downloaded copy. Settings shows how much is used.
+Choose **New project** to write a plain text that is saved in this browser. Each line is a block. The text is saved 0.8 s after a pause and every 8 s during typing. **Commit** shows the changes before adding them to the history. The ⋯ menu holds branches, undo, downloads and project deletion. **Tracks** shows the history as a railway map. Choose a station to see its changes, read it, compare it with any other version, tag it, restore it, or start a branch from it. Hide the sidebar to write on a plain page. **Download project** gives a `.docgit` file, and **Open project** adds a copy of one. Browsers may clear their storage, so keep a downloaded copy. Settings shows how much is used.
 
 ## Essai en français
 
@@ -34,7 +34,18 @@ Dans **Modifications**, choisissez **Vérifier les correspondances**. Pour chaqu
 
 Dans **Modifications**, les mots remplacés peuvent être regroupés en une expression. Une étiquette signale les changements portant uniquement sur des espaces de même type ou des tabulations. **Original** et **Retour** conservent les caractères du texte.
 
-Choisissez **Nouveau projet** pour écrire un texte brut enregistré dans ce navigateur. **Valider** affiche les changements avant de les ajouter à l’historique. Le menu ⋯ permet de créer ou de supprimer une branche et d’annuler la dernière action. **Pistes** montre l’historique en plan de métro. Choisissez une station pour voir ses changements, la relire, la comparer à une autre version ou créer une branche à partir d’elle. Masquez le volet latéral pour écrire sur une page nue. **Télécharger le projet** produit un fichier `.docgit`, et **Ouvrir un projet** en ajoute une copie. Le navigateur peut effacer ses données : gardez une copie téléchargée.
+Choisissez **Nouveau projet** pour écrire un texte brut enregistré dans ce navigateur. **Valider** affiche les changements avant de les ajouter à l’historique. Le menu ⋯ permet de créer, de renommer ou de supprimer une branche, d’annuler la dernière action et de supprimer le projet. **Pistes** montre l’historique en plan de métro. Choisissez une station pour voir ses changements, la relire, la comparer à une autre version, l’étiqueter, la restaurer ou créer une branche à partir d’elle. Masquez le volet latéral pour écrire sur une page nue. **Télécharger le projet** produit un fichier `.docgit`, et **Ouvrir un projet** en ajoute une copie. Le navigateur peut effacer ses données : gardez une copie téléchargée.
+
+## Deploying on Vercel
+
+The site is static: Vercel serves the files of `dist/`, and documents stay in the browser. Import the repository in Vercel and keep the settings it reads from [`vercel.json`](../vercel.json). Vercel then builds `main` and gives every other branch a preview.
+
+- [`vercel-build.sh`](../vercel-build.sh) installs the pinned Rust version, because Vercel’s build machines have none, then runs `npm run build`.
+- `vercel.json` sends the security rules. The page can reach only its own address, so nothing it holds can be sent elsewhere. This also blocks Vercel’s toolbar and analytics.
+- `npm start` and the browser tests serve `dist/` with the same rules.
+- Projects belong to one address. A preview and the main site do not share them. Move a project with **Download project** and **Open project**.
+
+The script was run in an empty home folder on Linux. No deployment on Vercel has been made yet.
 
 ## Reproducing fictional comparisons
 
@@ -64,7 +75,7 @@ The edit experiment only changes one unique text node in the generated XML. It c
 | Preview and commit | Both use the same prepared tree. Text saved after the preview stays uncommitted. If the branch has moved, nothing is written |
 | Restore | The text of an old commit comes back as a new commit. Refused while there is uncommitted text |
 | Delete a branch | Its commits and its uncommitted text are kept, and come back with undo |
-| Undo | A new action that puts the references back, and can itself be undone. Undoing a commit returns its changes to the working copy. Refused if the branch has moved since |
+| Undo | A new action that puts the references back, and can itself be undone. Undoing a commit returns its changes to the working copy. Text typed since a restore stays as it is. Refused if the branch has moved since |
 
 `cargo test --test store` checks invariants I1 to I4 of the plan:
 
@@ -99,7 +110,9 @@ The app cannot merge yet, so the drawing of merges was only checked by eye, on a
 
 The page follows the [mockup](mockups/final.html): sidebar, view switcher, paper page, sheets, menus, and a bare page when the sidebar is hidden. Changes, Columns, the lens, the room view, received texts, the outline and document import are left out until they work. Only Chromium has been tested.
 
-Still to do in Phase 02: the screens cannot yet delete a project, rename a branch, tag, or restore an old commit. Unused objects are kept until the cleanup planned for Phase 10.
+The ⋯ menu renames and deletes branches, and deletes the project. Tracks tags a commit or restores it, after showing what would change. Undo reverses each of these except deleting a project, which erases it from the browser at once. The sheet offers a download first.
+
+Unused objects are kept until the cleanup planned for Phase 10.
 
 ## Browser storage benchmark
 

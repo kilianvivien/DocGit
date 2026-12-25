@@ -741,7 +741,7 @@ impl<B: Backend> Store<B> {
                 after,
             };
             let moves = [step(from, Some(at), None), step(to, None, Some(at))];
-            if from == to {
+            if b.references()?.contains_key(&head_name(to)) {
                 return Err(Error::Exists(to.to_owned()));
             }
             let operation = record(b, "rename", who, &moves)?;
@@ -754,7 +754,7 @@ impl<B: Backend> Store<B> {
 
     /// Reverse one action, as a new action that can itself be undone.
     /// Refused when a reference has moved again since. No text is lost: undoing a commit
-    /// returns its changes to the working copy.
+    /// returns its changes to the working copy, and text typed since a restore stays as it is.
     pub fn undo(&mut self, operation: i64, who: &Signature) -> Result<i64> {
         who.check()?;
         self.change(|b| {
@@ -789,7 +789,12 @@ impl<B: Backend> Store<B> {
                 match (before, after) {
                     (Some(_), None) => b.rename_working(branch, &parked(new, branch))?,
                     (None, Some(_)) => b.rename_working(&parked(operation, branch), branch)?,
-                    (Some(from), Some(to)) => follow(b, branch, from, to, kind != "undo")?,
+                    (Some(from), Some(to)) => {
+                        // Text typed since a restore stays whole. Part of it could need lines
+                        // that only the restored commit has.
+                        let keep = kind != "undo" || !b.working(branch)?.is_empty();
+                        follow(b, branch, from, to, keep)?
+                    }
                     _ => {}
                 }
             }

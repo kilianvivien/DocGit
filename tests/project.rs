@@ -154,6 +154,14 @@ fn a_refused_request_changes_nothing() {
         (json!({"do": "branch", "name": "main"}), "exists"),
         (json!({"do": "branch", "name": "two words"}), "name"),
         (json!({"do": "delete"}), "last"),
+        (json!({"do": "rename", "name": "two words"}), "name"),
+        (json!({"do": "rename", "name": "main"}), "exists"),
+        (
+            json!({"do": "tag", "name": "sent", "commit": "no"}),
+            "unknown",
+        ),
+        (json!({"do": "untag", "name": "sent"}), "unknown"),
+        (json!({"do": "restore", "commit": "no"}), "unknown"),
         (json!({"do": "undo"}), "undo"),
         (json!({"do": "read", "commit": "no"}), "unknown"),
         (json!({"do": "other"}), "unknown"),
@@ -202,4 +210,33 @@ fn content_this_version_cannot_edit_is_refused_and_kept() {
         }
         assert_eq!(p.store().current("main").unwrap(), files);
     }
+}
+
+#[test]
+fn undoing_a_restore_keeps_what_was_typed_since() {
+    let mut p = project("One\nTwo\nThree");
+    let first = p.run(&json!({"do": "state"}))["history"][0]["id"].clone();
+    p.run(&request(json!({"do": "save", "text": "One\nTwo, changed"})));
+    p.run(&json!({"do": "prepare"}));
+    p.run(&request(json!({"do": "commit", "message": "Shorter"})));
+    let restore = json!({"do": "restore", "commit": first});
+    assert_eq!(p.run(&request(restore.clone()))["text"], "One\nTwo\nThree");
+    assert_eq!(p.run(&request(restore))["error"], "nothing");
+    // The new line sits beside one that only the restored commit has.
+    let typed = "One\nTwo\nThree\nFour";
+    p.run(&request(json!({"do": "save", "text": typed})));
+    let back = p.run(&request(json!({"do": "undo"})));
+    assert_eq!(
+        (&back["text"], &back["uncommitted"]),
+        (&typed.into(), &true.into())
+    );
+    assert_eq!(back["history"].as_array().unwrap().len(), 2);
+    // Without anything typed, the text goes back too.
+    p.run(&request(json!({"do": "save", "text": "One\nTwo, changed"})));
+    p.run(&request(json!({"do": "restore", "commit": first})));
+    let back = p.run(&request(json!({"do": "undo"})));
+    assert_eq!(
+        (&back["text"], &back["uncommitted"]),
+        (&"One\nTwo, changed".into(), &false.into())
+    );
 }
