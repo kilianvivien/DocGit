@@ -179,7 +179,8 @@ Blocks of a file have no IDs, so they are matched with the version it started fr
 1. Identical blocks that occur once on each side.
 2. Between those anchors, blocks in the same order that are similar enough.
 3. Among the rest, similar blocks elsewhere. These are moves.
-4. Duplicates and weak matches are ambiguous. They are listed for the user, and each gets a new ID if left unanswered.
+4. A block between two neighbours that stood side by side, and that resembles nothing left, is new.
+5. Duplicates and weak matches are ambiguous. They are listed for the user, and each gets a new ID if left unanswered.
 
 A wrong match found later is corrected by a new commit that says two IDs are the same block. Old commits are not rewritten.
 
@@ -220,7 +221,7 @@ Formatting is compared apart from words. Results are cached by the pair of block
 
 ## 8. Working copy and commits
 
-ProseMirror holds the text being typed. Every block node carries its ID.
+ProseMirror holds the text being typed. Every block node carries its ID. The page uses `content-visibility: auto` on top-level blocks: laying out all 6,000 blocks on each key press takes more than twice the typing budget.
 
 - **IDs.** When a paragraph is split, the first part keeps the ID and the second gets a new one. When two are joined, the first ID stays. Pasted blocks always get new IDs. A plugin checks after every edit that no ID is missing or used twice.
 - **Open points** appear in the text as units that cannot be edited letter by letter. They change through a choice or a new wording.
@@ -236,7 +237,7 @@ ProseMirror holds the text being typed. Every block node carries its ID.
 - **Synced folders.** Two computers cannot safely write one file through iCloud Drive or Dropbox, and no database setting changes that. DocGit keeps one writer, notices when the file was replaced, and saves its own copy beside it.
 - **Conflicting copies** are where this model pays off. Opening a second copy adds its missing objects and shows its branches under another name. Nothing is overwritten, and the two can be compared and merged.
 - **Integrity.** Every object is checked against its hash when read. A damaged object is reported with the commits that need it.
-- **Removing a text for good** rewrites every commit that contains it, with new hashes, then updates references, decisions, receipts and logs, clears the cache and rewrites the whole file. A table links old and new identities.
+- **Removing a text for good** rewrites every commit that contains it, with new hashes, then updates references, decisions, receipts and logs, clears the cache and rewrites the whole file. A table links old and new identities of commits. It never keeps the hash of the removed text, which would let anyone confirm a guess. The new file is written beside the old one and replaces it in one step. A received file that holds the text is removed whole.
 
 ### Export to Git
 
@@ -270,9 +271,10 @@ The [experiments](experiments) can be rerun following the [development guide](DE
 | Order does not matter, agreements survive, nothing is lost | **Tested** on a model: 3,000 random cases with six sources |
 | Git’s merge base can be ambiguous here | **Tested** with Git: two ancestors for a late file |
 | The starting version can be found from content | **Partly.** 400 random files: 288 found, 112 ties, no wrong answer. Real documents will be harder |
-| Block matching on real texts, in English and French | Not tested. The highest remaining risk |
+| Block matching on real texts, in English and French | **Partly.** [Five published revisions](DEVELOPMENT.md#matching-published-agreements) gave no wrong match without a flag, but heavy rewrites need more than 5% of blocks reviewed. Near-twins can still mislead. The highest remaining risk |
 | Word and Writer keep text stable through a save | **Partly.** Writer preserved the checked text in 20 synthetic DOCX files and five edited copies. Word remains untested |
 | Rust and SQLite in a browser worker, size and speed | **Partly.** [Storage benchmark](DEVELOPMENT.md#browser-storage-benchmark) passed the initial budgets in Chromium and Firefox on Linux. Safari remains untested |
-| ProseMirror with 6,000 blocks and accents | Not tested |
+| ProseMirror with 6,000 blocks and accents | **Partly.** [44 ms at the 95th percentile](DEVELOPMENT.md#typing-benchmark) in Chromium, only when distant blocks are not laid out. Other browsers and real input methods remain untested |
+| A text can be removed for good | **Tested** on a [model](DEVELOPMENT.md#permanent-removal-experiment): 40 random projects, raw file searched. Not yet on the real store |
 
-A failure in one of the last four rows changes the plan. [Phase 00](IMPLEMENTATION_PLAN.md#phase-00-prove-the-remaining-risks) names the test and the fallback for each.
+A failure in a row marked “Partly” changes the plan. [Phase 00](IMPLEMENTATION_PLAN.md#phase-00-prove-the-remaining-risks) names the test and the fallback for each.

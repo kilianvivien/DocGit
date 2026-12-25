@@ -68,21 +68,67 @@ The [runner](../bench/run.js) reports nearest-rank p95 for 500 commits, excludin
 
 Both runs produced a 9,461,760-byte database. This experiment uses synthetic text, simplified metadata and a single branch. Production storage, crash recovery, the image-heavy variant and the reference Mac remain unverified.
 
+## Matching published agreements
+
+`cargo test --test public` compares five published revisions of licence agreements, three in English and two in French. The [sources and annotations](../fixtures/public/README.md) are in the repository. The matches were written from reading the texts, before the matcher ran on them. The texts are longer than the web prototype accepts, so this check is native only.
+
+| Agreement | Blocks | Questions | Wrong and not flagged |
+|---|---:|---:|---:|
+| CeCILL 2.0 → 2.1, English | 127 | 2 (1.6%) | 0 |
+| EUPL 1.1 → 1.2, English | 88 | 4 (4.5%) | 0 |
+| CeCILL 1.0 → 2.0, French | 123 | 7 (5.7%) | 0 |
+| LiLiQ-R → LiLiQ-P 1.1, French | 47 | 1 (2.1%) | 0 |
+| CeCILL 1.1 → 2.0, English, not used to set thresholds | 123 | 12 (9.8%) | 0 |
+
+The previous matcher asked about 9%, 16%, 21% and 2% of the first four and missed one match without a flag. A second test moves every article of each text and renumbers the headings. It finds no wrong match and at most six more questions.
+
+**The 5% target is not met on heavy rewrites.** Two of five texts exceed it. The last text shares its returned version with the first pair, so it is not fully independent.
+
+**A near-twin can still mislead.** In an exploratory run, a tenth of the blocks were removed at random from both sides of each text, 60 times. 67 of 27,491 blocks (0.24%) were paired with a similar clause whose real partner was gone, without a flag. Typical cases are list entries such as “Common Public License v. 1.0” and “Eclipse Public License v. 1.0”. The interface must keep showing the words that differ in every pair, and let people undo a match.
+
+## Typing benchmark
+
+Run `npm run bench:typing`. It needs Chromium, like the browser tests. The [page](../bench/typing-page.js) opens 150,000 words in 6,000 blocks in ProseMirror, with 100 tables, 1,200 change marks and a plugin that keeps block IDs unique. The comparison core runs in its worker throughout. The [runner](../bench/typing.js) sends keys and dead-key compositions through the browser’s input pipeline at about 15 a second, and measures from the input to the first task after the next frame.
+
+| Linux cloud run, Chromium 159 | p95, all | Start | Middle | End | Table cell |
+|---|---:|---:|---:|---:|---:|
+| Layout near the window only | 43.9 ms | 34.7 ms | 41.2 ms | 48.8 ms | 42.5 ms |
+| Every block laid out (`--all`) | 116.9 ms | 46.3 ms | 108.2 ms | 132.3 ms | 114.5 ms |
+| Budget | ≤ 50 ms | | | | |
+
+The editor itself takes about 3 ms for each edit. The rest is the browser’s layout and paint. `content-visibility: auto` on top-level blocks lets the browser skip those far from the window, and is **required** to meet the budget. The margin is thin, on a headless browser without a graphics card. A 100-block document measured the same way took 6 ms.
+
+The run also checks that no accent is lost, that an abandoned accent leaves no trace, that a composition inside a word lands in place, that split, join, copy, cut and paste follow the [rules for block IDs](ARCHITECTURE.md#8-working-copy-and-commits), and that undo restores the first document with its IDs. Compositions are simulated: real keyboards and input methods, Firefox, Safari and the reference Mac remain untested.
+
+## Permanent removal experiment
+
+Run `python3 -B docs/experiments/removal_model.py`. It is part of `npm test`. The [model](experiments/removal_model.py) builds 40 random projects with branches, a merge, an annotated tag, decisions, positions, a returned DOCX, a receipt, private notes, a deleted branch and a working copy. It removes one clause with every wording it ever had, then searches the raw file, including every compressed stream at any offset.
+
+- No wording is found. Every other file, decision, author and parent is unchanged, and `git fsck --strict` accepts the result.
+- Deleting rows is not enough: the text stays in the free pages of the file. The model writes a new file and puts it in place in one step. An interruption leaves the project as it was.
+- **A received file that holds the clause is removed whole.** The import record says so.
+- Exact copies of a wording are also removed from other clauses, discussions, notes and commit messages. A short wording such as “30 days” would disappear from everywhere. The app must list every place before it acts.
+- A paraphrase, a partial quote or an image of the text is not found. Neither are earlier backups, exported files, or what a disk keeps of a replaced file.
+
+This is a model in Python. The Rust store and the browser’s file storage must pass the same checks.
+
 ## Phase 00 evidence
 
 The [four synthetic pairs](../fixtures/drafts.json) have [handwritten expectations](../fixtures/expected.json). Each entry maps a returned block to its zero-based original index, a review request or an addition. Native and browser tests share these expectations. Native randomized checks reconstruct both strings from the comparison.
 
 | Question | Current evidence | Still needed |
 |---|---|---|
-| 1. Matching | Generated pairs, moved articles, duplicate review and undo | Four public draft pairs and independently annotated matches |
+| 1. Matching | [Five published revisions](#matching-published-agreements) without a wrong unflagged match. Questions on 1.6% to 9.8% of blocks | At most 5% on heavy rewrites, and annotations checked by a drafter |
 | 2. Word comparison | [Twelve bilingual examples](../fixtures/words.json) with exact change boundaries in native Rust and Chromium, plus randomized reconstruction | Drafter review of grouping and missed changes |
 | 3. Office save | LibreOfficeDev 26.8.0.0.alpha0 preserved the checked text in 20 synthetic DOCX files | Microsoft Word, additional editor versions and production reader |
 | 4. Targeted edits | Five generated copies passed package checks and Writer text checks | Microsoft Word, layout and complex real-world file preservation |
 | 5. Browser core | Rust and SQLite passed the large storage benchmark in Chromium and Firefox | Safari and reference hardware |
-| 6–8. Typing, usability and removal | Untested | Editor benchmark, moderated sessions and removal experiment |
+| 6. Typing | [Benchmark](#typing-benchmark) passes in Chromium when distant blocks are not laid out | Firefox, Safari, real input methods and reference hardware |
+| 7. Interface | Untested | Moderated sessions |
+| 8. Removal | [Model](#permanent-removal-experiment) passes on 40 random projects | The same checks on the Rust store and in the browser |
 
 The [word comparison](../src/words.rs) starts from Unicode word boundaries. It recognizes common French elisions, numbered references and signed decimal amounts. It joins adjacent prose replacements across a single space or a short connector such as “of” or “du”. An unchanged comma, a substantive word or a numeric replacement keeps the edits separate. The handwritten examples check the exact visible changes, including spacing. They do not measure how often a professional drafter would prefer a different grouping.
 
-The experimental matcher reserves unique exact matches, then scores remaining pairs using word sequence similarity. It ignores numbered article prefixes for selection and flags competing candidates. The 0.70 minimum and 0.10 margin are provisional. The algorithm has no contextual anchors or explicit move markers yet. Do not use these results as production accuracy or performance estimates.
+The [experimental matcher](../src/matching.rs) follows the [architecture](ARCHITECTURE.md#matching-blocks). It pairs identical blocks, then blocks that clearly resemble one original (0.70, with a margin of 0.10), then blocks between neighbours that are already paired (0.50, or 0.40 when only one candidate remains). Position alone never decides. A block counts as new only when its neighbours stood side by side, nothing left resembles it, and it was not cut from one of them. The thresholds are provisional. Moves are not marked yet, and the time taken grows with the square of the number of blocks, so the large fixture needs further work.
 
 The [phase gates](IMPLEMENTATION_PLAN.md) remain open, including D2 terminology and deployment. The existing Python models can be checked independently with `python3 docs/experiments/points_model.py` and `python3 docs/experiments/storage_layout.py`.
