@@ -1,0 +1,205 @@
+//! The requests in `fixtures/project.json` must get the same answers here and in the browser.
+use docgit_core::{
+    project::Project,
+    store::{Memory, Sqlite, Store},
+};
+use serde_json::{Value, json};
+use std::{
+    collections::BTreeSet,
+    sync::atomic::{AtomicU64, Ordering::Relaxed},
+};
+
+const STEPS: &str = include_str!("../fixtures/project.json");
+
+fn request(mut request: Value) -> Value {
+    static COUNT: AtomicU64 = AtomicU64::new(0);
+    request["seed"] = json!(format!("{:032x}", COUNT.fetch_add(1, Relaxed)));
+    request["who"] = json!("Chair");
+    request["time"] = json!(1_790_000_000);
+    request
+}
+
+fn project(text: &str) -> Project<Memory> {
+    let first = request(json!({"title": "Draft", "text": text, "message": "Start"}));
+    Project::create(Memory::default(), &first).unwrap()
+}
+
+#[test]
+fn the_scenario_gets_the_expected_answers() {
+    let steps: Vec<[Value; 2]> = serde_json::from_str(STEPS).unwrap();
+    let path = std::env::temp_dir().join(format!("docgit-project-{}", std::process::id()));
+    let _ = std::fs::remove_file(&path);
+    let mut memory = Project::create(Memory::default(), &steps[0][0]).unwrap();
+    let mut file = Project::create(Sqlite::create(&path).unwrap(), &steps[0][0]).unwrap();
+    for (i, [request, expected]) in steps.iter().enumerate() {
+        let state = json!({"do": "state"});
+        if request["do"] == "open" {
+            drop(file);
+            file = Project::open(Sqlite::open(&path).unwrap()).unwrap();
+            memory = Project::open(memory.into_store().into_backend()).unwrap();
+        }
+        let whole = i == 0 || request["do"] == "open";
+        let request = if whole { &state } else { request };
+        let answer = file.run(request);
+        assert_eq!(answer, memory.run(request), "step {i}");
+        assert_eq!(answer, *expected, "step {i}: {request}");
+    }
+    drop(file);
+    std::fs::remove_file(path).unwrap();
+}
+
+/// The ID of each line, read from the saved files.
+fn ids(project: &Project<Memory>) -> Vec<String> {
+    let files = project.store().current("main").unwrap();
+    let section = files.iter().find(|f| f.0.starts_with("sections/")).unwrap();
+    let section: Value = serde_json::from_slice(section.1).unwrap();
+    let ids = section["blocks"].as_array().unwrap();
+    ids.iter().map(|id| id.as_str().unwrap().into()).collect()
+}
+
+#[test]
+fn lines_keep_their_identity_while_the_text_changes() {
+    let start = "Title\nThe Parties shall meet every spring in the capital.\nPayment is due within 30 days.\n";
+    let mut p = project(start);
+    let old = ids(&p);
+    let mut save = |text: &str| {
+        let answer = p.run(&request(json!({"do": "save", "text": text})));
+        assert!(answer["error"].is_null(), "{answer}");
+        assert_eq!(p.run(&json!({"do": "state"}))["text"], text);
+        let now = ids(&p);
+        assert_eq!(now.iter().collect::<BTreeSet<_>>().len(), now.len());
+        now
+    };
+    assert_eq!(save(&start.replace("30", "45")), old);
+    let more = save(&start.replace("Title\n", "Title\nA preamble\n"));
+    assert_eq!([&more[..1], &more[2..]].concat(), old);
+    let split = save(&start.replace("spring in", "spring\nin"));
+    assert_eq!([&split[..2], &split[3..]].concat(), old);
+    assert_eq!(save(""), old[3..]);
+    // Undoing in the text box after a save brings the same lines back.
+    assert_eq!(save(start), old);
+    let turned = "Payment is due within 30 days.\nTitle\nThe Parties shall meet every spring in the capital.\n";
+    let moved = save(turned);
+    assert_eq!(moved, [2, 0, 1, 3].map(|i| old[i].clone()));
+    let line = "Payment is due within 30 days.";
+    let expected = json!({"changes": [{"moved": true, "runs": [["same", line]]}]});
+    assert_eq!(p.run(&json!({"do": "prepare"})), expected);
+    let commit = request(json!({"do": "commit", "message": "Moved"}));
+    assert_eq!(p.run(&commit)["uncommitted"], false);
+}
+
+#[test]
+fn random_editing_keeps_the_text_and_commits_what_was_previewed() {
+    let mut n = 7u32;
+    let mut dice = |max: usize| {
+        n = n.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        (n >> 8) as usize % max
+    };
+    let mut p = project("");
+    let mut lines = vec![String::new()];
+    for step in 0..400 {
+        for _ in 0..1 + dice(4) {
+            let i = dice(lines.len());
+            match dice(6) {
+                0 => lines.insert(i, format!("Clause {} is new.", dice(9))),
+                1 if lines.len() > 1 => drop(lines.remove(i)),
+                2 => lines.push(lines[i].clone()),
+                3 => lines.reverse(),
+                4 => lines[i] += " and so on",
+                _ => lines[i] = lines[i].replace("new", "old"),
+            }
+        }
+        lines.truncate(30);
+        let text = lines.join("\n");
+        let before = p.run(&json!({"do": "state"}));
+        let saved = p.run(&request(json!({"do": "save", "text": text})));
+        let state = p.run(&json!({"do": "state"}));
+        assert_eq!(state["text"], text, "step {step}: {saved} {state}");
+        assert_eq!(saved["uncommitted"], state["uncommitted"]);
+        ids(&p);
+        if step % 5 == 0 && state["uncommitted"] == true {
+            let changes = p.run(&json!({"do": "prepare"}));
+            assert!(!changes["changes"].as_array().unwrap().is_empty());
+            let done = p.run(&request(json!({"do": "commit", "message": "Next"})));
+            assert_eq!(
+                (&done["text"], &done["uncommitted"]),
+                (&json!(text), &json!(false))
+            );
+            if step % 3 == 0 {
+                let undone = p.run(&request(json!({"do": "undo"})));
+                assert_eq!(undone["text"], text);
+                assert_eq!(undone["history"], before["history"]);
+            }
+        }
+    }
+    assert_eq!(p.run(&json!({"do": "verify"})), json!({"damaged": 0}));
+}
+
+#[test]
+fn a_refused_request_changes_nothing() {
+    let mut p = project("One\nTwo");
+    p.run(&request(json!({"do": "save", "text": "One\nThree"})));
+    let before = p.run(&json!({"do": "state"}));
+    let long = "x".repeat((2 << 20) + 1);
+    for (mut wrong, code) in [
+        (json!({"do": "save", "text": "a\rb"}), "name"),
+        (json!({"do": "save", "text": "a\0b"}), "name"),
+        (json!({"do": "save", "text": long}), "limit"),
+        (
+            json!({"do": "save", "text": "a", "branch": "no"}),
+            "unknown",
+        ),
+        (json!({"do": "save"}), "name"),
+        (json!({"do": "commit", "message": "Not previewed"}), "moved"),
+        (json!({"do": "branch", "name": "main"}), "exists"),
+        (json!({"do": "branch", "name": "two words"}), "name"),
+        (json!({"do": "delete"}), "last"),
+        (json!({"do": "undo"}), "undo"),
+        (json!({"do": "read", "commit": "no"}), "unknown"),
+        (json!({"do": "other"}), "unknown"),
+        (json!(3), "name"),
+    ] {
+        if wrong.is_object() {
+            wrong = request(wrong);
+        }
+        assert_eq!(p.run(&wrong), json!({"error": code}));
+        assert_eq!(p.run(&json!({"do": "state"})), before);
+    }
+    // A preview is good for the next step only.
+    assert!(p.run(&json!({"do": "prepare"}))["changes"].is_array());
+    p.run(&request(json!({"do": "save", "text": "One\nFour"})));
+    let late = request(json!({"do": "commit", "message": "Late"}));
+    assert_eq!(p.run(&late), json!({"error": "moved"}));
+    p.run(&json!({"do": "prepare"}));
+    let blank = request(json!({"do": "commit", "message": " \n"}));
+    assert_eq!(p.run(&blank), json!({"error": "name"}));
+}
+
+#[test]
+fn content_this_version_cannot_edit_is_refused_and_kept() {
+    let plain = project("One\nTwo").into_store();
+    let files = plain.current("main").unwrap();
+    let who = docgit_core::store::Signature {
+        name: "Chair".into(),
+        time: 0,
+        offset: 0,
+    };
+    let block = files.keys().find(|k| k.starts_with("blocks/")).unwrap();
+    for (path, data) in [
+        ("notes", "Something newer"),
+        ("outline", "a\nb\n"),
+        ("docgit.json", "{\"format\":2,\"title\":\"Draft\"}\n"),
+        (block, "{\"kind\":\"table\"}\nx\n"),
+        (block, "{\"kind\":\"paragraph\"}\nx\ny\n"),
+    ] {
+        let mut files = files.clone();
+        files.insert(path.into(), data.into());
+        let store = Store::create(Memory::default(), &files, &who, "Start\n").unwrap();
+        let mut p = Project::open(store.into_backend()).unwrap();
+        let save = request(json!({"do": "save", "text": "Lost"}));
+        for request in [json!({"do": "state"}), save] {
+            assert_eq!(p.run(&request), json!({"error": "unsupported"}), "{path}");
+        }
+        assert_eq!(p.store().current("main").unwrap(), files);
+    }
+}

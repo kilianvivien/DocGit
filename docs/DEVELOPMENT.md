@@ -16,11 +16,13 @@ Open the local server on port 4173. Run `npm run build` after source changes. Th
 
 Choose a sample, then switch between Original, Changes and Returned. Switching languages preserves the document. Settings controls the color scheme. The comparison follows the returned order. Use Original to see all original blocks, including unresolved duplicates. Changes lists unmatched original lines separately so a rewrite is never silently treated as a confirmed deletion.
 
-Choose **Compare texts** in the sidebar to paste two short plain texts. Each line is a block. Each side supports up to 80 lines, 512 Unicode scalar values per line and 8 KiB of UTF-8. Oversized input is rejected intact. A dedicated worker runs the Rust comparison locally. Choose **My comparison** to return from a sample or **Compare texts** to revise the inputs. A successful comparison replaces the previous one. Reloading clears it. File import and persistent storage are still planned.
+Choose **Compare texts** in the sidebar to paste two short plain texts. Each line is a block. Each side supports up to 80 lines, 512 Unicode scalar values per line and 8 KiB of UTF-8. Oversized input is rejected intact. A dedicated worker runs the Rust comparison locally. Choose **My comparison** to return from a sample or **Compare texts** to revise the inputs. A successful comparison replaces the previous one. Reloading clears it. Importing Word or Markdown files is still planned.
 
 In **Changes**, use **Review matches** to link an uncertain line or addition to an available original line. Check the original line number when two clauses are identical. **New line** confirms an addition. **Automatic** restores the initial result. Choose **Apply matches** to update the comparison or press Escape to cancel. A line can be linked only once. The choices last until reload or replacement of the comparison.
 
 In **Changes**, adjacent word replacements can appear as a single phrase. An edit consisting only of ordinary spaces, nonbreaking spaces, narrow nonbreaking spaces or tabs of one kind has a visible label. **Original** and **Returned** preserve the actual characters.
+
+Choose **New project** to write a plain text that is saved in this browser. Each line is a block. The text is saved 0.8 s after a pause and every 8 s during typing. **Commit changes** shows the changes before adding them to the history. **More** holds new branches, branch deletion and undo. **Download project** gives a `.docgit` file, and **Open project** adds a copy of one. Browsers may clear their storage, so keep a downloaded copy. Settings shows how much is used.
 
 ## Essai en français
 
@@ -31,6 +33,8 @@ Dans le volet latéral, choisissez **Comparer des textes**. Collez deux textes b
 Dans **Modifications**, choisissez **Vérifier les correspondances**. Pour chaque ligne incertaine ou ajoutée, sélectionnez une ligne originale disponible ou **Nouvelle ligne**. Le numéro permet de distinguer deux passages identiques. **Automatique** rétablit le résultat initial. Choisissez **Appliquer** pour actualiser la comparaison ou appuyez sur Échap pour annuler.
 
 Dans **Modifications**, les mots remplacés peuvent être regroupés en une expression. Une étiquette signale les changements portant uniquement sur des espaces de même type ou des tabulations. **Original** et **Retour** conservent les caractères du texte.
+
+Choisissez **Nouveau projet** pour écrire un texte brut enregistré dans ce navigateur. **Valider les modifications** affiche les changements avant de les ajouter à l’historique. **Plus** permet de créer ou de supprimer une branche et d’annuler la dernière action. **Télécharger le projet** produit un fichier `.docgit`, et **Ouvrir un projet** en ajoute une copie. Le navigateur peut effacer ses données : gardez une copie téléchargée.
 
 ## Reproducing fictional comparisons
 
@@ -52,7 +56,7 @@ The edit experiment only changes one unique text node in the generated XML. It c
 
 ## History store
 
-[`src/store`](../src/store/mod.rs) holds the first part of [Phase 02](IMPLEMENTATION_PLAN.md#phase-02-history): Git objects, references, the operation log, transactions, working copies and the `.docgit` file. It runs in memory for tests and on SQLite 3.55.0 natively, which needs a C compiler to build. **It is not connected to the web app yet**, so the prototype still forgets everything on reload.
+[`src/store`](../src/store/mod.rs) holds the first part of [Phase 02](IMPLEMENTATION_PLAN.md#phase-02-history): Git objects, references, the operation log, transactions, working copies and the `.docgit` file. It runs in memory for tests, natively on SQLite 3.55.0, which needs a C compiler to build, and in the browser on the official WebAssembly build of the same version. The [SQL](../src/store/sql.rs) is shared.
 
 | Action | What happens |
 |---|---|
@@ -73,7 +77,19 @@ The edit experiment only changes one unique text node in the generated XML. It c
 
 On the Linux cloud machine, with 6,000 blocks and 300 commits of 12 edits, a release build took 6.2 ms to prepare and commit (95th percentile), 3.6 ms to save, 66 ms to open and read, and 0.35 s to verify every object. This was a single measurement, not a repeatable benchmark.
 
-Still to do in Phase 02: the layout of the history map, the browser’s file storage with one writing tab, **Download project** and **Open project**, and the screens. Unused objects are kept until the cleanup planned for Phase 10.
+### In the browser
+
+A [worker](../web/projects-worker.ts) keeps each project as one SQLite file in the browser’s private storage. [`src/project.rs`](../src/project.rs) answers the requests of the screens, and [`src/plain.rs`](../src/plain.rs) turns lines into blocks that keep their ID when the text changes. This plain-text model is temporary, until the structured editor exists.
+
+- One tab uses the projects. Another tab says so and takes over when the first closes.
+- If a save fails, the text stays on screen, the status says **Not saved**, and leaving the branch is refused. Saving is tried again every 8 s.
+- A project that cannot be read stays in the list and can be downloaded. A file that cannot be opened is refused.
+- [`fixtures/project.json`](../fixtures/project.json) lists requests and answers. Memory, native SQLite and the browser must all agree with it, commit IDs included.
+- `tests/projects.spec.js` also covers the scenario of the Phase 02 gate, a worker stopped 25 times during saves and commits, a full disk, and project files exchanged with native code in both directions.
+
+In Chromium on the Linux cloud machine, one run with 6,000 lines took 0.4 s to save one edit, 0.5 s to prepare a commit, 0.2 s to commit and 0.5 s to reopen, all outside the typing thread. Only Chromium was tested. Firefox and Safari remain to be checked.
+
+Still to do in Phase 02: the layout of the history map and comparing any two commits. The screens cannot yet delete a project, rename a branch, tag, or restore an old commit. Unused objects are kept until the cleanup planned for Phase 10.
 
 ## Browser storage benchmark
 

@@ -4,7 +4,7 @@ A document editor for texts that several parties negotiate or write together.
 
 [Français](#français) · [Product requirements](docs/PRD.md) · [Architecture](docs/ARCHITECTURE.md) · [Implementation plan](docs/IMPLEMENTATION_PLAN.md) · [Interface mockup](docs/mockups/index.html)
 
-**Early prototype.** [Run the local comparison](docs/DEVELOPMENT.md) to compare two pasted texts or review four synthetic examples in English and French. Review uncertain matches by original line number. Pasted texts stay in the tab until reload. The [interactive mockup](docs/mockups/index.html) illustrates the wider product plan. Editing, file import and saved history are still planned.
+**Early prototype.** [Run the local comparison](docs/DEVELOPMENT.md) to compare two pasted texts or review four synthetic examples in English and French. Review uncertain matches by original line number. Compared texts stay in the tab until reload. You can also write a plain-text project with branches and commits, saved in your browser and downloadable as one file. The [interactive mockup](docs/mockups/index.html) illustrates the wider product plan. Formatted editing, Word and Markdown import, and merging are still planned.
 
 ## Why
 
@@ -28,7 +28,7 @@ The first version will be a web prototype that keeps documents in your browser. 
 
 ## Français
 
-**Premier prototype.** [Lancez la comparaison en local](docs/DEVELOPMENT.md) pour comparer deux textes collés ou examiner quatre exemples fictifs en français et en anglais. Vérifiez les correspondances incertaines à l’aide des numéros de ligne. Les textes collés restent dans l’onglet jusqu’au rechargement. La [maquette interactive](docs/mockups/index.html) illustre le projet complet. La rédaction, l’import de fichiers et l’historique restent à développer.
+**Premier prototype.** [Lancez la comparaison en local](docs/DEVELOPMENT.md) pour comparer deux textes collés ou examiner quatre exemples fictifs en français et en anglais. Vérifiez les correspondances incertaines à l’aide des numéros de ligne. Les textes comparés restent dans l’onglet jusqu’au rechargement. Vous pouvez aussi rédiger un projet en texte brut, avec des branches et des commits, enregistré dans votre navigateur et téléchargeable en un seul fichier. La [maquette interactive](docs/mockups/index.html) illustre le projet complet. La mise en forme, l’import Word et Markdown et la fusion restent à développer.
 
 DocGit est un éditeur de documents pour les textes négociés ou écrits à plusieurs.
 

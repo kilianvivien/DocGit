@@ -2,13 +2,15 @@
 //! This module knows paths and bytes. It does not know what a paragraph is.
 mod memory;
 mod object;
+mod sql;
 #[cfg(not(target_arch = "wasm32"))]
 mod sqlite;
 
 pub use memory::Memory;
 pub use object::{Commit, Id, Kind, Packed, Signature};
+pub use sql::{APPLICATION, Database, Sql, VERSION, Value};
 #[cfg(not(target_arch = "wasm32"))]
-pub use sqlite::{APPLICATION, Sqlite, VERSION};
+pub use sqlite::Sqlite;
 
 use object::{Entry, identify, pack, read_tree, unpack, write_tree};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -32,6 +34,9 @@ pub enum Error {
     CannotUndo(i64),
     ReadOnly,
     NotAProject,
+    /// A valid project with content this version cannot edit yet.
+    Unsupported,
+    TooLarge,
     Storage(String),
 }
 
@@ -760,7 +765,6 @@ impl<B: Backend> Store<B> {
                 "start" => return Err(Error::CannotUndo(operation)),
                 "commit" => "uncommit",
                 "uncommit" => "commit",
-                "rename" => "rename",
                 _ => "undo",
             };
             let moves: Vec<_> = (done.moves.iter())
@@ -774,12 +778,11 @@ impl<B: Backend> Store<B> {
             let heads: Vec<_> = (moves.iter())
                 .filter_map(|m| Some((m.name.strip_prefix(HEADS)?, m.before, m.after)))
                 .collect();
-            if kind == "rename" {
-                let from = heads.iter().find(|h| h.2.is_none());
-                let to = heads.iter().find(|h| h.1.is_none());
-                if let (Some(from), Some(to)) = (from, to) {
-                    b.rename_working(from.0, to.0)?;
-                }
+            // One name gone and another in its place is a renamed branch. Its text follows it.
+            let from = heads.iter().find(|h| h.2.is_none());
+            let to = heads.iter().find(|h| h.1.is_none());
+            if let (Some(from), Some(to)) = (from, to) {
+                b.rename_working(from.0, to.0)?;
                 return Ok(new);
             }
             for (branch, before, after) in heads {

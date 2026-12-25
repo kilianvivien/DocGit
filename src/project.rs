@@ -1,0 +1,256 @@
+//! What the screens can ask of a project. Requests and answers are JSON, the same everywhere.
+use crate::{
+    compare,
+    plain::{Ids, Text},
+    store::{Backend, Candidate, Error, Id, Result, Signature, Store},
+};
+use serde_json::{Value, json};
+use similar::{Algorithm, DiffOp, capture_diff_slices};
+use std::collections::{BTreeMap, BTreeSet};
+
+/// 2 MB of text is far above the largest document in the PRD.
+const LIMIT: usize = 2 << 20;
+
+pub struct Project<B> {
+    store: Store<B>,
+    /// The preview on screen. Only this can be committed.
+    candidate: Option<Candidate>,
+}
+
+/// A short name for each error, translated by the interface.
+pub fn code(error: &Error) -> &'static str {
+    match error {
+        Error::Damaged(_) | Error::Missing(_) | Error::NotACommit(_) => "damaged",
+        Error::Unknown(_) => "unknown",
+        Error::Exists(_) => "exists",
+        Error::InvalidName(_) => "name",
+        Error::Moved(_) => "moved",
+        Error::NothingToCommit => "nothing",
+        Error::Uncommitted(_) => "uncommitted",
+        Error::LastBranch => "last",
+        Error::CannotUndo(_) => "undo",
+        Error::ReadOnly => "readonly",
+        Error::NotAProject => "project",
+        Error::Unsupported => "unsupported",
+        Error::TooLarge => "limit",
+        Error::Storage(_) => "storage",
+    }
+}
+
+fn text<'a>(request: &'a Value, key: &str) -> Result<&'a str> {
+    (request[key].as_str()).ok_or_else(|| Error::InvalidName(key.to_owned()))
+}
+
+fn body(request: &Value) -> Result<&str> {
+    let text = text(request, "text")?;
+    match text.len() <= LIMIT {
+        true if text.contains(['\r', '\0']) => Err(Error::InvalidName("text".into())),
+        true => Ok(text),
+        false => Err(Error::TooLarge),
+    }
+}
+
+fn who(request: &Value) -> Result<Signature> {
+    let offset = request["offset"].as_i64().unwrap_or_default();
+    Ok(Signature {
+        name: text(request, "who")?.to_owned(),
+        time: (request["time"].as_i64()).ok_or_else(|| Error::InvalidName("time".into()))?,
+        offset: offset
+            .try_into()
+            .map_err(|_| Error::InvalidName("offset".into()))?,
+    })
+}
+
+impl<B: Backend> Project<B> {
+    pub fn create(backend: B, request: &Value) -> Result<Self> {
+        let title = text(request, "title")?.trim();
+        if title.is_empty() || title.len() > 400 || title.contains(char::is_control) {
+            return Err(Error::InvalidName(title.to_owned()));
+        }
+        let mut ids = Ids::new(text(request, "seed")?)?;
+        let first = Text::new(title, body(request)?, &mut ids);
+        let message = text(request, "message")?;
+        let store = Store::create(backend, &first.files(), &who(request)?, message)?;
+        Ok(Self {
+            store,
+            candidate: None,
+        })
+    }
+
+    pub fn open(backend: B) -> Result<Self> {
+        Ok(Self {
+            store: Store::open(backend)?,
+            candidate: None,
+        })
+    }
+
+    pub fn store(&self) -> &Store<B> {
+        &self.store
+    }
+
+    pub fn into_store(self) -> Store<B> {
+        self.store
+    }
+
+    /// Answer one request. A refused request changes nothing.
+    pub fn run(&mut self, request: &Value) -> Value {
+        self.answer(request)
+            .unwrap_or_else(|error| json!({"error": code(&error)}))
+    }
+
+    fn answer(&mut self, request: &Value) -> Result<Value> {
+        // A preview is valid for one step only.
+        let candidate = self.candidate.take();
+        let mut branch = request["branch"].as_str().unwrap_or("main").to_owned();
+        match text(request, "do")? {
+            "state" => {}
+            "save" => {
+                let mut ids = Ids::new(text(request, "seed")?)?;
+                let before = self.store.current(&branch)?;
+                let mut now = Text::read(&before)?;
+                let committed = Text::read(&self.store.files(self.head(&branch)?)?)?;
+                now.update(body(request)?, &committed, &mut ids);
+                self.store.save(&branch, &now.edits(&before))?;
+                let uncommitted = !self.store.working(&branch)?.is_empty();
+                return Ok(json!({"uncommitted": uncommitted}));
+            }
+            "prepare" => {
+                let next = self.store.candidate(&branch, &[])?;
+                let changes = self.changes(&branch, &next)?;
+                self.candidate = Some(next);
+                return Ok(json!({"changes": changes}));
+            }
+            "commit" => {
+                let next = candidate.ok_or_else(|| Error::Moved(branch.clone()))?;
+                let who = who(request)?;
+                let message = text(request, "message")?.trim();
+                if message.is_empty() {
+                    return Err(Error::InvalidName("message".into()));
+                }
+                (self.store).commit(&next, &who, &who, &format!("{message}\n"))?;
+            }
+            "branch" => {
+                let name = text(request, "name")?;
+                let head = self.head(&branch)?;
+                self.store.branch(name, head, &who(request)?)?;
+                branch = name.to_owned();
+            }
+            "delete" => drop(self.store.delete_branch(&branch, &who(request)?)?),
+            "undo" => {
+                let (id, ..) = self.last()?.ok_or(Error::CannotUndo(0))?;
+                self.store.undo(id, &who(request)?)?;
+            }
+            "read" => {
+                let id = text(request, "commit")?;
+                let id = Id::parse(id).ok_or_else(|| Error::Unknown(id.to_owned()))?;
+                let old = Text::read(&self.store.files(id)?)?;
+                return Ok(json!({"text": old.text()}));
+            }
+            "verify" => return Ok(json!({"damaged": self.store.verify()?.len()})),
+            other => return Err(Error::Unknown(other.to_owned())),
+        }
+        self.state(&branch)
+    }
+
+    fn head(&self, branch: &str) -> Result<Id> {
+        (self.store.branches()?.get(branch).copied())
+            .ok_or_else(|| Error::Unknown(branch.to_owned()))
+    }
+
+    /// The last action that has not been undone yet.
+    fn last(&self) -> Result<Option<(i64, String, String)>> {
+        let mut done = Vec::new();
+        for operation in self.store.operations()? {
+            let reversed: Vec<_> = (operation.moves.iter())
+                .map(|m| (&m.name, m.after, m.before))
+                .collect();
+            let undoes = matches!(operation.kind.as_str(), "undo" | "uncommit")
+                && done.last().is_some_and(|last: &crate::store::Operation| {
+                    (last.moves.iter())
+                        .map(|m| (&m.name, m.before, m.after))
+                        .eq(reversed)
+                });
+            if undoes {
+                done.pop();
+            } else {
+                done.push(operation);
+            }
+        }
+        Ok(done.pop().filter(|o| o.kind != "start").map(|o| {
+            let name = o.moves.first().map_or("", |m| m.name.as_str());
+            let name = name.splitn(3, '/').last().unwrap_or_default().to_owned();
+            (o.id, o.kind, name)
+        }))
+    }
+
+    fn state(&self, wanted: &str) -> Result<Value> {
+        let branches = self.store.branches()?;
+        let first = branches.keys().next().ok_or(Error::NotAProject)?.clone();
+        let branch = [wanted, "main"]
+            .into_iter()
+            .find(|b| branches.contains_key(*b));
+        let branch = branch.unwrap_or(&first);
+        let now = Text::read(&self.store.current(branch)?)?;
+        let history: Vec<_> = (self.store.history(&[branches[branch]])?.iter())
+            .map(|(id, commit)| {
+                json!({
+                    "id": id.to_string(),
+                    "message": commit.message.trim_end(),
+                    "who": commit.committer.name,
+                    "time": commit.committer.time,
+                })
+            })
+            .collect();
+        let undo = (self.last()?).map(|(_, kind, name)| json!({"kind": kind, "name": name}));
+        Ok(json!({
+            "title": now.title,
+            "branch": branch,
+            "branches": branches.keys().collect::<Vec<_>>(),
+            "text": now.text(),
+            "uncommitted": !self.store.working(branch)?.is_empty(),
+            "history": history,
+            "undo": undo,
+            "readonly": !self.store.backend().writable(),
+        }))
+    }
+
+    /// Each changed line, as words kept, removed and added. Read from the candidate itself.
+    fn changes(&self, branch: &str, next: &Candidate) -> Result<Vec<Value>> {
+        let old = Text::read(&self.store.files(self.head(branch)?)?)?;
+        let new = Text::read(&self.store.preview(next)?)?;
+        let (from, to): (Vec<_>, Vec<_>) = (
+            old.blocks.iter().map(|b| &b.0).collect(),
+            new.blocks.iter().map(|b| &b.0).collect(),
+        );
+        let mut placed: BTreeSet<&String> = BTreeSet::new();
+        for op in capture_diff_slices(Algorithm::Myers, &from, &to) {
+            if matches!(op, DiffOp::Equal { .. }) {
+                placed.extend(to[op.new_range()].iter().copied());
+            }
+        }
+        let mut before: BTreeMap<_, _> = old.blocks.iter().map(|b| (&b.0, &b.1)).collect();
+        let mut changes = Vec::new();
+        for (id, line) in &new.blocks {
+            let was = before.remove(id);
+            let moved = was.is_some() && !placed.contains(id);
+            let runs = match was {
+                Some(was) if was == line => match moved {
+                    true => json!([["same", line]]),
+                    false => continue,
+                },
+                Some(was) => json!(compare(was, line)),
+                None => json!([["ins", line]]),
+            };
+            changes.push(json!({"moved": moved, "runs": runs}));
+        }
+        for (id, line) in &old.blocks {
+            if before.contains_key(id) {
+                changes.push(json!({"moved": false, "runs": [["del", line]]}));
+            }
+        }
+        match changes.is_empty() {
+            true => Err(Error::NothingToCommit),
+            false => Ok(changes),
+        }
+    }
+}

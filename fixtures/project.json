@@ -1,0 +1,90 @@
+[
+  [
+    {"do":"create","message":"First version","offset":120,"seed":"0000000000000000000000000000000000000000000000000000000000000001","text":"Accord\nPayment is due within 30 days.\nLes Parties se réunissent chaque année 🚢.\n","time":1790000060,"title":"Ferry — accord","who":"Présidente"},
+    {"branch":"main","branches":["main"],"history":[{"id":"5fde12e0255e0d31d6312da0be1262870a6b68f82688935cf5cd0bb811eaadc3","message":"First version","time":1790000060,"who":"Présidente"}],"readonly":false,"text":"Accord\nPayment is due within 30 days.\nLes Parties se réunissent chaque année 🚢.\n","title":"Ferry — accord","uncommitted":false,"undo":null}
+  ],
+  [
+    {"branch":"main","do":"branch","name":"counter-proposal","offset":120,"seed":"0000000000000000000000000000000000000000000000000000000000000002","time":1790000120,"who":"Présidente"},
+    {"branch":"counter-proposal","branches":["counter-proposal","main"],"history":[{"id":"5fde12e0255e0d31d6312da0be1262870a6b68f82688935cf5cd0bb811eaadc3","message":"First version","time":1790000060,"who":"Présidente"}],"readonly":false,"text":"Accord\nPayment is due within 30 days.\nLes Parties se réunissent chaque année 🚢.\n","title":"Ferry — accord","uncommitted":false,"undo":{"kind":"branch","name":"counter-proposal"}}
+  ],
+  [
+    {"branch":"counter-proposal","do":"save","offset":120,"seed":"0000000000000000000000000000000000000000000000000000000000000003","text":"Accord\nPayment is due within 45 days.\nLes Parties se réunissent chaque année 🚢.\n","time":1790000180,"who":"Présidente"},
+    {"uncommitted":true}
+  ],
+  [
+    {"branch":"main","do":"state"},
+    {"branch":"main","branches":["counter-proposal","main"],"history":[{"id":"5fde12e0255e0d31d6312da0be1262870a6b68f82688935cf5cd0bb811eaadc3","message":"First version","time":1790000060,"who":"Présidente"}],"readonly":false,"text":"Accord\nPayment is due within 30 days.\nLes Parties se réunissent chaque année 🚢.\n","title":"Ferry — accord","uncommitted":false,"undo":{"kind":"branch","name":"counter-proposal"}}
+  ],
+  [
+    {"do":"open"},
+    {"branch":"main","branches":["counter-proposal","main"],"history":[{"id":"5fde12e0255e0d31d6312da0be1262870a6b68f82688935cf5cd0bb811eaadc3","message":"First version","time":1790000060,"who":"Présidente"}],"readonly":false,"text":"Accord\nPayment is due within 30 days.\nLes Parties se réunissent chaque année 🚢.\n","title":"Ferry — accord","uncommitted":false,"undo":{"kind":"branch","name":"counter-proposal"}}
+  ],
+  [
+    {"branch":"counter-proposal","do":"state"},
+    {"branch":"counter-proposal","branches":["counter-proposal","main"],"history":[{"id":"5fde12e0255e0d31d6312da0be1262870a6b68f82688935cf5cd0bb811eaadc3","message":"First version","time":1790000060,"who":"Présidente"}],"readonly":false,"text":"Accord\nPayment is due within 45 days.\nLes Parties se réunissent chaque année 🚢.\n","title":"Ferry — accord","uncommitted":true,"undo":{"kind":"branch","name":"counter-proposal"}}
+  ],
+  [
+    {"branch":"counter-proposal","do":"prepare"},
+    {"changes":[{"moved":false,"runs":[["same","Payment is due within "],["del","30"],["ins","45"],["same"," days."]]}]}
+  ],
+  [
+    {"branch":"counter-proposal","do":"commit","message":"Longer deadline","offset":120,"seed":"0000000000000000000000000000000000000000000000000000000000000004","time":1790000240,"who":"Présidente"},
+    {"branch":"counter-proposal","branches":["counter-proposal","main"],"history":[{"id":"e327f6d6c7a0ec70a2adee01daab43a9b3319484f76d71d36fed5528239ba0c8","message":"Longer deadline","time":1790000240,"who":"Présidente"},{"id":"5fde12e0255e0d31d6312da0be1262870a6b68f82688935cf5cd0bb811eaadc3","message":"First version","time":1790000060,"who":"Présidente"}],"readonly":false,"text":"Accord\nPayment is due within 45 days.\nLes Parties se réunissent chaque année 🚢.\n","title":"Ferry — accord","uncommitted":false,"undo":{"kind":"commit","name":"counter-proposal"}}
+  ],
+  [
+    {"branch":"counter-proposal","do":"prepare"},
+    {"error":"nothing"}
+  ],
+  [
+    {"branch":"counter-proposal","do":"save","offset":120,"seed":"0000000000000000000000000000000000000000000000000000000000000005","text":"Accord\nPayment is due within 60 days.\nLes Parties se réunissent chaque année 🚢.\nNew line","time":1790000300,"who":"Présidente"},
+    {"uncommitted":true}
+  ],
+  [
+    {"branch":"counter-proposal","do":"delete","offset":120,"seed":"0000000000000000000000000000000000000000000000000000000000000006","time":1790000360,"who":"Présidente"},
+    {"branch":"main","branches":["main"],"history":[{"id":"5fde12e0255e0d31d6312da0be1262870a6b68f82688935cf5cd0bb811eaadc3","message":"First version","time":1790000060,"who":"Présidente"}],"readonly":false,"text":"Accord\nPayment is due within 30 days.\nLes Parties se réunissent chaque année 🚢.\n","title":"Ferry — accord","uncommitted":false,"undo":{"kind":"delete","name":"counter-proposal"}}
+  ],
+  [
+    {"do":"undo","offset":120,"seed":"0000000000000000000000000000000000000000000000000000000000000007","time":1790000420,"who":"Présidente"},
+    {"branch":"main","branches":["counter-proposal","main"],"history":[{"id":"5fde12e0255e0d31d6312da0be1262870a6b68f82688935cf5cd0bb811eaadc3","message":"First version","time":1790000060,"who":"Présidente"}],"readonly":false,"text":"Accord\nPayment is due within 30 days.\nLes Parties se réunissent chaque année 🚢.\n","title":"Ferry — accord","uncommitted":false,"undo":{"kind":"commit","name":"counter-proposal"}}
+  ],
+  [
+    {"branch":"counter-proposal","do":"state"},
+    {"branch":"counter-proposal","branches":["counter-proposal","main"],"history":[{"id":"e327f6d6c7a0ec70a2adee01daab43a9b3319484f76d71d36fed5528239ba0c8","message":"Longer deadline","time":1790000240,"who":"Présidente"},{"id":"5fde12e0255e0d31d6312da0be1262870a6b68f82688935cf5cd0bb811eaadc3","message":"First version","time":1790000060,"who":"Présidente"}],"readonly":false,"text":"Accord\nPayment is due within 60 days.\nLes Parties se réunissent chaque année 🚢.\nNew line","title":"Ferry — accord","uncommitted":true,"undo":{"kind":"commit","name":"counter-proposal"}}
+  ],
+  [
+    {"branch":"main","do":"save","offset":120,"seed":"0000000000000000000000000000000000000000000000000000000000000008","text":"\n","time":1790000480,"who":"Présidente"},
+    {"uncommitted":true}
+  ],
+  [
+    {"branch":"main","do":"prepare"},
+    {"changes":[{"moved":false,"runs":[["ins",""]]},{"moved":false,"runs":[["del","Accord"]]},{"moved":false,"runs":[["del","Payment is due within 30 days."]]},{"moved":false,"runs":[["del","Les Parties se réunissent chaque année 🚢."]]}]}
+  ],
+  [
+    {"branch":"main","do":"save","offset":120,"seed":"0000000000000000000000000000000000000000000000000000000000000009","text":"Accord\nPayment is due within 30 days.\nLes Parties se réunissent chaque année 🚢.\n","time":1790000540,"who":"Présidente"},
+    {"uncommitted":false}
+  ],
+  [
+    {"do":"undo","offset":120,"seed":"000000000000000000000000000000000000000000000000000000000000000a","time":1790000600,"who":"Présidente"},
+    {"branch":"main","branches":["counter-proposal","main"],"history":[{"id":"5fde12e0255e0d31d6312da0be1262870a6b68f82688935cf5cd0bb811eaadc3","message":"First version","time":1790000060,"who":"Présidente"}],"readonly":false,"text":"Accord\nPayment is due within 30 days.\nLes Parties se réunissent chaque année 🚢.\n","title":"Ferry — accord","uncommitted":false,"undo":{"kind":"branch","name":"counter-proposal"}}
+  ],
+  [
+    {"branch":"counter-proposal","do":"state"},
+    {"branch":"counter-proposal","branches":["counter-proposal","main"],"history":[{"id":"5fde12e0255e0d31d6312da0be1262870a6b68f82688935cf5cd0bb811eaadc3","message":"First version","time":1790000060,"who":"Présidente"}],"readonly":false,"text":"Accord\nPayment is due within 60 days.\nLes Parties se réunissent chaque année 🚢.\nNew line","title":"Ferry — accord","uncommitted":true,"undo":{"kind":"branch","name":"counter-proposal"}}
+  ],
+  [
+    {"do":"undo","offset":120,"seed":"000000000000000000000000000000000000000000000000000000000000000b","time":1790000660,"who":"Présidente"},
+    {"branch":"main","branches":["main"],"history":[{"id":"5fde12e0255e0d31d6312da0be1262870a6b68f82688935cf5cd0bb811eaadc3","message":"First version","time":1790000060,"who":"Présidente"}],"readonly":false,"text":"Accord\nPayment is due within 30 days.\nLes Parties se réunissent chaque année 🚢.\n","title":"Ferry — accord","uncommitted":false,"undo":null}
+  ],
+  [
+    {"do":"undo","offset":120,"seed":"000000000000000000000000000000000000000000000000000000000000000c","time":1790000720,"who":"Présidente"},
+    {"error":"undo"}
+  ],
+  [
+    {"do":"open"},
+    {"branch":"main","branches":["main"],"history":[{"id":"5fde12e0255e0d31d6312da0be1262870a6b68f82688935cf5cd0bb811eaadc3","message":"First version","time":1790000060,"who":"Présidente"}],"readonly":false,"text":"Accord\nPayment is due within 30 days.\nLes Parties se réunissent chaque année 🚢.\n","title":"Ferry — accord","uncommitted":false,"undo":null}
+  ],
+  [
+    {"do":"verify"},
+    {"damaged":0}
+  ]
+]

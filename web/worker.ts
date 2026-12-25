@@ -3,7 +3,9 @@ export {};
 // A fresh instance per comparison keeps user text out of the samples instance.
 self.onmessage = ({ data: { module, before, after, choices = [] } }) => {
   try {
-    const wasm = new WebAssembly.Instance(module).exports as {
+    const wasm = new WebAssembly.Instance(module, {
+      sqlite: { run: () => -1, take() {} },
+    }).exports as {
       memory: WebAssembly.Memory;
       input_ptr(): number;
       run_comparison(first: number, second: number, count: number): number;

@@ -711,6 +711,23 @@ fn a_newer_project_opens_read_only_and_other_files_are_refused() {
     drop(s);
     assert_eq!(std::fs::read(&path).unwrap(), bytes);
 
+    // A file that brings a trigger along is not one of ours.
+    let hostile = folder.file("hostile.docgit");
+    drop(
+        Store::create(
+            Sqlite::create(&hostile).unwrap(),
+            &draft(),
+            &chair(),
+            "Start\n",
+        )
+        .unwrap(),
+    );
+    let db = rusqlite::Connection::open(&hostile).unwrap();
+    db.execute_batch("CREATE TRIGGER t AFTER INSERT ON ref BEGIN DELETE FROM object; END")
+        .unwrap();
+    drop(db);
+    assert!(matches!(Sqlite::open(&hostile), Err(Error::NotAProject)));
+
     let other = folder.file("other");
     std::fs::write(
         &other,

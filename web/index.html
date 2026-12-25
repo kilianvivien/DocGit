@@ -27,7 +27,7 @@
         </svg>
       </button>
       <strong>DocGit</strong>
-      <nav>
+      <nav id="views">
         <button id="before"></button>
         <button id="changes"></button>
         <button id="after"></button>
@@ -39,22 +39,55 @@
       <aside id="sidebar">
         <button id="paste" disabled></button>
         <button id="personal" hidden></button>
+        <h2 id="projects"></h2>
+        <p id="projectsNote" aria-live="polite" hidden></p>
+        <div id="projectList"></div>
+        <button id="newProject" disabled></button>
+        <button id="openProject" disabled></button>
+        <input id="picker" type="file" accept=".docgit" hidden />
         <h2 id="examples"></h2>
         <div id="list"></div>
       </aside>
       <main>
-        <p id="status" role="status"></p>
-        <button id="reviewMatches" hidden></button>
-        <article></article>
-        <section id="unmatched" hidden>
-          <h2 id="omissions"></h2>
-          <ol></ol>
+        <section id="project" aria-labelledby="projectTitle" hidden>
+          <h1 id="projectTitle"></h1>
+          <div class="bar">
+            <label
+              ><span id="branchLabel"></span>
+              <select id="branches"></select
+            ></label>
+            <button id="commit"></button>
+            <button id="download"></button>
+            <details>
+              <summary id="more"></summary>
+              <button id="newBranch"></button>
+              <button id="undo"></button>
+              <button id="deleteBranch"></button>
+            </details>
+          </div>
+          <p id="saved" role="status"></p>
+          <p id="notice" role="alert" hidden></p>
+          <textarea id="writing" rows="24"></textarea>
+          <details id="past">
+            <summary id="history"></summary>
+            <ol id="commits"></ol>
+          </details>
         </section>
+        <div id="comparison">
+          <p id="status" role="status"></p>
+          <button id="reviewMatches" hidden></button>
+          <article></article>
+          <section id="unmatched" hidden>
+            <h2 id="omissions"></h2>
+            <ol></ol>
+          </section>
+        </div>
       </main>
     </div>
     <dialog aria-labelledby="heading">
       <h2 id="heading"></h2>
       <button id="dark"></button>
+      <p id="storage"></p>
       <form method="dialog"><button id="done"></button></form>
     </dialog>
     <dialog id="editor" aria-labelledby="pasteTitle">
@@ -86,6 +119,17 @@
           <button type="button" id="discard"></button>
           <button id="apply"></button>
         </div>
+      </form>
+    </dialog>
+    <dialog id="ask" aria-labelledby="askTitle">
+      <h2 id="askTitle"></h2>
+      <div id="askPreview" tabindex="0"></div>
+      <form autocomplete="off">
+        <div id="askFields"></div>
+        <p id="askHint"></p>
+        <p id="askFeedback" role="alert"></p>
+        <button type="button" id="askCancel"></button>
+        <button id="askOk"></button>
       </form>
     </dialog>
   </body>

@@ -1,4 +1,9 @@
-export {};
+import {
+  describeStorage,
+  hideProject,
+  setLanguage,
+  startProjects,
+} from "./projects.js";
 const en = {
   space: "Space",
   nbsp: "Nonbreaking space",
@@ -128,7 +133,12 @@ const apply = document.querySelector<HTMLButtonElement>("#apply")!;
 const newLine = 255;
 const unmatched = el("unmatched").querySelector("ol")!;
 
+function showComparison(visible: boolean) {
+  el("comparison").hidden = el("views").hidden = !visible;
+}
 function select(next: Draft) {
+  hideProject();
+  showComparison(true);
   draft = next;
   for (const button of el("list").children) {
     button.setAttribute(
@@ -323,9 +333,13 @@ theme(matchMedia("(prefers-color-scheme: dark)").matches);
 el("toggle").onclick = () => sidebar(el("sidebar").hidden);
 el("dark").onclick = () =>
   theme(document.documentElement.dataset.theme !== "dark");
-el("settings").onclick = () => dialog.showModal();
+el("settings").onclick = () => {
+  describeStorage();
+  dialog.showModal();
+};
 el("language").onclick = () => {
   copy = copy === en ? fr : en;
+  setLanguage(copy === fr);
   render();
 };
 for (const key of views)
@@ -333,11 +347,19 @@ for (const key of views)
     view = key;
     render();
   };
+setLanguage(copy === fr);
 render();
+startProjects(() => {
+  showComparison(false);
+  for (const button of document.querySelectorAll("#list button, #personal"))
+    button.setAttribute("aria-pressed", "false");
+});
 
 try {
   const { instance, module } = await WebAssembly.instantiateStreaming(
     fetch("docgit_core.wasm"),
+    // Only the projects worker has a database.
+    { sqlite: { run: () => -1, take() {} } },
   );
   const wasm = instance.exports as {
     memory: WebAssembly.Memory;

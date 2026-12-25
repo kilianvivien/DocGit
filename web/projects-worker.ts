@@ -1,0 +1,295 @@
+export {};
+
+// Projects live in the browser's private file storage, one SQLite file each. This worker holds
+// the only connection. The core decides what to read and write, and SQLite runs it.
+type Core = {
+  memory: WebAssembly.Memory;
+  project_input(length: number): number;
+  project_run(): number;
+  project_answer(): number;
+};
+type Answer = Record<string, unknown> & { error?: string };
+
+const encode = new TextEncoder();
+const decode = new TextDecoder("utf-8", { fatal: true });
+const library = "./sqlite/index.mjs";
+let sqlite: any, pool: any, module: WebAssembly.Module;
+let core: Core, db: any, current: string | undefined;
+let statements = new Map<string, any>();
+let answer = new Uint8Array();
+
+const memory = (at: number, length: number) =>
+  new Uint8Array(core.memory.buffer, at, length);
+
+function execute(sql: string, values: unknown[]) {
+  const { capi } = sqlite;
+  const keep = /^(SELECT|INSERT|UPDATE|DELETE)/.test(sql);
+  const statement = statements.get(sql) ?? db.prepare(sql);
+  if (keep) statements.set(sql, statement);
+  const parts: Uint8Array[] = [];
+  const number = (n: number) =>
+    parts.push(new Uint8Array(new Uint32Array([n]).buffer));
+  const add = (tag: number, bytes: Uint8Array) => {
+    parts.push(new Uint8Array([tag]));
+    number(bytes.length);
+    parts.push(bytes);
+  };
+  let rows = 0;
+  const columns = statement.columnCount;
+  try {
+    values.forEach((value, i) => statement.bind(i + 1, value));
+    while (statement.step()) {
+      rows++;
+      for (let i = 0; i < columns; i++) {
+        const type = capi.sqlite3_column_type(statement.pointer, i);
+        const value = statement.get(i);
+        if (type === capi.SQLITE_NULL) add(0, new Uint8Array());
+        else if (type === capi.SQLITE_INTEGER)
+          add(1, new Uint8Array(new BigInt64Array([BigInt(value)]).buffer));
+        else if (type === capi.SQLITE_TEXT) add(2, encode.encode(value));
+        else if (type === capi.SQLITE_BLOB) add(3, value);
+        else throw new Error("unexpected type");
+      }
+    }
+  } finally {
+    if (keep) statement.reset(true);
+    else statement.finalize();
+  }
+  const all = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 8));
+  new DataView(all.buffer).setUint32(0, rows, true);
+  new DataView(all.buffer).setUint32(4, columns, true);
+  let at = 8;
+  for (const part of parts) {
+    all.set(part, at);
+    at += part.length;
+  }
+  return all;
+}
+
+function parse(bytes: Uint8Array) {
+  const view = new DataView(bytes.buffer);
+  const values: unknown[] = [];
+  for (let at = 0; at < bytes.length; ) {
+    const tag = bytes[at];
+    const length = view.getUint32(at + 1, true);
+    at += 5;
+    const data = bytes.slice(at, at + length);
+    if (tag === 0) values.push(null);
+    else if (tag === 1) values.push(view.getBigInt64(at, true));
+    else values.push(tag === 2 ? decode.decode(data) : data);
+    at += length;
+  }
+  return values;
+}
+
+const imports = {
+  sqlite: {
+    run(sql: number, length: number, values: number, size: number) {
+      try {
+        const text = decode.decode(memory(sql, length).slice());
+        answer = execute(text, parse(memory(values, size).slice()));
+        return answer.length;
+      } catch {
+        return -1;
+      }
+    },
+    take(into: number) {
+      memory(into, answer.length).set(answer);
+      answer = new Uint8Array();
+    },
+  },
+};
+
+function close() {
+  for (const statement of statements.values()) statement.finalize();
+  statements = new Map();
+  // An unfinished transaction is rolled back here.
+  db?.close();
+  db = current = undefined;
+  // A new instance forgets the previous project.
+  core = new WebAssembly.Instance(module, imports).exports as Core;
+}
+
+function call(request: object): Answer {
+  const input = encode.encode(JSON.stringify(request));
+  // The address must be known before the memory is looked at, because it can grow.
+  const into = core.project_input(input.length);
+  memory(into, input.length).set(input);
+  const out = core.project_run();
+  const text = memory(out, core.project_answer()).slice();
+  return JSON.parse(decode.decode(text));
+}
+
+function connect(file: string, mode: "c" | "w") {
+  close();
+  db = new pool.OpfsSAHPoolDb(file, mode);
+  // This is the only connection. Without this, every read locks and checks the file again.
+  db.exec("PRAGMA locking_mode=EXCLUSIVE; PRAGMA cache_size=-32000");
+  current = file;
+}
+
+function use(file: string): Answer {
+  if (current === file) return {};
+  if (!pool.getFileNames().includes(file)) return { error: "unknown" };
+  connect(file, "w");
+  const found = call({ do: "open" });
+  if (found.error) close();
+  return found;
+}
+
+const names = (): string[] =>
+  pool
+    .getFileNames()
+    .filter((name: string) => name.endsWith(".docgit"))
+    .sort();
+
+function discard(file: string) {
+  close();
+  pool.unlink(file);
+  pool.unlink(file + "-journal");
+}
+
+async function newFile() {
+  // Each project needs a file, and the open one needs another for its journal.
+  await pool.reserveMinimumCapacity(pool.getFileCount() + 3);
+  return "/" + crypto.randomUUID() + ".docgit";
+}
+
+const actions: Record<string, (message: any) => Answer | Promise<Answer>> = {
+  list() {
+    const projects = [];
+    for (const file of names()) {
+      let found: Answer;
+      try {
+        found = current === file ? call({ do: "state" }) : use(file);
+      } catch {
+        found = { error: "storage" };
+        close();
+      }
+      if (found.error) {
+        close();
+        // The first commit never finished, so there was never a project here.
+        if (!pool.exportFile(file).length) {
+          discard(file);
+          continue;
+        }
+      }
+      projects.push({ file, title: found.title, error: found.error });
+    }
+    return { projects };
+  },
+  async create({ request }) {
+    const file = await newFile();
+    try {
+      connect(file, "c");
+      const state = call({ ...request, do: "create" });
+      if (state.error) discard(file);
+      return { ...state, file };
+    } catch (error) {
+      discard(file);
+      throw error;
+    }
+  },
+  async import({ bytes }) {
+    const start = String.fromCharCode(...new Uint8Array(bytes.slice(0, 15)));
+    if (start !== "SQLite format 3") return { error: "project" };
+    const file = await newFile();
+    try {
+      pool.importDb(file, bytes);
+    } catch (error) {
+      discard(file);
+      throw error;
+    }
+    let state: Answer;
+    try {
+      state = use(file);
+      if (!state.error && db.selectValue("PRAGMA quick_check") !== "ok")
+        state = { error: "damaged" };
+      if (!state.error) state.damaged = call({ do: "verify" }).damaged;
+    } catch {
+      state = { error: "storage" };
+    }
+    // It was stored but cannot be read, for example because the file was cut short.
+    if (state.error === "storage") state.error = "damaged";
+    if (state.error) discard(file);
+    return { ...state, file };
+  },
+  export({ file }) {
+    // Between two requests no transaction is open, so the file is complete.
+    return { bytes: pool.exportFile(file) };
+  },
+  run({ file, request }) {
+    const found = use(file);
+    return found.error ? found : call(request);
+  },
+};
+
+// One request at a time, in the order they came.
+let queue: Promise<void> = Promise.resolve();
+self.onmessage = ({ data }) => {
+  queue = queue.then(async () => {
+    let reply: Answer;
+    try {
+      reply = await actions[data.action](data);
+    } catch {
+      // The core or SQLite stopped halfway. Start again from what is on disk.
+      try {
+        close();
+      } catch {}
+      reply = { error: "storage" };
+    }
+    const bytes = reply.bytes as Uint8Array | undefined;
+    self.postMessage(
+      { id: data.id, reply },
+      { transfer: bytes ? [bytes.buffer as ArrayBuffer] : [] },
+    );
+  });
+};
+
+async function start() {
+  // The other storage kinds need server headers or extra files.
+  (globalThis as any).sqlite3ApiConfig = {
+    disable: { vfs: { opfs: true, "opfs-wl": true, kvvfs: true } },
+  };
+  const [{ default: init }, compiled] = await Promise.all([
+    import(library),
+    WebAssembly.compileStreaming(fetch("docgit_core.wasm")),
+  ]);
+  module = compiled;
+  sqlite = await init();
+  for (let attempt = 0; ; attempt++) {
+    try {
+      pool = await sqlite.installOpfsSAHPoolVfs({
+        name: "docgit",
+        directory: "/docgit",
+        initialCapacity: 4,
+        forceReinitIfPreviouslyFailed: true,
+      });
+      break;
+    } catch (error) {
+      // A tab that has just closed can hold its files a little longer than its lock.
+      if (attempt === 9) throw error;
+      await new Promise((done) => setTimeout(done, 200));
+    }
+  }
+  close();
+  self.postMessage({ status: "ready" });
+}
+
+// Two tabs must never write at once. The lock goes to the next tab when this one closes.
+const hold = async () => {
+  await start();
+  await new Promise(() => {});
+};
+const failed = () => self.postMessage({ status: "failed" });
+try {
+  navigator.locks
+    .request("docgit-projects", { ifAvailable: true }, (lock) => {
+      if (lock) return hold();
+      self.postMessage({ status: "busy" });
+      navigator.locks.request("docgit-projects", hold).catch(failed);
+    })
+    .catch(failed);
+} catch {
+  failed();
+}

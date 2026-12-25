@@ -2,6 +2,8 @@
 use serde_json::{Value, json};
 
 mod matching;
+mod plain;
+pub mod project;
 pub mod store;
 mod words;
 pub use matching::{Match, pair};
@@ -100,6 +102,9 @@ pub fn samples() -> Value {
     }
     drafts
 }
+
+#[cfg(target_arch = "wasm32")]
+mod bridge;
 
 // All pointers belong to this instance. The worker copies the result before disposal.
 #[cfg(target_arch = "wasm32")]

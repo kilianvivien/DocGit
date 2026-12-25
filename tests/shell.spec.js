@@ -68,6 +68,7 @@ test("local comparison preserves drafts and exposes unmatched originals without 
   await page.goto("/");
   const open = page.getByRole("button", { name: "Compare texts" });
   await expect(open).toBeEnabled();
+  await expect(page.locator("#newProject")).toBeEnabled();
   const requests = [];
   page.on("request", (r) =>
     requests.push([r.method(), new URL(r.url()).pathname]),

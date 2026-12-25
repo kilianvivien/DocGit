@@ -205,6 +205,7 @@ form button {
 #paste {
   text-align: center;
 }
+#projects,
 #examples {
   margin-top: 24px;
 }
@@ -324,4 +325,118 @@ article p:empty {
   font:
     600 0.8rem/1.5 system-ui,
     sans-serif;
+}
+
+#comparison {
+  display: contents;
+}
+#projectsNote,
+#storage {
+  color: var(--dim);
+  margin: 0 12px 14px;
+}
+#storage {
+  margin: 14px 0 0;
+}
+button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+#project {
+  max-width: 780px;
+  margin: auto;
+}
+#project h1 {
+  margin-bottom: 0.5em;
+  overflow-wrap: anywhere;
+  font-family: Georgia, serif;
+}
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.bar select,
+#askFields input {
+  font: inherit;
+  color: inherit;
+  background: var(--paper);
+  padding: 8px;
+  border: 1px solid var(--dim);
+  border-radius: 8px;
+  max-width: 100%;
+}
+.bar details {
+  position: relative;
+}
+.bar details[open] {
+  z-index: 1;
+}
+.bar details button {
+  display: block;
+  width: 100%;
+  text-align: left;
+}
+summary {
+  cursor: pointer;
+  padding: 8px 12px;
+}
+#commit,
+#askOk {
+  background: var(--blue);
+  color: var(--paper);
+  font-weight: 600;
+}
+#saved {
+  color: var(--dim);
+  margin: 12px 0 0;
+}
+#notice {
+  margin: 12px 0 0;
+  padding: 10px 14px;
+  background: var(--paper);
+  border-left: 3px solid var(--blue);
+}
+#writing {
+  min-height: 60vh;
+  padding: clamp(18px, 5vw, 60px);
+  font-size: 19px;
+  line-height: 1.7;
+  border-color: var(--line);
+}
+#commits button {
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+#ask {
+  width: min(700px, 95vw);
+}
+#askPreview {
+  max-height: 40vh;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font:
+    17px/1.6 Georgia,
+    serif;
+}
+#askFields label {
+  display: block;
+  text-align: left;
+  margin-bottom: 14px;
+}
+#askFields input {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+}
+#askHint {
+  color: var(--dim);
+  text-align: left;
+}
+@media (max-width: 760px) {
+  #sidebar p {
+    margin-left: 8px;
+  }
 }
