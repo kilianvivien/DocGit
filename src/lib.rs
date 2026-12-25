@@ -121,6 +121,38 @@ pub fn pair(before: &[&str], after: &[&str]) -> Vec<Match> {
         .collect()
 }
 
+fn rows(old: &[&str], new: &[&str]) -> Value {
+    let rows: Vec<_> = pair(old, new)
+        .into_iter()
+        .zip(new)
+        .map(|(m, text)| match m {
+            Match::Pair(i) => json!({"from":i,"runs":compare(old[i],text)}),
+            Match::Review => json!({"review":true}),
+            Match::Added => json!({"runs":[["ins",text]]}),
+        })
+        .collect();
+    json!(rows)
+}
+
+pub fn compare_text(before: &str, after: &str) -> Result<Value, &'static str> {
+    fn lines(text: &str) -> Result<Vec<&str>, &'static str> {
+        if text.len() > 8192 {
+            return Err("limit");
+        }
+        if text.trim().is_empty() {
+            return Err("empty");
+        }
+        let lines: Vec<_> = text.split('\n').collect();
+        if lines.len() > 80 || lines.iter().any(|line| line.chars().count() > 512) {
+            return Err("limit");
+        }
+        Ok(lines)
+    }
+    let old = lines(before)?;
+    let new = lines(after)?;
+    Ok(json!({"before":old,"after":new,"rows":rows(&old,&new)}))
+}
+
 pub fn samples() -> Value {
     let mut drafts: Value = serde_json::from_str(include_str!("../fixtures/drafts.json")).unwrap();
     for draft in drafts.as_array_mut().unwrap() {
@@ -133,24 +165,49 @@ pub fn samples() -> Value {
                 .collect::<Vec<_>>()
         };
         let (old, new) = (lines("before"), lines("after"));
-        let rows: Vec<_> = pair(&old, &new)
-            .into_iter()
-            .zip(new)
-            .map(|(m, text)| match m {
-                Match::Pair(i) => json!({"from":i,"runs":compare(old[i],text)}),
-                Match::Review => json!({"review":true}),
-                Match::Added => json!({"runs":[["ins",text]]}),
-            })
-            .collect();
-        draft["rows"] = json!(rows);
+        draft["rows"] = rows(&old, &new);
     }
     drafts
 }
 
-// Immutable UTF-8 data lives for the lifetime of the WebAssembly instance.
+// All pointers belong to this instance. The worker copies the result before disposal.
 #[cfg(target_arch = "wasm32")]
 mod web {
-    use std::sync::LazyLock;
+    use std::{cell::RefCell, sync::LazyLock};
+    thread_local! {
+        static INPUT: RefCell<[u8;16384]> = const { RefCell::new([0;16384]) };
+        static OUTPUT: RefCell<String> = const { RefCell::new(String::new()) };
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "C" fn input_ptr() -> *mut u8 {
+        INPUT.with_borrow_mut(|bytes| bytes.as_mut_ptr())
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "C" fn run_comparison(first: usize, second: usize) -> *const u8 {
+        let result = INPUT
+            .with_borrow(|bytes| {
+                if first > 8192 || second > 8192 {
+                    return Err("limit");
+                }
+                let before = std::str::from_utf8(&bytes[..first]).map_err(|_| "invalid")?;
+                let after =
+                    std::str::from_utf8(&bytes[first..first + second]).map_err(|_| "invalid")?;
+                super::compare_text(before, after)
+            })
+            .unwrap_or_else(|error| serde_json::json!({"error":error}));
+        OUTPUT.with_borrow_mut(|data| {
+            *data = result.to_string();
+            data.as_ptr()
+        })
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "C" fn output_len() -> usize {
+        OUTPUT.with_borrow(String::len)
+    }
+
     static DATA: LazyLock<String> = LazyLock::new(|| super::samples().to_string());
     #[unsafe(no_mangle)]
     pub extern "C" fn samples_ptr() -> *const u8 {

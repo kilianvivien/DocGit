@@ -79,3 +79,37 @@ fn round_trip() {
         assert_eq!(read("del"), b);
     }
 }
+
+#[test]
+fn pasted_text_uses_the_same_comparisons() {
+    for draft in samples().as_array().unwrap() {
+        let text = |key: &str| {
+            draft[key]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|line| line.as_str().unwrap())
+                .collect::<Vec<_>>()
+                .join("\n")
+        };
+        let result = docgit_core::compare_text(&text("before"), &text("after")).unwrap();
+        assert_eq!(result["rows"], draft["rows"]);
+    }
+    let result = docgit_core::compare_text("A\n\nB\n", "B\nA").unwrap();
+    assert_eq!(result["before"], json!(["A", "", "B", ""]));
+    assert_eq!(result["rows"][0]["from"], 2);
+}
+
+#[test]
+fn reject_invalid_drafts_without_truncating() {
+    use docgit_core::compare_text;
+    assert_eq!(compare_text(" \n", "text"), Err("empty"));
+    for oversized in [
+        "a".repeat(513),
+        "x\n".repeat(80),
+        ("é".repeat(512) + "\n").repeat(8),
+    ] {
+        assert_eq!(compare_text("text", &oversized), Err("limit"));
+        assert_eq!(compare_text(&oversized, "text"), Err("limit"));
+    }
+}

@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'"
+      content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'"
     />
     <title>DocGit</title>
     <link rel="stylesheet" href="style.css" />
@@ -37,18 +37,43 @@
     </header>
     <div class="workspace">
       <aside id="sidebar">
+        <button id="paste" disabled></button>
+        <button id="personal" hidden></button>
         <h2 id="examples"></h2>
         <div id="list"></div>
       </aside>
       <main>
         <p id="status" role="status"></p>
         <article></article>
+        <section id="unmatched" hidden>
+          <h2 id="omissions"></h2>
+          <ol></ol>
+        </section>
       </main>
     </div>
     <dialog aria-labelledby="heading">
       <h2 id="heading"></h2>
       <button id="dark"></button>
       <form method="dialog"><button id="done"></button></form>
+    </dialog>
+    <dialog id="editor" aria-labelledby="pasteTitle">
+      <h2 id="pasteTitle"></h2>
+      <p id="privacy"></p>
+      <form autocomplete="off">
+        <div class="inputs">
+          <label
+            ><span id="source"></span
+            ><textarea rows="10" spellcheck="false" autofocus></textarea>
+          </label>
+          <label
+            ><span id="returned"></span
+            ><textarea rows="10" spellcheck="false"></textarea>
+          </label>
+        </div>
+        <p id="feedback" role="status"></p>
+        <button id="cancel" type="button"></button>
+        <button id="compare"></button>
+      </form>
     </dialog>
   </body>
 </html>

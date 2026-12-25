@@ -196,3 +196,64 @@ form button {
     padding: 18px 3vw;
   }
 }
+#paste,
+#compare {
+  background: var(--blue);
+  color: var(--paper);
+  font-weight: 600;
+}
+#paste {
+  text-align: center;
+}
+#examples {
+  margin-top: 24px;
+}
+#editor {
+  width: min(900px, 95vw);
+}
+#editor p {
+  color: var(--dim);
+}
+.inputs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+  gap: 16px;
+  text-align: left;
+}
+textarea {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  margin: 8px 0;
+  padding: 12px;
+  font:
+    16px/1.5 Georgia,
+    serif;
+  color: inherit;
+  background: var(--paper);
+  border: 1px solid var(--dim);
+  border-radius: 8px;
+  resize: vertical;
+}
+#unmatched {
+  max-width: 780px;
+  margin: 20px auto;
+  padding: 20px;
+  background: var(--paper);
+  border-left: 3px solid var(--blue);
+}
+#unmatched h2 {
+  margin: 0;
+  font-size: 16px;
+}
+#unmatched li {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  min-height: 1.5em;
+}
+[hidden] {
+  display: none !important;
+}
+article p:empty {
+  min-height: 1.7em;
+}
