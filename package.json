@@ -5,13 +5,21 @@
   "scripts": {
     "build": "cargo build --locked --release --target wasm32-unknown-unknown && tsc --strict --module es2022 --target es2022 --outDir dist web/app.ts web/worker.ts && cp web/index.html web/style.css target/wasm32-unknown-unknown/release/docgit_core.wasm dist/",
     "start": "python3 -m http.server 4173 --bind 127.0.0.1 --directory dist",
-    "test": "python3 fixtures/generate.py --check && python3 -B docs/experiments/test_docx_roundtrip.py && prettier --check web bench tests/shell.spec.js playwright.config.js && cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings && cargo test --locked && npm run build && playwright test",
-    "bench:storage": "npm run build && cargo build --locked --release --example storage --target wasm32-unknown-unknown && node bench/check-git.js && node bench/run.js"
+    "test": "python3 fixtures/generate.py --check && python3 -B docs/experiments/test_docx_roundtrip.py && python3 -B docs/experiments/removal_model.py && prettier --check web bench tests/shell.spec.js playwright.config.js && cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings && cargo test --locked && npm run build && playwright test",
+    "bench:storage": "npm run build && cargo build --locked --release --example storage --target wasm32-unknown-unknown && node bench/check-git.js && node bench/run.js",
+    "bench:typing": "npm run build && node bench/typing.js"
   },
   "devDependencies": {
     "@playwright/test": "1.56.1",
     "@sqlite.org/sqlite-wasm": "3.55.0-build1",
     "prettier": "3.6.2",
+    "prosemirror-commands": "1.7.3",
+    "prosemirror-history": "1.5.3",
+    "prosemirror-keymap": "1.2.3",
+    "prosemirror-model": "1.26.0",
+    "prosemirror-state": "1.4.4",
+    "prosemirror-tables": "1.8.5",
+    "prosemirror-view": "1.45.0",
     "typescript": "5.9.3"
   }
 }
