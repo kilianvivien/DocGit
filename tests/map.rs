@@ -203,6 +203,53 @@ fn lines_follow_renamed_deleted_and_returned_branches() {
 }
 
 #[test]
+fn a_returned_branch_is_the_one_that_was_deleted() {
+    let mut s = start();
+    let first = s.branches().unwrap()["main"];
+    s.branch("council", first, &who(2)).unwrap();
+    commit(&mut s, "council", &[], 3);
+    let deleted = s.delete_branch("council", &who(4)).unwrap();
+    // Another branch used the name meanwhile.
+    s.branch("council", first, &who(5)).unwrap();
+    s.delete_branch("council", &who(6)).unwrap();
+    s.undo(deleted, &who(7)).unwrap();
+    s.rename_branch("council", "mandate", &who(8)).unwrap();
+    let m = check(&s);
+    assert_eq!(drawn(&m)[1..], pairs(&[("3", "mandate")]));
+    assert!(m.lines[1].live);
+}
+
+#[test]
+fn deleted_branches_keep_separate_lines() {
+    let mut s = start();
+    let first = s.branches().unwrap()["main"];
+    s.branch("council", first, &who(2)).unwrap();
+    let a = commit(&mut s, "council", &[], 3);
+    s.branch("idea", a, &who(4)).unwrap();
+    let b = commit(&mut s, "idea", &[], 5);
+    s.tag("kept", b, &who(6)).unwrap();
+    s.delete_branch("council", &who(7)).unwrap();
+    s.delete_branch("idea", &who(8)).unwrap();
+    let expected = [("3", "council"), ("5", "idea")];
+    assert_eq!(drawn(&check(&s))[1..], pairs(&expected));
+}
+
+#[test]
+fn a_track_is_used_again_once_it_is_free() {
+    let mut s = start();
+    let first = s.branches().unwrap()["main"];
+    commit(&mut s, "main", &[], 2);
+    s.branch("council", first, &who(3)).unwrap();
+    commit(&mut s, "council", &[], 4);
+    let next = commit(&mut s, "main", &[], 5);
+    commit(&mut s, "main", &[], 6);
+    s.branch("idea", next, &who(7)).unwrap();
+    commit(&mut s, "idea", &[], 8);
+    let tracks: Vec<_> = check(&s).links.iter().map(|l| l.track).collect();
+    assert_eq!(tracks, [1, 1]);
+}
+
+#[test]
 fn generated_histories_are_drawn_exactly() {
     let mut merges = 0;
     let mut beside = 0;

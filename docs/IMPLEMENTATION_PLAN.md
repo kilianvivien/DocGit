@@ -1,7 +1,7 @@
 # DocGit implementation plan
 
 **Scope:** [PRD 0.4](PRD.md), from the web prototype to desktop V1. Technical choices are in the [architecture](ARCHITECTURE.md)  
-**Status:** Phase 00 experiments, the local Phase 01 shell and the Phase 02 store, with its browser storage, have started. All three gates remain open. See [development and evidence](DEVELOPMENT.md).
+**Status:** Phase 00 experiments, the Phase 01 window and the Phase 02 history, with its browser storage and map, have started. All three gates remain open. See [development and evidence](DEVELOPMENT.md).
 
 The hardest promise in the PRD is that nothing is flattened: every position, session and decision stays separate and can be found again. So the plan builds the history first, then import, and the toolbar later. The first useful build lets someone import two returned files, settle some points, commit with the others still open, close the browser and carry on the next day.
 
@@ -149,7 +149,7 @@ This phase turns files into history. It is the center of the product, so it come
 
 1. Build one set of word groups for all views, with one selection.
 2. Build **Changes** and **Columns**. In columns, settle a point in its row, choose and hide sources, and limit rows to open points or to what moved.
-3. Build **Tracks**, the railway map of the [history](PRD.md#tracks-the-history-as-a-railway-map), on the layout from phase 02. Include folding for long histories and an equivalent list for screen readers. Build the **lens** on the writing page.
+3. Build **Tracks**, the railway map of the [history](PRD.md#tracks-the-history-as-a-railway-map), started early in phase 02 with its list for screen readers. Add folding for long histories. Build the **lens** on the writing page.
 4. Compare over time: this session with the last one, and a source with its previous text.
 5. Build the session panel and the commit sheet, with items that can be left out.
 6. Build the room screen as a separate window that receives published copies only. It never reads the working copy.

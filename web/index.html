@@ -12,71 +12,215 @@
     <script type="module" src="app.js"></script>
   </head>
   <body>
-    <header>
-      <button id="toggle" aria-controls="sidebar" aria-expanded="true">
-        <svg
-          width="20"
-          height="20"
-          viewBox="0 0 20 20"
-          fill="none"
-          stroke="currentColor"
-          aria-hidden="true"
-        >
-          <rect x="1" y="3" width="18" height="14" rx="3" />
-          <path d="M7 3v14" />
+    <svg id="icons" width="0" height="0" aria-hidden="true">
+      <symbol id="i-branch" viewBox="0 0 18 18">
+        <circle cx="5" cy="4" r="2" />
+        <circle cx="5" cy="14" r="2" />
+        <circle cx="13" cy="6" r="2" />
+        <path d="M5 6v6M13 8c0 3-8 1-8 4" />
+      </symbol>
+      <symbol id="i-commit" viewBox="0 0 18 18">
+        <circle cx="9" cy="9" r="3.2" />
+        <path d="M1.5 9h4.3M12.2 9h4.3" />
+      </symbol>
+      <symbol id="i-write" viewBox="0 0 18 18">
+        <path d="M3 15l.8-3.5L12.500 2.800l2.700 2.700L6.500 14.200z" />
+      </symbol>
+      <symbol id="i-tracks" viewBox="0 0 18 18">
+        <path d="M1.500 5h2M7.500 5h9M5.500 7c0 5 1 6 4 6M13.500 13h3" />
+        <circle cx="5.500" cy="5" r="2" />
+        <circle cx="11.500" cy="13" r="2" />
+      </symbol>
+      <symbol id="i-history" viewBox="0 0 18 18">
+        <circle cx="9" cy="9" r="6.5" />
+        <path d="M9 5v4l3 2" />
+      </symbol>
+      <symbol id="i-page" viewBox="0 0 18 18">
+        <path d="M4 2h7l3 3v11H4z" />
+      </symbol>
+      <symbol id="i-side" viewBox="0 0 18 18">
+        <rect x="2" y="3" width="14" height="12" rx="2.5" />
+        <path d="M7 3v12" />
+      </symbol>
+      <symbol id="i-into" viewBox="0 0 18 18">
+        <path d="M9 2v9M5.500 7.500L9 11l3.500-3.500M3 12v3h12v-3" />
+      </symbol>
+      <symbol id="i-compare" viewBox="0 0 18 18">
+        <path d="M3 4h12M3 9h5M11 9h4M3 14h9" />
+      </symbol>
+      <symbol id="i-plus" viewBox="0 0 18 18">
+        <path d="M9 3v12M3 9h12" />
+      </symbol>
+      <symbol id="i-more" viewBox="0 0 18 18">
+        <path d="M4 9h.01M9 9h.01M14 9h.01" stroke-width="2.6" />
+      </symbol>
+    </svg>
+    <div id="window">
+      <button
+        id="toggle"
+        class="round"
+        aria-controls="sidebar"
+        aria-expanded="true"
+      >
+        <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
+          <use href="#i-side" />
         </svg>
       </button>
-      <strong>DocGit</strong>
-      <nav id="views">
-        <button id="before"></button>
-        <button id="changes"></button>
-        <button id="after"></button>
-      </nav>
-      <button id="language"></button>
-      <button id="settings"></button>
-    </header>
-    <div class="workspace">
       <aside id="sidebar">
-        <button id="paste" disabled></button>
-        <button id="personal" hidden></button>
-        <h2 id="projects"></h2>
+        <strong>DocGit</strong>
+        <h3 id="projects"></h3>
         <p id="projectsNote" aria-live="polite" hidden></p>
         <div id="projectList"></div>
-        <button id="newProject" disabled></button>
-        <button id="openProject" disabled></button>
+        <button id="newProject" class="row" disabled>
+          <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
+            <use href="#i-plus" /></svg
+          ><span></span>
+        </button>
+        <div id="branchPart" hidden>
+          <h3 id="workingBranches"></h3>
+          <div id="branchList"></div>
+        </div>
+        <details id="texts">
+          <summary id="compareTexts"></summary>
+          <button id="paste" class="row" disabled>
+            <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
+              <use href="#i-compare" /></svg
+            ><span></span>
+          </button>
+          <button id="personal" class="row" hidden>
+            <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
+              <use href="#i-page" /></svg
+            ><span></span>
+          </button>
+          <h3 id="examples"></h3>
+          <div id="list"></div>
+        </details>
+        <div class="pinned">
+          <button id="openProject" class="" disabled>
+            <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
+              <use href="#i-into" /></svg
+            ><span></span>
+          </button>
+        </div>
         <input id="picker" type="file" accept=".docgit" hidden />
-        <h2 id="examples"></h2>
-        <div id="list"></div>
       </aside>
       <main>
-        <section id="project" aria-labelledby="projectTitle" hidden>
-          <h1 id="projectTitle"></h1>
-          <div class="bar">
-            <label
-              ><span id="branchLabel"></span>
-              <select id="branches"></select
-            ></label>
-            <button id="commit"></button>
-            <button id="download"></button>
-            <details>
-              <summary id="more"></summary>
-              <button id="newBranch"></button>
-              <button id="undo"></button>
-              <button id="deleteBranch"></button>
-            </details>
-          </div>
-          <p id="saved" role="status"></p>
-          <p id="notice" role="alert" hidden></p>
-          <textarea id="writing" rows="24"></textarea>
-          <details id="past">
-            <summary id="history"></summary>
-            <ol id="commits"></ol>
+        <nav id="projectViews" class="seg glass" hidden>
+          <button id="write" class="">
+            <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
+              <use href="#i-write" /></svg
+            ><span></span>
+          </button>
+          <button id="showTracks" class="">
+            <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
+              <use href="#i-tracks" /></svg
+            ><span></span>
+          </button>
+        </nav>
+        <nav id="views" class="seg glass" hidden>
+          <button id="before"></button>
+          <button id="changes"></button>
+          <button id="after"></button>
+        </nav>
+        <div id="bar">
+          <details id="branchMenu" class="drop" hidden>
+            <summary class="glass">
+              <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
+                <use href="#i-branch" /></svg
+              ><b id="branchName"></b>
+            </summary>
+            <div id="branchChoices" class="menu glass"></div>
           </details>
+          <div class="end">
+            <small id="saved" role="status"></small>
+            <details id="moreMenu" class="drop">
+              <summary id="more" class="round">
+                <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
+                  <use href="#i-more" />
+                </svg>
+              </summary>
+              <div class="menu glass">
+                <div id="projectActions">
+                  <button id="newBranch"></button>
+                  <button id="undo"></button>
+                  <button id="deleteBranch"></button>
+                  <hr />
+                  <button id="download"></button>
+                  <hr />
+                </div>
+                <button id="settings"></button>
+              </div>
+            </details>
+            <button id="commit" class="prime" hidden>
+              <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
+                <use href="#i-commit" /></svg
+              ><span></span>
+            </button>
+          </div>
+        </div>
+        <p id="notice" class="banner" role="alert" hidden></p>
+        <div id="reading" class="banner" hidden>
+          <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
+            <use href="#i-history" /></svg
+          ><span id="readingWhat"></span>
+          <button id="branchOld" class="plain"></button>
+          <button id="back" class="plain"></button>
+        </div>
+        <div id="start" class="scroll">
+          <div>
+            <h1 id="welcome"></h1>
+            <p id="welcomeText"></p>
+            <button id="startNew" class="prime" disabled></button>
+            <button id="startOpen" class="plain" disabled></button>
+          </div>
+        </div>
+        <section
+          id="project"
+          class="scroll"
+          aria-labelledby="projectTitle"
+          hidden
+        >
+          <div class="paper">
+            <h1 id="projectTitle"></h1>
+            <textarea id="writing" rows="1"></textarea>
+            <div id="old" hidden></div>
+          </div>
         </section>
-        <div id="comparison">
+        <section id="tracks" hidden>
+          <div id="map" role="group">
+            <div id="lines" aria-hidden="true"></div>
+            <div id="rail"><ol id="stations"></ol></div>
+          </div>
+          <div id="details">
+            <div>
+              <h2 id="stationTitle"></h2>
+              <div class="actions">
+                <button id="read" class="plain"></button>
+                <button id="today" class="plain"></button>
+                <button id="branchHere" class="plain"></button>
+              </div>
+              <dl id="facts"></dl>
+            </div>
+            <div>
+              <h3 id="differences"></h3>
+              <div class="sides">
+                <label
+                  ><span id="fromLabel"></span
+                  ><select id="from"></select
+                ></label>
+                <label
+                  ><span id="toLabel"></span
+                  ><select id="to"></select
+                ></label>
+              </div>
+              <div id="changed" aria-live="polite"></div>
+            </div>
+          </div>
+        </section>
+        <div id="comparison" class="scroll" hidden>
           <p id="status" role="status"></p>
-          <button id="reviewMatches" hidden></button>
-          <article></article>
+          <button id="reviewMatches" class="plain" hidden></button>
+          <article class="paper"></article>
           <section id="unmatched" hidden>
             <h2 id="omissions"></h2>
             <ol></ol>
@@ -84,9 +228,20 @@
         </div>
       </main>
     </div>
-    <dialog aria-labelledby="heading">
+    <dialog id="preferences" aria-labelledby="heading">
       <h2 id="heading"></h2>
-      <button id="dark"></button>
+      <h3 id="languageTitle"></h3>
+      <div class="pair" role="group" aria-labelledby="languageTitle">
+        <button id="english" lang="en">English</button>
+        <button id="french" lang="fr">Français</button>
+      </div>
+      <h3 id="lookTitle"></h3>
+      <div class="pair" role="group" aria-labelledby="lookTitle">
+        <button id="auto"></button>
+        <button id="light"></button>
+        <button id="dark"></button>
+      </div>
+      <h3 id="storageTitle"></h3>
       <p id="storage"></p>
       <form method="dialog"><button id="done"></button></form>
     </dialog>

@@ -40,12 +40,18 @@ const en = {
   before: "Original",
   changes: "Changes",
   after: "Returned",
-  settings: "Settings",
-  heading: "Appearance",
-  dark: "Dark mode",
+  settings: "Settings…",
+  heading: "Settings",
+  languageTitle: "Language",
+  lookTitle: "Appearance",
+  auto: "Automatic",
+  light: "Light",
+  dark: "Dark",
+  storageTitle: "Storage",
+  more: "More",
+  compareTexts: "Compare two texts",
   done: "Done",
   examples: "Sample drafts",
-  language: "Français",
   sidebar: "Sidebar",
   status: "Read-only sample",
   review: "Duplicate or uncertain match · Review required",
@@ -89,12 +95,18 @@ const fr: typeof en = {
   before: "Original",
   changes: "Modifications",
   after: "Retour",
-  settings: "Réglages",
-  heading: "Apparence",
-  dark: "Mode sombre",
+  settings: "Réglages…",
+  heading: "Réglages",
+  languageTitle: "Langue",
+  lookTitle: "Apparence",
+  auto: "Automatique",
+  light: "Clair",
+  dark: "Sombre",
+  storageTitle: "Stockage",
+  more: "Plus",
+  compareTexts: "Comparer deux textes",
   done: "Fermer",
   examples: "Exemples de projets",
-  language: "English",
   sidebar: "Volet latéral",
   status: "Exemple en lecture seule",
   review: "Correspondance incertaine ou multiple · À vérifier",
@@ -115,11 +127,20 @@ type Draft = {
   rows: Row[];
 };
 const el = (id: string) => document.getElementById(id)!;
+/** A choice kept on this device. Some browsers refuse, and the page still works. */
+function keep(key: string, value?: string) {
+  try {
+    if (value !== undefined) localStorage.setItem("docgit-" + key, value);
+    return localStorage.getItem("docgit-" + key);
+  } catch {
+    return null;
+  }
+}
 const article = document.querySelector("article")!;
-const dialog = document.querySelector("dialog")!;
+const dialog = document.querySelector<HTMLDialogElement>("#preferences")!;
 const views = ["before", "changes", "after"] as const;
 let view: (typeof views)[number] = "changes";
-let copy = navigator.language.startsWith("fr") ? fr : en;
+let copy = (keep("language") ?? navigator.language).startsWith("fr") ? fr : en;
 let draft: Draft | undefined;
 let failed = false;
 let personal: Draft | undefined;
@@ -135,6 +156,7 @@ const unmatched = el("unmatched").querySelector("ol")!;
 
 function showComparison(visible: boolean) {
   el("comparison").hidden = el("views").hidden = !visible;
+  if (visible) el("start").hidden = true;
 }
 function select(next: Draft) {
   hideProject();
@@ -180,17 +202,29 @@ function render() {
     "omissions",
     "settings",
     "heading",
+    "languageTitle",
+    "lookTitle",
+    "auto",
+    "light",
     "dark",
+    "storageTitle",
+    "compareTexts",
     "done",
     "examples",
-    "language",
   ] as const) {
-    el(key).textContent = copy[key];
+    // A button with an icon keeps its words in a span.
+    (el(key).querySelector("span") ?? el(key)).textContent = copy[key];
   }
+  el("more").setAttribute("aria-label", copy.more);
+  el("english").setAttribute("aria-pressed", String(copy === en));
+  el("french").setAttribute("aria-pressed", String(copy === fr));
   el("toggle").setAttribute("aria-label", copy.sidebar);
-  el("language").lang = copy === en ? "fr" : "en";
   for (const key of views)
     el(key).setAttribute("aria-pressed", String(view === key));
+  if (failed) {
+    el("start").hidden = true;
+    el("comparison").hidden = false;
+  }
   el("status").textContent = failed
     ? copy.error
     : (personal && draft === personal ? copy.local : copy.status) +
@@ -320,28 +354,75 @@ el("reviewMatches").onclick = () => {
 };
 el("discard").onclick = () => reviewDialog.close();
 
+const narrow = matchMedia("(max-width: 760px)");
 function sidebar(show: boolean) {
   el("sidebar").hidden = !show;
+  el("window").classList.toggle("bare", !show);
   el("toggle").setAttribute("aria-expanded", String(show));
 }
-function theme(dark: boolean) {
-  document.documentElement.dataset.theme = dark ? "dark" : "light";
-  el("dark").setAttribute("aria-pressed", String(dark));
+function look(choice: string) {
+  if (choice === "light" || choice === "dark")
+    document.documentElement.dataset.theme = choice;
+  else delete document.documentElement.dataset.theme;
+  for (const key of ["auto", "light", "dark"])
+    el(key).setAttribute("aria-pressed", String(key === (choice || "auto")));
 }
-sidebar(!matchMedia("(max-width: 760px)").matches);
-theme(matchMedia("(prefers-color-scheme: dark)").matches);
+sidebar(!narrow.matches);
+look(keep("look") ?? "auto");
 el("toggle").onclick = () => sidebar(el("sidebar").hidden);
-el("dark").onclick = () =>
-  theme(document.documentElement.dataset.theme !== "dark");
+for (const key of ["auto", "light", "dark"])
+  el(key).onclick = () => look(keep("look", key) ?? key);
 el("settings").onclick = () => {
   describeStorage();
   dialog.showModal();
 };
-el("language").onclick = () => {
-  copy = copy === en ? fr : en;
-  setLanguage(copy === fr);
-  render();
-};
+for (const [key, next] of [
+  ["english", en],
+  ["french", fr],
+] as const)
+  el(key).onclick = () => {
+    copy = next;
+    keep("language", copy === fr ? "fr" : "en");
+    setLanguage(copy === fr);
+    render();
+    describeStorage();
+  };
+
+// Menus close after a choice, on Escape and when something else is used.
+const menus = [...document.querySelectorAll<HTMLDetailsElement>(".drop")];
+for (const menu of menus) {
+  const button = menu.querySelector("summary")!;
+  // Before the action: a sheet it opens then gives the focus back to this button.
+  const chosen = (event: Event) => {
+    if (!(event.target as HTMLElement).closest("button")) return;
+    button.focus();
+    menu.open = false;
+  };
+  menu.addEventListener("click", chosen, true);
+  menu.onkeydown = (event) => {
+    if (event.key === "Escape" && menu.open) {
+      menu.open = false;
+      button.focus();
+    }
+    const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+    if (!step || !menu.open) return;
+    event.preventDefault();
+    const items = [
+      ...menu.querySelectorAll<HTMLButtonElement>("button:enabled"),
+    ].filter((item) => item.offsetParent);
+    const at = items.indexOf(document.activeElement as HTMLButtonElement);
+    items.at((at + step) % items.length)?.focus();
+  };
+}
+document.addEventListener("pointerdown", (event) => {
+  for (const menu of menus)
+    if (!menu.contains(event.target as Node)) menu.open = false;
+});
+// On a small screen the sidebar covers the page, so it leaves after a choice.
+el("sidebar").addEventListener("click", (event) => {
+  const chosen = (event.target as HTMLElement).closest("button");
+  if (chosen && narrow.matches) sidebar(false);
+});
 for (const key of views)
   el(key).onclick = () => {
     view = key;
@@ -351,6 +432,7 @@ setLanguage(copy === fr);
 render();
 startProjects(() => {
   showComparison(false);
+  el("start").hidden = true;
   for (const button of document.querySelectorAll("#list button, #personal"))
     button.setAttribute("aria-pressed", "false");
 });
@@ -371,12 +453,12 @@ try {
   const samples: Draft[] = JSON.parse(new TextDecoder().decode(data));
   for (const sample of samples) {
     const button = document.createElement("button");
+    button.className = "row";
     button.textContent = sample.title;
     button.lang = sample.lang;
     button.onclick = () => select(sample);
     el("list").append(button);
   }
-  select(samples[0]);
   el("paste").removeAttribute("disabled");
   el("paste").onclick = () => {
     source.value = personal?.before.join("\n") ?? "";

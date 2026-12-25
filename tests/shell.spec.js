@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { readFileSync } from "node:fs";
+import { openTexts, useFrench } from "./window.js";
 
 const fixture = (name) =>
   JSON.parse(
@@ -8,11 +9,14 @@ const fixture = (name) =>
 test("WebAssembly returns the same pairings and text as the native fixtures", async ({
   page,
 }) => {
-  await page.goto("/");
+  await openTexts(page);
   const drafts = fixture("drafts");
   const expected = fixture("expected");
   for (const [i, draft] of drafts.entries()) {
-    await page.getByRole("button", { name: draft.title }).click();
+    await page
+      .locator("#list")
+      .getByRole("button", { name: draft.title })
+      .click();
     const rows = page.locator("article > :not(h1)");
     await expect(rows).toHaveCount(draft.after.length);
     for (const [j, from] of expected[i].entries()) {
@@ -36,36 +40,50 @@ test("WebAssembly returns the same pairings and text as the native fixtures", as
 test("keyboard controls preserve the document and return focus", async ({
   page,
 }) => {
-  await page.goto("/");
-  await expect(page.locator("article")).toContainText("45 working days");
+  await openTexts(page);
+  const article = page.locator("article");
+  await expect(article).toContainText("45 working days");
+  await page.locator("#toggle").press("Enter");
+  await expect(page.locator("#sidebar")).toBeHidden();
+  await expect(page.locator("#toggle")).toBeFocused();
   await page.keyboard.press("Tab");
+  await page.keyboard.press("Space");
+  await expect(article).not.toContainText("45 working days");
+  await page.locator("#more").press("Enter");
+  await page.keyboard.press("ArrowDown");
+  await expect(page.locator("#settings")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#settings")).toBeHidden();
+  await expect(page.locator("#more")).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect(page.locator("aside")).toBeHidden();
-  await page.keyboard.press("Tab");
-  await page.keyboard.press("Space");
-  await expect(page.locator("article")).not.toContainText("45 working days");
-  await page.locator("#language").press("Enter");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await page.locator("#french").press("Enter");
   await expect(page.locator("html")).toHaveAttribute("lang", "fr");
-  await expect(page.locator("article")).toContainText("30 working days");
-  await page.getByRole("button", { name: "Réglages" }).press("Enter");
-  await page.keyboard.press("Space");
+  await expect(page.locator("#heading")).toHaveText("Réglages");
+  await page.locator("#dark").press("Space");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await page.keyboard.press("Escape");
-  await expect(page.locator("#settings")).toBeFocused();
+  await expect(page.locator("#more")).toBeFocused();
+  await expect(article).toContainText("30 working days");
+  // Both choices last.
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("lang", "fr");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
 });
 
 test("a missing core shows a translated error", async ({ page }) => {
   await page.route("**/*.wasm", (route) => route.abort());
   await page.goto("/");
-  await expect(page.getByRole("status")).toContainText("Could not load");
-  await page.locator("#language").click();
-  await expect(page.getByRole("status")).toContainText("Impossible");
+  await expect(page.locator("#status")).toContainText("Could not load");
+  await useFrench(page);
+  await expect(page.locator("#status")).toContainText("Impossible");
 });
 
 test("local comparison preserves drafts and exposes unmatched originals without sending text", async ({
   page,
 }) => {
-  await page.goto("/");
+  await openTexts(page);
   const open = page.getByRole("button", { name: "Compare texts" });
   await expect(open).toBeEnabled();
   await expect(page.locator("#newProject")).toBeEnabled();
@@ -93,7 +111,7 @@ test("local comparison preserves drafts and exposes unmatched originals without 
   await page.locator("#before").click();
   await expect(page.locator("#unmatched")).toBeHidden();
   await expect(page.locator("article p")).toHaveText(original.split("\n"));
-  await page.locator("#language").click();
+  await useFrench(page);
   await page.locator("#after").click();
   await expect(page.locator("article p")).toHaveText(revision.split("\n"));
   await page.locator("#list button").first().click();
@@ -107,6 +125,7 @@ test("local comparison preserves drafts and exposes unmatched originals without 
   await expect(page.getByLabel("Texte original")).toHaveValue(original);
   expect(requests).toEqual([["GET", "/worker.js"]]);
   await page.reload();
+  await page.locator("#compareTexts").click();
   await expect(page.locator("#paste")).toBeEnabled();
   await expect(page.locator("#personal")).toBeHidden();
 });
@@ -114,8 +133,8 @@ test("local comparison preserves drafts and exposes unmatched originals without 
 test("French input errors preserve drafts and allow correction", async ({
   page,
 }) => {
-  await page.goto("/");
-  await page.locator("#language").click();
+  await openTexts(page);
+  await useFrench(page);
   await page.locator("#paste").click();
   await page.locator("#compare").click();
   await expect(page.locator("#feedback")).toContainText("Saisissez");
@@ -144,7 +163,7 @@ test("duplicate review is one-to-one, bilingual and reversible", async ({
   page,
 }) => {
   const sample = fixture("review");
-  await page.goto("/");
+  await openTexts(page);
   await pasteDrafts(page, sample.before.join("\n"), sample.after.join("\n"));
   const open = page.locator("#reviewMatches");
   const controls = page.locator("#decisions select");
@@ -166,7 +185,7 @@ test("duplicate review is one-to-one, bilingual and reversible", async ({
     sample.after[1],
   ]);
   await expect(page.locator("#unmatched li")).toHaveCount(1);
-  await page.locator("#language").click();
+  await useFrench(page);
   await expect(page.locator("article .resolved")).toHaveText([
     "Liée à la ligne originale 2",
     "Nouvelle ligne",
@@ -199,7 +218,7 @@ for (const [name, edits] of Object.entries(corpus.changes)) {
       );
     const original = read("original"),
       returned = read("returned");
-    await page.goto("/");
+    await openTexts(page);
     await pasteDrafts(page, original, returned);
     const needsReview = corpus.needsReview.includes(name);
     await expect(page.locator("article small")).toHaveCount(
@@ -243,7 +262,7 @@ test("the browser renders the exact bilingual word groups, including whitespace"
           .join(""),
       )
       .join("\n");
-  await page.goto("/");
+  await openTexts(page);
   await pasteDrafts(page, documentText("ins"), documentText("del"));
   const paragraphs = page.locator("article p");
   await expect(paragraphs).toHaveCount(cases.length);
@@ -263,7 +282,7 @@ test("the browser renders the exact bilingual word groups, including whitespace"
 test("whitespace labels follow the interface language without rewriting text", async ({
   page,
 }) => {
-  await page.goto("/");
+  await openTexts(page);
   await pasteDrafts(
     page,
     "Chaque année : en mars.",
@@ -273,7 +292,7 @@ test("whitespace labels follow the interface language without rewriting text", a
   const insertion = page.locator("article ins");
   await expect(deletion).toHaveAttribute("aria-label", "Space");
   await expect(insertion).toHaveAttribute("aria-label", "Nonbreaking space");
-  await page.locator("#language").click();
+  await useFrench(page);
   await expect(insertion).toHaveAttribute("aria-label", "Espace insécable");
   expect(await insertion.textContent()).toBe("\u00a0");
   expect(

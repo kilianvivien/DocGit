@@ -1,3 +1,10 @@
+import {
+  type History,
+  type Label,
+  drawTracks,
+  workingCopies,
+} from "./tracks.js";
+
 const en = {
   projects: "My projects",
   newProject: "New project",
@@ -8,9 +15,18 @@ const en = {
   loading: "Loading projects…",
   unreadable: "Unreadable project",
   branch: "Branch",
-  commit: "Commit changes",
+  workingBranches: "Branches",
+  welcome: "Keep every version of your text",
+  welcomeText:
+    "Projects are saved in this browser and never leave this computer unless you download them.",
+  startNew: "New project",
+  startOpen: "Open project",
+  readOnly: "Read only.",
+  branchOld: "New branch from here",
+  back: "Back to today",
+  commit: "Commit",
+  commitTo: "Commit to",
   download: "Download project",
-  more: "More",
   newBranch: "New branch",
   deleteBranch: "Delete branch",
   undo: "Undo",
@@ -18,16 +34,44 @@ const en = {
   undoBranch: "Undo new branch",
   undoDelete: "Undo branch deletion",
   writing: "Document text",
-  history: "Commits on this branch",
+  write: "Write",
+  showTracks: "Tracks",
+  map: "History of the project, in time order",
+  workingCopy: "Working copy",
+  changed: "Uncommitted changes",
+  unchanged: "Nothing to commit",
+  onLine: "Branch",
+  deletedLine: "deleted branch",
+  startsFrom: "Starts from",
+  takesIn: "Takes in",
+  read: "Read it",
+  today: "Compare with today",
+  branchHere: "New branch",
+  startsAt: "The branch starts from this commit",
+  author: "Author",
+  committer: "Committed by",
+  date: "Date",
+  parents: "Parents",
+  parent: "Parent",
+  noParent: "None, first commit",
+  tags: "Tags",
+  workingHint:
+    "What you write on this branch is saved here. A commit adds it to the history.",
+  differences: "Changes",
+  from: "From",
+  to: "To",
+  nothing: "Nothing",
+  same: "No change to the text.",
   saving: "Saving…",
-  saved: "Saved in this browser",
-  uncommitted: "Saved in this browser · Uncommitted changes",
+  saved: "Saved, all committed",
+  uncommitted: "Saved, not committed",
   unsaved: "Not saved",
   readonly:
     "A newer version of DocGit made this project. You can read and download it.",
   committed:
     "Changes committed. Use Download project to keep a copy outside this browser.",
-  deleted: "Branch deleted. Use Undo in the More menu to bring it back.",
+  deleted:
+    "Branch deleted. To bring it back, open the ⋯ menu and undo the deletion.",
   damagedCommits: "Damaged items in this project",
   damagedHint: "Commits that need them cannot be read. The others still open.",
   title: "Title",
@@ -77,9 +121,18 @@ const fr: typeof en = {
   loading: "Chargement des projets…",
   unreadable: "Projet illisible",
   branch: "Branche",
-  commit: "Valider les modifications",
+  workingBranches: "Branches",
+  welcome: "Gardez chaque version de votre texte",
+  welcomeText:
+    "Les projets sont enregistrés dans ce navigateur. Ils ne quittent cet ordinateur que si vous les téléchargez.",
+  startNew: "Nouveau projet",
+  startOpen: "Ouvrir un projet",
+  readOnly: "Lecture seule.",
+  branchOld: "Nouvelle branche d’ici",
+  back: "Revenir à aujourd’hui",
+  commit: "Valider",
+  commitTo: "Valider sur",
   download: "Télécharger le projet",
-  more: "Plus",
   newBranch: "Nouvelle branche",
   deleteBranch: "Supprimer la branche",
   undo: "Annuler l’action",
@@ -87,17 +140,44 @@ const fr: typeof en = {
   undoBranch: "Annuler la nouvelle branche",
   undoDelete: "Annuler la suppression de la branche",
   writing: "Texte du document",
-  history: "Commits de cette branche",
+  write: "Rédiger",
+  showTracks: "Pistes",
+  map: "Historique du projet, par ordre chronologique",
+  workingCopy: "Copie de travail",
+  changed: "Modifications non validées",
+  unchanged: "Rien à valider",
+  onLine: "Branche",
+  deletedLine: "branche supprimée",
+  startsFrom: "Part de",
+  takesIn: "Intègre",
+  read: "Lire",
+  today: "Comparer avec aujourd’hui",
+  branchHere: "Nouvelle branche",
+  startsAt: "La branche part de ce commit",
+  author: "Auteur",
+  committer: "Validé par",
+  date: "Date",
+  parents: "Parents",
+  parent: "Parent",
+  noParent: "Aucun, premier commit",
+  tags: "Étiquettes",
+  workingHint:
+    "Ce que vous écrivez sur cette branche est enregistré ici. Un commit l’ajoute à l’historique.",
+  differences: "Modifications",
+  from: "De",
+  to: "À",
+  nothing: "Rien",
+  same: "Aucun changement dans le texte.",
   saving: "Enregistrement…",
-  saved: "Enregistré dans ce navigateur",
-  uncommitted: "Enregistré dans ce navigateur · Modifications non validées",
+  saved: "Enregistré, tout est validé",
+  uncommitted: "Enregistré, non validé",
   unsaved: "Non enregistré",
   readonly:
     "Ce projet vient d’une version plus récente de DocGit. Vous pouvez le lire et le télécharger.",
   committed:
     "Modifications validées. Téléchargez le projet pour en garder une copie hors du navigateur.",
   deleted:
-    "Branche supprimée. Pour la rétablir, ouvrez le menu Plus et annulez la suppression.",
+    "Branche supprimée. Pour la rétablir, ouvrez le menu ⋯ et annulez la suppression.",
   damagedCommits: "Éléments endommagés dans ce projet",
   damagedHint:
     "Les commits qui en dépendent sont illisibles. Les autres s’ouvrent.",
@@ -145,7 +225,6 @@ type State = {
   branches: string[];
   text: string;
   uncommitted: boolean;
-  history: { id: string; message: string; who: string; time: number }[];
   undo: { kind: string; name: string } | null;
   readonly: boolean;
 };
@@ -155,7 +234,6 @@ type Field = { key: string; label: string; value?: string; rows?: number };
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) =>
   document.getElementById(id) as T;
-const branches = el<HTMLSelectElement>("branches");
 const writing = el<HTMLTextAreaElement>("writing");
 const ask = el<HTMLDialogElement>("ask");
 const picker = el<HTMLInputElement>("picker");
@@ -179,6 +257,18 @@ let stored = "";
 let saveError = "";
 let notice: (() => string) | undefined;
 let onShow = () => {};
+let view: "write" | "tracks" = "write";
+/** An old commit on the page, in place of the text being written. */
+let reading:
+  | { id: string; title: string; time: number; text: string }
+  | undefined;
+let map: History | undefined;
+/** A commit, or `=` and the branch of a working copy. */
+let selected = "";
+let sides = { from: "", to: "" };
+let changes: Change[] | undefined;
+let compareError = "";
+let comparison = 0;
 
 let worker: Worker | undefined;
 let count = 0;
@@ -297,6 +387,66 @@ async function change(request: object, who?: string) {
   });
   if (reply.error) return reply.error as string;
   show(reply);
+  reading = undefined;
+  if (view === "tracks") return loadMap(true);
+}
+
+/** Read the history again. After an action, the map shows where the branch now is. */
+async function loadMap(moved = false) {
+  const reply = await send("run", { file, request: { do: "map" } });
+  if (reply.error) return reply.error as string;
+  map = reply as History;
+  const line = map.lines.find(
+    (line) => line.live && line.name === state!.branch,
+  );
+  const known = stops().includes(selected);
+  if (moved || !known) {
+    const head = line && map.stations[line.head!].id;
+    select(!head || line.uncommitted ? "=" + state!.branch : head);
+  } else compare(sides.from, sides.to);
+}
+
+const stops = () => [
+  ...map!.stations.map((station) => station.id),
+  ...workingCopies(map!, state!.branch).map((line) => "=" + line.name),
+];
+
+function select(key: string) {
+  selected = key;
+  const line = map!.lines.find((line) => "=" + line.name === key && line.live);
+  const parent = line
+    ? map!.stations[line.head!].id
+    : map!.stations.find((station) => station.id === key)?.parents[0];
+  compare(parent ?? "", key);
+}
+
+/** Show what changes from one side to the other. Only the latest request counts. */
+async function compare(from: string, to: string) {
+  sides = { from, to };
+  changes = undefined;
+  compareError = "";
+  const turn = ++comparison;
+  render();
+  const side = (key: string) =>
+    key.startsWith("=")
+      ? { branch: key.slice(1) }
+      : key
+        ? { commit: key }
+        : null;
+  const request = { do: "compare", from: side(from), to: side(to) };
+  const reply = await send("run", { file, request });
+  if (turn !== comparison) return;
+  compareError = reply.error ?? "";
+  changes = reply.changes;
+  render();
+}
+
+/** Another project starts on its text, not on the history of the last one. */
+function forget() {
+  view = "write";
+  map = changes = reading = undefined;
+  selected = "";
+  comparison++;
 }
 
 async function open(entry: Entry) {
@@ -305,10 +455,15 @@ async function open(entry: Entry) {
       file: entry.file,
       request: { do: "state", branch: entry.file === file && state?.branch },
     });
+    if (file !== entry.file) forget();
     file = entry.file;
     shown = true;
     onShow();
-    if (!reply.error) return show(reply);
+    if (!reply.error) {
+      show(reply);
+      return view === "tracks" ? loadMap() : undefined;
+    }
+    forget();
     state = undefined;
     writing.value = stored = "";
     return reply.error;
@@ -323,6 +478,7 @@ async function refresh() {
 }
 
 async function added(reply: any) {
+  forget();
   file = reply.file;
   show(reply);
   shown = true;
@@ -418,7 +574,8 @@ el("newProject").onclick = () =>
         await added(reply);
       }),
   );
-el("openProject").onclick = () => picker.click();
+el("openProject").onclick = el("startOpen").onclick = () => picker.click();
+el("startNew").onclick = () => el("newProject").click();
 picker.onchange = async () => {
   const chosen = picker.files?.[0];
   // Choosing the same file again must still count as a change.
@@ -448,7 +605,7 @@ el("commit").onclick = async () => {
   if (error || !changes.length) return;
   dialog(
     {
-      title: copy.commit,
+      title: `${copy.commitTo} ${state!.branch}`,
       ok: copy.commit,
       preview: changes.map(line),
       fields: [
@@ -465,16 +622,69 @@ el("commit").onclick = async () => {
       }),
   );
 };
-el("newBranch").onclick = () =>
+function newBranch(hint: string, at?: string) {
   dialog(
     {
       title: copy.newBranch,
-      hint: copy.branchHint,
+      hint,
       ok: copy.create,
       fields: [{ key: "name", label: copy.branchName }],
     },
-    ({ name }) => act(() => change({ do: "branch", name })),
+    ({ name }) => act(() => change({ do: "branch", name, at })),
   );
+}
+el("newBranch").onclick = () => newBranch(copy.branchHint);
+el("write").onclick = () => {
+  view = "write";
+  reading = undefined;
+  render();
+};
+el("showTracks").onclick = async () => {
+  await act(async () => {
+    const error = await loadMap();
+    if (error) return error;
+    view = "tracks";
+    reading = undefined;
+  });
+  if (view === "tracks")
+    document
+      .querySelector("#stations [aria-pressed=true]")
+      ?.scrollIntoView({ block: "nearest", inline: "center" });
+};
+const station = () => map?.stations.find((station) => station.id === selected);
+el("read").onclick = () =>
+  act(async () => {
+    const commit = station();
+    if (!commit) return;
+    const request = { do: "read", commit: commit.id };
+    const reply = await send("run", { file, request });
+    if (reply.error) return reply.error;
+    const { id, message, time } = commit;
+    reading = { id, title: message.split("\n", 1)[0], time, text: reply.text };
+    view = "write";
+    el("project").scrollTop = 0;
+  });
+el("back").onclick = () => {
+  reading = undefined;
+  render();
+  writing.focus({ preventScroll: true });
+};
+el("branchOld").onclick = () => {
+  if (reading) newBranch(`${copy.startsAt}: ${reading.title}`, reading.id);
+};
+el("today").onclick = () => compare(selected, "=" + state!.branch);
+el("branchHere").onclick = () => {
+  const commit = station();
+  if (commit) newBranch(`${copy.startsAt}: ${commit.message}`, commit.id);
+  else newBranch(copy.branchHint);
+};
+for (const key of ["from", "to"] as const) {
+  const choice = el<HTMLSelectElement>(key);
+  choice.onchange = () => {
+    const next = { ...sides, [key]: choice.value };
+    compare(next.from, next.to);
+  };
+}
 el("deleteBranch").onclick = () =>
   act(async () => {
     const error = await change({ do: "delete" });
@@ -503,10 +713,33 @@ el("download").onclick = () =>
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
   });
-branches.onchange = () => {
-  const branch = branches.value;
-  act(() => change({ do: "state", branch }));
-};
+/** One row for each branch, in the sidebar and in the menu that replaces it. */
+function branchRows(list: HTMLElement) {
+  const names = state?.branches ?? [];
+  while (list.children.length > names.length) list.lastChild!.remove();
+  names.forEach((name, i) => {
+    const button = row(list, i, "branch");
+    set(button, name);
+    button.setAttribute("aria-current", String(name === state!.branch));
+    button.onclick = () => act(() => change({ do: "state", branch: name }));
+  });
+}
+/** The button at this place in a list, kept so that the focus stays on it. */
+function row(list: HTMLElement, i: number, icon: string) {
+  const known = list.children[i];
+  if (known) return known as HTMLButtonElement;
+  const button = document.createElement("button");
+  button.className = "row";
+  const space = "http://www.w3.org/2000/svg";
+  const image = document.createElementNS(space, "svg");
+  image.setAttribute("class", "ic");
+  image.setAttribute("aria-hidden", "true");
+  const use = document.createElementNS(space, "use");
+  use.setAttribute("href", "#i-" + icon);
+  image.append(use);
+  button.append(image, document.createElement("span"));
+  return list.appendChild(button);
+}
 el("askCancel").onclick = () => ask.close();
 ask.onclose = () => {
   // Leave no document text behind in a closed dialog.
@@ -529,6 +762,8 @@ addEventListener("beforeunload", (event) => {
 });
 
 function set(node: HTMLElement, text: string) {
+  // A button with an icon keeps its words in a span.
+  node = node.querySelector<HTMLElement>(":scope > span") ?? node;
   // Writing the same text again would make screen readers repeat it.
   if (node.textContent !== text) node.textContent = text;
 }
@@ -540,18 +775,30 @@ function render() {
     "openProject",
     "commit",
     "download",
-    "more",
+    "workingBranches",
+    "welcome",
+    "welcomeText",
+    "startNew",
+    "startOpen",
+    "branchOld",
+    "back",
     "newBranch",
     "deleteBranch",
-    "history",
+    "write",
+    "showTracks",
+    "read",
+    "today",
+    "branchHere",
+    "differences",
   ] as const)
     set(el(key), copy[key]);
-  set(el("branchLabel"), copy.branch);
   writing.setAttribute("aria-label", copy.writing);
   // The buttons stay enabled while working, because disabling one drops the focus.
   const ready = status === "ready";
   el<HTMLButtonElement>("newProject").disabled = !ready;
   el<HTMLButtonElement>("openProject").disabled = !ready;
+  el<HTMLButtonElement>("startNew").disabled = !ready;
+  el<HTMLButtonElement>("startOpen").disabled = !ready;
   const about = {
     ready: "",
     loading: copy.loading,
@@ -567,14 +814,18 @@ function render() {
   const list = el("projectList");
   while (list.children.length > entries.length) list.lastChild!.remove();
   entries.forEach((entry, i) => {
-    const button = (list.children[i] ??
-      list.appendChild(document.createElement("button"))) as HTMLButtonElement;
+    const button = row(list, i, "page");
     set(button, entry.title ?? copy.unreadable);
-    button.setAttribute("aria-pressed", String(shown && entry.file === file));
+    button.setAttribute("aria-current", String(shown && entry.file === file));
     button.onclick = () => open(entry);
   });
 
-  el("project").hidden = !shown;
+  el("project").hidden = !shown || view !== "write";
+  el("branchPart").hidden = el("branchMenu").hidden = !shown || !state;
+  el("projectActions").hidden = el("commit").hidden = !shown;
+  branchRows(el("branchList"));
+  branchRows(el("branchChoices"));
+  set(el("branchName"), state?.branch ?? "");
   set(el("projectTitle"), state?.title ?? copy.unreadable);
   const editable = !!state && !state.readonly && ready;
   for (const key of buttons) el<HTMLButtonElement>(key).disabled = !editable;
@@ -587,15 +838,36 @@ function render() {
     el("undo"),
     { ...undo, delete: copy.undoDelete }[state?.undo?.kind ?? ""] ?? copy.undo,
   );
-  branches.disabled = !state || !ready;
-  if (state) {
-    branches.replaceChildren(
-      ...state.branches.map((name) => new Option(name, name)),
-    );
-    branches.value = state.branch;
-  }
+  // The text on screen is an old one, so there is nothing here to commit.
+  if (reading) el<HTMLButtonElement>("commit").disabled = true;
   writing.readOnly = !state || state.readonly || working;
-  writing.hidden = !state;
+  writing.hidden = !state || !!reading;
+  if (!CSS.supports("field-sizing", "content") && !writing.hidden) {
+    writing.style.height = "auto";
+    writing.style.height = writing.scrollHeight + "px";
+  }
+  const old = el("old");
+  el("reading").hidden = !shown || !reading;
+  old.hidden = !reading;
+  if (!reading) old.replaceChildren();
+  else {
+    if (old.dataset.commit !== reading.id || !old.firstChild)
+      old.replaceChildren(
+        ...reading.text.split("\n").map((text) => {
+          const block = document.createElement("p");
+          block.textContent = text;
+          return block;
+        }),
+      );
+    old.dataset.commit = reading.id;
+    const day = new Intl.DateTimeFormat(copy === en ? "en" : "fr", {
+      dateStyle: "medium",
+    });
+    set(
+      el("readingWhat"),
+      `${reading.title}, ${day.format(reading.time * 1000)}. ${copy.readOnly}`,
+    );
+  }
   const progress = saveError
     ? copy.unsaved
     : dirty()
@@ -603,41 +875,128 @@ function render() {
       : state?.uncommitted
         ? copy.uncommitted
         : copy.saved;
-  set(el("saved"), state ? (state.readonly ? copy.readonly : progress) : "");
-  const problem = saveError ? errorText(saveError) : message;
+  set(el("saved"), shown && state && !state.readonly ? progress : "");
+  const locked = state?.readonly ? copy.readonly : "";
+  const problem = saveError ? errorText(saveError) : message || locked;
   set(el("notice"), shown ? problem : "");
   el("notice").hidden = !shown || !problem;
 
-  const date = new Intl.DateTimeFormat(copy === en ? "en" : "fr", {
+  el("projectViews").hidden = !shown || !state;
+  el("write").setAttribute("aria-pressed", String(view === "write"));
+  el("showTracks").setAttribute("aria-pressed", String(view === "tracks"));
+  el("tracks").hidden = !shown || !state || view !== "tracks";
+  if (shown && state && map && view === "tracks") renderTracks(editable);
+}
+
+function renderTracks(editable: boolean) {
+  const { stations, lines } = map!;
+  const language = copy === en ? "en" : "fr";
+  const day = new Intl.DateTimeFormat(language, { dateStyle: "medium" });
+  const moment = new Intl.DateTimeFormat(language, {
     dateStyle: "medium",
     timeStyle: "short",
   });
-  el("past").hidden = !state;
-  const past = el("commits");
-  const commits = state?.history ?? [];
-  while (past.children.length > commits.length) past.lastChild!.remove();
-  commits.forEach((commit, i) => {
-    const item =
-      past.children[i] ?? past.appendChild(document.createElement("li"));
-    const button = (item.firstChild ??
-      item.appendChild(document.createElement("button"))) as HTMLElement;
-    const when = date.format(commit.time * 1000);
-    set(button, `${commit.message} · ${commit.who} · ${when}`);
-    button.onclick = async () => {
-      const request = { do: "read", commit: commit.id };
-      let text = "";
-      const error = await act(async () => {
-        const reply = await send("run", { file, request });
-        if (reply.error) return reply.error;
-        text = reply.text;
-      });
-      if (error) return;
-      dialog({
-        title: commit.message,
-        preview: [document.createTextNode(text)],
-      });
+  const commit = (id: string) => stations.find((station) => station.id === id)!;
+  const first = (text: string) => text.split("\n", 1)[0];
+  const title = (key: string) =>
+    key.startsWith("=") ? copy.workingCopy : first(commit(key).message);
+  const lineName = (row: number) =>
+    lines[row].name + (lines[row].live ? "" : ` (${copy.deletedLine})`);
+
+  function label(key: string): Label {
+    if (key.startsWith("=")) {
+      const line = lines.find((line) => line.live && "=" + line.name === key)!;
+      return {
+        title: copy.workingCopy,
+        notes: [line.uncommitted ? copy.changed : copy.unchanged],
+        spoken: `${copy.onLine} ${line.name}. ${copy.startsFrom} ${title(stations[line.head!].id)}.`,
+      };
+    }
+    const station = commit(key);
+    const spoken = [`${copy.onLine} ${lineName(station.line)}.`];
+    station.parents.forEach((parent, i) => {
+      if (i) spoken.push(`${copy.takesIn} ${title(parent)}.`);
+      else if (commit(parent).line !== station.line)
+        spoken.push(`${copy.startsFrom} ${title(parent)}.`);
+    });
+    return {
+      title: title(key),
+      notes: [day.format(station.time * 1000), ...station.tags],
+      spoken: spoken.join(" "),
     };
-  });
+  }
+  el("map").setAttribute("aria-label", copy.map);
+  drawTracks(
+    { names: el("lines"), rail: el("rail"), list: el("stations") },
+    map!,
+    state!.branch,
+    selected,
+    label,
+    select,
+  );
+
+  const live = selected.startsWith("=");
+  set(el("stationTitle"), title(selected));
+  el("read").hidden = live;
+  el("today").hidden = live;
+  el<HTMLButtonElement>("branchHere").disabled = !editable;
+  // Uncommitted text of another branch would not come along, so offer this only where it is clear.
+  el("branchHere").hidden = live && selected !== "=" + state!.branch;
+  const facts: [string, string][] = [];
+  if (live) {
+    facts.push([copy.branch, selected.slice(1)], ["", copy.workingHint]);
+  } else {
+    const station = commit(selected);
+    facts.push(
+      [copy.branch, lineName(station.line)],
+      [copy.author, station.author],
+    );
+    if (station.who !== station.author)
+      facts.push([copy.committer, station.who]);
+    facts.push([copy.date, moment.format(station.time * 1000)]);
+    if (station.tags.length) facts.push([copy.tags, station.tags.join(", ")]);
+    facts.push(
+      ["Commit", station.id.slice(0, 10)],
+      [
+        station.parents.length > 1 ? copy.parents : copy.parent,
+        station.parents.map(title).join(", ") || copy.noParent,
+      ],
+    );
+  }
+  el("facts").replaceChildren(
+    ...facts.flatMap(([name, value]) => {
+      const term = document.createElement("dt");
+      term.textContent = name;
+      const text = document.createElement("dd");
+      text.textContent = value;
+      return name ? [term, text] : [text];
+    }),
+  );
+
+  set(el("fromLabel"), copy.from);
+  set(el("toLabel"), copy.to);
+  const names = new Map<string, string>();
+  for (const line of lines.filter((line) => line.live))
+    names.set("=" + line.name, `${copy.workingCopy} · ${line.name}`);
+  for (const station of [...stations].reverse())
+    names.set(
+      station.id,
+      `${first(station.message)} · ${lines[station.line].name} · ${moment.format(station.time * 1000)}`,
+    );
+  for (const key of ["from", "to"] as const) {
+    const choice = el<HTMLSelectElement>(key);
+    const options = [...names].map(([value, text]) => new Option(text, value));
+    if (key === "from") options.push(new Option(copy.nothing, ""));
+    choice.replaceChildren(...options);
+    choice.value = sides[key];
+  }
+  const shownChanges = changes?.map(line) ?? [];
+  if (compareError || changes?.length === 0) {
+    const none = document.createElement("p");
+    none.textContent = compareError ? errorText(compareError) : copy.same;
+    shownChanges.push(none);
+  }
+  el("changed").replaceChildren(...shownChanges);
 }
 
 /** Show how much the browser holds, and whether it may clear it. */

@@ -1,7 +1,7 @@
 //! The history as a railway map: which line each commit is on, and where lines leave and join.
 //! Git does not record the branch a commit was made on. The operation log does.
 use crate::store::{Backend, Commit, Id, Result, Store};
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, HashMap};
 
 pub struct Line {
     pub name: String,
@@ -99,14 +99,12 @@ pub fn map<B: Backend>(store: &Store<B>) -> Result<Map> {
     // A line is always an unbroken run of first parents, so its rail never claims a false origin.
     let mut lines: Vec<Line> = Vec::new();
     let mut line: Vec<Option<usize>> = vec![None; history.len()];
-    let mut names: Vec<_> = heads.keys().collect();
-    names.sort_by_key(|name| *name != "main");
-    for name in names {
+    for name in heads.keys() {
         let mut i = Some(at[&heads[name]]);
         while i.is_some_and(|i| made(i) != Some(name)) {
             i = parent(i.unwrap());
         }
-        while let Some(own) = i.filter(|&i| made(i) == Some(name) && line[i].is_none()) {
+        while let Some(own) = i.filter(|&i| made(i) == Some(name)) {
             line[own] = Some(lines.len());
             i = parent(own);
         }
@@ -153,10 +151,9 @@ pub fn map<B: Backend>(store: &Store<B>) -> Result<Map> {
     // For each line, the tracks beside it: where the last link on each one turned off.
     let mut beside: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
     for (to, (_, commit)) in history.iter().enumerate() {
-        let mut seen = BTreeSet::new();
         for (n, id) in commit.parents.iter().enumerate() {
             let from = at[id];
-            if (n == 0 && row[from] == row[to]) || !seen.insert(from) {
+            if n == 0 && row[from] == row[to] {
                 continue;
             }
             let moved_on = (from + 1..to).any(|i| row[i] == row[from]);

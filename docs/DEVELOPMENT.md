@@ -14,27 +14,27 @@ GitHub Actions uses Chrome preinstalled on the Ubuntu 24.04 runner. To choose an
 
 Open the local server on port 4173. Run `npm run build` after source changes. The server serves only `dist/`. The standalone browser tests use port 4174. The build checks both language catalogs with TypeScript and fails on missing keys. The test command also checks formatting, Clippy, native tests and Chromium behavior.
 
-Choose a sample, then switch between Original, Changes and Returned. Switching languages preserves the document. Settings controls the color scheme. The comparison follows the returned order. Use Original to see all original blocks, including unresolved duplicates. Changes lists unmatched original lines separately so a rewrite is never silently treated as a confirmed deletion.
+Open **Compare two texts** in the sidebar and choose a sample, then switch between Original, Changes and Returned. Switching languages preserves the document. **Settings**, in the ⋯ menu, holds the language, the color scheme and the storage used. The comparison follows the returned order. Use Original to see all original blocks, including unresolved duplicates. Changes lists unmatched original lines separately so a rewrite is never silently treated as a confirmed deletion.
 
-Choose **Compare texts** in the sidebar to paste two short plain texts. Each line is a block. Each side supports up to 80 lines, 512 Unicode scalar values per line and 8 KiB of UTF-8. Oversized input is rejected intact. A dedicated worker runs the Rust comparison locally. Choose **My comparison** to return from a sample or **Compare texts** to revise the inputs. A successful comparison replaces the previous one. Reloading clears it. Importing Word or Markdown files is still planned.
+Under **Compare two texts**, choose **Compare texts** to paste two short plain texts. Each line is a block. Each side supports up to 80 lines, 512 Unicode scalar values per line and 8 KiB of UTF-8. Oversized input is rejected intact. A dedicated worker runs the Rust comparison locally. Choose **My comparison** to return from a sample or **Compare texts** to revise the inputs. A successful comparison replaces the previous one. Reloading clears it. Importing Word or Markdown files is still planned.
 
 In **Changes**, use **Review matches** to link an uncertain line or addition to an available original line. Check the original line number when two clauses are identical. **New line** confirms an addition. **Automatic** restores the initial result. Choose **Apply matches** to update the comparison or press Escape to cancel. A line can be linked only once. The choices last until reload or replacement of the comparison.
 
 In **Changes**, adjacent word replacements can appear as a single phrase. An edit consisting only of ordinary spaces, nonbreaking spaces, narrow nonbreaking spaces or tabs of one kind has a visible label. **Original** and **Returned** preserve the actual characters.
 
-Choose **New project** to write a plain text that is saved in this browser. Each line is a block. The text is saved 0.8 s after a pause and every 8 s during typing. **Commit changes** shows the changes before adding them to the history. **More** holds new branches, branch deletion and undo. **Download project** gives a `.docgit` file, and **Open project** adds a copy of one. Browsers may clear their storage, so keep a downloaded copy. Settings shows how much is used.
+Choose **New project** to write a plain text that is saved in this browser. Each line is a block. The text is saved 0.8 s after a pause and every 8 s during typing. **Commit** shows the changes before adding them to the history. The ⋯ menu holds new branches, branch deletion, undo and downloads. **Tracks** shows the history as a railway map. Choose a station to see its changes, read it, compare it with any other version, or start a branch from it. Hide the sidebar to write on a plain page. **Download project** gives a `.docgit` file, and **Open project** adds a copy of one. Browsers may clear their storage, so keep a downloaded copy. Settings shows how much is used.
 
 ## Essai en français
 
-Exécutez les commandes ci-dessus à la racine du dépôt. Ouvrez le serveur local sur le port 4173. Choisissez **Français** si nécessaire. Sélectionnez un exemple, puis **Original**, **Modifications** ou **Retour**. Le changement de langue conserve le texte du document. Les exemples sont en lecture seule. Consultez **Original** pour retrouver les passages dont la correspondance est incertaine.
+Exécutez les commandes ci-dessus à la racine du dépôt. Ouvrez le serveur local sur le port 4173. Si nécessaire, choisissez **Français** dans **Réglages** (menu ⋯). Ouvrez **Comparer deux textes** dans le volet latéral et sélectionnez un exemple, puis **Original**, **Modifications** ou **Retour**. Le changement de langue conserve le texte du document. Les exemples sont en lecture seule. Consultez **Original** pour retrouver les passages dont la correspondance est incertaine.
 
-Dans le volet latéral, choisissez **Comparer des textes**. Collez deux textes bruts de 80 lignes au maximum, dans la limite de 512 caractères par ligne et de 8 Kio par texte. La comparaison se fait localement. Les lignes originales sans correspondance figurent sous le texte reçu. **Ma comparaison** permet de revenir au résultat. Une nouvelle comparaison le remplace et le rechargement de la page l’efface.
+Sous **Comparer deux textes**, choisissez **Comparer des textes**. Collez deux textes bruts de 80 lignes au maximum, dans la limite de 512 caractères par ligne et de 8 Kio par texte. La comparaison se fait localement. Les lignes originales sans correspondance figurent sous le texte reçu. **Ma comparaison** permet de revenir au résultat. Une nouvelle comparaison le remplace et le rechargement de la page l’efface.
 
 Dans **Modifications**, choisissez **Vérifier les correspondances**. Pour chaque ligne incertaine ou ajoutée, sélectionnez une ligne originale disponible ou **Nouvelle ligne**. Le numéro permet de distinguer deux passages identiques. **Automatique** rétablit le résultat initial. Choisissez **Appliquer** pour actualiser la comparaison ou appuyez sur Échap pour annuler.
 
 Dans **Modifications**, les mots remplacés peuvent être regroupés en une expression. Une étiquette signale les changements portant uniquement sur des espaces de même type ou des tabulations. **Original** et **Retour** conservent les caractères du texte.
 
-Choisissez **Nouveau projet** pour écrire un texte brut enregistré dans ce navigateur. **Valider les modifications** affiche les changements avant de les ajouter à l’historique. **Plus** permet de créer ou de supprimer une branche et d’annuler la dernière action. **Télécharger le projet** produit un fichier `.docgit`, et **Ouvrir un projet** en ajoute une copie. Le navigateur peut effacer ses données : gardez une copie téléchargée.
+Choisissez **Nouveau projet** pour écrire un texte brut enregistré dans ce navigateur. **Valider** affiche les changements avant de les ajouter à l’historique. Le menu ⋯ permet de créer ou de supprimer une branche et d’annuler la dernière action. **Pistes** montre l’historique en plan de métro. Choisissez une station pour voir ses changements, la relire, la comparer à une autre version ou créer une branche à partir d’elle. Masquez le volet latéral pour écrire sur une page nue. **Télécharger le projet** produit un fichier `.docgit`, et **Ouvrir un projet** en ajoute une copie. Le navigateur peut effacer ses données : gardez une copie téléchargée.
 
 ## Reproducing fictional comparisons
 
@@ -89,7 +89,17 @@ A [worker](../web/projects-worker.ts) keeps each project as one SQLite file in t
 
 In Chromium on the Linux cloud machine, one run with 6,000 lines took 0.4 s to save one edit, 0.5 s to prepare a commit, 0.2 s to commit and 0.5 s to reopen, all outside the typing thread. Only Chromium was tested. Firefox and Safari remain to be checked.
 
-Still to do in Phase 02: the layout of the history map and comparing any two commits. The screens cannot yet delete a project, rename a branch, tag, or restore an old commit. Unused objects are kept until the cleanup planned for Phase 10.
+### The map
+
+[`src/map.rs`](../src/map.rs) places each commit on the line of the branch it was made on, which only the operation log knows. A line is an unbroken run of first parents. A line that leaves or joins starts at the exact station it came from, even when that branch has moved on. `cargo test --test map` checks this at every step of 60 generated histories with merges, renames, deletions and undo. [`web/tracks.ts`](../web/tracks.ts) draws the lines and an ordered list of stations that says the same thing in words.
+
+The app cannot merge yet, so the drawing of merges was only checked by eye, on a project made with native code. Long histories are not folded.
+
+## The window
+
+The page follows the [mockup](mockups/final.html): sidebar, view switcher, paper page, sheets, menus, and a bare page when the sidebar is hidden. Changes, Columns, the lens, the room view, received texts, the outline and document import are left out until they work. Only Chromium has been tested.
+
+Still to do in Phase 02: the screens cannot yet delete a project, rename a branch, tag, or restore an old commit. Unused objects are kept until the cleanup planned for Phase 10.
 
 ## Browser storage benchmark
 

@@ -3,9 +3,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "cargo build --locked --release --target wasm32-unknown-unknown && tsc --strict --module es2022 --target es2022 --outDir dist web/app.ts web/worker.ts web/projects-worker.ts && mkdir -p dist/sqlite && cp node_modules/@sqlite.org/sqlite-wasm/dist/index.mjs node_modules/@sqlite.org/sqlite-wasm/dist/sqlite3-*.mjs node_modules/@sqlite.org/sqlite-wasm/dist/sqlite3.wasm node_modules/@sqlite.org/sqlite-wasm/dist/LICENSE.md dist/sqlite/ && cp web/index.html web/style.css target/wasm32-unknown-unknown/release/docgit_core.wasm dist/",
+    "build": "cargo build --locked --release --target wasm32-unknown-unknown && tsc --strict --module es2022 --target es2022 --outDir dist web/app.ts web/worker.ts web/projects-worker.ts web/tracks.ts && mkdir -p dist/sqlite && cp node_modules/@sqlite.org/sqlite-wasm/dist/index.mjs node_modules/@sqlite.org/sqlite-wasm/dist/sqlite3-*.mjs node_modules/@sqlite.org/sqlite-wasm/dist/sqlite3.wasm node_modules/@sqlite.org/sqlite-wasm/dist/LICENSE.md dist/sqlite/ && cp web/index.html web/style.css target/wasm32-unknown-unknown/release/docgit_core.wasm dist/",
     "start": "python3 -m http.server 4173 --bind 127.0.0.1 --directory dist",
-    "test": "python3 fixtures/generate.py --check && python3 -B docs/experiments/test_docx_roundtrip.py && python3 -B docs/experiments/removal_model.py && prettier --check web bench tests/*.spec.js playwright.config.js && cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings && cargo test --locked && npm run build && playwright test",
+    "test": "python3 fixtures/generate.py --check && python3 -B docs/experiments/test_docx_roundtrip.py && python3 -B docs/experiments/removal_model.py && prettier --check web bench tests/*.js playwright.config.js && cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings && cargo test --locked && npm run build && playwright test",
     "bench:storage": "npm run build && cargo build --locked --release --example storage --target wasm32-unknown-unknown && node bench/check-git.js && node bench/run.js",
     "bench:typing": "npm run build && node bench/typing.js"
   },
