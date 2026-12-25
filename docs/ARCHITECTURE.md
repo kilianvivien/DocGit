@@ -1,0 +1,278 @@
+# DocGit architecture
+
+**Status:** technical decisions for the web prototype and the Mac app, 25 December 2026. Nothing is built yet.
+The [PRD](PRD.md) says what DocGit does. This document says how. The [implementation plan](IMPLEMENTATION_PLAN.md) says in what order.
+
+Each choice below is made, not listed as an option. [Section 11](#11-what-is-proven-and-what-is-not) separates what has been tested from what a prototype must still prove.
+
+## 1. Decisions
+
+| Subject | Choice | Main reason |
+|---|---|---|
+| History model | Git’s objects and commits, in Git’s own encoding, with SHA-256 | Known to work, and `git fsck` can check our output |
+| Implementation | A small store of our own. Git itself is used only in tests | We need three object types and no network. A full Git library adds weight in the browser |
+| Project container | One SQLite file, `.docgit` | One file to copy and send, with atomic writes |
+| Unit of history | The block: a paragraph, heading, list item, table cell, image or footnote | Parties change clauses, not lines |
+| Block identity | A random ID given once and never derived from content | Text can change or move and still be the same clause |
+| Received files | A commit on the source’s branch, compared with the exact text that was sent | Comparing with anything else invents changes ([section 5](#5-importing-documents)) |
+| Open points | Ordinary files in the commit’s tree | They are saved, compared and exported like the text |
+| Shared core | Rust, compiled to WebAssembly in the browser and native on desktop | One engine for storage, comparison, merge and file formats |
+| Editor | ProseMirror owns the text being typed. The core receives changed blocks | Typing never waits for the core |
+| Browser storage | The same SQLite file, in the origin private file system | The same format everywhere, so a project moves by copying it |
+
+Considered and set aside: **gitoxide or libgit2** (more than we need, and the store is a few hundred lines), **a folder of files** (people move one file and forget another), **CRDTs such as Yjs or Automerge** (they merge simultaneous typing automatically, and DocGit must never merge positions by itself). A CRDT can be added inside a working copy if live co-editing comes later.
+
+## 2. Parts
+
+```
+ Editor and views (TypeScript)        write, changes, columns, tracks, lens, room, history
+        │  changed blocks ▲ points, comparisons
+        ▼                 │
+ Core (Rust)   import · match · compare · merge · points · export      no screen, no disk
+        │
+        ▼
+ Store         objects, references, operations, working copies          knows nothing about documents
+        │
+        ▼
+ Host          SQLite, files, windows:  browser worker │ Mac │ Windows, Linux
+```
+
+The core is a set of pure functions over immutable inputs. Given the same commits, it returns the same result on every platform. In the browser the core and SQLite run in one worker, so the page stays responsive.
+
+## 3. What a project file contains
+
+### Tables
+
+```sql
+object    (id BLOB PRIMARY KEY, kind TEXT, size INTEGER, data BLOB)   -- Git encoding, zlib
+ref       (name TEXT PRIMARY KEY, target BLOB)                        -- branches, tags, side references
+operation (id INTEGER PRIMARY KEY, time TEXT, kind TEXT, who TEXT)    -- one row per action of the user
+ref_log   (operation INTEGER, name TEXT, before BLOB, after BLOB)
+working   (branch TEXT, path TEXT, data BLOB, PRIMARY KEY (branch, path))  -- edits not committed yet
+excluded  (branch TEXT, item TEXT, PRIMARY KEY (branch, item))        -- left out of the next commit
+cache     (key TEXT PRIMARY KEY, value BLOB)                          -- can always be deleted
+```
+
+`object` is a normal rowid table: the same data took twice the space in a `WITHOUT ROWID` table. The file carries an application ID and a schema version. A newer version than the app knows opens read-only or is refused, and is never rewritten.
+
+### The tree of a commit
+
+```
+docgit.json               format version, language, title
+outline                   section IDs, in order
+sections/<id>             heading, level, block IDs in order
+blocks/<xx>/<id>          one block. xx is the first two characters of its ID
+points/<id>.<facet>/      point.json, base, alt/<source>
+decisions/<id>.<facet>    state, source, words, who, when, reason
+positions/<id>.<facet>    on a source’s branch only: what this source asks for
+threads/<id>              one discussion
+assets/<hash>             images
+import/                   on an import commit only: record.json and the original file
+```
+
+**A block** is UTF-8 text: a JSON line with its kind, style and properties, then its content with inline marks. Keys are sorted, line ends are LF, and the user’s characters are kept exactly, without Unicode normalization. The same block always gives the same hash.
+
+**Moving an article** rewrites `outline` and nothing else. The article’s own files do not change, so an ordinary Git client shows one moved line and not a rewritten article.
+
+**Folders by ID prefix matter.** On the PRD’s large fixture, with 500 commits, one flat folder of blocks gives a 144 MB project. Prefix folders give 18 MB. No packing step is planned for V1.
+
+### Commits
+
+An ordinary Git commit. The author is the source of the text, the committer is the person who recorded it, and the message is theirs. Email fields stay empty. Trailers carry what DocGit needs to know:
+
+```
+DocGit-Kind: import | session | take-in | pick | restore
+DocGit-Taken: <commit>          one line for each source commit taken in
+DocGit-Picked: <commit> <block> for a single change
+```
+
+### Side references
+
+Two things must not travel with the text, so they are not in its tree:
+
+- `refs/docgit/private` holds private notes, with a history of their own. An exported project can leave them out **without changing one commit hash**. In the main tree, removing them would change every commit.
+- `refs/docgit/exports` holds a receipt for each exported file: the commit, the options, the hash of the file, and the text exactly as it was written, block by block. Imports depend on it.
+
+## 4. Points, positions and decisions
+
+| Term | Meaning |
+|---|---|
+| Facet | What can differ in a block: `text`, `presence`, `place` or `style` |
+| Position | What one source asks for, for one facet of one block. Stored on the source’s branch |
+| Point | One facet of one block where at least one source asks for something other than the starting text. Holds the starting text and every alternative |
+| Decision | The words kept, as content and not as a reference to a source |
+
+**One point per block and facet.** Two parties who rewrite overlapping words are never mispaired, because each full wording is stored and the interface marks the words that differ. The cost is that two separate disputes in one long paragraph are settled together. The user can split the paragraph. Smaller points can come later without changing old commits.
+
+**While a point is open or parked,** the file in `blocks/` holds the starting text, and the point holds the alternatives. Once a wording is proposed or settled, `blocks/` holds that wording. A commit is therefore complete by itself: a branch started from session 1 has the positions of session 1.
+
+**States.** Open, proposed, parked or settled. “Provisionally agreed” and “Approved” are two labels for *settled*, one for negotiations and one for assembled documents. The model is the same.
+
+**Several alternatives can be kept.** For additions at the same place, a decision holds an ordered list. Contributions to a plan often complete each other.
+
+**Rules that never bend**
+
+1. Importing, comparing and taking in never create, change or remove a decision. Only an action by a person does. Merging a working branch carries its decisions over unchanged. Code that has no reason to write a decision does not receive the means to.
+2. A decision holds its own words. When its source asks for something else later, the decision stays and is flagged.
+3. An alternative disappears only when its own source withdraws it.
+4. Taking sources in gives the same result in any order.
+
+## 5. Importing documents
+
+An import never changes the working text. It creates a commit on the source’s branch. Taking that commit in is a second action.
+
+```
+receive → keep the original → read → find the source and starting version → match blocks
+        → find what was touched → review → commit on the source’s branch        (later) → take in
+```
+
+Everything up to **commit** is a draft. Cancelling leaves no trace, and the final step is one transaction.
+
+### Four kinds of import
+
+| Kind | Example | Result |
+|---|---|---|
+| Returned copy | The Council sends back the text with its changes | One commit on `council` |
+| Separate contribution | The transport department writes its own chapter | Two commits: the document as received, then the same passages placed in the outline |
+| Several versions | `v1.docx`, `v2.docx`, `v3-FINAL.docx` | One commit for each file, in an order the user confirms |
+| First document | The text that starts the project | The first commit on `main` |
+
+DocGit suggests the kind. The user can change it. A file already imported is recognized by its hash and not imported twice.
+
+### Finding the starting version
+
+Evidence is tried in this order, and the reason is shown:
+
+1. The file is identical to an exported file. Then it brings no change.
+2. With its tracked changes rejected, its text is that of an export. This is near certain.
+3. Its blocks match one export better than all others.
+4. Two exports match equally well, or none does well enough. The user chooses. The commit button stays off until they do.
+
+Reading is compared with the *text in the receipt*, read back by the same reader. Differences caused by Word or Writer saving the file therefore disappear, because both sides went through the same path.
+
+### What did the author touch?
+
+A returned file contains the whole text, but its author only speaks for the passages they changed.
+
+```
+touched   = blocks where the returned text differs from the text that was sent
+positions = the source’s earlier positions, replaced for the touched blocks only
+```
+
+Suppose the Council had asked for 45 days. It receives the session 2 text, which says “[30] [45] [60] days”, and changes something else. A plain comparison with the Council’s last file reports the brackets as a new demand. Compared with what was sent, there is one change, and the Council still asks for 45.
+
+- **Untouched is not agreement.** The position is unchanged, and the record says the passage was left as sent.
+- **Restoring the original wording is a withdrawal,** and is recorded as one.
+- **Brackets still present in a touched passage** are not guessed at. The passage waits for an answer.
+- **Changes the author did not mark** are found by comparing the file, with its tracked changes rejected, with the text sent. They are flagged in the review.
+
+### Parents of an import commit
+
+The first parent is the source’s previous commit. The second is the version the file started from, unless it is already an ancestor. The history then shows what the author had in front of them.
+
+Git’s merge base is not used to work out positions. A file based on session 1 that arrives after session 2 gives Git **two** equally good common ancestors. The recorded starting version leaves no doubt.
+
+### Matching blocks
+
+Blocks of a file have no IDs, so they are matched with the version it started from:
+
+1. Identical blocks that occur once on each side.
+2. Between those anchors, blocks in the same order that are similar enough.
+3. Among the rest, similar blocks elsewhere. These are moves.
+4. Duplicates and weak matches are ambiguous. They are listed for the user, and each gets a new ID if left unanswered.
+
+A wrong match found later is corrected by a new commit that says two IDs are the same block. Old commits are not rewritten.
+
+For a separate contribution, headings and content suggest a chapter for each passage. A passage already in the text, word for word, is recognized. The user confirms the others or leaves them out. What is left out stays in the original file.
+
+### The record
+
+`import/record.json` keeps the file name, its hash, the declared source and date, who imported it, the starting version and the reason for it, the reader’s version, the matches a person made, the unmarked changes, and everything that could not be read. The original file sits beside it, byte for byte.
+
+## 6. Taking in, merging and picking
+
+**Taking in a source** updates its alternatives from `positions/`, creates or closes points, and leaves decisions alone. The commit has the source’s commit as an extra parent, whatever is accepted afterwards.
+
+**Merging a working branch,** such as `chair-idea`, is a three-way merge for each block and facet against the common ancestor:
+
+| Case | Result |
+|---|---|
+| Only one side changed | Take it |
+| Both made the same change | Take it once, keep both origins |
+| Both changed it differently | An open point with both |
+| One deleted, one edited | An open point where one alternative is “no text” |
+| One moved, one edited | Both apply: they are different facets |
+| Both have points on the block | Join the alternatives. For one source, the later commit on its branch wins |
+| Different decisions | The point opens again. Both decisions are listed |
+| Several common ancestors that disagree on this block | An open point. No attempt to build a virtual ancestor |
+
+**Picking** copies one block from another commit and records where it came from. It adds no parent.
+
+## 7. Comparing words
+
+The comparison works on tokens: words, numbers with their separators and signs, punctuation, and spaces that carry meaning. Punctuation is a token of its own. Without that, adding “, social housing first” also marks the word before the comma as changed.
+
+Words are split by the Unicode rules (UAX #29), with exceptions for French elisions and for numbers such as `1 145 000`, `1,145,000` and `n° 12`. Changes separated only by a space or a very common word are joined, so a rewritten phrase does not become confetti.
+
+To show several versions together, each is compared with the starting text. Changes that touch are grouped, and each group shows every version’s words for that passage. Changes, columns and tracks all use these groups, so they cannot disagree.
+
+Formatting is compared apart from words. Results are cached by the pair of block hashes and can always be recomputed.
+
+## 8. Working copy and commits
+
+ProseMirror holds the text being typed. Every block node carries its ID.
+
+- **IDs.** When a paragraph is split, the first part keeps the ID and the second gets a new one. When two are joined, the first ID stays. Pasted blocks always get new IDs. A plugin checks after every edit that no ID is missing or used twice.
+- **Open points** appear in the text as units that cannot be edited letter by letter. They change through a choice or a new wording.
+- **Saving.** Changed blocks go to the core in batches, are converted by one pure function, and are written to `working`. This happens within two seconds of a pause, and at least every ten seconds while typing.
+- **Undo** belongs to the editor, for each branch. Undoing an import, a merge or a branch deletion is a new operation that restores the earlier references.
+
+**Committing** builds one candidate tree from the last commit, the working copy and the exclusions. The preview, the count of open points and the commit all come from that tree. Then, in one transaction: write the objects, compare the branch with the value it had when the preview was made, move it, log the operation, and clear what was committed. If the branch has moved, nothing is written.
+
+## 9. The file on disk
+
+- **Browser.** SQLite’s official WebAssembly build with its [`opfs-sahpool` storage](https://sqlite.org/wasm/doc/trunk/persistence.md), in a worker. It needs no special server headers, which suits static hosting. It allows one connection, so one tab writes and other tabs are told so. SQLite documents a locking bug in versions before 3.54: use 3.54 or later.
+- **Desktop.** The same file, opened with a rollback journal and full synchronization to disk. Write-ahead logging is faster, but it leaves extra files beside the project and [does not work on network drives](https://www.sqlite.org/wal.html).
+- **Synced folders.** Two computers cannot safely write one file through iCloud Drive or Dropbox, and no database setting changes that. DocGit keeps one writer, notices when the file was replaced, and saves its own copy beside it.
+- **Conflicting copies** are where this model pays off. Opening a second copy adds its missing objects and shows its branches under another name. Nothing is overwritten, and the two can be compared and merged.
+- **Integrity.** Every object is checked against its hash when read. A damaged object is reported with the commits that need it.
+- **Removing a text for good** rewrites every commit that contains it, with new hashes, then updates references, decisions, receipts and logs, clears the cache and rewrites the whole file. A table links old and new identities.
+
+### Export to Git
+
+Objects are already in Git’s encoding, so export copies them. Branches, tags and hashes stay the same in a SHA-256 repository. Support is recent: [GitHub opened SHA-256 repositories as a public preview in December 2026](https://blog.github.com/changelog/2026-12-03-sha-256-git-repositories-are-now-in-public-preview/). For a host that only accepts SHA-1, export rewrites the hashes and notes each original in its commit. Exchange with a remote repository stays outside V1.
+
+## 10. Document formats
+
+Readers and writers live in the core. Each reader returns blocks, a list of what it could not represent, and two texts when the file has tracked changes: one with them accepted, one with them rejected.
+
+**DOCX and ODT are zipped XML, and most of what they hold is not text.** To avoid damaging what DocGit does not understand:
+
+1. Keep the received package. Each block remembers which part of the XML it came from.
+2. On export, start from the package of the first document or of a template the user picks. Its styles, headers and page settings are reused.
+3. A block that has not changed since that package was read is written back with its original XML. Only changed blocks are generated.
+4. A block from another file is generated with the styles of the target. Its own XML may refer to things the target does not have.
+
+Every export is read again before it is saved. If the text differs from the intended one, the export fails and the old file stays. The receipt comes from this second reading.
+
+Limits on unzipped size, XML depth and image size apply before parsing. External entities and links are never loaded.
+
+## 11. What is proven and what is not
+
+Two scripts in [docs/experiments](experiments) can be run again with Python and Git.
+
+| Claim | Status |
+|---|---|
+| Git accepts our tree layout | **Tested.** `git fsck --strict` passes on 501 commits, in SHA-256 and SHA-1 |
+| The large fixture stays small | **Tested** with synthetic text: 6,000 blocks, 500 commits of 12 edits, 18 MB |
+| Commits are fast | **Tested natively:** 2.4 ms at the 95th percentile on an M4 Pro, for storage alone. The browser and slower machines are not measured |
+| Comparing with the text sent avoids false changes | **Tested** on a model: the plain comparison reports 2 changes where 1 is real |
+| Order does not matter, agreements survive, nothing is lost | **Tested** on a model: 3,000 random cases with six sources |
+| Git’s merge base can be ambiguous here | **Tested** with Git: two ancestors for a late file |
+| The starting version can be found from content | **Partly.** 400 random files: 288 found, 112 ties, no wrong answer. Real documents will be harder |
+| Block matching on real texts, in English and French | Not tested. The highest remaining risk |
+| Word and Writer keep text stable through a save | Not tested |
+| Rust and SQLite in a browser worker, size and speed | Not tested |
+| ProseMirror with 6,000 blocks and accents | Not tested |
+
+A failure in one of the last four rows changes the plan. [Phase 00](IMPLEMENTATION_PLAN.md#phase-00-prove-the-remaining-risks) names the test and the fallback for each.

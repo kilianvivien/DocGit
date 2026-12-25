@@ -1,16 +1,18 @@
 # DocGit — Product requirements
 
-**Draft 0.3 · 25 December 2026**  
+**Draft 0.4 · 25 December 2026**  
 [Project repository](https://github.com/kilianvivien/DocGit) · Product definition only  
-Section 13 lists the decisions that need the owner’s answer. Section 14 maps requirements to releases.
+Section 13 lists the decisions, settled and open. Section 14 maps requirements to releases. The [architecture](ARCHITECTURE.md) says how it is built.
 
 ## 1. Product promise
 
-DocGit is a document editor for texts that are negotiated. Several parties propose changes to the same document, over many sessions, and one person has to produce the text they agree on. DocGit keeps every position, shows them side by side, and lets that person write the compromise live, in front of the room if needed.
+DocGit is a document editor for texts with several sources. Some are **negotiated**: parties propose changes to the same text, over many sessions, and one person has to produce the wording they agree on. Others are **assembled**: departments, experts or co-authors each send a contribution, and one person has to make a single document out of them. In both cases DocGit keeps every proposal, shows them side by side, and records what was kept and why.
 
-**The first rule: nothing is flattened.** A Word file with tracked changes holds one text and a layer of marks. Accept or reject a change and the other position is gone. Merge a third file and it becomes hard to say who asked for what, and when. DocGit keeps each party’s text, each session’s state and each decision as separate, permanent records. The document on screen is a view of them.
+The two uses share one model and one interface. In a negotiation, proposals usually compete. In an assembled document, they often complete each other, so several can be kept at the same place.
 
-This is what Git does for source code, and DocGit is built on the same model. Each party’s position is a branch. Each session ends in a commit. A compromise is a merge that can stay open for weeks. The user needs no command line and no previous knowledge of Git.
+**The first rule: nothing is flattened.** A Word file with tracked changes holds one text and a layer of marks. Accept or reject a change and the other position is gone. Merge a third file and it becomes hard to say who asked for what, and when. DocGit keeps each source’s text, each session’s state and each decision as separate, permanent records. The document on screen is a view of them.
+
+This is what Git does for source code, and DocGit is built on the same model. Each source has a branch. A received file is a commit on it. A compromise is a merge that can stay open for weeks. The user needs no command line and no previous knowledge of Git.
 
 The defining question is **“Who asked for what, what have we settled, and what did this say last time?”** A good answer includes the words, their place, the party, the session and the reason.
 
@@ -20,11 +22,12 @@ Writing should still feel as simple as opening a page. Comparison is one click a
 
 - Support DOCX, Markdown and LibreOffice Writer documents, with explicit limits on fidelity.
 - Build changes and saving on Git’s model: branches, commits, merges and content-addressed storage. Allow a commit while points are still open.
-- Offer three forms of comparison over the same changes: traditional tracked changes, a table with one column per position, and a visual view.
+- Import documents as history: returned copies, separate contributions and series of old versions. Never change the working text by importing.
+- Offer three forms of comparison over the same changes: traditional tracked changes, a table with one column per source, and tracks that show the whole text at once.
 - Support drafting live in front of an audience. The room sees only what the operator chooses to show.
 - Start with a web prototype, then build the macOS app, then Windows and Linux. Set the visual quality bar on macOS, with Apple’s Liquid Glass design.
 - Ship English and French together from the first user-facing build. Early macOS builds are distributed without an Apple Developer membership, with first-launch instructions.
-- Keep typing responsive and memory use low. Evaluate Rust for the shared engine and WebAssembly for the browser.
+- Keep typing responsive and memory use low. Use one shared engine in the browser and on desktop.
 - Keep future AI features optional. All core workflows must work without a model.
 
 The milestones, format boundaries, interface terminology and numerical targets below are proposals for validation. **V1** means the first full desktop release. The smaller releases before it are described in section 12.
@@ -40,16 +43,17 @@ Word processors can already track edits and compare two files. They serve one re
 | Negotiation secretary or legal drafter | Keeps the master text of an agreement across many sessions and delegations | Knows the state of every clause, updates it during the meeting and circulates an exact record the same day |
 | Chair or facilitator | Looks for landing zones and proposes compromise wording, often live | Sees all positions on a clause at once, tries a wording privately, then shows it to the room |
 | Delegation | Sends amendments and revised mandates as ordinary files | Finds its position recorded word for word, and sees what changed since the last session |
+| Coordinator of a joint document | Assembles a plan, report or policy from contributions by several departments | Sees which chapter each contribution touches, combines them, and can say where any sentence comes from |
 | Document owner | Receives several edited copies of a proposal or contract | Incorporates selected changes without losing the agreed wording or overwriting another review |
 | Reviewer | Needs to explain a change to one sentence or table value | Can return to that exact passage and see how the owner decided |
 | Long-form author | Wants to try a different structure for a report or manuscript | Can work on two branches, compare them and keep only the useful parts |
 | Occasional recipient | Wants to understand a revision without setting up software | Can read a clean file or a self-contained comparison report |
 
-**Initial focus.** Negotiated texts in public administrations and international organisations, with one person or secretariat holding the authoritative project. The same model serves a contract with two reviewers. Other contributors can use their existing editors and exchange ordinary files. A project can hold any number of positions. A comparison shows the base, the compromise and the positions the user picks. The first releases are designed and tested for two positions at a time, with a target of six by V1. Live co-editing, user accounts, hosted repositories, permissions administration, Git remote operations, spreadsheets, slides and professional page layout are outside V1.
+**Initial focus.** Negotiated and jointly written texts in public administrations and international organisations, with one person or secretariat holding the authoritative project. The same model serves a contract with two reviewers. Other contributors can use their existing editors and exchange ordinary files. A project can hold any number of sources. A comparison shows the starting text, the working text and the sources the user picks. The first releases are tested with two sources at a time, with a target of six by V1. Live co-editing, user accounts, hosted repositories, permissions administration, Git remote operations, spreadsheets, slides and professional page layout are outside V1.
 
 ### Reference scenario: a negotiation over three sessions
 
-The interface mockups use this scenario. All names are fictional.
+The [interface mockup](mockups/final.html) uses this scenario and the third one. All names are fictional.
 
 1. A secretariat circulates a *Draft Agreement on Shared Monitoring of the River Marel*. It is the first commit on `main`, tagged `proposal`.
 2. The Council returns a DOCX mandate and the Assembly an ODT file with amendments. Each is imported on its own branch from `proposal`. Files and authors are kept.
@@ -67,12 +71,24 @@ Repeat it with a delegation that withdraws a concession, a file based on the wro
 A bilingual team agrees on a 30-day payment term in a DOCX proposal. The owner commits it, tags it `sent`, and sends the file to two reviewers. One reviewer moves the payment clause and changes 30 to 45. Another changes 30 to 60 and corrects a price in a table. A comment asks whether the term means calendar days.
 
 1. The owner imports each returned file on its own branch, starting from `sent`. DocGit retains both originals and asks for the base if it cannot establish one.
-2. The columns show the price correction with its row and column heading. The visual view shows where the clause went. Tracked changes isolate the changed numbers.
+2. The columns show the price correction with its row and column heading. The tracks show where the clause went. Tracked changes isolate the changed numbers.
 3. The owner accepts the price and the move. DocGit surfaces the conflicting terms together with the original 30. It never silently chooses the most recent file.
 4. The owner writes “45 calendar days”, resolves the comment and commits the merge. The history records both sources and the custom decision.
 5. The owner exports a clean DOCX and a French comparison report. The recipient sees the approved text without internal notes. The owner can still open `sent` and inspect the discussion.
 
-Both scenarios are V1 release tests. Repeat this one with a deleted anchor, an ambiguous duplicate clause and a restart halfway through review.
+Repeat this one with a deleted anchor, an ambiguous duplicate clause and a restart halfway through review.
+
+### Third scenario: a plan assembled from five contributions
+
+1. A steering group writes the outline of a *Regional Climate Plan*. It is the first commit.
+2. Transport, Housing, Energy, Finance and Nature each send a file. Some edited the outline. Others wrote a chapter of their own, with different headings. Each passage of a separate chapter is placed in the outline, and the coordinator confirms the places DocGit suggests.
+3. The coordinator takes all five in. The tracks show at a glance that everyone wrote about buildings and energy, and that one chapter has a single source.
+4. Three departments each added a sentence on solar power. The coordinator keeps all three, in order. On the number of homes to renovate, the three figures compete, and the point stays open.
+5. Housing sends new figures. Only the points it touched change. The approved text on school yards stays.
+6. A two-page version for the press is written on its own branch.
+7. The final document goes out with a table that names the source of each passage.
+
+The three scenarios are V1 release tests.
 
 ## 3. The writing experience
 
@@ -84,7 +100,7 @@ Open directly into the last workspace or a short welcome screen with **New**, **
 |---|---|
 | Document window | Centered readable column, generous margins, system typography for controls, document fonts for content, compact title bar with branch name and state |
 | Toolbar | Styles, common emphasis, insert, comment and review. Put infrequent commands in menus and a searchable command palette |
-| Left sidebar | Hidden on first write. Switch between outline, branches and history |
+| Left sidebar | Projects, working branches, received texts and the outline with its open points. Hiding it leaves only the page, with a few floating controls |
 | Right inspector | Opens for a selected comment, change or formatting detail. Closing it restores the writing width and caret |
 | Comparison | Names the branches or commits compared, shows filters and the points still open, and offers a single view switcher |
 | Focus mode | Hides sidebars and nonessential controls. Escape restores the prior layout |
@@ -101,24 +117,25 @@ Use platform conventions for menus, shortcuts, window management, file dialogs, 
 
 ### Interface direction
 
-Four clickable studies in [docs/mockups](mockups/index.html) run the negotiation scenario in English and French, in light and dark. Each is a complete package with the same six views: writing, tracked changes, columns, a visual comparison, the room screen and history.
+Decided on 25 December 2026 ([decision record](decisions/0001-interface-direction.md)). The [final mockup](mockups/final.html) shows it with a negotiation and an assembled document, in English and French, in light and dark. The [four earlier studies](mockups/index.html) are kept for reference.
 
-| Direction | Organising idea | Visual comparison |
-|---|---|---|
-| A. Folio | A document window with a sidebar, close to what people know | **Flow.** Bands run from each position into the compromise. Moves cross |
-| B. Lens | Only the page, with floating glass controls | **Lens.** A sheet of glass slides over the text and shows another version in the same place |
-| C. Tracks | An editing suite. The whole text runs left to right, one track per party | **Score.** The versions of a clause are set word under word above the tracks |
-| D. Positions | The negotiation comes before the page | **Positions.** Numbers sit on a line, to scale, with the previous session’s position shown. Wording is a plain choice, with no scale |
-
-The choice is open (decision D1). The visual views are not exclusive, and a mix is possible.
+| Part | Behavior |
+|---|---|
+| Window | A document window with a sidebar. **Hiding the sidebar gives the writing screen:** the page alone, the branch name and Commit at the top, the views at the bottom. It works in every view |
+| Views | Write, Changes, Columns, Tracks. The room screen and the history sit apart, because they are places and not ways to read the text |
+| Changes | Notes in the margin when the sidebar is shown. One card under the passage when it is hidden |
+| Columns | The main working view. A point is settled in its own row. Nothing floats over the text |
+| Tracks | The whole text from left to right, one track per source and one for the result. The selected point is shown above, word under word |
+| Lens | A tool on the writing page. It shows one whole article as another source wrote it, in the same place. No color effect, no movement of its own |
+| Sources | Each has a letter and a color, used everywhere |
 
 **Liquid Glass.** Follow [Apple’s guidance](https://developer.apple.com/design/human-interface-guidelines/materials): glass belongs to the controls that float above the document, never to the document itself, and glass is not stacked on glass. Respect the system setting for how clear or tinted glass is, and the Reduce Transparency and Increase Contrast settings. Browsers can only approximate the material, so the web prototype sets layout and behavior, and the Mac app sets the final look.
 
 ### Working in a session
 
-- **Prepare.** Import returned files as branches. Show what each party changed since its own last file, not only since the proposal.
+- **Prepare.** Import the files received and take them in. Show what each source changed since its own last file, not only since the starting text.
 - **Draft.** Text typed during a session is tracked against the last commit even when nobody turns tracking on. A session panel lists what was settled, edited and parked, and what remains open.
-- **Settle in two steps.** Choosing or writing a wording makes it *proposed*. **Record agreement** makes it *provisionally agreed*, with an optional reason or condition. A point can also be parked, with what it is waiting for. Everything short of agreement stays in square brackets.
+- **Settle in two steps.** Choosing or writing a wording makes it *proposed*. **Record agreement** makes it *provisionally agreed*, with an optional reason or condition. In an assembled document the same step is called **Approve**. A point can also be parked, with what it is waiting for. Everything short of that stays in square brackets. When several sources add text at the same place, several can be kept, in a chosen order.
 - **Never infer consent.** Two parties asking for the same number is a match, not an agreement. A party that changed nothing has proposed no change, and may still object. DocGit says exactly that, and only a person records an agreement.
 - **Keep what was agreed.** An agreement stores the exact words accepted and the commit they came from. When the party later sends something else, the agreement stands, the difference is shown, and a person decides whether to reopen the point. Reopening keeps the earlier record.
 - **Show the room.** The room screen is a separate window for a second display. It shows one clause in large type, its status and the positions chosen for display. It is a published copy: the operator prepares in private, sees a preview, and nothing changes in the room until they choose **Show this to the room**. Private notes and file names are never part of it. Showing a wording does not record an agreement.
@@ -153,6 +170,7 @@ DocGit uses Git’s words where they carry the idea, and explains each one in pl
 
 | Concept | In DocGit | Example |
 |---|---|---|
+| Source | A party or contributor whose files are received. Each has a branch | Council, Transport |
 | Project | The repository: one document with all its branches, commits, imported files, discussions and settings | The River Marel agreement |
 | Working copy | The text as it stands now on a branch. Saved continuously, not yet committed | Session 3 while it is running |
 | Commit | A permanent, complete snapshot with author, date, message and parents. Created on purpose | “Session 2” |
@@ -169,7 +187,7 @@ DocGit uses Git’s words where they carry the idea, and explains each one in pl
 1. **Saving and committing are separate.** The working copy is written within two seconds of a pause and at least every ten seconds during typing. **Save** makes sure it is written. **Commit** adds it to history. Nothing ever depends on the user remembering to commit.
 2. **Choose what goes into a commit.** By default a commit takes every change. The user can leave some out, clause by clause, as with Git’s staging area. The list, the count of open points and the commit are built from the same candidate snapshot, so the preview is always what is saved. Private attempts that were not chosen never enter a commit.
 3. **Each branch keeps its own working copy.** Switching branches never loses, mixes or blocks uncommitted work. Two branches can be open side by side, like Git worktrees. A second window on the same branch follows the first or is read-only.
-4. **An imported file is a commit.** It goes on the party’s branch, with the original bytes, the declared author and the person who imported it. The base is the commit the party received. Import changes only that branch. Taking the new positions into the compromise is a merge, recorded as one (see Merging).
+4. **An imported file is a commit.** It goes on the source’s branch, with the original bytes, the declared author and the person who imported it. It records the version the file started from. Import changes only that branch. Taking the new text in is a second action, recorded as a merge (see Importing and Merging).
 5. **Commits never change.** Restoring an old state or undoing a merge adds a new commit. V1 offers no rebase, no forced update and no editing of past commits. The one exception is a deliberate, permanent removal of sensitive text (section 10).
 6. **Take one change from another branch** without merging the rest, as with cherry-pick. Its origin is kept.
 7. **Ask any sentence where it comes from.** Select words to see the commit, party and session that introduced them, who recorded the agreement, the reason, and the alternatives at the time, as with blame. Show only commits the current text descends from. List the same clause on other branches separately, marked as not part of this text.
@@ -179,13 +197,15 @@ DocGit uses Git’s words where they carry the idea, and explains each one in pl
 
 ### How it is stored
 
+This is a summary. The [architecture](ARCHITECTURE.md) gives the format, the rules and the measurements behind them.
+
 The project database follows Git’s object model, because it already solves the hard parts: identical content is stored once, history cannot be altered unnoticed, and a branch costs almost nothing.
 
 - **Objects are named by the hash of their content.** A *blob* holds a block of the document, an image or an original file. A *tree* lists the blocks of a section or of the document, with stable block identities and their order. A *commit* names one tree, its parents, author, committer, date and message.
 - **Unchanged parts are shared.** Changing one clause in a 400-page text writes a new block, the trees above it and a commit. Everything else is reused.
 - **Branches and tags are pointers.** They live in a small table of references with a log of every movement.
 - **The working copy and the selection for the next commit** are stored beside the objects and written often.
-- **Similar objects are packed** as differences from time to time. Objects that nothing refers to are removed only after the recovery period.
+- **A project is one file.** On a synthetic 150,000-word text with 500 commits it takes 18 MB, so V1 needs no packing. Objects that nothing refers to are removed only after the recovery period.
 - **Reading checks the hash,** so damage is detected and reported.
 
 DocGit departs from Git in three places, on purpose:
@@ -196,16 +216,38 @@ DocGit departs from Git in three places, on purpose:
 | A conflict blocks the commit | A conflict becomes an open point and is committed with its alternatives | A session must be able to close with points unresolved |
 | Treats a move as a deletion and an insertion | Gives each block a stable identity | Articles are moved and renumbered all the time |
 
-Comments, private notes and decisions are versioned in the same way, in trees of their own. A decision names the objects it chose by hash, never just “the Council’s text”. Private notes stay out of every export and out of the room screen.
+Comments and decisions are versioned with the text. A decision holds the words it kept, never just “the Council’s text”. Private notes have a separate history, so a project can be shared without them and keep the same commits. They stay out of every export and out of the room screen.
 
-Use Git’s own encoding for blobs, trees and commits if prototypes show no serious cost, so a project can be exported to an ordinary Git repository without loss. Decision D5 covers the container. Working with remote repositories stays outside V1.
+Objects use Git’s own encoding, so a project can be exported to an ordinary Git repository with the same commits. Working with remote repositories stays outside V1.
 
 - **Stay safe in synced folders.** People will put projects in iCloud Drive, OneDrive, Dropbox or a network share. Allow one writer at a time and detect a copy changed elsewhere. When a sync conflict creates a second copy, treat it as another branch, open both for comparison and never merge silently.
 - **Keep projects portable.** Provide a documented backup and restore path including embedded assets. Before a storage upgrade, preserve a recoverable copy. A newer unsupported project opens safely or produces a clear compatibility message.
 
+### Importing
+
+Import is how most text enters DocGit, so it is part of the history model and not a file command.
+
+| What arrives | What DocGit does |
+|---|---|
+| A returned copy of the document | Finds the version it started from, lists what the author changed, commits it on the source’s branch |
+| A contribution written separately | Keeps it as received, then places each passage in the document. The user confirms the places |
+| Several versions of one document | Makes one commit per file, in an order the user confirms. Dates found in files are shown as claims |
+| The first document | Starts the project |
+
+1. **The original is kept,** byte for byte, whatever DocGit manages to read.
+2. **A returned file speaks only for what its author touched.** It is compared with the exact text that was sent. A passage left as it was sent is not a new demand, not a withdrawal and not an agreement.
+3. **Changes the author did not mark are flagged.** A file with tracked changes can also contain silent ones.
+4. **The starting version is shown with its evidence.** When two versions are equally likely, the user chooses before the import can go on.
+5. **Nothing is guessed.** Duplicate clauses, uncertain matches and passages that still hold brackets are listed for an answer.
+6. **Importing the same file twice** adds nothing. Importing an unchanged file reports that nothing changed.
+7. **An import is all or nothing,** can be cancelled at any moment, and can be undone afterwards.
+8. **Several files can wait in a list,** and be handled one by one.
+
+**Acceptance.** Export a text with open points, save it in Word and in Writer without editing, and import it: zero changes. Change one clause with tracking on and another with tracking off: two changes, one flagged. Import a file based on session 1 after session 2: no agreement moves, and no change is reported that the author did not make.
+
 ### Merging
 
-Compare each branch to the common ancestor found in the commit graph. Show every difference as a point, with a preview of the result. A merge can take in more than one branch at once.
+A source is taken in from the positions recorded at import. A working branch, such as an idea to try, is compared with the common ancestor in the commit graph. Show every difference as a point, with a preview of the result. A merge can take in more than one branch at once, and the order never changes the result.
 
 Three ways of using a party’s text are recorded differently, and shown differently in the history:
 
@@ -217,7 +259,7 @@ Three ways of using a party’s text are recorded differently, and shown differe
 
 Independent changes can be accepted together after a preview of the exact scope. For unrelated files, offer a two-way comparison and manual selection. Never infer a common ancestor solely from filenames or timestamps.
 
-A returned file rarely says which version it came from. DocGit may suggest a base by comparing its content with recorded exports. Show why it was suggested and let the owner confirm or choose another version. Do not add a hidden identifier to exported files for this purpose.
+A returned file rarely says which version it came from. DocGit compares it with recorded exports. Do not add a hidden identifier to exported files for this purpose.
 
 | Situation | Expected outcome |
 |---|---|
@@ -226,6 +268,7 @@ A returned file rarely says which version it came from. DocGit may suggest a bas
 | Different replacements of the same words | Record an open point with the base and every alternative. Offer an editable result |
 | Delete versus edit, or removed row versus changed cell | Require a decision with the deleted context visible |
 | Two parties rewrite overlapping words in different places or number | Group the changes that touch, and show each party’s full wording for that passage. Never pair them by order of appearance |
+| Several sources add text at the same place | One point. Any number of the additions can be kept, in a chosen order |
 | One side deletes, the other keeps | Show “no text” as an alternative of its own |
 | Move plus edit | Apply the edit at the new location only if identity is unambiguous. Otherwise request review |
 | Target branch changed during review | Keep decisions against pinned inputs, flag stale results and require revalidation before applying |
@@ -253,7 +296,7 @@ Every release offers all three, on the same set of changes and with the same sel
 
 1. **Tracked changes.** The convention people know. Insertions underlined, deletions struck, one color and one shape per party, moves linked at both ends. A clause changed by two parties shows both in place.
 2. **Columns.** The four-column table used in EU trilogues, generated from the branches: proposal, one column per position, compromise. [Council documents](https://data.consilium.europa.eu/doc/document/ST-8538-2025-INIT/EN/pdf) show the convention. Each row is a clause with a number that never changes, even when articles move. Cells mark the differences from the proposal, and an unchanged cell says so instead of repeating the text. Rows can be limited to points not agreed, to one article or to positions that changed. An empty cell reads “as proposed” or “no change proposed”, never “no objection”. The last column is editable. Columns can be added, hidden and reordered. Export to DOCX in landscape is required, because delegations will ask for it.
-3. **Visual.** Shows what the other two hide: where text moved, where proposals pile up, how far apart the parties are and whether they are converging. The four mockups each propose one.
+3. **Tracks.** Shows what the other two hide: the whole text at once, where proposals pile up, which chapters have a single source, what is still open and where text would move. The selected point is shown above the tracks, with the versions of its clause word under word. Zoom keeps it readable on long texts. The lens on the writing page completes it for reading one source in place.
 
 Everything can also be compared over time: any commit with any other, a party’s position with its previous one, or today’s text with the last session.
 
@@ -264,7 +307,7 @@ Everything can also be compared over time: any commit with any other, a party’
 | Inline markup | What exactly changed in this sentence? | Underline insertions, strike deletions, mark formatting separately and link both ends of a move. Expand a replacement to character detail |
 | Side by side | How does the new wording read in context? | Align corresponding blocks, leave space for missing blocks, synchronize scrolling by section and allow independent scrolling |
 | Change table | Which changes need a decision? | One row per logical change with section path, type, before, after, author, discussion and status. Sort, filter, expand context and jump to text |
-| Visual overview | Where was the document reorganized? | Show two vertical section maps with sizes proportional to content, change density, and connectors for moves on selection. Select a region to zoom into its changes |
+| Tracks | Where do the changes fall, and who made them? | Show the sections in reading order, with widths proportional to their length, one track per source and an arrow for moves. Zoom, and select a change to see its words |
 | Page comparison | Did the layout change? | Show paired page thumbnails and aligned rendered pages with a draggable divider or overlay. Highlight changed regions and distinguish reflow from content edits |
 
 The overview must be useful even for Markdown without pages. Page comparison uses the same DocGit rendering settings on both sides, reports font substitutions and identifies unmatched pages. A paragraph flowing onto a new page must not become a deletion and insertion. Page highlighting navigates to underlying changes when available. Pure rendering differences carry no text acceptance action.
@@ -332,12 +375,19 @@ English and French are release requirements for every public surface from the we
 | Commit (noun), commit (verb) | Commit, valider |
 | Merge | Fusionner |
 | Working copy | Copie de travail |
+| Source | Source |
+| Import documents | Importer des documents |
+| Started from | Version de départ |
+| Take in | Intégrer |
 | Open point | Point ouvert |
 | Proposed | Proposé |
 | Parked | Réservé |
 | Provisionally agreed | Accord provisoire |
 | Record agreement | Acter l’accord |
+| Approve, approved | Approuver, approuvé |
 | Columns | Colonnes |
+| Tracks | Pistes |
+| Lens | Loupe |
 | Track changes | Suivi des modifications |
 | Compromise | Compromis |
 | Show this to the room | Projeter en salle |
@@ -371,7 +421,7 @@ V1 includes both, with the same project format, comparison results and offline u
 
 ## 10. Performance, reliability and technical direction
 
-Favor a shared Rust core for document structure, history, anchoring, comparison and merge, compiled to WebAssembly for the web where practical. Validate the choice with actual multilingual files. The web prototype needs the web build first, so start there. Defer the desktop shell until after it. The shell decision weighs reuse of the web interface against real Liquid Glass: a web view can sit on native glass, but controls drawn inside the page only imitate it. Compare a web view shell with a native Swift interface over the same core.
+The [architecture](ARCHITECTURE.md) sets the technical choices: a shared Rust core for structure, history, import, comparison and merge, compiled to WebAssembly for the web, over one SQLite file per project. Validate it with actual multilingual files. The web prototype needs the web build first, so start there. Defer the desktop shell until after it. The shell decision weighs reuse of the web interface against real Liquid Glass: a web view can sit on native glass, but controls drawn inside the page only imitate it. Compare a web view shell with a native Swift interface over the same core.
 
 Keep expensive parsing, comparison and pagination away from typing. Render visible content first, reuse unchanged data across branches and load history on demand. A long comparison must be cancellable without losing a review. Bound memory growth from decoded images and old snapshots.
 
@@ -400,7 +450,7 @@ Treat budgets as hypotheses until measured. The memory targets are the least cer
 - Treat files as untrusted. Bound decompression and resource use, block active content and external resource loading by default, and keep exported reports free of executable document content.
 - Exercise interrupted writes, full disks, corrupted projects, missing assets and forced termination. Recover the most recent durable state and clearly identify anything that could not be restored.
 - Projects are not encrypted by DocGit in V1. Say so in the help and point to the operating system’s disk encryption. Any update check is optional and sends no document or project information.
-- Explain that history may retain deleted or sensitive material. Provide a clean copy workflow and a way to inspect what will leave the project. A person must also be able to remove a text from history for good. This is one operation, all or nothing. It covers commits, working copies, original files, packed objects, the reference log, recovery copies and search indexes. Every later commit gets a new identity, so branches, tags and decisions that point to them are rewritten too, and a table of old and new identities is kept without the removed text. Show what will change first. Keep a visible record that something was removed, and say that exported files, backups and copies elsewhere are not affected.
+- Explain that history may retain deleted or sensitive material. Provide a clean copy workflow and a way to inspect what will leave the project. A person must also be able to remove a text from history for good. This is one operation, all or nothing. It covers commits, working copies, original files, the reference log, recovery copies and search indexes. Every later commit gets a new identity, so branches, tags and decisions that point to them are rewritten too, and a table of old and new identities is kept without the removed text. Show what will change first. Keep a visible record that something was removed, and say that exported files, backups and copies elsewhere are not affected.
 
 ## 11. Optional AI after V1
 
@@ -412,10 +462,10 @@ Support separately enabled local models and remote APIs. Before remote use, show
 
 | Milestone | Required outcome | Exit test |
 |---|---|---|
-| Feasibility | Validate storage on Git’s object model, stable block identities, comparison quality on real public texts, DOCX fidelity and speed in the browser. Test the leading directions with six positions and 200 points, then choose one | Publish a fixture scorecard, measured budgets and unsupported cases. Five people, including a secretary, a chair and a delegate, complete the session task on a clickable mockup without coaching |
-| Web prototype | Deployed on Vercel, bilingual. Writing, branches, commits, merge with open points, the three forms of comparison, room screen. DOCX and Markdown import, DOCX and column table export within a declared subset | A tester who drafts for a living runs a mock session with two delegations, commits with open points, and resumes the next day |
+| Feasibility | Validate block matching and comparison on real public texts, an unchanged round trip through Word and Writer, DOCX fidelity, and the core’s speed in the browser. Test the chosen interface with six sources and 200 points | Publish a fixture scorecard, measured budgets and unsupported cases. Five people, including a secretary, a chair and a delegate, complete the session task on a clickable mockup without coaching |
+| Web prototype | Deployed on Vercel, bilingual. Writing, branches, commits, import of returned copies and separate contributions, merge with open points, the three forms of comparison, room screen. DOCX and Markdown import, DOCX and column table export within a declared subset | A tester who drafts for a living runs a mock session with two delegations, commits with open points, and resumes the next day. Another assembles a short plan from three files |
 | Mac preview | The same scope as a Mac app, with native glass, second display and local projects | The same session runs offline on a projector. Projects move from the web prototype without loss |
-| Review beta | ODT, comments and tracked exchange, up to six positions, reports, portable projects, Windows and Linux previews | Both scenarios pass in both languages |
+| Review beta | ODT, comments and tracked exchange, up to six positions, reports, portable projects, Windows and Linux previews | The three scenarios pass in both languages |
 | V1 | Complete desktop scope, accessible review, format matrix and performance checks | All release gates pass on declared platforms. Publish known limitations in both languages |
 | Later | Shared projects and live collaboration, exchange with Git repositories, additional formats, optional AI | Prioritize using observed review failures and demand |
 
@@ -430,7 +480,7 @@ Use moderated tests with at least five English-speaking and five French-speaking
 - During a mock session, an operator puts a new wording on the room screen within 20 seconds, with nothing private shown.
 - At least four of five in each language find a changed amount in a 30,000-word document within 60 seconds and identify its prior value.
 - Every participant can tell which version will be exported and whether internal comments are included before confirming.
-- Automated fixtures show zero silent anchor misplacements, zero lost commits after interruption and zero undisclosed content loss.
+- Automated fixtures show zero silent anchor misplacements, zero lost commits after interruption, zero changes attributed to a source that did not make them and zero undisclosed content loss.
 - Reviewers can account for every seeded substantive edit, including changed numbers, moved clauses and deleted rows. Record missed changes separately from extra or incorrectly grouped changes.
 
 ### Decisions to revisit before V1
@@ -438,8 +488,8 @@ Use moderated tests with at least five English-speaking and five French-speaking
 | Decision | Starting assumption | Evidence needed |
 |---|---|---|
 | Format priority | DOCX and ODT get the same core fidelity commitment | Representative files from intended users and independent round-trip results |
-| History storage | Portable local project with explicit exports | Restore tests, project size over time, and whether people can tell Save, Commit and Export apart |
-| Visual comparison | The view chosen in D1 first, rendered page comparison second | Whether people find moves, open points and layout defects faster in each view |
+| History storage | One portable file per project, with explicit exports | Restore tests, project size over time, and whether people can tell Save, Commit and Export apart |
+| Visual comparison | Tracks first, rendered page comparison second | Whether people find moves, open points and layout defects faster in each view |
 | Platform coverage | Web prototype, then Apple silicon, then Windows and Linux | Tester hardware, installation outcomes and measured performance |
 | Web version after the Mac app | Stays as the public demo, with downloadable projects | Whether people keep using it for real work |
 
@@ -447,16 +497,23 @@ Use moderated tests with at least five English-speaking and five French-speaking
 
 ## 13. Decisions needed from the owner
 
-None of these is settled. The “until decided” column says what the documents assume meanwhile. D1 and D2 should be answered before phase 01 of the [implementation plan](IMPLEMENTATION_PLAN.md).
+### Settled
+
+| ID | Question | Answer |
+|---|---|---|
+| D1 | Which interface direction? | Folio, with the writing screen of Lens when the sidebar is hidden, the tracks of study C in place of Flow, and a calmer lens. Decided by the owner on 25 December 2026 ([record](decisions/0001-interface-direction.md)) |
+| D5 | What is a project, technically? | One SQLite file holding objects in Git’s encoding, with SHA-256 ([architecture](ARCHITECTURE.md)). A technical choice, reopened only if the browser tests in phase 00 fail |
+
+### Open
+
+The “until decided” column says what the documents assume meanwhile. D2 should be answered before phase 01 of the [implementation plan](IMPLEMENTATION_PLAN.md).
 
 | ID | Question | Recommendation | Until decided |
 |---|---|---|---|
-| D1 | Which interface direction, or which mix? | See the note on the [mockup page](mockups/index.html) | No visual design starts |
-| D2 | Do users see the words *branch* and *commit*? | Yes. They are precise, short and close to the French usage. Explain them in place, and test this in the first session with people who do not know Git | The mockups use them |
-| D3 | How many positions must one comparison hold? | Two in the prototype, six by V1. More than four columns need a wider table or a column picker | Two, then six |
+| D2 | Do users see the words *branch* and *commit*? | Yes. They are precise, short and close to the French usage. Explain them in place, and test this in the first session with people who do not know Git | The mockup uses them |
+| D3 | How many sources must one comparison hold? | Two in the prototype, six by V1. The mockup shows five, with a column picker | Two, then six |
 | D4 | Must V1 include page comparison? It needs a page layout engine that behaves alike on three systems | Release V1 without it if it is the last item open. Keep print and PDF | V1 includes it |
-| D5 | Is a project one file or a folder, and does it use Git’s exact encoding? | One file, holding objects in Git’s encoding | Storage prototypes test both |
-| D6 | Native Swift interface or a web view on the Mac? | Decide after the web prototype, with one screen built both ways | Mac shell work waits |
+| D6 | Native Swift interface or a web view on the Mac? | Decide after the web prototype, with one screen built both ways. The core serves both | Mac shell work waits |
 
 ## 14. Requirements by release
 
@@ -472,11 +529,11 @@ Use these IDs in issues, tests and release checklists. The section text defines 
 | R06 | Origin of any sentence | 4 | Part | Yes | Yes | Yes |
 | R07 | Tracked changes view | 6 | Yes | Yes | Yes | Yes |
 | R08 | Columns view | 6 | Yes | Yes | Yes | Yes |
-| R09 | Visual view | 6 | Yes | Yes | Yes | Yes |
+| R09 | Tracks view, and the lens on the writing page | 3, 6 | Yes | Yes | Yes | Yes |
 | R10 | What moved since a session | 3, 6 | Yes | Yes | Yes | Yes |
 | R11 | Session panel, and points proposed, parked or agreed with a reason | 3 | Yes | Yes | Yes | Yes |
 | R12 | Room screen that shows only published wording | 3 | Yes | Yes | Yes | Yes |
-| R13 | Up to six positions (D3) | 2, 6 | No | No | Yes | Yes |
+| R13 | Up to six sources (D3) | 2, 6 | No | No | Yes | Yes |
 | R14 | Essential editing checklist | 3 | Part | Part | Yes | Yes |
 | R15 | Edit and save an ordinary file safely | 3, 7 | No | Yes | Yes | Yes |
 | R16 | Anchored comments and Needs placement | 5 | No | Part | Yes | Yes |
@@ -494,3 +551,8 @@ Use these IDs in issues, tests and release checklists. The section text defines 
 | R28 | Performance budgets | 10 | Part | Part | Part | Yes |
 | R29 | Local processing and hostile file handling | 10 | Yes | Yes | Yes | Yes |
 | R30 | Permanent removal of a text from history | 10 | No | No | Yes | Yes |
+| R31 | Import a returned copy: starting version with evidence, only touched passages, unmarked changes flagged | 4 | Yes | Yes | Yes | Yes |
+| R32 | Import a separate contribution and place its passages | 4 | Yes | Yes | Yes | Yes |
+| R33 | Import a series of versions as history | 4 | No | No | Yes | Yes |
+| R34 | Keep several additions at one place, in order | 3, 4 | Yes | Yes | Yes | Yes |
+| R35 | Export the project to an ordinary Git repository | 4 | No | No | Yes | Yes |
