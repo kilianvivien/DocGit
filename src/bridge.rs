@@ -125,11 +125,19 @@ pub extern "C" fn project_run() -> *const u8 {
                 Some("open") => Database::attach(Host).and_then(Project::open),
                 kind => {
                     return match open {
-                        Some(project) if kind == Some("original") => {
-                            match project.original(&request) {
+                        Some(project) if matches!(kind, Some("original" | "export")) => {
+                            let output = if kind == Some("export") {
+                                project.export(&request)
+                            } else {
+                                project.original(&request)
+                            };
+                            match output {
                                 Ok(file) => {
                                     attached = Some(file);
                                     json!({})
+                                }
+                                Err(crate::store::Error::Document(_)) if kind == Some("export") => {
+                                    json!({"error":"exportFailed"})
                                 }
                                 Err(error) => json!({"error": code(&error)}),
                             }

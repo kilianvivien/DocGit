@@ -1,6 +1,8 @@
-//! Reading documents made by other programs. Everything here is untrusted and nothing is
+//! Reading documents and writing clean copies. Input is untrusted and nothing is
 //! loaded from outside the file.
 pub mod docx;
+pub mod export;
+pub mod markdown;
 mod zip;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

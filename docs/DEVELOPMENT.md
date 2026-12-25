@@ -14,7 +14,9 @@ GitHub Actions uses Chrome preinstalled on the Ubuntu 24.04 runner. To choose an
 
 Open the local server on port 4173. Run `npm run build` after source changes. The server serves only `dist/`. The standalone browser tests use port 4174. The build checks both language catalogs with TypeScript and fails on missing keys. The test command also checks formatting, Clippy, native tests and Chromium behavior.
 
-Choose **Start from a Word document** and pick a `.docx` file. Its text and structure become the first commit, with the file beside it. To try it without a document of your own, use the [fictional ones](../fixtures/documents): start from `en-ferry-original.docx`, then import `en-ferry-returned.docx`.
+Choose **Start from Word or Markdown** and pick a `.docx`, `.md` or `.markdown` file. Its text and structure become the first commit, with the file beside it. To try it without a document of your own, use the [fictional ones](../fixtures/documents): start from `en-ferry-original.docx`, then import `en-ferry-returned.docx`.
+
+To try a round trip, open [terms.md](../fixtures/documents/terms.md). Choose **Export Word copy…** in the ⋯ menu and download the file. Import it again to see the receipt and an empty change list. Commit edits before exporting, or open a past version in Tracks to export that version.
 
 **Import a returned document**, in the sidebar, opens a review. Dropping the file on the window does the same. The review shows the version the file started from and why, the changes, and what the file holds that is not read. Choose another version if DocGit is wrong. The commit button stays off while no version is chosen. When a passage cannot be matched with certainty, **Which passage was it?** links it to an original or confirms that it is new. **Commit to** puts the document on the branch of its source. The branch on screen does not change. **Undo import**, in the ⋯ menu, takes it back. In **Tracks**, a received document is compared with the version it started from, and **Save a copy** returns the original file.
 
@@ -35,7 +37,9 @@ Projects are saved in this browser. The text is saved 0.8 s after a pause and ev
 
 ## Essai en français
 
-Exécutez les commandes ci-dessus à la racine du dépôt. Ouvrez le serveur local sur le port 4173. Si nécessaire, choisissez **Français** dans **Réglages** (menu ⋯). Choisissez **Partir d’un document Word**, puis un fichier `.docx`. Son texte et sa structure deviennent le premier commit, accompagné du fichier. Pour un essai, prenez les [documents fictifs](../fixtures/documents) : partez de `fr-library-original.docx`, puis importez `fr-library-returned.docx`.
+Exécutez les commandes ci-dessus à la racine du dépôt. Ouvrez le serveur local sur le port 4173. Si nécessaire, choisissez **Français** dans **Réglages** (menu ⋯). Choisissez **Partir d’un fichier Word ou Markdown**, puis un fichier `.docx`, `.md` ou `.markdown`. Son texte et sa structure deviennent le premier commit, accompagné du fichier. Pour un essai, prenez les [documents fictifs](../fixtures/documents) : partez de `fr-library-original.docx`, puis importez `fr-library-returned.docx`.
+
+Pour essayer un aller-retour, ouvrez [terms.md](../fixtures/documents/terms.md). Dans le menu ⋯, choisissez **Exporter une copie Word…**. Réimportez le fichier téléchargé pour vérifier que DocGit le reconnaît et ne signale aucun changement. Validez vos modifications avant l’export ou ouvrez une ancienne version dans Pistes pour exporter celle-ci.
 
 **Importer un document renvoyé**, dans le volet latéral, ouvre une vérification. Vous pouvez aussi déposer le fichier sur la fenêtre. Elle indique la version de départ et la raison de ce choix, les changements, et ce que le fichier contient sans que DocGit le lise. Choisissez une autre version si nécessaire. Quand un passage n’est pas reconnu avec certitude, **Quel passage était-ce ?** permet de le relier à l’original ou de confirmer qu’il est nouveau. **Valider sur** place le document sur la branche de sa source. La branche affichée ne change pas. **Annuler l’import**, dans le menu ⋯, revient en arrière. Dans **Pistes**, **Enregistrer une copie** rend le fichier d’origine.
 
@@ -54,6 +58,14 @@ The site is static: Vercel serves the files of `dist/`, and documents stay in th
 
 The script was run in an empty home folder on Linux. No deployment on Vercel has been made yet.
 
+## Markdown and Word copies
+
+[Markdown import](../src/formats/markdown.rs) accepts UTF-8 up to 2 MB, with limits on nesting, events and expanded marks. Headings use three levels and lists four. Paragraphs, quotes, emphasis, links and pipe tables become editor blocks. Code becomes ordinary text. Image descriptions remain as text. Raw HTML, horizontal rules and YAML front matter stay in the original file. The preview reports simplifications. Only HTTP, HTTPS and email links can be active.
+
+[Word export](../src/formats/export.rs) builds a fresh package from committed blocks. It includes visible text, links and footnotes. Check the content before sharing, especially hidden text that became visible on import. Original XML, comments, images, headers, revision history and author metadata are omitted. Layout, list numbering and styling may change. The app reads the package again and refuses a mismatch in text, structure or footnote text. Links in footnotes currently prevent export. Test in Microsoft Word and Writer before relying on fidelity.
+
+The project records generated copies under `refs/docgit/exports`, independently of branch history. Each receipt holds the commit, format, clean option, SHA-256 digest and block text with IDs. The receipt records generation, even if the browser download is cancelled. There is no project identifier in the Word file.
+
 ## Word documents
 
 [`src/formats`](../src/formats/docx.rs) reads a `.docx`, and [`src/received.rs`](../src/received.rs) compares it with the version it started from. This is the first part of [Phase 04](IMPLEMENTATION_PLAN.md#phase-04-import-and-export).
@@ -67,7 +79,7 @@ The script was run in an empty home folder on Linux. No deployment on Vercel has
 | Refused | Passwords, the old `.doc` format, damaged packages, repeated part names, document types and entities, more than 20 MB, a text above 32 MB of XML or 2 MB of text |
 
 - **The original file** is kept byte for byte in `import/`, with a record of its hash, its starting version and the reason for it, the answers given and the unmarked changes. It belongs to its own commit: later commits do not repeat it.
-- **The starting version** is the one whose text is exactly that of the file with its tracked changes rejected. Otherwise it is the one that shares the most lines, apart from their numbers. When two versions tie, or none shares half, the person chooses. Export receipts will make this surer.
+- **The starting version** is checked against receipts by file digest, then by exact text with tracked changes rejected. Multiple matching commits require a choice. Without a matching receipt, DocGit checks all reachable versions for the same text. Otherwise it is the one that shares the most lines, apart from their numbers. When two versions tie, or none shares half, the person chooses.
 - **Unmarked changes** are flagged when the file has tracked changes. A file without any says so once.
 - **A second file from a source** follows the first on its branch. A passage that source had already added keeps its identity.
 - The same file is not imported twice. An import changes one branch, and undo takes all of it back.
@@ -75,7 +87,7 @@ The script was run in an empty home folder on Linux. No deployment on Vercel has
 - **Only the text of a returned copy is compared.** Its passages take the style they had in the starting version. Changes to formatting, tables and footnotes are not listed, and the review says so.
 - **Projects imported before the editor existed** hold plain paragraphs. Their original file is still inside. Start a new project from it to get the structure.
 - **An automatic match cannot be corrected yet** in the review. Only doubtful and new passages can.
-- Separate contributions, series of versions, several files at once and Word export are not built.
+- Separate contributions, series of versions, several files at once and reuse of original Word XML on export are not built.
 
 `cargo test --test documents` covers reading, hostile files, the starting version, identities, answers and undo. It also cuts a file at every byte and changes every byte in turn. [`fixtures/import.json`](../fixtures/import.json) lists requests and answers that memory, native SQLite and the browser must all give. `tests/documents.spec.js` covers the review itself.
 

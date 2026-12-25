@@ -442,6 +442,8 @@ fn follow(b: &mut impl Backend, branch: &str, from: Id, to: Id, keep: bool) -> R
     Ok(())
 }
 
+const EXPORTS: &str = "refs/docgit/exports";
+
 impl<B: Backend> Store<B> {
     /// Start a project with a first commit on `main`.
     pub fn create(backend: B, files: &Files, who: &Signature, message: &str) -> Result<Self> {
@@ -511,6 +513,39 @@ impl<B: Backend> Store<B> {
             self.backend.rollback();
         }
         result
+    }
+
+    /// Receipts have their own history, outside the user's branches and undo log.
+    pub(crate) fn receipt(&mut self, data: Vec<u8>, who: &Signature) -> Result<()> {
+        who.check()?;
+        self.change(|backend| {
+            let previous = backend.references()?.get(EXPORTS).copied();
+            let mut draft = Draft::new(&*backend);
+            let tree = draft
+                .edit(None, &[("receipt.json", &Some(data))])?
+                .ok_or(Error::NothingToCommit)?;
+            let commit = Commit {
+                tree,
+                parents: previous.into_iter().collect(),
+                author: who.clone(),
+                committer: who.clone(),
+                message: "Export DOCX".into(),
+            };
+            let tip = draft.put(Kind::Commit, &commit.write());
+            for (id, object) in draft.new {
+                backend.add_object(id, &object)?;
+            }
+            backend.set_reference(EXPORTS, Some(tip))
+        })
+    }
+
+    /// Stream one receipt at a time even for a long series of large exports.
+    pub(crate) fn receipts(&self) -> Result<impl Iterator<Item = Result<Option<Vec<u8>>>> + '_> {
+        let tip = self.backend.references()?.get(EXPORTS).copied();
+        Ok(self
+            .history(tip.as_slice())?
+            .into_iter()
+            .map(|(id, _)| self.file(id, "receipt.json")))
     }
 
     // ---- reading ----

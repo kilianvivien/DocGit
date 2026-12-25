@@ -739,3 +739,99 @@ fn the_import_scenario_gets_the_expected_answers() {
     drop(file);
     std::fs::remove_file(path).unwrap();
 }
+
+#[test]
+fn markdown_and_verified_word_copy() {
+    let source = fixture("terms.md");
+    let ask = request(json!({"title":"Draft","file":"terms.MD","message":"Start"}));
+    let mut p = Project::from_document(Memory::default(), &ask, &source).unwrap();
+    let at = head(&p, "main");
+    assert_eq!(p.original(&json!({"commit":at})).unwrap(), source);
+    let bytes = p.export(&request(json!({"branch":"main"}))).unwrap();
+    let raw = String::from_utf8_lossy(&bytes);
+    for private in [
+        "Private Metadata",
+        "Chair",
+        "docProps",
+        "<w:del",
+        "<w:ins ",
+        "comments.xml",
+    ] {
+        assert!(!raw.contains(private));
+    }
+    let parsed = read(&bytes).unwrap();
+    assert_eq!(
+        parsed.blocks,
+        docgit_core::formats::markdown::read(&source)
+            .unwrap()
+            .blocks
+    );
+    let mut p = Project::open(p.into_store().into_backend()).unwrap();
+    let next = common::paragraph(&common::fresh(), "Another version");
+    p.run(&json!({"do":"save","doc":[next]}));
+    p.run(&json!({"do":"prepare"}));
+    let saved = p.run(&request(json!({"do":"commit","message":"Next"})));
+    assert!(saved["error"].is_null(), "{saved}");
+    let back = receive(&mut p, &bytes);
+    assert_eq!(back["from"], at);
+    assert_eq!(back["reason"], "receipt");
+    write(&mut p, "main", "Not committed");
+    assert!(matches!(
+        p.export(&request(json!({"branch":"main"}))),
+        Err(docgit_core::store::Error::Uncommitted(_))
+    ));
+    assert_eq!(p.export(&request(json!({"commit":at}))).unwrap(), bytes);
+}
+
+#[test]
+fn markdown_limits_and_inert_content() {
+    use docgit_core::formats::markdown::read;
+    for data in [
+        &b"\xff"[..],
+        b"bad\0file",
+        b"   ",
+        &vec![b'a'; (2 << 20) + 1],
+    ] {
+        assert!(read(data).is_err());
+    }
+    let doc=read(b"![label](https://example.com/image.png) [click](javascript:alert)\n\n<script>evil()</script>\n\n~~~\nx<y\n~~~").unwrap();
+    assert!(
+        doc.found
+            .is_superset(&["images", "html", "unsafeLink", "code"].into())
+    );
+    assert_eq!(doc.lines[0], "label click");
+    assert!(doc.blocks[0].marks().iter().all(|m| m.is_empty()));
+    assert!(!doc.lines.join("").contains("evil"));
+}
+
+#[test]
+fn clean_copy_keeps_styled_blocks_and_notes() {
+    let source = read(&fixture("fr-styled.docx")).unwrap();
+    let bytes = docgit_core::formats::export::clean(&source.blocks).unwrap();
+    assert_eq!(read(&bytes).unwrap().blocks, source.blocks);
+}
+
+#[test]
+fn receipts_distinguish_tracked_edits_and_ask_on_ties() {
+    let mut p = start(&word("First"));
+    let first = head(&p, "main");
+    let export = |p: &mut Project<Memory>| p.export(&request(json!({"branch":"main"}))).unwrap();
+    let bytes = export(&mut p);
+    commit(&mut p, "Second");
+    let tracked = body(
+        r#"<w:p><w:del w:author="Private Author"><w:r><w:delText>First</w:delText></w:r></w:del><w:ins><w:r><w:t>Proposal</w:t></w:r></w:ins></w:p>"#,
+    );
+    let back = receive(&mut p, &tracked);
+    assert_eq!(back["from"], first);
+    assert_eq!(back["reason"], "sent");
+    let clean = export(&mut start(&tracked));
+    let xml = String::from_utf8_lossy(&clean);
+    assert!(xml.contains("Proposal"));
+    assert!(!xml.contains("Private Author") && !xml.contains("First"));
+    commit(&mut p, "First");
+    assert_eq!(export(&mut p), bytes);
+    let back = receive(&mut p, &bytes);
+    assert_eq!(back["reason"], "tie");
+    assert!(back["from"].is_null());
+    assert!(p.store().verify().unwrap().is_empty());
+}

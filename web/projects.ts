@@ -29,10 +29,10 @@ const en = {
   welcomeText:
     "Projects are saved in this browser and never leave this computer unless you download them.",
   startNew: "Write a new text",
-  startDocument: "Start from a Word document",
+  startDocument: "Start from Word or Markdown",
   importDocument: "Import a returned document",
   undoImport: "Undo import",
-  fromDocument: "From a Word document…",
+  fromDocument: "From Word or Markdown…",
   incomingTitle: "A returned copy of your document",
   asItIs: "The original file is kept as it is.",
   started: "Started from",
@@ -41,6 +41,8 @@ const en = {
   ontoLabel: "Commit to",
   newBranchOption: "A new branch",
   reasons: {
+    sent: "The starting text matches a Word copy exported from this commit.",
+    receipt: "This file matches the Word copy exported from this commit.",
     same: "Its text is exactly this version.",
     marked:
       "With its tracked changes rejected, its text is exactly this version.",
@@ -64,10 +66,18 @@ const en = {
   content: "What is in the file",
   onlyText:
     "Only the text is compared. Changes to formatting, tables and footnotes are not listed. Check them in the file.",
+  markdownStructure:
+    "Headings, quotes, lists, pipe tables, emphasis and web or email links become editable. The original keeps the Markdown source.",
   structure:
     "Headings, lists, tables, footnotes, links, and bold, italic, underlined or struck text are kept. Fonts, colours, alignment and page layout stay in the original file.",
   accepted: "The project starts with its tracked changes accepted.",
   found: {
+    metadata: "Front matter stays in the original Markdown file.",
+    unsafeLink:
+      "Some links were kept as text. Only web and email links are active.",
+    html: "Raw HTML and horizontal rules are omitted.",
+    code: "Code is shown as ordinary text.",
+    levels: "Headings stop at level three and lists at level four.",
     merged:
       "Merged cells are split, and tables inside tables become text. Check these tables.",
     images: "Images are not shown or compared.",
@@ -102,6 +112,10 @@ const en = {
   back: "Back to today",
   commit: "Commit",
   commitTo: "Commit to",
+  exportWord: "Export Word copy…",
+  exportHint:
+    "The copy includes the committed text, links and footnotes. Check for private content before sharing. History, comments, images, headers and original page layout are omitted. Numbering and styling may change.",
+  exportOk: "Download .docx",
   download: "Download project",
   newBranch: "New branch",
   deleteBranch: "Delete branch",
@@ -213,6 +227,9 @@ const en = {
     unsupported:
       "This version cannot show the content of this project. You can download it.",
     limit: "The text is too long. The limit is 2 MB.",
+    markdown: "Choose a nonempty UTF-8 Markdown file up to 2 MB.",
+    exportFailed:
+      "DocGit could not verify the Word copy. No file was downloaded.",
     document: "This file is not a Word document (.docx).",
     protected:
       "This document is protected by a password or uses the old .doc format. In Word, save it as .docx without a password.",
@@ -238,10 +255,10 @@ const fr: typeof en = {
   welcomeText:
     "Les projets sont enregistrés dans ce navigateur. Ils ne quittent cet ordinateur que si vous les téléchargez.",
   startNew: "Écrire un nouveau texte",
-  startDocument: "Partir d’un document Word",
+  startDocument: "Partir d’un fichier Word ou Markdown",
   importDocument: "Importer un document renvoyé",
   undoImport: "Annuler l’import",
-  fromDocument: "À partir d’un document Word…",
+  fromDocument: "À partir de Word ou Markdown…",
   incomingTitle: "Une copie renvoyée de votre document",
   asItIs: "Le fichier d’origine est conservé tel quel.",
   started: "Version de départ",
@@ -250,6 +267,9 @@ const fr: typeof en = {
   ontoLabel: "Valider sur",
   newBranchOption: "Une nouvelle branche",
   reasons: {
+    sent: "Le texte de départ correspond à la copie Word exportée depuis ce commit.",
+    receipt:
+      "Ce fichier est identique à la copie Word exportée depuis ce commit.",
     same: "Son texte est exactement celui de cette version.",
     marked:
       "Une fois ses modifications suivies refusées, son texte est exactement celui de cette version.",
@@ -274,10 +294,18 @@ const fr: typeof en = {
   content: "Contenu du fichier",
   onlyText:
     "Seul le texte est comparé. Les changements de mise en forme, de tableaux et de notes ne sont pas listés. Vérifiez-les dans le fichier.",
+  markdownStructure:
+    "Les titres, citations, listes, tableaux, mises en valeur et liens web ou de courriel sont modifiables. Le fichier d’origine conserve le code Markdown.",
   structure:
     "Les titres, listes, tableaux, notes, liens et le texte gras, italique, souligné ou barré sont conservés. Les polices, couleurs, alignements et la mise en page restent dans le fichier d’origine.",
   accepted: "Le projet commence avec ses modifications suivies acceptées.",
   found: {
+    metadata: "Les métadonnées restent dans le fichier Markdown d’origine.",
+    unsafeLink:
+      "Certains liens restent en texte simple. Seuls les liens web et les adresses électroniques sont actifs.",
+    html: "Le HTML brut et les lignes de séparation sont omis.",
+    code: "Le code apparaît en texte simple.",
+    levels: "Les titres sont limités à trois niveaux et les listes à quatre.",
     merged:
       "Les cellules fusionnées sont séparées et les tableaux imbriqués deviennent du texte. Vérifiez ces tableaux.",
     images: "Les images ne sont ni affichées ni comparées.",
@@ -313,6 +341,10 @@ const fr: typeof en = {
   back: "Revenir à aujourd’hui",
   commit: "Valider",
   commitTo: "Valider sur",
+  exportWord: "Exporter une copie Word…",
+  exportHint:
+    "La copie contient le texte validé, les liens et les notes de bas de page. Vérifiez le contenu avant de la partager. L’historique, les commentaires, les images, les en-têtes et la mise en page d’origine sont omis. La numérotation et les styles peuvent changer.",
+  exportOk: "Télécharger le .docx",
   download: "Télécharger le projet",
   newBranch: "Nouvelle branche",
   deleteBranch: "Supprimer la branche",
@@ -427,6 +459,9 @@ const fr: typeof en = {
     unsupported:
       "Cette version ne peut pas afficher le contenu de ce projet. Vous pouvez le télécharger.",
     limit: "Le texte est trop long. La limite est de 2 Mo.",
+    markdown: "Choisissez un fichier Markdown UTF-8 non vide de 2 Mo maximum.",
+    exportFailed:
+      "DocGit n’a pas pu vérifier la copie Word. Aucun fichier n’a été téléchargé.",
     document: "Ce fichier n’est pas un document Word (.docx).",
     protected:
       "Ce document est protégé par un mot de passe ou utilise l’ancien format .doc. Dans Word, enregistrez-le en .docx sans mot de passe.",
@@ -488,6 +523,7 @@ const buttons = [
   "renameBranch",
   "deleteBranch",
   "undo",
+  "exportWord",
   "download",
   "tag",
   "restore",
@@ -920,7 +956,7 @@ async function openProject(chosen: File) {
   // The message is shown next to the project, or in the sidebar without one.
 }
 
-// ---- Word documents ----
+// ---- Word and Markdown documents ----
 
 let first = false;
 /** Choose a document that starts a project, or one that comes back to the project shown. */
@@ -938,13 +974,24 @@ documentPicker.onchange = async () => {
 };
 /** The largest document the core reads. Checked first, to leave the memory alone. */
 const LARGEST = 20 * 2 ** 20;
+const markdown = (name: string) => /\.(md|markdown)$/i.test(name);
+const fileError = (name: string, error: string) =>
+  markdown(name) && ["file", "document", "broken"].includes(error)
+    ? "markdown"
+    : error;
 async function bytesOf(chosen: File) {
+  if (markdown(chosen.name) && (!chosen.size || chosen.size > 2 * 2 ** 20))
+    return "markdown";
   if (chosen.size > LARGEST) return "file";
   return chosen.arrayBuffer().catch(() => "storage");
 }
 const bare = (name: string) => name.replace(/\.[^.]*$/, "") || name;
-const about = (document: Described | Omit<Described, "doc">) => [
-  "doc" in document ? copy.structure : copy.onlyText,
+const about = (document: Described | Omit<Described, "doc">, name = "") => [
+  "doc" in document
+    ? markdown(name)
+      ? copy.markdownStructure
+      : copy.structure
+    : copy.onlyText,
   ...document.found
     // These have nothing to do with a comparison of texts.
     .filter((kind) => "doc" in document || !["notes", "merged"].includes(kind))
@@ -959,7 +1006,7 @@ async function startFrom(chosen: File) {
     bytes = await bytesOf(chosen);
     if (typeof bytes === "string") return bytes;
     const reply = await send("inspect", { request, bytes });
-    if (reply.error) return reply.error;
+    if (reply.error) return fileError(chosen.name, reply.error);
     described = reply;
   });
   if (!described) return;
@@ -974,7 +1021,7 @@ async function startFrom(chosen: File) {
       hint: [
         copy.asItIs,
         ...(described.tracked ? [`${copy.isTracked} ${copy.accepted}`] : []),
-        ...about(described),
+        ...about(described, chosen.name),
       ].join("\n"),
       ok: copy.create,
       fields: [
@@ -1007,7 +1054,7 @@ async function receive(chosen: File) {
       file: chosen.name,
     };
     const reply = await send("run", { file, request, bytes }, [bytes]);
-    if (reply.error) return reply.error;
+    if (reply.error) return fileError(chosen.name, reply.error);
     if (reply.already) {
       const known = map!.stations.find((s) => s.id === reply.already)!;
       const name = subject(known);
@@ -1483,14 +1530,56 @@ function offer(bytes: BlobPart, name: string, end: string, type: string) {
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
 }
+const wordType =
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+el("exportWord").onclick = () => {
+  if (!state) return;
+  const { branch, title } = state;
+  const commit = reading?.id;
+  if (!commit && (dirty() || state.uncommitted)) {
+    dialog(
+      {
+        title: copy.exportWord.replace("…", ""),
+        hint: copy.errors.uncommitted,
+        ok: copy.commit,
+      },
+      async () => {
+        ask.close();
+        el("commit").click();
+      },
+    );
+    return;
+  }
+  dialog(
+    {
+      title: copy.exportWord.replace("…", ""),
+      hint: (reading?.title ?? branch) + "\n" + copy.exportHint,
+      ok: copy.exportOk,
+    },
+    () =>
+      act(async () => {
+        const reply = await send("run", {
+          file,
+          request: { ...stamp(), do: "export", branch, commit },
+        });
+        if (reply.error) return reply.error;
+        offer(reply.bytes, title, ".docx", wordType);
+      }),
+  );
+};
 const original = (commit: string, name: string) =>
   act(async () => {
     const request = { do: "original", commit };
     const reply = await send("run", { file, request });
     if (reply.error) return reply.error;
-    const type =
-      "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
-    offer(reply.bytes, bare(name), ".docx", type);
+    if (markdown(name))
+      offer(
+        reply.bytes,
+        bare(name),
+        name.slice(name.lastIndexOf(".")),
+        "text/markdown",
+      );
+    else offer(reply.bytes, bare(name), ".docx", wordType);
   });
 /** One row for each branch, in the sidebar and in the menu that replaces it. */
 function branchRows(list: HTMLElement) {
@@ -1590,6 +1679,7 @@ function render() {
     "openProject",
     "commit",
     "download",
+    "exportWord",
     "workingBranches",
     "welcome",
     "welcomeText",

@@ -33,13 +33,24 @@ struct Received {
     candidate: Option<Candidate>,
 }
 
+fn markdown(name: &str) -> bool {
+    name.rsplit_once('.').is_some_and(|(_, ext)| {
+        ext.eq_ignore_ascii_case("md") || ext.eq_ignore_ascii_case("markdown")
+    })
+}
+
 /// The document, and the files its commit keeps beside the text.
 fn received(request: &Value, file: &[u8]) -> Result<Received> {
     let name = text(request, "file")?;
     if name.is_empty() || name.len() > 400 || name.contains(char::is_control) {
         return Err(Error::InvalidName(name.to_owned()));
     }
-    let word = docx::read(file).map_err(Error::Document)?;
+    let word = if markdown(name) {
+        formats::markdown::read(file)
+    } else {
+        docx::read(file)
+    }
+    .map_err(Error::Document)?;
     let long = |lines: &[String]| lines.iter().map(|l| l.len() + 1).sum::<usize>() > LIMIT;
     if long(&word.lines) || word.rejected.as_deref().is_some_and(long) {
         return Err(Error::TooLarge);
@@ -65,7 +76,8 @@ impl Received {
         record["found"] = json!(self.word.found);
         record["tracked"] = json!(self.word.rejected.is_some());
         record["reader"] = json!(2);
-        files.insert(format!("{ONCE}/original.docx"), self.file.clone());
+        let ext = if markdown(&self.name) { "md" } else { "docx" };
+        files.insert(format!("{ONCE}/original.{ext}"), self.file.clone());
         files.insert(
             format!("{ONCE}/record.json"),
             format!("{record}\n").into_bytes(),
@@ -206,9 +218,32 @@ impl<B: Backend> Project<B> {
 
     /// The document that a commit brought, exactly as it was received.
     pub fn original(&self, request: &Value) -> Result<Vec<u8>> {
-        let path = format!("{ONCE}/original.docx");
-        (self.store.file(commit(&request["commit"])?, &path)?)
-            .ok_or_else(|| Error::Unknown("original".into()))
+        let id = commit(&request["commit"])?;
+        for ext in ["docx", "md"] {
+            if let Some(bytes) = self.store.file(id, &format!("{ONCE}/original.{ext}"))? {
+                return Ok(bytes);
+            }
+        }
+        Err(Error::Unknown("original".into()))
+    }
+
+    /// Only a stable, committed version can be identified later by a receipt.
+    pub fn export(&mut self, request: &Value) -> Result<Vec<u8>> {
+        let id = if request["commit"].is_string() {
+            commit(&request["commit"])?
+        } else {
+            let branch = text(request, "branch")?;
+            if !self.store.working(branch)?.is_empty() {
+                return Err(Error::Uncommitted(branch.into()));
+            }
+            self.head(branch)?
+        };
+        let doc = Document::read(&self.store.files(id)?)?;
+        let file = formats::export::clean(&doc.blocks).map_err(Error::Document)?;
+        let receipt = json!({"commit":id.to_string(),"sha256":hash(&file),"format":"docx","clean":true,"lines":doc.lines()});
+        self.store
+            .receipt(receipt.to_string().into_bytes(), &who(request)?)?;
+        Ok(file)
     }
 
     fn answer(&mut self, request: &Value, file: &[u8]) -> Result<Value> {
@@ -290,10 +325,11 @@ impl<B: Backend> Project<B> {
                 self.received = None;
                 let new = received(request, file)?;
                 let mut answer = received::describe(&new.word);
-                if let Some(id) = self.known(&hash(file))? {
+                let digest = hash(file);
+                if let Some(id) = self.known(&digest)? {
                     return Ok(json!({"already": id.to_string()}));
                 }
-                let (from, reason) = self.origin(&branch, &new.word)?;
+                let (from, reason) = self.origin(&branch, &new.word, &digest)?;
                 answer["from"] = json!(from.map(|id| id.to_string()));
                 answer["reason"] = json!(reason);
                 answer["sources"] = json!(self.sources()?);
@@ -390,7 +426,12 @@ impl<B: Backend> Project<B> {
     }
 
     /// The version a document started from, when the evidence points to one only.
-    fn origin(&self, branch: &str, word: &Word) -> Result<(Option<Id>, &'static str)> {
+    fn origin(
+        &self,
+        branch: &str,
+        word: &Word,
+        digest: &str,
+    ) -> Result<(Option<Id>, &'static str)> {
         let sent: Vec<_> = (word.rejected.as_ref().unwrap_or(&word.lines).iter())
             .map(String::as_str)
             .collect();
@@ -398,6 +439,50 @@ impl<B: Backend> Project<B> {
         let mut order = self.store.history(&[self.head(branch)?])?;
         let near: BTreeSet<_> = order.iter().map(|c| c.0).collect();
         order.extend(self.all()?.into_iter().filter(|c| !near.contains(&c.0)));
+        // A receipt is evidence only for a reachable commit with the same verified text.
+        let reachable: BTreeSet<_> = order.iter().map(|(id, _)| *id).collect();
+        let mut exact = BTreeSet::new();
+        let mut exported = BTreeSet::new();
+        for entry in self.store.receipts()? {
+            let Some(bytes) = entry? else { continue };
+            let Ok(record) = serde_json::from_slice::<Value>(&bytes) else {
+                continue;
+            };
+            let Ok(id) = commit(&record["commit"]) else {
+                continue;
+            };
+            if !reachable.contains(&id) || record["format"] != "docx" {
+                continue;
+            }
+            let Some(lines) = record["lines"].as_array() else {
+                continue;
+            };
+            if !lines
+                .iter()
+                .map(|pair| pair[1].as_str())
+                .eq(sent.iter().copied().map(Some))
+            {
+                continue;
+            }
+            let Ok(doc) = Document::read(&self.store.files(id)?) else {
+                continue;
+            };
+            if json!(doc.lines()) != record["lines"] {
+                continue;
+            }
+            exported.insert(id);
+            if record["sha256"] == digest {
+                exact.insert(id);
+            }
+        }
+        for (ids, reason) in [(exact, "receipt"), (exported, "sent")] {
+            if ids.len() > 1 {
+                return Ok((None, "tie"));
+            }
+            if let Some(id) = ids.first() {
+                return Ok((Some(*id), reason));
+            }
+        }
         let mut seen = BTreeSet::new();
         let mut folders = Folders::new();
         let mut best: Option<(Share, Id, String)> = None;

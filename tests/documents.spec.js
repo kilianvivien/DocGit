@@ -281,3 +281,63 @@ test("the browser shows the exact bilingual word groups, spaces included", async
     await space.evaluate((e) => getComputedStyle(e, "::before").content),
   ).toContain("space");
 });
+
+test("Markdown starts a project and its verified Word copy comes back", async ({
+  page,
+}, info) => {
+  await start(page, path("terms.md"));
+  const text = page.locator("#writing .text");
+  await expect(text.locator("strong")).toHaveText("30 days");
+  await expect(text.locator("th")).toHaveText(["Type", "Prix"]);
+  await expect(text.locator("blockquote a")).toHaveAttribute(
+    "href",
+    "https://example.org/rules?a=1&b=2",
+  );
+  await page.locator("#more").click();
+  await page.locator("#exportWord").click();
+  await expect(page.locator("#askHint")).toContainText("footnotes");
+  const [copy] = await Promise.all([
+    page.waitForEvent("download"),
+    page.locator("#askOk").click(),
+  ]);
+  expect(copy.suggestedFilename()).toBe("terms.docx");
+  const output = info.outputPath("terms.docx");
+  await copy.saveAs(output);
+  await page.reload();
+  await page.locator("#projectList button").click();
+  await receive(page, output);
+  await expect(page.locator("#reason")).toContainText(
+    "exported from this commit",
+  );
+  await expect(page.locator("#incomingList > div")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await useFrench(page);
+  await receive(page, {
+    name: "version.md",
+    mimeType: "text/markdown",
+    buffer: Buffer.from(
+      readFileSync(path("terms.md"), "utf8").replace("30 days", "45 days"),
+    ),
+  });
+  await expect(page.locator("#incomingList ins").first()).toHaveText("45");
+  await page.keyboard.press("Escape");
+  await page.locator("#more").click();
+  await expect(page.locator("#exportWord")).toContainText("Exporter");
+});
+
+test("Word export prompts for a commit before sharing edits", async ({
+  page,
+}) => {
+  await start(page);
+  await page.locator("#writing .text").click();
+  await page.keyboard.insertText("Extra");
+  await page.locator("#more").click();
+  await page.locator("#exportWord").click();
+  await expect(page.locator("#askHint")).toHaveText(
+    "Commit your changes first.",
+  );
+  await page.locator("#askOk").click();
+  await expect(page.locator("#askTitle")).toHaveText("Commit to main");
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#writing .text")).toContainText("Extra");
+});

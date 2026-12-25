@@ -141,7 +141,12 @@
           </button>
         </div>
         <input id="picker" type="file" accept=".docgit" hidden />
-        <input id="documentPicker" type="file" accept=".docx" hidden />
+        <input
+          id="documentPicker"
+          type="file"
+          accept=".docx,.md,.markdown"
+          hidden
+        />
       </aside>
       <main>
         <nav id="projectViews" class="seg glass" hidden>
@@ -186,6 +191,7 @@
                   <hr />
                   <button id="undo"></button>
                   <hr />
+                  <button id="exportWord"></button>
                   <button id="download"></button>
                   <button id="deleteProject"></button>
                   <hr />
