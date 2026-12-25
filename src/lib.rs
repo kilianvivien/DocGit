@@ -69,12 +69,31 @@ fn key(text: &str) -> &str {
 }
 
 pub fn pair(before: &[&str], after: &[&str]) -> Vec<Match> {
+    // Reserve unique, byte-identical anchors before comparing weaker candidates.
+    // A word in a locked passage cannot make an unrelated addition ambiguous.
+    let mut anchors = vec![None; after.len()];
+    let mut locked = vec![false; before.len()];
+    for (i, text) in after.iter().enumerate() {
+        let mut originals = before.iter().enumerate().filter(|(_, old)| *old == text);
+        if let Some((j, _)) = originals.next()
+            && originals.next().is_none()
+            && after.iter().filter(|other| *other == text).count() == 1
+        {
+            anchors[i] = Some(j);
+            locked[j] = true;
+        }
+    }
     let scores: Vec<Vec<f32>> = after
         .iter()
-        .map(|new| {
+        .enumerate()
+        .map(|(i, new)| {
             before
                 .iter()
-                .map(|old| {
+                .enumerate()
+                .map(|(j, old)| {
+                    if anchors[i].is_some() || locked[j] {
+                        return if anchors[i] == Some(j) { 1.0 } else { 0.0 };
+                    }
                     let (a, b) = (key(old), key(new));
                     if a == b {
                         return 1.0;
@@ -121,20 +140,65 @@ pub fn pair(before: &[&str], after: &[&str]) -> Vec<Match> {
         .collect()
 }
 
-fn rows(old: &[&str], new: &[&str]) -> Value {
-    let rows: Vec<_> = pair(old, new)
+/// A choice applies to one returned line. Line numbers start at one.
+/// Zero restores automatic matching and 255 explicitly marks a new line.
+pub const NEW_LINE: u8 = 255;
+
+fn rows(old: &[&str], new: &[&str], choices: &[u8]) -> Result<Value, &'static str> {
+    if !choices.is_empty() && choices.len() != new.len() {
+        return Err("invalid");
+    }
+    let mut matches = pair(old, new);
+    let mut used = vec![false; old.len()];
+    for m in &matches {
+        if let Match::Pair(i) = m {
+            used[*i] = true;
+        }
+    }
+    for (m, &choice) in matches.iter_mut().zip(choices) {
+        if choice == 0 {
+            continue;
+        }
+        if matches!(m, Match::Pair(_)) {
+            return Err("invalid");
+        }
+        if choice == NEW_LINE {
+            *m = Match::Added;
+            continue;
+        }
+        let index = usize::from(choice) - 1;
+        if index >= old.len() || used[index] {
+            return Err("invalid");
+        }
+        used[index] = true;
+        *m = Match::Pair(index);
+    }
+    let rows: Vec<_> = matches
         .into_iter()
         .zip(new)
-        .map(|(m, text)| match m {
-            Match::Pair(i) => json!({"from":i,"runs":compare(old[i],text)}),
-            Match::Review => json!({"review":true}),
-            Match::Added => json!({"runs":[["ins",text]]}),
+        .enumerate()
+        .map(|(index, (m, text))| {
+            let mut row = match m {
+                Match::Pair(i) => json!({"from":i,"runs":compare(old[i],text)}),
+                Match::Review => json!({"review":true}),
+                Match::Added => json!({"runs":[["ins",text]]}),
+            };
+            if let Some(&choice) = choices.get(index)
+                && choice != 0
+            {
+                row["choice"] = json!(choice);
+            }
+            row
         })
         .collect();
-    json!(rows)
+    Ok(Value::Array(rows))
 }
 
 pub fn compare_text(before: &str, after: &str) -> Result<Value, &'static str> {
+    review_text(before, after, &[])
+}
+
+pub fn review_text(before: &str, after: &str, choices: &[u8]) -> Result<Value, &'static str> {
     fn lines(text: &str) -> Result<Vec<&str>, &'static str> {
         if text.len() > 8192 {
             return Err("limit");
@@ -150,7 +214,7 @@ pub fn compare_text(before: &str, after: &str) -> Result<Value, &'static str> {
     }
     let old = lines(before)?;
     let new = lines(after)?;
-    Ok(json!({"before":old,"after":new,"rows":rows(&old,&new)}))
+    Ok(json!({"before":old,"after":new,"rows":rows(&old,&new,choices)?}))
 }
 
 pub fn samples() -> Value {
@@ -165,7 +229,7 @@ pub fn samples() -> Value {
                 .collect::<Vec<_>>()
         };
         let (old, new) = (lines("before"), lines("after"));
-        draft["rows"] = rows(&old, &new);
+        draft["rows"] = rows(&old, &new, &[]).unwrap();
     }
     drafts
 }
@@ -175,7 +239,7 @@ pub fn samples() -> Value {
 mod web {
     use std::{cell::RefCell, sync::LazyLock};
     thread_local! {
-        static INPUT: RefCell<[u8;16384]> = const { RefCell::new([0;16384]) };
+        static INPUT: RefCell<[u8; 16384 + 80]> = const { RefCell::new([0; 16384 + 80]) };
         static OUTPUT: RefCell<String> = const { RefCell::new(String::new()) };
     }
 
@@ -185,16 +249,20 @@ mod web {
     }
 
     #[unsafe(no_mangle)]
-    pub extern "C" fn run_comparison(first: usize, second: usize) -> *const u8 {
+    pub extern "C" fn run_comparison(first: usize, second: usize, count: usize) -> *const u8 {
         let result = INPUT
             .with_borrow(|bytes| {
-                if first > 8192 || second > 8192 {
+                if first > 8192 || second > 8192 || count > 80 {
                     return Err("limit");
                 }
                 let before = std::str::from_utf8(&bytes[..first]).map_err(|_| "invalid")?;
                 let after =
                     std::str::from_utf8(&bytes[first..first + second]).map_err(|_| "invalid")?;
-                super::compare_text(before, after)
+                super::review_text(
+                    before,
+                    after,
+                    &bytes[first + second..first + second + count],
+                )
             })
             .unwrap_or_else(|error| serde_json::json!({"error":error}));
         OUTPUT.with_borrow_mut(|data| {

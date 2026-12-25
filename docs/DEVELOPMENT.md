@@ -16,11 +16,21 @@ Choose a sample, then switch between Original, Changes and Returned. Switching l
 
 Choose **Compare texts** in the sidebar to paste two short plain texts. Each line is a block. Each side supports up to 80 lines, 512 Unicode scalar values per line and 8 KiB of UTF-8. Oversized input is rejected intact. A dedicated worker runs the Rust comparison locally. Choose **My comparison** to return from a sample or **Compare texts** to revise the inputs. A successful comparison replaces the previous one. Reloading clears it. File import and persistent storage are still planned.
 
+In **Changes**, use **Review matches** to link an uncertain line or addition to an available original line. Check the original line number when two clauses are identical. **New line** confirms an addition. **Automatic** restores the initial result. Choose **Apply matches** to update the comparison or press Escape to cancel. A line can be linked only once. The choices last until reload or replacement of the comparison.
+
 ## Essai en français
 
 Exécutez les commandes ci-dessus à la racine du dépôt. Ouvrez le serveur local sur le port 4173. Choisissez **Français** si nécessaire. Sélectionnez un exemple, puis **Original**, **Modifications** ou **Retour**. Le changement de langue conserve le texte du document. Les exemples sont en lecture seule. Consultez **Original** pour retrouver les passages dont la correspondance est incertaine.
 
 Dans le volet latéral, choisissez **Comparer des textes**. Collez deux textes bruts de 80 lignes au maximum, dans la limite de 512 caractères par ligne et de 8 Kio par texte. La comparaison se fait localement. Les lignes originales sans correspondance figurent sous le texte reçu. **Ma comparaison** permet de revenir au résultat. Une nouvelle comparaison le remplace et le rechargement de la page l’efface.
+
+Dans **Modifications**, choisissez **Vérifier les correspondances**. Pour chaque ligne incertaine ou ajoutée, sélectionnez une ligne originale disponible ou **Nouvelle ligne**. Le numéro permet de distinguer deux passages identiques. **Automatique** rétablit le résultat initial. Choisissez **Appliquer** pour actualiser la comparaison ou appuyez sur Échap pour annuler.
+
+## Reproducing fictional comparisons
+
+Run `python3 fixtures/generate.py` to recreate [eight fictional text files](../fixtures/documents). The ferry, garden, library and market drafts cover reordered articles, edited numbers and words, omitted clauses and additions. The [expected results](../fixtures/documents/expected.json) are maintained separately. Indexes are zero-based and include the final empty line. The French library example leaves one weak match for review. The test confirms the addition manually. A [separate duplicate example](../fixtures/review.json) uses one-based original line numbers, 0 for automatic and 255 for a confirmed addition.
+
+`npm test` checks that the files are current and runs the same pairs through native Rust and the browser. The browser test fills the text boxes with file contents. This exercises the plain-text workflow only.
 
 ## Phase 00 evidence
 
@@ -28,12 +38,12 @@ The [four synthetic pairs](../fixtures/drafts.json) have [handwritten expectatio
 
 | Question | Current evidence | Still needed |
 |---|---|---|
-| 1. Matching | Two moved and renumbered pairs and two duplicate cases | Four public draft pairs and independently annotated matches |
+| 1. Matching | Generated pairs, moved articles, duplicate review and undo | Four public draft pairs and independently annotated matches |
 | 2. Word comparison | Amounts, punctuation, accents and exact reconstruction | Drafter review of grouping and missed changes |
 | 3–4. Office files | Untested | Define the DOCX subset and run both round-trip studies |
 | 5. Browser core | Rust comparison runs in a Chromium worker | SQLite, large fixture, browser matrix and timings |
 | 6–8. Typing, usability and removal | Untested | Editor benchmark, moderated sessions and removal experiment |
 
-The experimental matcher scores every pair using word sequence similarity. It ignores numbered article prefixes for selection and flags competing candidates. The 0.70 minimum and 0.10 margin are provisional. The algorithm has no contextual anchors or explicit move markers yet. Do not use these results as production accuracy or performance estimates.
+The experimental matcher reserves unique exact matches, then scores remaining pairs using word sequence similarity. It ignores numbered article prefixes for selection and flags competing candidates. The 0.70 minimum and 0.10 margin are provisional. The algorithm has no contextual anchors or explicit move markers yet. Do not use these results as production accuracy or performance estimates.
 
 The [phase gates](IMPLEMENTATION_PLAN.md) remain open, including D2 terminology and deployment. The existing Python models can be checked independently with `python3 docs/experiments/points_model.py` and `python3 docs/experiments/storage_layout.py`.

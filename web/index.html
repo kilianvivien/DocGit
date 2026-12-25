@@ -44,6 +44,7 @@
       </aside>
       <main>
         <p id="status" role="status"></p>
+        <button id="reviewMatches" hidden></button>
         <article></article>
         <section id="unmatched" hidden>
           <h2 id="omissions"></h2>
@@ -73,6 +74,18 @@
         <p id="feedback" role="status"></p>
         <button id="cancel" type="button"></button>
         <button id="compare"></button>
+      </form>
+    </dialog>
+    <dialog id="reviewDialog" aria-labelledby="reviewTitle">
+      <h2 id="reviewTitle"></h2>
+      <p id="reviewHint"></p>
+      <form autocomplete="off">
+        <div id="decisions"></div>
+        <div class="actions">
+          <p role="status" id="reviewFeedback"></p>
+          <button type="button" id="discard"></button>
+          <button id="apply"></button>
+        </div>
       </form>
     </dialog>
   </body>

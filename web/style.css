@@ -257,3 +257,61 @@ textarea {
 article p:empty {
   min-height: 1.7em;
 }
+#reviewMatches {
+  display: block;
+  margin: 0 auto 18px;
+  background: var(--fill);
+  color: var(--blue);
+  font-weight: 600;
+}
+#reviewDialog {
+  width: min(600px, 95vw);
+}
+#reviewDialog form {
+  margin: 0;
+}
+#decisions {
+  text-align: left;
+  overflow-y: auto;
+  max-height: 46vh;
+  padding: 4px;
+}
+#decisions label {
+  display: block;
+  color: var(--dim);
+  font-weight: 600;
+  border-top: 1px solid var(--line);
+  padding: 14px 0;
+}
+#decisions span {
+  display: block;
+  font:
+    17px/1.5 Georgia,
+    serif;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+  margin: 6px 0 10px;
+}
+#decisions > span {
+  background: var(--fill);
+  margin-top: 0;
+  padding: 10px;
+  border-radius: 6px;
+}
+#decisions select {
+  width: 100%;
+  font: inherit;
+  background: var(--paper);
+  color: var(--ink);
+  padding: 8px;
+  border: 1px solid var(--dim);
+  border-radius: 8px;
+}
+#apply {
+  background: var(--blue);
+  color: var(--paper);
+}
+.resolved {
+  color: var(--blue);
+}

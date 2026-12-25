@@ -1,5 +1,17 @@
 export {};
 const en = {
+  reviewTitle: "Review matches",
+  reviewHint:
+    "Choose an original line for each uncertain match or addition. Each original can be used once. Automatic restores the initial comparison.",
+  automatic: "Automatic",
+  added: "New line",
+  manual: "Linked to original line",
+  line: "Returned line",
+  blank: "Blank line",
+  apply: "Apply matches",
+  pending: "Unresolved",
+  reviewError:
+    "Could not apply matches. Your previous comparison is unchanged.",
   paste: "Compare texts",
   pasteTitle: "Compare two texts",
   personal: "My comparison",
@@ -31,6 +43,18 @@ const en = {
   error: "Could not load sample drafts. Reload to try again.",
 };
 const fr: typeof en = {
+  reviewTitle: "Vérifier les correspondances",
+  reviewHint:
+    "Choisissez une ligne originale pour chaque correspondance incertaine ou ajout. Chaque ligne originale ne peut servir qu’une fois. Automatique rétablit la comparaison initiale.",
+  automatic: "Automatique",
+  added: "Nouvelle ligne",
+  manual: "Liée à la ligne originale",
+  line: "Ligne reçue",
+  blank: "Ligne vide",
+  apply: "Appliquer",
+  pending: "À vérifier",
+  reviewError:
+    "Impossible d’appliquer les correspondances. La comparaison précédente reste inchangée.",
   paste: "Comparer des textes",
   pasteTitle: "Comparer deux textes",
   personal: "Ma comparaison",
@@ -65,6 +89,7 @@ const fr: typeof en = {
     "Impossible de charger les exemples. Rechargez la page pour réessayer.",
 };
 type Row = {
+  choice?: number;
   from?: number;
   review?: boolean;
   runs?: ["same" | "ins" | "del", string][];
@@ -88,6 +113,11 @@ let personal: Draft | undefined;
 const editor = document.querySelector<HTMLDialogElement>("#editor")!;
 const [source, returned] = editor.querySelectorAll("textarea");
 const submit = document.querySelector<HTMLButtonElement>("#compare")!;
+const reviewDialog =
+  document.querySelector<HTMLDialogElement>("#reviewDialog")!;
+const decisions = el("decisions");
+const apply = document.querySelector<HTMLButtonElement>("#apply")!;
+const newLine = 255;
 const unmatched = el("unmatched").querySelector("ol")!;
 
 function select(next: Draft) {
@@ -105,6 +135,9 @@ function render() {
   document.documentElement.lang = copy === en ? "en" : "fr";
   for (const key of [
     ...views,
+    "reviewTitle",
+    "reviewHint",
+    "apply",
     "paste",
     "pasteTitle",
     "personal",
@@ -133,6 +166,14 @@ function render() {
       " · " +
       copy[view];
   if (!draft) return;
+  el("discard").textContent = copy.cancel;
+  const openCount = draft.rows.filter((row) => row.review).length;
+  el("reviewMatches").hidden =
+    view !== "changes" ||
+    !draft.rows.some((row) => row.from === undefined || row.choice);
+  el("reviewMatches").textContent =
+    copy.reviewTitle +
+    (openCount ? " · " + copy.pending + " (" + openCount + ")" : "");
   article.lang = draft.lang;
   const title = document.createElement("h1");
   el("personal").setAttribute("aria-pressed", String(draft === personal));
@@ -172,9 +213,75 @@ function render() {
         block.append(note);
       }
     }
+    if (view === "changes" && row.choice) {
+      const label = document.createElement("small");
+      label.lang = document.documentElement.lang;
+      label.className = "resolved";
+      label.textContent =
+        row.choice === newLine ? copy.added : copy.manual + " " + row.choice;
+      block.append(label);
+    }
     article.append(block);
   }
 }
+
+function review(current: Draft) {
+  decisions.replaceChildren();
+  const locked = new Set(
+    current.rows.filter((row) => !row.choice).map((row) => row.from),
+  );
+  const controls: HTMLSelectElement[] = [];
+  function refresh() {
+    const taken = new Set(controls.map((select) => Number(select.value)));
+    for (const select of controls) {
+      for (const option of select.options) {
+        const n = Number(option.value);
+        option.disabled =
+          n !== 0 && n !== newLine && !option.selected && taken.has(n);
+      }
+    }
+  }
+  current.rows.forEach((row, i) => {
+    if (row.from !== undefined && !row.choice) return;
+    const label = document.createElement("label");
+    label.textContent = copy.line + " " + (i + 1);
+    const text = document.createElement("span");
+    text.lang = current.lang;
+    text.textContent = current.after[i] || copy.blank;
+    const select = document.createElement("select");
+    select.dataset.index = String(i);
+    select.add(new Option(copy.automatic, "0"));
+    select.add(new Option(copy.added, String(newLine)));
+    current.before.forEach((line, j) => {
+      if (!locked.has(j))
+        select.add(
+          new Option(j + 1 + " · " + (line || copy.blank), String(j + 1)),
+        );
+    });
+    select.value = String(row.choice ?? 0);
+    const preview = document.createElement("span");
+    preview.lang = current.lang;
+    function update() {
+      const original = current.before[Number(select.value) - 1];
+      preview.hidden = original === undefined;
+      preview.textContent = original || copy.blank;
+    }
+    update();
+    select.onchange = () => {
+      update();
+      refresh();
+    };
+    controls.push(select);
+    label.append(text, select);
+    decisions.append(label, preview);
+  });
+  refresh();
+  reviewDialog.showModal();
+}
+el("reviewMatches").onclick = () => {
+  if (draft) review(draft);
+};
+el("discard").onclick = () => reviewDialog.close();
 
 function sidebar(show: boolean) {
   el("sidebar").hidden = !show;
@@ -230,55 +337,100 @@ try {
   el("personal").onclick = () => select(personal!);
   el("cancel").onclick = () => editor.close();
 
-  let worker: Worker | undefined;
-  function stop(message = "") {
-    worker?.terminate();
-    worker = undefined;
-    submit.disabled = source.readOnly = returned.readOnly = false;
-    el("feedback").textContent = message;
+  function bindComparison(
+    modal: HTMLDialogElement,
+    button: HTMLButtonElement,
+    feedback: HTMLElement,
+    input: () => { before: string; after: string; choices?: number[] },
+    accept: (result: Pick<Draft, "before" | "after" | "rows">) => void,
+  ) {
+    let worker: Worker | undefined;
+    const form = modal.querySelector("form")!;
+    function stop(message = "") {
+      worker?.terminate();
+      worker = undefined;
+      button.disabled = false;
+      for (const control of form.querySelectorAll("textarea,select"))
+        control.removeAttribute("disabled");
+      feedback.textContent = message;
+    }
+    modal.onclose = () => {
+      stop();
+      if (modal === editor) source.value = returned.value = "";
+      else decisions.replaceChildren();
+    };
+    form.onsubmit = (event) => {
+      event.preventDefault();
+      if (worker) return;
+      const request = input();
+      if (request.before.length > 8192 || request.after.length > 8192) {
+        stop(copy.limit);
+        return;
+      }
+      button.disabled = true;
+      for (const control of form.querySelectorAll("textarea,select"))
+        control.setAttribute("disabled", "");
+      feedback.textContent = copy.busy;
+      const error = modal === editor ? copy.invalid : copy.reviewError;
+      try {
+        const task = new Worker("worker.js", { type: "module" });
+        worker = task;
+        task.onerror = () => {
+          if (task === worker) stop(error);
+        };
+        task.onmessage = ({ data }) => {
+          if (task !== worker || !modal.open) return;
+          if (data.error) {
+            stop(
+              data.error === "empty"
+                ? copy.empty
+                : data.error === "limit"
+                  ? copy.limit
+                  : error,
+            );
+            return;
+          }
+          accept(data);
+          modal.close();
+        };
+        task.postMessage({ module, ...request });
+      } catch {
+        stop(error);
+      }
+    };
   }
-  editor.onclose = () => {
-    stop();
-    source.value = returned.value = "";
-  };
-  editor.querySelector("form")!.onsubmit = (event) => {
-    event.preventDefault();
-    if (worker) return;
-    if (source.value.length > 8192 || returned.value.length > 8192) {
-      stop(copy.limit);
-      return;
-    }
-    submit.disabled = source.readOnly = returned.readOnly = true;
-    el("feedback").textContent = copy.busy;
-    try {
-      const task = new Worker("worker.js", { type: "module" });
-      worker = task;
-      task.onerror = () => {
-        if (task === worker) stop(copy.invalid);
+  bindComparison(
+    editor,
+    submit,
+    el("feedback"),
+    () => ({ before: source.value, after: returned.value }),
+    (data) => {
+      personal = { ...data, lang: "", title: "" };
+      el("personal").hidden = false;
+      view = "changes";
+      select(personal);
+    },
+  );
+  bindComparison(
+    reviewDialog,
+    apply,
+    el("reviewFeedback"),
+    () => {
+      const current = draft!;
+      const choices = current.rows.map(() => 0);
+      for (const select of decisions.querySelectorAll("select"))
+        choices[Number(select.dataset.index)] = Number(select.value);
+      return {
+        before: current.before.join("\n"),
+        after: current.after.join("\n"),
+        choices,
       };
-      task.onmessage = ({ data }) => {
-        if (task !== worker || !editor.open) return;
-        if (data.error) {
-          stop(
-            data.error === "empty"
-              ? copy.empty
-              : data.error === "limit"
-                ? copy.limit
-                : copy.invalid,
-          );
-          return;
-        }
-        personal = { ...data, lang: "", title: "" };
-        el("personal").hidden = false;
-        view = "changes";
-        select(personal!);
-        editor.close();
-      };
-      task.postMessage({ module, before: source.value, after: returned.value });
-    } catch {
-      stop(copy.invalid);
-    }
-  };
+    },
+    (data) => {
+      draft!.rows = data.rows;
+      render();
+    },
+  );
 } catch {
   failed = true;
   render();

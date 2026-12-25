@@ -113,3 +113,82 @@ fn reject_invalid_drafts_without_truncating() {
         assert_eq!(compare_text(&oversized, "text"), Err("limit"));
     }
 }
+
+#[test]
+fn manual_review_is_reversible_and_preserves_both_drafts() {
+    use docgit_core::{compare_text, review_text};
+    let fixture: Value = serde_json::from_str(include_str!("../fixtures/review.json")).unwrap();
+    let text = |key: &str| {
+        fixture[key]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|line| line.as_str().unwrap())
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    let (a, b) = (text("before"), text("after"));
+    let choices: Vec<u8> = serde_json::from_value(fixture["choices"].clone()).unwrap();
+    let initial = compare_text(&a, &b).unwrap();
+    assert_eq!(initial["rows"][0]["review"], true);
+    let reviewed = review_text(&a, &b, &choices).unwrap();
+    assert_eq!(reviewed["before"], fixture["before"]);
+    assert_eq!(reviewed["after"], fixture["after"]);
+    let rows = &reviewed["rows"];
+    assert_eq!(rows[0]["from"], 1);
+    assert_eq!(rows[0]["runs"][1], json!(["del", fixture["removed"]]));
+    assert_eq!(rows[0]["runs"][2], json!(["ins", fixture["inserted"]]));
+    assert_eq!(
+        rows[1],
+        json!({"choice":255,"runs":[["ins",fixture["after"][1]]]})
+    );
+    assert_eq!(rows[2], initial["rows"][2]);
+    assert_eq!(review_text(&a, &b, &[0, 0, 0]).unwrap(), initial);
+}
+
+#[test]
+fn reject_conflicting_or_invalid_review_choices() {
+    use docgit_core::review_text;
+    for choices in [&[1, 1, 0][..], &[3, 0, 0], &[4, 0, 0], &[0, 0, 255], &[1]] {
+        assert_eq!(review_text("A\nA\nB", "A\nA\nB", choices), Err("invalid"));
+    }
+}
+
+#[test]
+fn fictional_documents_match_expected_lines_and_edits() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/documents");
+    let expected: Value =
+        serde_json::from_str(include_str!("../fixtures/documents/expected.json")).unwrap();
+    let cases = expected["changes"].as_object().unwrap();
+    assert_eq!(cases.len(), 4);
+    for (name, edits) in cases {
+        let read = |variant: &str| {
+            std::fs::read_to_string(root.join(format!("{name}-{variant}.txt"))).unwrap()
+        };
+        let (before, after) = (read("original"), read("returned"));
+        let mut result = docgit_core::compare_text(&before, &after).unwrap();
+        if expected["needsReview"]
+            .as_array()
+            .unwrap()
+            .contains(&json!(name))
+        {
+            assert_eq!(result["rows"][7]["review"], true);
+            let mut choices = vec![0; after.split('\n').count()];
+            choices[7] = docgit_core::NEW_LINE;
+            result = docgit_core::review_text(&before, &after, &choices).unwrap();
+        }
+        let rows = result["rows"].as_array().unwrap();
+        let matches: Vec<_> = rows
+            .iter()
+            .map(|row| {
+                assert_ne!(row["review"], true, "{name}");
+                row.get("from").cloned().unwrap_or(json!("added"))
+            })
+            .collect();
+        assert_eq!(json!(matches), expected["pairs"], "{name}");
+        for (i, row) in [4, 6].iter().enumerate() {
+            assert_eq!(rows[*row]["runs"][1], json!(["del", edits[i][0]]), "{name}");
+            assert_eq!(rows[*row]["runs"][2], json!(["ins", edits[i][1]]), "{name}");
+        }
+    }
+}

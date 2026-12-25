@@ -1,0 +1,11 @@
+{
+  "pairs": [0, 5, 6, 1, 2, 3, 4, "added", 8],
+  "needsReview": ["fr-library"],
+  "omitted": 7,
+  "changes": {
+    "en-ferry": [["30", "45"], ["1,145,000", "1,150,000"]],
+    "fr-library": [["trente", "quinze"], ["1 145 000", "1 150 000"]],
+    "en-gardens": [["two", "three"], ["25", "20"]],
+    "fr-market": [["treize", "quatorze"], ["3,50", "4,20"]]
+  }
+}

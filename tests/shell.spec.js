@@ -130,3 +130,101 @@ test("French input errors preserve drafts and allow correction", async ({
   await expect(page.locator("#editor")).toBeHidden();
   await expect(page.locator("article ins")).toHaveText("quinze");
 });
+
+async function pasteDrafts(page, before, after) {
+  await page.locator("#paste").click();
+  await page.getByLabel("Original text").fill(before);
+  await page.getByLabel("Returned text").fill(after);
+  await page.locator("#compare").click();
+  await expect(page.locator("#editor")).toBeHidden();
+}
+
+test("duplicate review is one-to-one, bilingual and reversible", async ({
+  page,
+}) => {
+  const sample = fixture("review");
+  await page.goto("/");
+  await pasteDrafts(page, sample.before.join("\n"), sample.after.join("\n"));
+  const open = page.locator("#reviewMatches");
+  const controls = page.locator("#decisions select");
+  await expect(open).toContainText("Unresolved (2)");
+  await open.press("Enter");
+  await expect(controls).toHaveCount(2);
+  await expect(controls.first().locator("option[value='3']")).toHaveCount(0);
+  await controls.first().selectOption(String(sample.choices[0]));
+  await expect(controls.last().locator("option[value='2']")).toHaveJSProperty(
+    "disabled",
+    true,
+  );
+  await controls.last().selectOption(String(sample.choices[1]));
+  await page.locator("#apply").press("Enter");
+  await expect(open).toBeFocused();
+  await expect(page.locator("article del")).toHaveText(sample.removed);
+  await expect(page.locator("article ins")).toHaveText([
+    sample.inserted,
+    sample.after[1],
+  ]);
+  await expect(page.locator("#unmatched li")).toHaveCount(1);
+  await page.locator("#language").click();
+  await expect(page.locator("article .resolved")).toHaveText([
+    "Liée à la ligne originale 2",
+    "Nouvelle ligne",
+  ]);
+  await page.locator("#before").click();
+  await expect(page.locator("article p")).toHaveText(sample.before);
+  await page.locator("#changes").click();
+  await open.click();
+  await controls.first().selectOption("0");
+  await page.keyboard.press("Escape");
+  await open.click();
+  await expect(controls.first()).toHaveValue("2");
+  await controls.first().selectOption("0");
+  await controls.last().selectOption("0");
+  await page.locator("#apply").click();
+  await expect(open).toContainText("À vérifier (2)");
+  await expect(page.locator("#unmatched li")).toHaveCount(2);
+});
+
+const corpus = fixture("documents/expected");
+for (const [name, edits] of Object.entries(corpus.changes)) {
+  test("generated comparison · " + name, async ({ page }) => {
+    const read = (variant) =>
+      readFileSync(
+        new URL(
+          "../fixtures/documents/" + name + "-" + variant + ".txt",
+          import.meta.url,
+        ),
+        "utf8",
+      );
+    const original = read("original"),
+      returned = read("returned");
+    await page.goto("/");
+    await pasteDrafts(page, original, returned);
+    const needsReview = corpus.needsReview.includes(name);
+    await expect(page.locator("article small")).toHaveCount(
+      needsReview ? 1 : 0,
+    );
+    if (needsReview) {
+      await page.locator("#reviewMatches").click();
+      await page
+        .locator("#decisions select")
+        .selectOption({ label: "New line" });
+      await page.locator("#apply").click();
+      await expect(page.locator("#reviewDialog")).toBeHidden();
+    }
+    await expect(page.locator("#unmatched li")).toHaveText([
+      original.split("\n")[corpus.omitted],
+    ]);
+    await expect(page.locator("article p del")).toHaveText(
+      edits.map((e) => e[0]),
+    );
+    await expect(page.locator("article p ins")).toHaveText([
+      ...edits.map((e) => e[1]),
+      returned.split("\n")[7],
+    ]);
+    await page.locator("#after").click();
+    await expect(page.locator("article > :not(h1)")).toHaveText(
+      returned.split("\n"),
+    );
+  });
+}
