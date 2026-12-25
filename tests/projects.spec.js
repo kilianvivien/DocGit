@@ -240,6 +240,8 @@ test("closing the tab keeps both branches and the uncommitted text", async ({
 test("typing is saved after a pause and during long typing", async ({
   page,
 }) => {
+  const startTime = new Date("2026-01-15T12:00:00Z");
+  await page.clock.install({ time: startTime });
   await start(page);
   await create(page);
   const writing = page.locator("#writing .text");
@@ -247,27 +249,19 @@ test("typing is saved after a pause and during long typing", async ({
   await writing.pressSequentially(" More");
   await expect(page.locator("#saved")).toHaveText("Saving…");
   await saved(page);
-  // Never pause: the text is still saved within ten seconds.
-  await writing.pressSequentially("x");
-  await expect(page.locator("#saved")).toHaveText("Saving…");
-  await page.evaluate(() => {
-    window.savedAfter = undefined;
-    const start = performance.now();
-    new MutationObserver(() => {
-      if (document.querySelector("#saved").textContent.startsWith("Saved"))
-        window.savedAfter ??= performance.now() - start;
-    }).observe(document.querySelector("#saved"), { childList: true });
-  });
-  const until = Date.now() + 10_000;
-  let after;
-  while (!after && Date.now() < until) {
-    await writing.pressSequentially("x");
-    await page.waitForTimeout(200);
-    after = await page.evaluate(() => window.savedAfter);
+  // Keep the worker and storage real. Advance only the page clock so there is
+  // no race between the save acknowledgement and the next typed character.
+  await page.clock.pauseAt(new Date(startTime.getTime() + 60_000));
+  for (let i = 0; i < 20; i++) {
+    await page.keyboard.insertText("x");
+    await page.clock.runFor(400);
+    if (i === 18) await expect(page.locator("#saved")).toHaveText("Saving…");
   }
-  // Later than one pause, so the typing really went on.
-  expect(after).toBeGreaterThan(5000);
+  // 8 s since the first key and 400 ms since the last. The 800 ms pause
+  // timer cannot have saved this last edit.
   await saved(page);
+  expect(await read(page)).toContain(" More" + "x".repeat(20));
+  await page.clock.resume();
   const now = await read(page);
   await page.reload();
   await page
