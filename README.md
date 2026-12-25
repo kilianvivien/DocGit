@@ -19,7 +19,8 @@ DocGit is designed to keep all of it: each source’s text, each session, each d
 - **Branches.** Each party or contributor has a branch. So does any idea you want to try.
 - **Import.** Drop in a returned file. DocGit is designed to find the version it started from and list what its author changed, including changes they did not mark.
 - **Commits.** End a session with a commit, even with points still open. They stay in the text, in square brackets, with every alternative.
-- **Three ways to compare.** Tracked changes, a table with one column per source, and tracks that show the whole text at once.
+- **Three ways to compare.** Tracked changes, a table with one column per source, and a lens that shows another source’s text in place.
+- **History as a railway map.** One line per branch, with commits as stations and merges as interchanges.
 - **Drafting in the room.** Show one clause on the projector. The room sees only what you choose to show.
 - **Ordinary files.** Exchange Word (.docx), LibreOffice Writer (.odt) and Markdown (.md) files with people who don’t use DocGit.
 
@@ -40,7 +41,8 @@ DocGit est conçu pour tout garder : le texte de chaque source, chaque séance, 
 - **Branches.** Chaque partie ou contributeur a sa branche. Une idée à essayer aussi.
 - **Import.** Déposez un fichier reçu. DocGit est conçu pour retrouver la version de départ et lister ce que l’auteur a changé, y compris ce qu’il n’a pas signalé.
 - **Commits.** Terminez la séance par un commit, même s’il reste des points ouverts. Ils restent dans le texte, entre crochets, avec toutes les variantes.
-- **Trois façons de comparer.** Le suivi des modifications, un tableau avec une colonne par source et des pistes qui montrent tout le texte d’un coup.
+- **Trois façons de comparer.** Le suivi des modifications, un tableau avec une colonne par source et une loupe qui montre sur place le texte d’une autre source.
+- **Un historique en plan de métro.** Une ligne par branche, avec les commits pour stations et les fusions pour correspondances.
 - **Rédiger en séance.** Projetez une seule clause. La salle ne voit que ce que vous décidez de montrer.
 - **Fichiers courants.** Échangez des fichiers Word (.docx), LibreOffice Writer (.odt) et Markdown (.md) avec ceux qui n’utilisent pas DocGit.
 

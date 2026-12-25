@@ -104,7 +104,7 @@ Questions 1 to 6 can run in parallel with 7. While doing this, build the corpus:
 2. Build the project file with its schema version, and refuse or open read-only what is newer.
 3. Add working copies, one for each branch, written within two seconds of a pause. Switching branches neither loses nor mixes them.
 4. Add commit from a candidate tree, branch, tag, rename, delete and restore. Undoing any of them is a new operation.
-5. Add the history graph, reading an old commit, and a comparison of any two commits.
+5. Compute the layout of the history map: lines, stations, exact departure points and merges. Test it on generated histories. Add a plain list of commits, reading an old commit, and a comparison of any two commits.
 6. In the browser, keep projects in private file storage. Let one tab write. Ask for persistent storage, show how much is used, and add **Download project** and **Open project**.
 7. Export to a Git repository, for the tests first. The command for users comes in phase 10.
 
@@ -149,7 +149,7 @@ This phase turns files into history. It is the center of the product, so it come
 
 1. Build one set of word groups for all views, with one selection.
 2. Build **Changes** and **Columns**. In columns, settle a point in its row, choose and hide sources, and limit rows to open points or to what moved.
-3. Build **Tracks** with zoom and the word-under-word view, with an equivalent list for screen readers. Build the **lens** on the writing page.
+3. Build **Tracks**, the railway map of the [history](PRD.md#tracks-the-history-as-a-railway-map), on the layout from phase 02. Include folding for long histories and an equivalent list for screen readers. Build the **lens** on the writing page.
 4. Compare over time: this session with the last one, and a source with its previous text.
 5. Build the session panel and the commit sheet, with items that can be left out.
 6. Build the room screen as a separate window that receives published copies only. It never reads the working copy.

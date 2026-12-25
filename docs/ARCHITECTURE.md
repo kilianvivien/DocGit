@@ -25,7 +25,7 @@ Considered and set aside: **gitoxide or libgit2** (more than we need, and the st
 ## 2. Parts
 
 ```
- Editor and views (TypeScript)        write, changes, columns, tracks, lens, room, history
+ Editor and views (TypeScript)        write, changes, columns, tracks, lens, room
         │  changed blocks ▲ points, comparisons
         ▼                 │
  Core (Rust)   import · match · compare · merge · points · export      no screen, no disk
@@ -168,7 +168,7 @@ Suppose the Council had asked for 45 days. It receives the session 2 text, which
 
 ### Parents of an import commit
 
-The first parent is the source’s previous commit. The second is the version the file started from, unless it is already an ancestor. The history then shows what the author had in front of them.
+The first parent is the source’s previous commit. The second is the version the file started from, unless it is already an ancestor. Tracks draws this link as a dotted line, so everyone sees what the author had in front of them.
 
 Git’s merge base is not used to work out positions. A file based on session 1 that arrives after session 2 gives Git **two** equally good common ancestors. The recorded starting version leaves no doubt.
 
@@ -214,7 +214,7 @@ The comparison works on tokens: words, numbers with their separators and signs, 
 
 Words are split by the Unicode rules (UAX #29), with exceptions for French elisions and for numbers such as `1 145 000`, `1,145,000` and `n° 12`. Changes separated only by a space or a very common word are joined, so a rewritten phrase does not become confetti.
 
-To show several versions together, each is compared with the starting text. Changes that touch are grouped, and each group shows every version’s words for that passage. Changes, columns and tracks all use these groups, so they cannot disagree.
+To show several versions together, each is compared with the starting text. Changes that touch are grouped, and each group shows every version’s words for that passage. Changes, columns and the lens all use these groups, so they cannot disagree.
 
 Formatting is compared apart from words. Results are cached by the pair of block hashes and can always be recomputed.
 

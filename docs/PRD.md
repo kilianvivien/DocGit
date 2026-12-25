@@ -23,7 +23,8 @@ Writing should still feel as simple as opening a page. Comparison is one click a
 - Support DOCX, Markdown and LibreOffice Writer documents, with explicit limits on fidelity.
 - Build changes and saving on Git’s model: branches, commits, merges and content-addressed storage. Allow a commit while points are still open.
 - Import documents as history: returned copies, separate contributions and series of old versions. Never change the working text by importing.
-- Offer three forms of comparison over the same changes: traditional tracked changes, a table with one column per source, and tracks that show the whole text at once.
+- Offer three forms of comparison over the same changes: traditional tracked changes, a table with one column per source, and a lens that shows another source’s text in place.
+- Draw the history as tracks: one line per branch, with commits as stations and merges as interchanges.
 - Support drafting live in front of an audience. The room sees only what the operator chooses to show.
 - Start with a web prototype, then build the macOS app, then Windows and Linux. Set the visual quality bar on macOS, with Apple’s Liquid Glass design.
 - Ship English and French together from the first user-facing build. Early macOS builds are distributed without an Apple Developer membership, with first-launch instructions.
@@ -71,7 +72,7 @@ Repeat it with a delegation that withdraws a concession, a file based on the wro
 A bilingual team agrees on a 30-day payment term in a DOCX proposal. The owner commits it, tags it `sent`, and sends the file to two reviewers. One reviewer moves the payment clause and changes 30 to 45. Another changes 30 to 60 and corrects a price in a table. A comment asks whether the term means calendar days.
 
 1. The owner imports each returned file on its own branch, starting from `sent`. DocGit retains both originals and asks for the base if it cannot establish one.
-2. The columns show the price correction with its row and column heading. The tracks show where the clause went. Tracked changes isolate the changed numbers.
+2. The columns show the price correction with its row and column heading. Tracked changes isolate the changed numbers and link both ends of the moved clause. The tracks show both files leaving from `sent`.
 3. The owner accepts the price and the move. DocGit surfaces the conflicting terms together with the original 30. It never silently chooses the most recent file.
 4. The owner writes “45 calendar days”, resolves the comment and commits the merge. The history records both sources and the custom decision.
 5. The owner exports a clean DOCX and a French comparison report. The recipient sees the approved text without internal notes. The owner can still open `sent` and inspect the discussion.
@@ -82,7 +83,7 @@ Repeat this one with a deleted anchor, an ambiguous duplicate clause and a resta
 
 1. A steering group writes the outline of a *Regional Climate Plan*. It is the first commit.
 2. Transport, Housing, Energy, Finance and Nature each send a file. Some edited the outline. Others wrote a chapter of their own, with different headings. Each passage of a separate chapter is placed in the outline, and the coordinator confirms the places DocGit suggests.
-3. The coordinator takes all five in. The tracks show at a glance that everyone wrote about buildings and energy, and that one chapter has a single source.
+3. The coordinator takes all five in. The tracks show five lines meeting in the joint text. The columns show that everyone wrote about buildings and energy, and that one chapter has a single source.
 4. Three departments each added a sentence on solar power. The coordinator keeps all three, in order. On the number of homes to renovate, the three figures compete, and the point stays open.
 5. Housing sends new figures. Only the points it touched change. The approved text on school yards stays.
 6. A two-page version for the press is written on its own branch.
@@ -122,10 +123,10 @@ Decided on 25 December 2026 ([decision record](decisions/0001-interface-directio
 | Part | Behavior |
 |---|---|
 | Window | A document window with a sidebar. **Hiding the sidebar gives the writing screen:** the page alone, the branch name and Commit at the top, the views at the bottom. It works in every view |
-| Views | Write, Changes, Columns, Tracks. The room screen and the history sit apart, because they are places and not ways to read the text |
+| Views | Write, Changes, Columns, Tracks. The room screen sits apart, because it is shown to other people |
 | Changes | Notes in the margin when the sidebar is shown. One card under the passage when it is hidden |
 | Columns | The main working view. A point is settled in its own row. Nothing floats over the text |
-| Tracks | The whole text from left to right, one track per source and one for the result. The selected point is shown above, word under word |
+| Tracks | The history as a railway map, oldest on the left. One line per branch, commits as stations, merges as interchanges. The selected station’s details sit under the map |
 | Lens | A tool on the writing page. It shows one whole article as another source wrote it, in the same place. No color effect, no movement of its own |
 | Sources | Each has a letter and a color, used everywhere |
 
@@ -296,9 +297,22 @@ Every release offers all three, on the same set of changes and with the same sel
 
 1. **Tracked changes.** The convention people know. Insertions underlined, deletions struck, one color and one shape per party, moves linked at both ends. A clause changed by two parties shows both in place.
 2. **Columns.** The four-column table used in EU trilogues, generated from the branches: proposal, one column per position, compromise. [Council documents](https://data.consilium.europa.eu/doc/document/ST-8538-2025-INIT/EN/pdf) show the convention. Each row is a clause with a number that never changes, even when articles move. Cells mark the differences from the proposal, and an unchanged cell says so instead of repeating the text. Rows can be limited to points not agreed, to one article or to positions that changed. An empty cell reads “as proposed” or “no change proposed”, never “no objection”. The last column is editable. Columns can be added, hidden and reordered. Export to DOCX in landscape is required, because delegations will ask for it.
-3. **Tracks.** Shows what the other two hide: the whole text at once, where proposals pile up, which chapters have a single source, what is still open and where text would move. The selected point is shown above the tracks, with the versions of its clause word under word. Zoom keeps it readable on long texts. The lens on the writing page completes it for reading one source in place.
+3. **Lens.** Shows one whole article as another source wrote it, in its place on the writing page. It answers how a source reads in context, which a table of clauses cannot.
 
 Everything can also be compared over time: any commit with any other, a party’s position with its previous one, or today’s text with the last session.
+
+### Tracks: the history as a railway map
+
+Tracks shows how versions relate, not how their words differ.
+
+- One horizontal line per branch, named on the left, in the color of its source. Time runs from left to right.
+- A commit is a station with its title, date, tag and number of open points. A merge is a larger, open station. The lines that meet there stay side by side until they join.
+- A line leaves from the exact commit it started from. If the parent branch has moved on since, the line runs beside it.
+- A dotted line links an imported file to the version its author had in front of them.
+- A received text not yet taken in is marked, with **Take in** next to it. The working copy is a dotted station at the end.
+- Selecting a station shows its details and its changes, with **Read it**, **Compare with today** and **New branch**.
+- On long histories, quiet stretches fold into one station that opens on request, and lines can be hidden. This is planned and not in the mockup.
+- Stations are reachable by keyboard in time order, and the same history is available as a list for screen readers.
 
 ### One set of changes, several views
 
@@ -307,7 +321,7 @@ Everything can also be compared over time: any commit with any other, a party’
 | Inline markup | What exactly changed in this sentence? | Underline insertions, strike deletions, mark formatting separately and link both ends of a move. Expand a replacement to character detail |
 | Side by side | How does the new wording read in context? | Align corresponding blocks, leave space for missing blocks, synchronize scrolling by section and allow independent scrolling |
 | Change table | Which changes need a decision? | One row per logical change with section path, type, before, after, author, discussion and status. Sort, filter, expand context and jump to text |
-| Tracks | Where do the changes fall, and who made them? | Show the sections in reading order, with widths proportional to their length, one track per source and an arrow for moves. Zoom, and select a change to see its words |
+| Lens | How does this article read in another source’s text? | Replace one whole article in place, step through articles and switch source |
 | Page comparison | Did the layout change? | Show paired page thumbnails and aligned rendered pages with a draggable divider or overlay. Highlight changed regions and distinguish reflow from content edits |
 
 The overview must be useful even for Markdown without pages. Page comparison uses the same DocGit rendering settings on both sides, reports font substitutions and identifies unmatched pages. A paragraph flowing onto a new page must not become a deletion and insertion. Page highlighting navigates to underlying changes when available. Pure rendering differences carry no text acceptance action.
@@ -489,7 +503,7 @@ Use moderated tests with at least five English-speaking and five French-speaking
 |---|---|---|
 | Format priority | DOCX and ODT get the same core fidelity commitment | Representative files from intended users and independent round-trip results |
 | History storage | One portable file per project, with explicit exports | Restore tests, project size over time, and whether people can tell Save, Commit and Export apart |
-| Visual comparison | Tracks first, rendered page comparison second | Whether people find moves, open points and layout defects faster in each view |
+| Visual comparison | The lens first, rendered page comparison second | Whether people find changed wording, moves and layout defects faster in each view |
 | Platform coverage | Web prototype, then Apple silicon, then Windows and Linux | Tester hardware, installation outcomes and measured performance |
 | Web version after the Mac app | Stays as the public demo, with downloadable projects | Whether people keep using it for real work |
 
@@ -501,7 +515,7 @@ Use moderated tests with at least five English-speaking and five French-speaking
 
 | ID | Question | Answer |
 |---|---|---|
-| D1 | Which interface direction? | Folio, with the writing screen of Lens when the sidebar is hidden, the tracks of study C in place of Flow, and a calmer lens. Decided by the owner on 25 December 2026 ([record](decisions/0001-interface-direction.md)) |
+| D1 | Which interface direction? | Folio, with the writing screen of Lens when the sidebar is hidden, the railway map of the history as Tracks in place of Flow, and a calmer lens. Decided by the owner on 25 December 2026 ([record](decisions/0001-interface-direction.md)) |
 | D5 | What is a project, technically? | One SQLite file holding objects in Git’s encoding, with SHA-256 ([architecture](ARCHITECTURE.md)). A technical choice, reopened only if the browser tests in phase 00 fail |
 
 ### Open
@@ -529,7 +543,7 @@ Use these IDs in issues, tests and release checklists. The section text defines 
 | R06 | Origin of any sentence | 4 | Part | Yes | Yes | Yes |
 | R07 | Tracked changes view | 6 | Yes | Yes | Yes | Yes |
 | R08 | Columns view | 6 | Yes | Yes | Yes | Yes |
-| R09 | Tracks view, and the lens on the writing page | 3, 6 | Yes | Yes | Yes | Yes |
+| R09 | Tracks view (railway map of the history), and the lens on the writing page | 3, 6 | Yes | Yes | Yes | Yes |
 | R10 | What moved since a session | 3, 6 | Yes | Yes | Yes | Yes |
 | R11 | Session panel, and points proposed, parked or agreed with a reason | 3 | Yes | Yes | Yes | Yes |
 | R12 | Room screen that shows only published wording | 3 | Yes | Yes | Yes | Yes |
