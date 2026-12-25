@@ -2,6 +2,7 @@
 use serde_json::{Value, json};
 
 mod matching;
+pub mod store;
 mod words;
 pub use matching::{Match, pair};
 pub use words::compare;

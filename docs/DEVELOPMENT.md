@@ -50,6 +50,31 @@ The probe compares paragraph boundaries and text, including tabs, line breaks, s
 
 The edit experiment only changes one unique text node in the generated XML. It checks all uncompressed package parts before opening the copy in Writer. After the office save it checks the text projections above. This does not verify visual layout, formatting, list numbering, bookmark targets or general DOCX editing. No Microsoft Word run has been verified.
 
+## History store
+
+[`src/store`](../src/store/mod.rs) holds the first part of [Phase 02](IMPLEMENTATION_PLAN.md#phase-02-history): Git objects, references, the operation log, transactions, working copies and the `.docgit` file. It runs in memory for tests and on SQLite 3.55.0 natively, which needs a C compiler to build. **It is not connected to the web app yet**, so the prototype still forgets everything on reload.
+
+| Action | What happens |
+|---|---|
+| Save | Edits are stored for one branch. An edit that returns to the committed text is forgotten |
+| Preview and commit | Both use the same prepared tree. Text saved after the preview stays uncommitted. If the branch has moved, nothing is written |
+| Restore | The text of an old commit comes back as a new commit. Refused while there is uncommitted text |
+| Delete a branch | Its commits and its uncommitted text are kept, and come back with undo |
+| Undo | A new action that puts the references back, and can itself be undone. Undoing a commit returns its changes to the working copy. Refused if the branch has moved since |
+
+`cargo test --test store` checks invariants I1 to I4 of the plan:
+
+- 12 random histories of 60 actions give the same result in memory and in SQLite, and every commit reads back unchanged after reopening.
+- A failure at each write, in 120 random actions, leaves the project as it was. So does opening a copy of the file and its journal taken at that moment.
+- A process killed 12 times while committing never loses a commit. Neither test can show what a disk does when power fails during SQLite’s own final write.
+- `git fsck --strict` accepts an exported random history. Git lists the same commits, parents, authors, dates and files.
+- Damaging an object names exactly the commits that need it. The others still open.
+- A project with a newer format opens read-only and its file is not modified.
+
+On the Linux cloud machine, with 6,000 blocks and 300 commits of 12 edits, a release build took 6.2 ms to prepare and commit (95th percentile), 3.6 ms to save, 66 ms to open and read, and 0.35 s to verify every object. This was a single measurement, not a repeatable benchmark.
+
+Still to do in Phase 02: the layout of the history map, the browser’s file storage with one writing tab, **Download project** and **Open project**, and the screens. Unused objects are kept until the cleanup planned for Phase 10.
+
 ## Browser storage benchmark
 
 Run `npm run bench:storage` for Chromium or `npm run bench:storage -- firefox` for Firefox. The runner uses Playwright browsers by default and detects Debian Chromium. Set `DOCGIT_BROWSER` for another Chromium executable or `DOCGIT_FIREFOX` for stock Firefox. The optional `webkit` argument runs Playwright WebKit. Safari still needs independent validation on macOS. The benchmark requires Git with SHA-256 support, the pinned toolchains and a browser with OPFS synchronous access handles.

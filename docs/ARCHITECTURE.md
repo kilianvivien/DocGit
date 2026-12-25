@@ -1,6 +1,6 @@
 # DocGit architecture
 
-**Status:** technical decisions for the web prototype and the Mac app, 25 December 2026. Nothing is built yet.
+**Status:** technical decisions for the web prototype and the Mac app, 25 December 2026. The [history store](DEVELOPMENT.md#history-store) and block matching exist as a first version. The rest is not built.
 The [PRD](PRD.md) says what DocGit does. This document says how. The [implementation plan](IMPLEMENTATION_PLAN.md) says in what order.
 
 Each choice below is made, not listed as an option. [Section 11](#11-what-is-proven-and-what-is-not) separates what has been tested from what a prototype must still prove.
@@ -48,7 +48,7 @@ object    (id BLOB PRIMARY KEY, kind TEXT, size INTEGER, data BLOB)   -- Git enc
 ref       (name TEXT PRIMARY KEY, target BLOB)                        -- branches, tags, side references
 operation (id INTEGER PRIMARY KEY, time TEXT, kind TEXT, who TEXT)    -- one row per action of the user
 ref_log   (operation INTEGER, name TEXT, before BLOB, after BLOB)
-working   (branch TEXT, path TEXT, data BLOB, PRIMARY KEY (branch, path))  -- edits not committed yet
+working   (branch TEXT, path TEXT, data BLOB, PRIMARY KEY (branch, path))  -- edits not committed yet. No data: deleted
 excluded  (branch TEXT, item TEXT, PRIMARY KEY (branch, item))        -- left out of the next commit
 cache     (key TEXT PRIMARY KEY, value BLOB)                          -- can always be deleted
 ```
@@ -226,7 +226,7 @@ ProseMirror holds the text being typed. Every block node carries its ID. The pag
 - **IDs.** When a paragraph is split, the first part keeps the ID and the second gets a new one. When two are joined, the first ID stays. Pasted blocks always get new IDs. A plugin checks after every edit that no ID is missing or used twice.
 - **Open points** appear in the text as units that cannot be edited letter by letter. They change through a choice or a new wording.
 - **Saving.** Changed blocks go to the core in batches, are converted by one pure function, and are written to `working`. This happens within two seconds of a pause, and at least every ten seconds while typing.
-- **Undo** belongs to the editor, for each branch. Undoing an import, a merge or a branch deletion is a new operation that restores the earlier references.
+- **Undo** belongs to the editor, for each branch. Undoing an import, a merge or a branch deletion is a new operation that restores the earlier references. The uncommitted text of a deleted branch is kept in `working` under `deleted:<operation>:<branch>`, which cannot be a branch name. Undoing a commit returns its changes to the working copy.
 
 **Committing** builds one candidate tree from the last commit, the working copy and the exclusions. The preview, the count of open points and the commit all come from that tree. Then, in one transaction: write the objects, compare the branch with the value it had when the preview was made, move it, log the operation, and clear what was committed. If the branch has moved, nothing is written.
 

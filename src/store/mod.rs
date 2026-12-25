@@ -1,0 +1,860 @@
+//! The history of a project: objects, references, an operation log and working copies.
+//! This module knows paths and bytes. It does not know what a paragraph is.
+mod memory;
+mod object;
+#[cfg(not(target_arch = "wasm32"))]
+mod sqlite;
+
+pub use memory::Memory;
+pub use object::{Commit, Id, Kind, Packed, Signature};
+#[cfg(not(target_arch = "wasm32"))]
+pub use sqlite::{APPLICATION, Sqlite, VERSION};
+
+use object::{Entry, identify, pack, read_tree, unpack, write_tree};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Error {
+    /// The content of this object does not match its hash.
+    Damaged(Id),
+    Missing(Id),
+    /// The object exists but is of another kind.
+    NotACommit(Id),
+    Unknown(String),
+    Exists(String),
+    InvalidName(String),
+    /// A branch moved since it was read. Nothing was written.
+    Moved(String),
+    NothingToCommit,
+    /// The action would hide text that is not committed yet.
+    Uncommitted(String),
+    LastBranch,
+    CannotUndo(i64),
+    ReadOnly,
+    NotAProject,
+    Storage(String),
+}
+
+impl std::fmt::Display for Error {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(f, "{self:?}")
+    }
+}
+impl std::error::Error for Error {}
+
+pub type Result<T> = std::result::Result<T, Error>;
+
+/// The new content of a file, or `None` when the file is deleted.
+pub type Edit = Option<Vec<u8>>;
+/// Edits by path.
+pub type Edits = BTreeMap<String, Edit>;
+pub type Files = BTreeMap<String, Vec<u8>>;
+
+/// One reference moving from one commit to another.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Move {
+    pub name: String,
+    pub before: Option<Id>,
+    pub after: Option<Id>,
+}
+
+/// One action of the user.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Operation {
+    pub id: i64,
+    pub time: String,
+    pub kind: String,
+    pub who: String,
+    pub moves: Vec<Move>,
+}
+
+/// What a platform provides. All writes happen between `begin` and `commit`.
+pub trait Backend {
+    fn writable(&self) -> bool;
+    fn begin(&mut self) -> Result<()>;
+    fn commit(&mut self) -> Result<()>;
+    /// Return to the state before `begin`. Does nothing when no transaction is open.
+    fn rollback(&mut self);
+    fn object(&self, id: Id) -> Result<Option<Packed>>;
+    fn object_ids(&self) -> Result<Vec<Id>>;
+    fn add_object(&mut self, id: Id, object: &Packed) -> Result<()>;
+    fn references(&self) -> Result<BTreeMap<String, Id>>;
+    fn set_reference(&mut self, name: &str, target: Option<Id>) -> Result<()>;
+    fn operations(&self) -> Result<Vec<Operation>>;
+    fn add_operation(&mut self, time: &str, kind: &str, who: &str) -> Result<i64>;
+    fn add_move(&mut self, operation: i64, change: &Move) -> Result<()>;
+    fn working(&self, branch: &str) -> Result<Edits>;
+    /// Write one edit, or forget it when `edit` is `None`.
+    fn set_working(&mut self, branch: &str, path: &str, edit: Option<&Edit>) -> Result<()>;
+    fn rename_working(&mut self, from: &str, to: &str) -> Result<()>;
+}
+
+/// Objects that are ready but not written yet, in front of those in the project.
+struct Draft<'a, B> {
+    stored: &'a B,
+    new: HashMap<Id, Packed>,
+}
+
+impl<'a, B: Backend> Draft<'a, B> {
+    fn new(stored: &'a B) -> Self {
+        Self {
+            stored,
+            new: HashMap::new(),
+        }
+    }
+
+    fn put(&mut self, kind: Kind, body: &[u8]) -> Id {
+        let (id, packed) = pack(kind, body);
+        self.new.insert(id, packed);
+        id
+    }
+
+    fn get(&self, id: Id, kind: Kind) -> Result<Vec<u8>> {
+        let packed = match self.new.get(&id) {
+            Some(packed) => packed.clone(),
+            None => self.stored.object(id)?.ok_or(Error::Missing(id))?,
+        };
+        unpack(id, kind, &packed)
+    }
+
+    fn tree(&self, id: Id) -> Result<Vec<Entry>> {
+        read_tree(id, &self.get(id, Kind::Tree)?)
+    }
+
+    fn files(&self, tree: Id, prefix: &str, out: &mut Files) -> Result<()> {
+        for e in self.tree(tree)? {
+            let path = format!("{prefix}{}", e.name);
+            if e.folder {
+                self.files(e.id, &(path + "/"), out)?;
+            } else {
+                out.insert(path, self.get(e.id, Kind::Blob)?);
+            }
+        }
+        Ok(())
+    }
+
+    fn find(&self, mut tree: Id, path: &str) -> Result<Option<Id>> {
+        let mut parts = path.split('/').peekable();
+        while let Some(part) = parts.next() {
+            let last = parts.peek().is_none();
+            let entries = self.tree(tree)?;
+            match entries.iter().find(|e| e.name == part && e.folder != last) {
+                Some(e) => tree = e.id,
+                None => return Ok(None),
+            }
+        }
+        Ok(Some(tree))
+    }
+
+    /// Apply edits to a tree. Folders without an edit are neither read nor written.
+    fn edit(&mut self, tree: Option<Id>, edits: &[(&str, &Edit)]) -> Result<Option<Id>> {
+        let mut entries: BTreeMap<String, Entry> = match tree {
+            Some(id) => (self.tree(id)?.into_iter())
+                .map(|e| (e.name.clone(), e))
+                .collect(),
+            None => BTreeMap::new(),
+        };
+        type Below<'a> = Vec<(&'a str, &'a Edit)>;
+        let mut names: BTreeMap<&str, (Option<&Edit>, Below)> = BTreeMap::new();
+        for (path, edit) in edits {
+            match path.split_once('/') {
+                Some((name, rest)) => names.entry(name).or_default().1.push((rest, edit)),
+                None => names.entry(path).or_default().0 = Some(edit),
+            }
+        }
+        for (name, (own, below)) in names {
+            let old = entries.remove(name);
+            let (folder, file) = match old {
+                Some(e) if e.folder => (Some(e.id), None),
+                Some(e) => (None, Some(e.id)),
+                None => (None, None),
+            };
+            let folder = match below.is_empty() {
+                true => folder,
+                false => self.edit(folder, &below)?,
+            };
+            let file = match own {
+                Some(Some(data)) => Some(self.put(Kind::Blob, data)),
+                Some(None) => None,
+                None => file,
+            };
+            let (folder, id) = match (folder, file) {
+                (Some(_), Some(_)) => return Err(Error::Exists(name.to_owned())),
+                (Some(id), None) => (true, id),
+                (None, Some(id)) => (false, id),
+                (None, None) => continue,
+            };
+            let name = name.to_owned();
+            entries.insert(name.clone(), Entry { name, folder, id });
+        }
+        if entries.is_empty() {
+            return Ok(None);
+        }
+        let body = write_tree(entries.into_values().collect());
+        Ok(Some(self.put(Kind::Tree, &body)))
+    }
+
+    /// Paths whose content differs, with the content on each side.
+    fn changes(
+        &self,
+        before: Option<Id>,
+        after: Option<Id>,
+        prefix: &str,
+        out: &mut BTreeMap<String, (Option<Id>, Option<Id>)>,
+    ) -> Result<()> {
+        if before == after {
+            return Ok(());
+        }
+        let mut names: BTreeMap<String, [Option<Entry>; 2]> = BTreeMap::new();
+        for (side, tree) in [before, after].into_iter().enumerate() {
+            for e in tree.map_or(Ok(Vec::new()), |id| self.tree(id))? {
+                let name = e.name.clone();
+                names.entry(name).or_default()[side] = Some(e);
+            }
+        }
+        for (name, sides) in names {
+            let path = format!("{prefix}{name}");
+            let pick = |folder| {
+                sides
+                    .each_ref()
+                    .map(|e| e.as_ref().filter(|e| e.folder == folder).map(|e| e.id))
+            };
+            let [a, b] = pick(true);
+            self.changes(a, b, &format!("{path}/"), out)?;
+            let [a, b] = pick(false);
+            if a != b {
+                out.insert(path, (a, b));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// The exact content of the next commit. The preview and the commit both come from it.
+#[derive(Clone, Debug)]
+pub struct Candidate {
+    branch: String,
+    head: Id,
+    tree: Id,
+    /// Commits taken in, as extra parents.
+    taken: Vec<Id>,
+    objects: HashMap<Id, Packed>,
+}
+
+impl Candidate {
+    pub fn tree(&self) -> Id {
+        self.tree
+    }
+}
+
+/// A damaged or missing object, and the commits that need it.
+pub type Damage = BTreeMap<Id, BTreeSet<Id>>;
+
+pub struct Store<B> {
+    backend: B,
+}
+
+const HEADS: &str = "refs/heads/";
+const TAGS: &str = "refs/tags/";
+
+fn head_name(branch: &str) -> String {
+    format!("{HEADS}{branch}")
+}
+
+/// Uncommitted text of a deleted branch. A branch cannot have a colon in its name.
+fn parked(operation: i64, branch: &str) -> String {
+    format!("deleted:{operation}:{branch}")
+}
+
+/// The rules of `git check-ref-format`, and no name that hides another as a folder.
+fn check_reference(name: &str, all: &BTreeMap<String, Id>) -> Result<()> {
+    let short = name.splitn(3, '/').nth(2).unwrap_or_default();
+    let bad = |c: char| c.is_control() || " ~^:?*[\\".contains(c);
+    let part = |p: &str| {
+        !p.is_empty() && p.len() <= 200 && !p.starts_with(['.', '-']) && !p.ends_with(".lock")
+    };
+    if !short.split('/').all(part)
+        || short.contains(bad)
+        || short.contains("..")
+        || short.contains("@{")
+        || short.ends_with('.')
+        || matches!(short, "@" | "HEAD")
+    {
+        return Err(Error::InvalidName(short.to_owned()));
+    }
+    let nested = |a: &str, b: &str| a.strip_prefix(b).is_some_and(|rest| rest.starts_with('/'));
+    if (all.keys()).any(|other| other == name || nested(other, name) || nested(name, other)) {
+        return Err(Error::Exists(short.to_owned()));
+    }
+    Ok(())
+}
+
+/// Paths are made of IDs and fixed names, so a narrow set is enough and safe on every system.
+fn check_path(path: &str) -> Result<()> {
+    let part = |p: &str| {
+        !p.is_empty()
+            && p.len() <= 200
+            && !p.starts_with('.')
+            && (p.bytes()).all(|b| b.is_ascii_alphanumeric() || b"._-+".contains(&b))
+    };
+    match path.split('/').all(part) {
+        true => Ok(()),
+        false => Err(Error::InvalidName(path.to_owned())),
+    }
+}
+
+fn read_commit(b: &impl Backend, id: Id) -> Result<Commit> {
+    let packed = b.object(id)?.ok_or(Error::Missing(id))?;
+    if packed.kind != Kind::Commit {
+        return Err(Error::NotACommit(id));
+    }
+    Commit::read(id, &unpack(id, Kind::Commit, &packed)?)
+}
+
+fn head(b: &impl Backend, branch: &str) -> Result<Id> {
+    (b.references()?.get(&head_name(branch)).copied())
+        .ok_or_else(|| Error::Unknown(branch.to_owned()))
+}
+
+/// Log one action and move its references, if each one is still where the action expects it.
+fn record(b: &mut impl Backend, kind: &str, who: &Signature, moves: &[Move]) -> Result<i64> {
+    let mut now = b.references()?;
+    for m in moves {
+        if now.get(&m.name).copied() != m.before {
+            return Err(Error::Moved(m.name.clone()));
+        }
+    }
+    let operation = b.add_operation(&who.when(), kind, &who.name)?;
+    // Deletions first, so that a branch can be renamed from `a` to `a/b`.
+    let (gone, kept): (Vec<_>, Vec<_>) = moves.iter().partition(|m| m.after.is_none());
+    for m in gone.into_iter().chain(kept) {
+        if m.before.is_none() {
+            check_reference(&m.name, &now)?;
+        }
+        match m.after {
+            Some(id) => now.insert(m.name.clone(), id),
+            None => now.remove(&m.name),
+        };
+        b.set_reference(&m.name, m.after)?;
+        b.add_move(operation, m)?;
+    }
+    if !now.keys().any(|name| name.starts_with(HEADS)) {
+        return Err(Error::LastBranch);
+    }
+    Ok(operation)
+}
+
+/// A branch moved. Uncommitted edits that the new commit already says are forgotten.
+/// With `keep`, the text in front of the user does not change: whatever the new commit says
+/// differently becomes an uncommitted edit.
+fn follow(b: &mut impl Backend, branch: &str, from: Id, to: Id, keep: bool) -> Result<()> {
+    let working = b.working(branch)?;
+    let (old, new) = (read_commit(b, from)?.tree, read_commit(b, to)?.tree);
+    let mut write = Vec::new();
+    {
+        let draft = Draft::new(&*b);
+        let mut changes = BTreeMap::new();
+        draft.changes(Some(old), Some(new), "", &mut changes)?;
+        for (path, (before, after)) in changes {
+            match working.get(&path) {
+                Some(edit) => {
+                    let id = edit.as_ref().map(|data| identify(Kind::Blob, data));
+                    if id == after {
+                        write.push((path, None));
+                    }
+                }
+                None if keep => {
+                    let data = before.map(|id| draft.get(id, Kind::Blob)).transpose()?;
+                    write.push((path, Some(data)));
+                }
+                None => {}
+            }
+        }
+    }
+    for (path, edit) in write {
+        b.set_working(branch, &path, edit.as_ref())?;
+    }
+    Ok(())
+}
+
+impl<B: Backend> Store<B> {
+    /// Start a project with a first commit on `main`.
+    pub fn create(backend: B, files: &Files, who: &Signature, message: &str) -> Result<Self> {
+        let mut store = Self { backend };
+        if !store.backend.writable() {
+            return Err(Error::ReadOnly);
+        }
+        for path in files.keys() {
+            check_path(path)?;
+        }
+        who.check()?;
+        let edits: Edits = (files.iter())
+            .map(|(path, data)| (path.clone(), Some(data.clone())))
+            .collect();
+        store.change(|b| {
+            if !b.references()?.is_empty() {
+                return Err(Error::Exists("main".into()));
+            }
+            let mut draft = Draft::new(&*b);
+            let edits: Vec<_> = edits.iter().map(|(p, e)| (p.as_str(), e)).collect();
+            let tree = draft.edit(None, &edits)?.ok_or(Error::NothingToCommit)?;
+            let commit = Commit {
+                tree,
+                parents: Vec::new(),
+                author: who.clone(),
+                committer: who.clone(),
+                message: message.to_owned(),
+            };
+            let id = draft.put(Kind::Commit, &commit.write());
+            for (id, object) in draft.new {
+                b.add_object(id, &object)?;
+            }
+            let start = Move {
+                name: head_name("main"),
+                before: None,
+                after: Some(id),
+            };
+            record(b, "start", who, &[start])
+        })?;
+        Ok(store)
+    }
+
+    pub fn open(backend: B) -> Result<Self> {
+        if backend.references()?.is_empty() {
+            return Err(Error::NotAProject);
+        }
+        Ok(Self { backend })
+    }
+
+    pub fn backend(&self) -> &B {
+        &self.backend
+    }
+
+    pub fn into_backend(self) -> B {
+        self.backend
+    }
+
+    /// Everything that `act` writes is kept, or none of it.
+    fn change<T>(&mut self, act: impl FnOnce(&mut B) -> Result<T>) -> Result<T> {
+        if !self.backend.writable() {
+            return Err(Error::ReadOnly);
+        }
+        let result = (self.backend.begin())
+            .and_then(|()| act(&mut self.backend))
+            .and_then(|value| self.backend.commit().map(|()| value));
+        if result.is_err() {
+            self.backend.rollback();
+        }
+        result
+    }
+
+    // ---- reading ----
+
+    fn named(&self, prefix: &str) -> Result<BTreeMap<String, Id>> {
+        let all = self.backend.references()?.into_iter();
+        Ok(all
+            .filter_map(|(name, id)| Some((name.strip_prefix(prefix)?.to_owned(), id)))
+            .collect())
+    }
+
+    pub fn branches(&self) -> Result<BTreeMap<String, Id>> {
+        self.named(HEADS)
+    }
+
+    pub fn tags(&self) -> Result<BTreeMap<String, Id>> {
+        self.named(TAGS)
+    }
+
+    pub fn operations(&self) -> Result<Vec<Operation>> {
+        self.backend.operations()
+    }
+
+    pub fn commit_at(&self, id: Id) -> Result<Commit> {
+        read_commit(&self.backend, id)
+    }
+
+    /// Every file of a commit, checked against its hash.
+    pub fn files(&self, commit: Id) -> Result<Files> {
+        let mut files = Files::new();
+        let tree = self.commit_at(commit)?.tree;
+        Draft::new(&self.backend).files(tree, "", &mut files)?;
+        Ok(files)
+    }
+
+    /// The paths that differ between two commits.
+    pub fn changed(&self, from: Id, to: Id) -> Result<BTreeSet<String>> {
+        let (a, b) = (self.commit_at(from)?.tree, self.commit_at(to)?.tree);
+        let mut changes = BTreeMap::new();
+        Draft::new(&self.backend).changes(Some(a), Some(b), "", &mut changes)?;
+        Ok(changes.into_keys().collect())
+    }
+
+    /// The given commits and all their ancestors. A commit comes before its parents.
+    pub fn history(&self, from: &[Id]) -> Result<Vec<(Id, Commit)>> {
+        let mut found = HashMap::new();
+        let mut children: HashMap<Id, usize> = HashMap::new();
+        let mut todo = from.to_vec();
+        while let Some(id) = todo.pop() {
+            if found.contains_key(&id) {
+                continue;
+            }
+            let commit = self.commit_at(id)?;
+            for parent in &commit.parents {
+                *children.entry(*parent).or_default() += 1;
+                todo.push(*parent);
+            }
+            found.insert(id, commit);
+        }
+        // The latest first, among those whose children are all listed.
+        let key = |id: Id| (found[&id].committer.time, id);
+        let free = |id: &&Id| !children.contains_key(id);
+        let mut ready: BTreeSet<_> = found.keys().filter(free).map(|id| key(*id)).collect();
+        let mut order = Vec::new();
+        while let Some((_, id)) = ready.pop_last() {
+            for parent in &found[&id].parents {
+                let left = children.get_mut(parent).unwrap();
+                *left -= 1;
+                if *left == 0 {
+                    ready.insert(key(*parent));
+                }
+            }
+            order.push(id);
+        }
+        Ok((order.into_iter())
+            .map(|id| (id, found.remove(&id).unwrap()))
+            .collect())
+    }
+
+    // ---- the working copy ----
+
+    /// Edits not committed yet.
+    pub fn working(&self, branch: &str) -> Result<Edits> {
+        head(&self.backend, branch)?;
+        self.backend.working(branch)
+    }
+
+    /// The text as it stands now on a branch.
+    pub fn current(&self, branch: &str) -> Result<Files> {
+        let mut files = self.files(head(&self.backend, branch)?)?;
+        for (path, edit) in self.backend.working(branch)? {
+            match edit {
+                Some(data) => files.insert(path, data),
+                None => files.remove(&path),
+            };
+        }
+        Ok(files)
+    }
+
+    /// Save edits without committing. An edit that returns to the committed text is forgotten.
+    pub fn save(&mut self, branch: &str, edits: &Edits) -> Result<()> {
+        for path in edits.keys() {
+            check_path(path)?;
+        }
+        self.change(|b| {
+            let tree = read_commit(b, head(b, branch)?)?.tree;
+            for (path, edit) in edits {
+                let committed = Draft::new(&*b).find(tree, path)?;
+                let id = edit.as_ref().map(|data| identify(Kind::Blob, data));
+                b.set_working(branch, path, (id != committed).then_some(edit))?;
+            }
+            Ok(())
+        })
+    }
+
+    // ---- committing ----
+
+    /// Build the next commit of a branch from its working copy. Writes nothing.
+    pub fn candidate(&self, branch: &str, taken: &[Id]) -> Result<Candidate> {
+        let from = head(&self.backend, branch)?;
+        for id in taken {
+            self.commit_at(*id)?;
+        }
+        let working = self.backend.working(branch)?;
+        let edits: Vec<_> = working.iter().map(|(p, e)| (p.as_str(), e)).collect();
+        let mut draft = Draft::new(&self.backend);
+        let tree = read_commit(&self.backend, from)?.tree;
+        let tree = (draft.edit(Some(tree), &edits)?).ok_or(Error::NothingToCommit)?;
+        Ok(Candidate {
+            branch: branch.to_owned(),
+            head: from,
+            tree,
+            taken: taken.to_vec(),
+            objects: draft.new,
+        })
+    }
+
+    /// The files the commit will hold.
+    pub fn preview(&self, candidate: &Candidate) -> Result<Files> {
+        let mut files = Files::new();
+        let draft = Draft {
+            stored: &self.backend,
+            new: candidate.objects.clone(),
+        };
+        draft.files(candidate.tree, "", &mut files)?;
+        Ok(files)
+    }
+
+    /// Commit exactly what was previewed. Text saved since the preview stays uncommitted.
+    pub fn commit(
+        &mut self,
+        candidate: &Candidate,
+        author: &Signature,
+        committer: &Signature,
+        message: &str,
+    ) -> Result<Id> {
+        author.check()?;
+        committer.check()?;
+        if message.contains('\0') {
+            return Err(Error::InvalidName(message.to_owned()));
+        }
+        let before = candidate.head;
+        if self.commit_at(before)?.tree == candidate.tree && candidate.taken.is_empty() {
+            return Err(Error::NothingToCommit);
+        }
+        let mut parents = vec![before];
+        for id in &candidate.taken {
+            if !parents.contains(id) {
+                parents.push(*id);
+            }
+        }
+        let commit = Commit {
+            tree: candidate.tree,
+            parents,
+            author: author.clone(),
+            committer: committer.clone(),
+            message: message.to_owned(),
+        };
+        let (id, packed) = pack(Kind::Commit, &commit.write());
+        self.change(|b| {
+            for (id, object) in &candidate.objects {
+                b.add_object(*id, object)?;
+            }
+            b.add_object(id, &packed)?;
+            let step = Move {
+                name: head_name(&candidate.branch),
+                before: Some(before),
+                after: Some(id),
+            };
+            record(b, "commit", committer, &[step])?;
+            follow(b, &candidate.branch, before, id, true)?;
+            Ok(id)
+        })
+    }
+
+    /// Bring back the text of an earlier commit, as a new commit.
+    pub fn restore(&mut self, branch: &str, from: Id, who: &Signature) -> Result<Id> {
+        who.check()?;
+        self.change(|b| {
+            let before = head(b, branch)?;
+            if !b.working(branch)?.is_empty() {
+                return Err(Error::Uncommitted(branch.to_owned()));
+            }
+            let old = read_commit(b, from)?;
+            if old.tree == read_commit(b, before)?.tree {
+                return Err(Error::NothingToCommit);
+            }
+            let commit = Commit {
+                tree: old.tree,
+                parents: vec![before],
+                author: who.clone(),
+                committer: who.clone(),
+                message: format!("Restore {from}\n\nDocGit-Kind: restore\n"),
+            };
+            let (id, packed) = pack(Kind::Commit, &commit.write());
+            b.add_object(id, &packed)?;
+            let step = Move {
+                name: head_name(branch),
+                before: Some(before),
+                after: Some(id),
+            };
+            record(b, "restore", who, &[step])?;
+            Ok(id)
+        })
+    }
+
+    // ---- branches and tags ----
+
+    fn point(&mut self, kind: &str, name: String, at: Id, who: &Signature) -> Result<i64> {
+        who.check()?;
+        self.change(|b| {
+            read_commit(b, at)?;
+            check_reference(&name, &b.references()?)?;
+            let step = Move {
+                name,
+                before: None,
+                after: Some(at),
+            };
+            record(b, kind, who, &[step])
+        })
+    }
+
+    pub fn branch(&mut self, name: &str, at: Id, who: &Signature) -> Result<i64> {
+        self.point("branch", head_name(name), at, who)
+    }
+
+    pub fn tag(&mut self, name: &str, at: Id, who: &Signature) -> Result<i64> {
+        self.point("tag", format!("{TAGS}{name}"), at, who)
+    }
+
+    /// Delete a branch. Its commits and its uncommitted text come back with `undo`.
+    pub fn delete_branch(&mut self, name: &str, who: &Signature) -> Result<i64> {
+        who.check()?;
+        self.change(|b| {
+            let step = Move {
+                name: head_name(name),
+                before: Some(head(b, name)?),
+                after: None,
+            };
+            let operation = record(b, "delete", who, &[step])?;
+            b.rename_working(name, &parked(operation, name))?;
+            Ok(operation)
+        })
+    }
+
+    pub fn delete_tag(&mut self, name: &str, who: &Signature) -> Result<i64> {
+        who.check()?;
+        self.change(|b| {
+            let full = format!("{TAGS}{name}");
+            let before = b.references()?.get(&full).copied();
+            let step = Move {
+                name: full,
+                before: Some(before.ok_or_else(|| Error::Unknown(name.to_owned()))?),
+                after: None,
+            };
+            record(b, "delete", who, &[step])
+        })
+    }
+
+    /// The uncommitted text follows the branch to its new name.
+    pub fn rename_branch(&mut self, from: &str, to: &str, who: &Signature) -> Result<i64> {
+        who.check()?;
+        self.change(|b| {
+            let at = head(b, from)?;
+            let step = |name, before, after| Move {
+                name: head_name(name),
+                before,
+                after,
+            };
+            let moves = [step(from, Some(at), None), step(to, None, Some(at))];
+            if from == to {
+                return Err(Error::Exists(to.to_owned()));
+            }
+            let operation = record(b, "rename", who, &moves)?;
+            b.rename_working(from, to)?;
+            Ok(operation)
+        })
+    }
+
+    // ---- undo ----
+
+    /// Reverse one action, as a new action that can itself be undone.
+    /// Refused when a reference has moved again since. No text is lost: undoing a commit
+    /// returns its changes to the working copy.
+    pub fn undo(&mut self, operation: i64, who: &Signature) -> Result<i64> {
+        who.check()?;
+        self.change(|b| {
+            let done = (b.operations()?.into_iter())
+                .find(|o| o.id == operation)
+                .ok_or(Error::CannotUndo(operation))?;
+            let kind = match done.kind.as_str() {
+                "start" => return Err(Error::CannotUndo(operation)),
+                "commit" => "uncommit",
+                "uncommit" => "commit",
+                "rename" => "rename",
+                _ => "undo",
+            };
+            let moves: Vec<_> = (done.moves.iter())
+                .map(|m| Move {
+                    name: m.name.clone(),
+                    before: m.after,
+                    after: m.before,
+                })
+                .collect();
+            let new = record(b, kind, who, &moves)?;
+            let heads: Vec<_> = (moves.iter())
+                .filter_map(|m| Some((m.name.strip_prefix(HEADS)?, m.before, m.after)))
+                .collect();
+            if kind == "rename" {
+                let from = heads.iter().find(|h| h.2.is_none());
+                let to = heads.iter().find(|h| h.1.is_none());
+                if let (Some(from), Some(to)) = (from, to) {
+                    b.rename_working(from.0, to.0)?;
+                }
+                return Ok(new);
+            }
+            for (branch, before, after) in heads {
+                match (before, after) {
+                    (Some(_), None) => b.rename_working(branch, &parked(new, branch))?,
+                    (None, Some(_)) => b.rename_working(&parked(operation, branch), branch)?,
+                    (Some(from), Some(to)) => follow(b, branch, from, to, kind != "undo")?,
+                    _ => {}
+                }
+            }
+            Ok(new)
+        })
+    }
+
+    // ---- integrity ----
+
+    /// Read every object again, and name the commits that need a damaged one.
+    pub fn verify(&self) -> Result<Damage> {
+        let b = &self.backend;
+        let mut damage = Damage::new();
+        let mut commits = BTreeMap::new();
+        for id in b.object_ids()? {
+            let checked = b.object(id).and_then(|o| {
+                let o = o.ok_or(Error::Missing(id))?;
+                Ok((o.kind, unpack(id, o.kind, &o)?))
+            });
+            match checked {
+                Ok((Kind::Commit, body)) => {
+                    commits.insert(id, Commit::read(id, &body)?);
+                }
+                Ok(_) => {}
+                Err(Error::Damaged(_)) => {
+                    damage.insert(id, BTreeSet::new());
+                }
+                Err(error) => return Err(error),
+            }
+        }
+        let mut known = HashMap::new();
+        for (id, commit) in &commits {
+            let mut needs = self.broken(commit.tree, true, &damage, &mut known)?;
+            for parent in &commit.parents {
+                if !commits.contains_key(parent) {
+                    needs.insert(*parent);
+                }
+            }
+            for object in needs {
+                damage.entry(object).or_default().insert(*id);
+            }
+        }
+        let named = b.references()?.into_values();
+        for id in named.filter(|id| !commits.contains_key(id)) {
+            damage.entry(id).or_default();
+        }
+        Ok(damage)
+    }
+
+    fn broken(
+        &self,
+        id: Id,
+        folder: bool,
+        damage: &Damage,
+        known: &mut HashMap<Id, BTreeSet<Id>>,
+    ) -> Result<BTreeSet<Id>> {
+        if let Some(found) = known.get(&id) {
+            return Ok(found.clone());
+        }
+        let mut found = BTreeSet::new();
+        if damage.contains_key(&id) || self.backend.object(id)?.is_none() {
+            found.insert(id);
+        } else if folder {
+            for e in Draft::new(&self.backend).tree(id)? {
+                found.extend(self.broken(e.id, e.folder, damage, known)?);
+            }
+        }
+        known.insert(id, found.clone());
+        Ok(found)
+    }
+}
