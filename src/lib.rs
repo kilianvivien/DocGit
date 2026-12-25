@@ -4,6 +4,7 @@ pub mod document;
 pub mod formats;
 pub mod map;
 mod matching;
+mod points;
 pub mod project;
 mod received;
 pub mod store;

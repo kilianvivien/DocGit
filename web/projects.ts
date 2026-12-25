@@ -12,6 +12,7 @@ import {
   readable,
   show as showDocument,
 } from "./editor.js";
+import { openPoints } from "./points.js";
 import { Toolbar, emptied, notesOf, worthListing } from "./toolbar.js";
 
 const en = {
@@ -30,6 +31,12 @@ const en = {
     "Projects are saved in this browser and never leave this computer unless you download them.",
   startNew: "Write a new text",
   startDocument: "Start from Word or Markdown",
+  openPoints: "Points",
+  undoMerge: "Undo merge",
+  undoSession: "Undo point action",
+  bracketed: "Download with brackets",
+  bracketHint:
+    "Unresolved points are shown in brackets. Check the alternatives before sharing.",
   importDocument: "Import documents",
   queueTitle: "Documents to review",
   queueInfo:
@@ -54,6 +61,8 @@ const en = {
   next: "Next",
   redo: "Redo",
   redoActions: {
+    merge: "Redo merge",
+    session: "Redo point action",
     commit: "Redo commit",
     branch: "Redo new branch",
     delete: "Redo branch deletion",
@@ -91,6 +100,8 @@ const en = {
     "The file has no tracked changes. The changes below come from comparing the texts.",
   unmarked: "Not marked as a change in the file",
   questions: "Passages to identify",
+  brackets:
+    "Passages containing square brackets will not update this source’s positions.",
   questionsHint:
     "Without an answer, they are committed as new passages, and the original wording as deleted.",
   whichOne: "Which passage was it?",
@@ -252,6 +263,9 @@ const en = {
     name: "Check the fields. Names of branches and tags cannot contain spaces or special characters such as : ? * ~ ^.",
     moved: "The project has changed since the preview. Try again.",
     nothing: "There is nothing to commit.",
+    unresolved: "Resolve the open points or export a bracketed copy.",
+    anchor:
+      "The place for this passage no longer exists. Review the order first.",
     uncommitted: "Commit your changes first.",
     last: "A project needs at least one branch.",
     undo: "This action cannot be undone now.",
@@ -289,6 +303,12 @@ const fr: typeof en = {
     "Les projets sont enregistrés dans ce navigateur. Ils ne quittent cet ordinateur que si vous les téléchargez.",
   startNew: "Écrire un nouveau texte",
   startDocument: "Partir d’un fichier Word ou Markdown",
+  openPoints: "Points",
+  undoMerge: "Annuler la fusion",
+  undoSession: "Annuler la modification du point",
+  bracketed: "Télécharger avec crochets",
+  bracketHint:
+    "Les points à régler figurent entre crochets. Vérifiez les variantes avant le partage.",
   importDocument: "Importer des documents",
   queueTitle: "Documents à examiner",
   queueInfo:
@@ -313,6 +333,8 @@ const fr: typeof en = {
   next: "Suivant",
   redo: "Rétablir",
   redoActions: {
+    merge: "Rétablir la fusion",
+    session: "Rétablir la modification du point",
     commit: "Rétablir le commit",
     branch: "Rétablir la création de branche",
     delete: "Rétablir la suppression",
@@ -352,6 +374,8 @@ const fr: typeof en = {
     "Le fichier ne contient pas de modifications suivies. Les changements ci-dessous viennent de la comparaison des textes.",
   unmarked: "Non signalé comme modification dans le fichier",
   questions: "Passages à identifier",
+  brackets:
+    "Les passages contenant des crochets ne modifieront pas les positions de cette source.",
   questionsHint:
     "Sans réponse, ils sont validés comme nouveaux passages, et le texte d’origine comme supprimé.",
   whichOne: "Quel passage était-ce\u00a0?",
@@ -517,6 +541,9 @@ const fr: typeof en = {
     name: "Vérifiez les champs. Un nom de branche ou d’étiquette ne peut contenir ni espace ni caractère spécial comme : ? * ~ ^.",
     moved: "Le projet a changé depuis l’aperçu. Réessayez.",
     nothing: "Il n’y a rien à valider.",
+    unresolved:
+      "Réglez les points ouverts ou exportez une copie avec crochets.",
+    anchor: "L’emplacement du passage n’existe plus. Vérifiez d’abord l’ordre.",
     uncommitted: "Validez d’abord vos modifications.",
     last: "Un projet doit garder au moins une branche.",
     undo: "Cette action ne peut pas être annulée maintenant.",
@@ -546,6 +573,7 @@ type State = {
   doc: Block[];
   /** What was written since the last commit. */
   changes: Change[];
+  hasPoints?: boolean;
   uncommitted: boolean;
   redo?: { kind: string; name: string };
   undo: { kind: string; name: string } | null;
@@ -587,6 +615,7 @@ type Incoming = Omit<Described, "doc"> & {
     changes: Found[];
     left: { line: number; text: string }[];
     open: number;
+    brackets?: boolean;
   };
 };
 type Entry = { file: string; title?: string; error?: string };
@@ -1052,6 +1081,33 @@ function chooseDocument(starts: boolean) {
   documentPicker.click();
 }
 el("startDocument").onclick = () => chooseDocument(true);
+el("openPoints").onclick = async () => {
+  if (!state || working) return;
+  if (await act(async () => {})) return;
+  const branch = state.branch;
+  openPoints({
+    french: copy === fr,
+    branch,
+    branches: state.branches,
+    author: remembered(),
+    locked: state.uncommitted,
+    async run(request) {
+      const reply = await send("run", {
+        file,
+        request: { ...stamp(), branch, ...request },
+      });
+      if (reply.error) throw new Error(errorText(reply.error));
+      return reply;
+    },
+    async commit(token, message, who) {
+      const error = await act(() =>
+        change({ do: "finish", token, message }, who),
+      );
+      if (error) throw new Error(errorText(error));
+      remember(who);
+    },
+  });
+};
 el("importDocument").onclick = () => chooseDocument(false);
 documentPicker.onchange = async () => {
   const files = Array.from(documentPicker.files ?? []);
@@ -1452,10 +1508,16 @@ function renderIncoming() {
       ? `${copy.isTracked} ${silent ? copy.someSilent : copy.allMarked}`
       : copy.notTracked,
   );
-  el("openHint").hidden = !review?.open;
+  el("openHint").hidden = !review?.open && !review?.brackets;
   set(
     el("openHint"),
-    `${copy.questions}: ${review?.open ?? 0}. ${copy.questionsHint}`,
+    [
+      review?.open &&
+        `${copy.questions}: ${review.open}. ${copy.questionsHint}`,
+      review?.brackets && copy.brackets,
+    ]
+      .filter(Boolean)
+      .join(" "),
   );
   const used = (document.activeElement as HTMLElement | null)?.dataset.line;
   el("incomingList").replaceChildren(
@@ -1859,8 +1921,36 @@ el("exportWord").onclick = () => {
   dialog(
     {
       title: copy.exportWord.replace("…", ""),
-      hint: (reading?.title ?? branch) + "\n" + copy.exportHint,
+      hint:
+        (reading?.title ?? branch) +
+        "\n" +
+        copy.exportHint +
+        (state.hasPoints || reading ? "\n" + copy.bracketHint : ""),
       ok: copy.exportOk,
+      extra:
+        state.hasPoints || reading
+          ? {
+              label: copy.bracketed,
+              run: async () => {
+                const error = await act(async () => {
+                  const reply = await send("run", {
+                    file,
+                    request: {
+                      ...stamp(),
+                      do: "export",
+                      branch,
+                      commit,
+                      bracketed: true,
+                    },
+                  });
+                  if (reply.error) return reply.error;
+                  offer(reply.bytes, title + " []", ".docx", wordType);
+                });
+                if (error) el("askFeedback").textContent = errorText(error);
+                else ask.close();
+              },
+            }
+          : undefined,
     },
     () =>
       act(async () => {
@@ -2041,6 +2131,9 @@ function render() {
   });
 
   el("project").hidden = !shown || view !== "write";
+  el("openPoints").hidden = !shown || !state || state.readonly;
+  el<HTMLButtonElement>("openPoints").disabled = !ready;
+  set(el("openPoints"), copy.openPoints);
   el("importDocument").hidden = !shown || !state || state.readonly;
   el("branchPart").hidden = el("branchMenu").hidden = !shown || !state;
   el("projectActions").hidden = el("commit").hidden = !shown;
@@ -2063,6 +2156,8 @@ function render() {
     tag: copy.undoTag,
     untag: copy.undoUntag,
     restore: copy.undoRestore,
+    session: copy.undoSession,
+    merge: copy.undoMerge,
     import: copy.undoImport,
   };
   set(el("undo"), undo[state?.undo?.kind ?? ""] ?? copy.undo);

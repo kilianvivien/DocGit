@@ -448,6 +448,7 @@ fn follow(b: &mut impl Backend, branch: &str, from: Id, to: Id, keep: bool) -> R
         let mut changes = BTreeMap::new();
         draft.changes(Some(old), Some(new), "", &mut changes)?;
         for (path, (before, after)) in changes {
+            // Only document edits belong in the working copy after undo.
             if path.split('/').next() == Some(ONCE) {
                 continue;
             }
@@ -458,7 +459,7 @@ fn follow(b: &mut impl Backend, branch: &str, from: Id, to: Id, keep: bool) -> R
                         write.push((path, None));
                     }
                 }
-                None if keep => {
+                None if keep && !crate::points::metadata(&path) => {
                     let data = before.map(|id| draft.get(id, Kind::Blob)).transpose()?;
                     write.push((path, Some(data)));
                 }
@@ -787,6 +788,31 @@ impl<B: Backend> Store<B> {
         self.add("commit", candidate, author, committer, message)
     }
 
+    /// Publish an already reviewed tree. No working files were written during review.
+    pub(crate) fn session(
+        &mut self,
+        branch: &str,
+        expected: Id,
+        files: &Files,
+        parents: &[Id],
+        who: &Signature,
+        message: &str,
+    ) -> Result<Id> {
+        if !self.working(branch)?.is_empty() {
+            return Err(Error::Uncommitted(branch.into()));
+        }
+        let mut next = self.arrival(None, expected, files)?;
+        next.head = Some(expected);
+        next.branch = branch.into();
+        next.taken = parents.to_vec();
+        let kind = if parents.is_empty() {
+            "session"
+        } else {
+            "merge"
+        };
+        self.add(kind, &next, who, who, message)
+    }
+
     /// Commit a received document. Only its branch changes, and `undo` takes all of it back.
     pub fn import(
         &mut self,
@@ -986,7 +1012,7 @@ impl<B: Backend> Store<B> {
                 .ok_or(Error::CannotUndo(operation))?;
             let kind = match done.kind.strip_prefix("redo:").unwrap_or(&done.kind) {
                 "start" => return Err(Error::CannotUndo(operation)),
-                "commit" => "uncommit",
+                "commit" | "merge" => "uncommit",
                 "uncommit" => "commit",
                 _ => "undo",
             };

@@ -294,7 +294,7 @@ impl Block {
     }
 
     /// A block as the page wrote it. `inside` is the block that holds it.
-    fn parse(from: &Value, inside: Option<&Style>) -> Option<Self> {
+    pub(crate) fn parse(from: &Value, inside: Option<&Style>) -> Option<Self> {
         let id = from["id"].as_str()?;
         let hex = |b: u8| matches!(b, b'0'..=b'9' | b'a'..=b'f');
         if id.len() != 16 || !id.bytes().all(hex) {
@@ -489,7 +489,7 @@ impl Document {
     }
 
     /// The same document with other content.
-    fn with(&self, blocks: Vec<Block>) -> Self {
+    pub(crate) fn with(&self, blocks: Vec<Block>) -> Self {
         Self {
             title: self.title.clone(),
             opening: self.opening.clone(),
@@ -626,7 +626,12 @@ impl Document {
     pub fn read(files: &Files) -> Result<Self> {
         Self::parse(files)
             // Anything else in the tree, or written another way, would be lost by editing here.
-            .filter(|document| document.files() == *files)
+            .filter(|document| {
+                let plain = document.files();
+                files.iter().all(|(path, data)| {
+                    crate::points::metadata(path) || plain.get(path) == Some(data)
+                }) && plain.keys().all(|path| files.contains_key(path))
+            })
             .ok_or(Error::Unsupported)
     }
 
@@ -663,7 +668,9 @@ impl Document {
     /// The edits that turn `before` into this document.
     pub fn edits(&self, before: &Files) -> Edits {
         let after = self.files();
-        let gone = before.keys().filter(|path| !after.contains_key(*path));
+        let gone = before
+            .keys()
+            .filter(|path| !after.contains_key(*path) && !crate::points::metadata(path));
         let mut edits: Edits = gone.map(|path| (path.clone(), None)).collect();
         for (path, data) in after {
             if before.get(&path) != Some(&data) {
@@ -753,7 +760,7 @@ impl Change {
 }
 
 /// Which of these numbers stay, when as many as possible are kept in rising order.
-fn steady(order: &[usize]) -> Vec<bool> {
+pub(crate) fn steady(order: &[usize]) -> Vec<bool> {
     // The smallest last number of a rising row of each length, and what came before it.
     let mut ends: Vec<usize> = Vec::new();
     let mut before = vec![None; order.len()];

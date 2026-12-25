@@ -1,0 +1,502 @@
+use docgit_core::{
+    formats::docx,
+    project::Project,
+    store::{Error, Memory},
+};
+use serde_json::{Value, json};
+use std::sync::atomic::{AtomicU64, Ordering};
+mod common;
+use common::{fresh, paragraph, text, write};
+type P = Project<Memory>;
+fn stamp(mut r: Value) -> Value {
+    static N: AtomicU64 = AtomicU64::new(1);
+    let n = N.fetch_add(1, Ordering::Relaxed);
+    r["who"] = json!("Chair");
+    r["time"] = json!(1700000000 + n);
+    r["seed"] = json!(format!("{n:032x}"));
+    r
+}
+fn project(body: &str) -> P {
+    Project::create(Memory::default(),&json!({"title":"Agreement","message":"First","text":body,"seed":"12345678901234567890123456789012","who":"Chair","time":1700000000})).unwrap()
+}
+fn run(p: &mut P, r: Value) -> Value {
+    let answer = p.run(&stamp(r.clone()));
+    assert!(answer["error"].is_null(), "{r}: {answer}");
+    answer
+}
+fn branch(p: &mut P, name: &str) {
+    run(p, json!({"do":"branch","name":name}));
+}
+fn commit(p: &mut P, name: &str) {
+    run(p, json!({"do":"prepare","branch":name}));
+    run(p, json!({"do":"commit","branch":name,"message":"Edit"}));
+}
+fn edit(p: &mut P, name: &str, body: &str) {
+    write(p, name, body);
+    commit(p, name);
+}
+fn panel(p: &mut P, name: &str) -> Value {
+    run(p, json!({"do":"points","branch":name}))
+}
+fn preview(p: &mut P, name: &str, mut r: Value) -> Value {
+    r["head"] = panel(p, name)["head"].clone();
+    r["branch"] = json!(name);
+    r["do"] = json!("negotiate");
+    p.run(&stamp(r))
+}
+fn save(p: &mut P, name: &str, r: Value) -> Value {
+    let result = preview(p, name, r.clone());
+    assert!(result["error"].is_null(), "{r}: {result}");
+    let saved = run(
+        p,
+        json!({"do":"finish","branch":name,"token":result["token"],"message":"Session"}),
+    );
+    assert_eq!(saved["doc"], result["doc"]);
+    let points = panel(p, name);
+    assert_eq!(points["points"], result["points"]);
+    points
+}
+#[test]
+fn agreement_is_a_snapshot_and_a_parked_point_can_reopen() {
+    let mut p = project("Pay in 30 days");
+    for (name, days) in [("council", 45), ("assembly", 60)] {
+        branch(&mut p, name);
+        edit(&mut p, name, &format!("Pay in {days} days"));
+    }
+    let first = save(
+        &mut p,
+        "main",
+        json!({"mode":"take","sources":["council","assembly"]}),
+    );
+    let key = &first["points"][0]["key"];
+    assert_eq!(first["points"][0]["options"].as_array().unwrap().len(), 2);
+    assert!(matches!(
+        p.export(&stamp(json!({"branch":"main"}))),
+        Err(Error::Unknown(_))
+    ));
+    let copy = p
+        .export(&stamp(json!({"branch":"main","bracketed":true})))
+        .unwrap();
+    assert_eq!(
+        docx::read(&copy).unwrap().lines,
+        ["[Pay in 30 days] [Pay in 60 days] [Pay in 45 days]"]
+    );
+    let received = p.run_with(&json!({"do":"receive","file":"bracketed.docx"}), &copy);
+    assert_eq!(received["from"], first["head"]);
+    let checked = run(
+        &mut p,
+        json!({"do":"review","from":received["from"],"answers":[]}),
+    );
+    assert_eq!(checked["changes"], json!([]));
+    branch(&mut p, "session1");
+    save(
+        &mut p,
+        "main",
+        json!({"mode":"parked","key":key,"reason":"Waiting"}),
+    );
+    save(&mut p, "main", json!({"mode":"open","key":key}));
+    assert!(preview(&mut p, "main", json!({"mode":"agreed","key":key}))["error"].is_string());
+    save(
+        &mut p,
+        "main",
+        json!({"mode":"proposed","key":key,"selected":["council"]}),
+    );
+    save(
+        &mut p,
+        "main",
+        json!({"mode":"agreed","key":key,"condition":"After signature"}),
+    );
+    let mut p = Project::open(p.into_store().into_backend()).unwrap();
+    edit(&mut p, "council", "Pay in 50 days");
+    let updated = save(&mut p, "main", json!({"mode":"take","sources":["council"]}));
+    let d = &updated["points"][0]["decision"];
+    assert_eq!(d["value"]["text"], "Pay in 45 days");
+    assert_eq!(d["condition"], "After signature");
+    assert_eq!(d["moved"], json!(["council"]));
+    assert_eq!(panel(&mut p, "session1"), first);
+    let bytes = p.export(&stamp(json!({"branch":"main"}))).unwrap();
+    assert_eq!(docx::read(&bytes).unwrap().lines, ["Pay in 45 days"]);
+    assert!(!String::from_utf8_lossy(&bytes).contains("After signature"));
+    edit(&mut p, "council", "Pay in 30 days");
+    let withdrawn = save(&mut p, "main", json!({"mode":"take","sources":["council"]}));
+    assert_eq!(
+        withdrawn["points"][0]["options"].as_array().unwrap().len(),
+        1
+    );
+    assert_eq!(withdrawn["points"][0]["decision"]["state"], "agreed");
+    assert_eq!(withdrawn["clauses"][0]["text"], "Pay in 45 days");
+}
+#[test]
+fn six_sources_are_commutative_and_idempotent() {
+    for mut seed in 71u64..83 {
+        let mut p = project("Climate\nTransport\nEnergy");
+        branch(&mut p, "other");
+        let mut names = vec![];
+        for i in 0..6 {
+            let name = format!("party{i}");
+            branch(&mut p, &name);
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
+            edit(
+                &mut p,
+                &name,
+                &format!("Climate\nTransport {}\nEnergy {}", seed % 100, seed % 17),
+            );
+            names.push(name);
+        }
+        let all = json!({"mode":"take","sources":names});
+        save(&mut p, "main", all.clone());
+        for name in names.iter().rev() {
+            save(&mut p, "other", json!({"mode":"take","sources":[name]}));
+        }
+        let head = p.store().branches().unwrap();
+        let tree = |name: &str| p.store().commit_at(head[name]).unwrap().tree;
+        assert_eq!(tree("main"), tree("other"));
+        assert_eq!(preview(&mut p, "main", all)["error"], "nothing");
+        assert_eq!(p.store().commit_at(head["main"]).unwrap().parents.len(), 7);
+    }
+}
+#[test]
+fn merge_open_decisions_and_disjoint_changes() {
+    let mut p = project("Payment 30\nPrice 10");
+    for (name, body) in [("a", "Payment 45\nPrice 10"), ("b", "Payment 60\nPrice 12")] {
+        branch(&mut p, name);
+        edit(&mut p, name, body);
+    }
+    let merged = save(&mut p, "main", json!({"mode":"merge","sources":["a","b"]}));
+    assert_eq!(merged["clauses"][1]["text"], "Price 12");
+    let key = &merged["points"][0]["key"];
+    branch(&mut p, "idea");
+    for (name, terms) in [("main", "45 calendar days"), ("idea", "60 working days")] {
+        save(
+            &mut p,
+            name,
+            json!({"mode":"proposed","key":key,"wording":terms}),
+        );
+        save(
+            &mut p,
+            name,
+            json!({"mode":"approved","key":key,"reason":"vote"}),
+        );
+    }
+    let result = save(&mut p, "main", json!({"mode":"merge","sources":["idea"]}));
+    assert_eq!(
+        result["points"][0]["conflicts"].as_array().unwrap().len(),
+        2
+    );
+    assert!(result["points"][0]["decision"].is_null());
+    assert_eq!(result["clauses"][0]["text"], "Payment 30");
+}
+#[test]
+fn stale_preview_and_origins() {
+    let mut p = project("Here");
+    branch(&mut p, "a");
+    edit(&mut p, "a", "There");
+    let block = panel(&mut p, "main")["clauses"][0]["id"].clone();
+    let origin = json!({"do":"origin","block":block});
+    let first = run(&mut p, origin.clone());
+    assert_eq!(first["other"].as_array().unwrap().len(), 1);
+    let merge = json!({"mode":"merge","sources":["a"]});
+    let result = preview(&mut p, "main", merge.clone());
+    edit(&mut p, "a", "There again");
+    assert_eq!(
+        p.run(&stamp(
+            json!({"do":"finish","message":"stale","token":result["token"]})
+        ))["error"],
+        "moved"
+    );
+    save(&mut p, "main", merge);
+    assert!(run(&mut p, origin)["other"].as_array().unwrap().is_empty());
+    let back = run(&mut p, json!({"do":"undo"}));
+    assert_eq!(text(&back), "There again");
+    assert_eq!(back["uncommitted"], true);
+    assert_eq!(run(&mut p, json!({"do":"redo"}))["uncommitted"], false);
+}
+#[test]
+fn ordered_additions_and_deletion_against_edit() {
+    let mut p = project("Start\nEnd");
+    for name in ["housing", "finance"] {
+        branch(&mut p, name);
+        let doc = run(&mut p, json!({"do":"state"}))["doc"].clone();
+        run(
+            &mut p,
+            json!({"do":"save","branch":name,"doc":[doc[0],paragraph(&fresh(),name),doc[1]]}),
+        );
+        commit(&mut p, name);
+    }
+    let points = save(
+        &mut p,
+        "main",
+        json!({"mode":"take","sources":["housing","finance"]}),
+    );
+    let key = &points["points"][0]["key"];
+    save(
+        &mut p,
+        "main",
+        json!({"mode":"proposed","key":key,"selected":["housing","finance"]}),
+    );
+    assert_eq!(
+        text(&run(&mut p, json!({"do":"state"}))),
+        "Start\nhousing\nfinance\nEnd"
+    );
+    save(&mut p, "main", json!({"mode":"open","key":key}));
+    assert_eq!(text(&run(&mut p, json!({"do":"state"}))), "Start\nEnd");
+    let mut p = project("First\nLast");
+    branch(&mut p, "omit");
+    edit(&mut p, "omit", "Last");
+    edit(&mut p, "main", "Changed\nLast");
+    let merged = save(&mut p, "main", json!({"mode":"merge","sources":["omit"]}));
+    let point = &merged["points"][0];
+    assert!(point["key"].as_str().unwrap().ends_with(".presence"));
+    assert!(
+        point["options"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|o| o["value"]["empty"] == true)
+    );
+    assert_eq!(merged["clauses"][0]["text"], "First");
+}
+
+#[test]
+fn withdrawal_survives_a_merge_from_an_older_session() {
+    let mut p = project("Initial");
+    branch(&mut p, "reviewer");
+    edit(&mut p, "reviewer", "Revised");
+    let take = json!({"mode":"take","sources":["reviewer"]});
+    save(&mut p, "main", take.clone());
+    assert_eq!(run(&mut p, json!({"do":"undo"}))["uncommitted"], false);
+    assert_eq!(panel(&mut p, "main")["points"], json!([]));
+    run(&mut p, json!({"do":"redo"}));
+    branch(&mut p, "older");
+    edit(&mut p, "older", "Chair's idea");
+    edit(&mut p, "reviewer", "Initial");
+    assert_eq!(save(&mut p, "main", take)["points"], json!([]));
+    let merged = save(&mut p, "main", json!({"mode":"merge","sources":["older"]}));
+    assert_eq!(merged["points"], json!([]));
+    assert_eq!(merged["clauses"][0]["text"], "Chair's idea");
+}
+
+#[test]
+fn identical_changes_keep_both_parents() {
+    let mut p = project("Initial");
+    branch(&mut p, "other");
+    for name in ["main", "other"] {
+        edit(&mut p, name, "Same");
+    }
+    let merge = json!({"mode":"merge","sources":["other"]});
+    let result = save(&mut p, "main", merge.clone());
+    assert_eq!(result["points"], json!([]));
+    let heads = p.store().branches().unwrap();
+    let parents = p.store().commit_at(heads["main"]).unwrap().parents;
+    assert_eq!(parents.len(), 2);
+    assert_eq!(parents[1], heads["other"]);
+    assert_eq!(preview(&mut p, "main", merge)["error"], "nothing");
+}
+
+#[test]
+fn moving_and_styling_a_clause_preserves_an_independent_edit() {
+    let mut p = project("Payment\nPrice\nDelivery");
+    branch(&mut p, "layout");
+    let mut doc = run(&mut p, json!({"do":"state"}))["doc"].clone();
+    doc[0]["kind"] = json!("heading");
+    doc[0]["level"] = json!(2);
+    run(
+        &mut p,
+        json!({"do":"save","branch":"layout","doc":[doc[1],doc[2],doc[0]]}),
+    );
+    commit(&mut p, "layout");
+    edit(&mut p, "main", "Payment 45\nPrice\nDelivery");
+    let merged = save(&mut p, "main", json!({"mode":"merge","sources":["layout"]}));
+    assert_eq!(merged["points"], json!([]));
+    let state = run(&mut p, json!({"do":"state"}));
+    assert_eq!(text(&state), "Price\nDelivery\nPayment 45");
+    assert_eq!(state["doc"][2]["kind"], "heading");
+}
+
+#[test]
+fn applying_every_change_reconstructs_the_other_document() {
+    let mut seed = 451u64;
+    let mut next = || {
+        seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
+        seed >> 32
+    };
+    for _ in 0..32 {
+        let mut p = project("A\nB\nC\nD\nE\nF");
+        branch(&mut p, "edited");
+        let initial = run(&mut p, json!({"do":"state"}));
+        let mut blocks = initial["doc"].as_array().unwrap().clone();
+        blocks.remove(next() as usize % 6);
+        for i in 0..5 {
+            blocks.swap(i, next() as usize % 5);
+            if next() % 2 == 0 {
+                blocks[i]["runs"] = json!([[format!("Rewritten {i}")]]);
+            }
+        }
+        blocks.insert(next() as usize % 6, paragraph(&fresh(), "Extra"));
+        run(&mut p, json!({"do":"save","branch":"edited","doc":blocks}));
+        commit(&mut p, "edited");
+        let merged = save(&mut p, "main", json!({"mode":"merge","sources":["edited"]}));
+        assert_eq!(merged["points"], json!([]));
+        assert_eq!(run(&mut p, json!({"do":"state"}))["doc"], json!(blocks));
+    }
+}
+
+#[test]
+fn returning_a_new_mandate_preserves_untouched_positions() {
+    let initial = stamp(json!({"title":"River Marel","file":"proposal.md","message":"Start"}));
+    let mut p = Project::from_document(
+        Memory::default(),
+        &initial,
+        b"# Monitoring\n\nReport within 30 days\n\nAnnual review",
+    )
+    .unwrap();
+    let from = panel(&mut p, "main")["head"].clone();
+    for (i, copy) in [
+        "# Monitoring\n\nReport within 40 days\n\nMonthly review",
+        "# Monitoring\n\nReport within 45 days\n\nAnnual review",
+    ]
+    .iter()
+    .enumerate()
+    {
+        let received = p.run_with(
+            &json!({"do":"receive","file":"mandate.md"}),
+            copy.as_bytes(),
+        );
+        assert!(received["error"].is_null(), "{received}");
+        run(
+            &mut p,
+            json!({"do":"review","from":from,"onto":(i==1).then_some("council"),"answers":[]}),
+        );
+        run(
+            &mut p,
+            json!({"do":"import","source":"Council","onto":"council","message":"Mandate"}),
+        );
+        let result = save(&mut p, "main", json!({"mode":"take","sources":["council"]}));
+        let choices = result["points"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|point| point["options"][0]["value"]["text"].as_str().unwrap())
+            .collect::<Vec<_>>();
+        assert_eq!(choices.len(), 2);
+        assert!(choices.contains(&"Monthly review"));
+        assert!(choices.contains(&["Report within 40 days", "Report within 45 days"][i]));
+    }
+}
+
+#[test]
+fn two_reviewers_move_payment_dispute_terms_and_correct_a_cell() {
+    let mut p = project("Draft");
+    let mut cell = paragraph(&fresh(), "10");
+    cell["kind"] = json!("cell");
+    let payment = paragraph(&fresh(), "Payment within 30 days");
+    let table = json!({"id":fresh(),"kind":"table","rows":[[cell]]});
+    let price = paragraph(&fresh(), "Price");
+    let mut doc = json!([payment, price, table]);
+    run(&mut p, json!({"do":"save","doc":doc}));
+    commit(&mut p, "main");
+    for name in ["reviewer1", "reviewer2"] {
+        branch(&mut p, name);
+    }
+    doc[0]["runs"] = json!([["Payment within 45 days"]]);
+    run(
+        &mut p,
+        json!({"do":"save","branch":"reviewer1","doc":[price,table,doc[0]]}),
+    );
+    commit(&mut p, "reviewer1");
+    doc[0]["runs"] = json!([["Payment within 60 days"]]);
+    doc[2]["rows"][0][0]["runs"] = json!([["12"]]);
+    run(&mut p, json!({"do":"save","branch":"reviewer2","doc":doc}));
+    commit(&mut p, "reviewer2");
+    let result = save(
+        &mut p,
+        "main",
+        json!({"mode":"merge","sources":["reviewer1","reviewer2"]}),
+    );
+    assert_eq!(result["points"].as_array().unwrap().len(), 1);
+    let point = &result["points"][0];
+    assert_eq!(point["options"].as_array().unwrap().len(), 3);
+    assert_eq!(result["clauses"][1]["text"], "12");
+    assert_eq!(result["clauses"][2]["text"], "Payment within 30 days");
+    let resolved = save(
+        &mut p,
+        "main",
+        json!({"mode":"proposed","key":point["key"],"wording":"Payment within 45 calendar days"}),
+    );
+    assert_eq!(
+        resolved["clauses"][2]["text"],
+        "Payment within 45 calendar days"
+    );
+}
+
+#[test]
+fn disagreeing_best_ancestors_keep_a_point_open() {
+    let mut p = project("Draft");
+    branch(&mut p, "right");
+    edit(&mut p, "main", "Left text");
+    branch(&mut p, "left_snapshot");
+    edit(&mut p, "right", "Right text");
+    save(&mut p, "main", json!({"mode":"merge","sources":["right"]}));
+    save(
+        &mut p,
+        "right",
+        json!({"mode":"merge","sources":["left_snapshot"]}),
+    );
+    let joined = save(&mut p, "main", json!({"mode":"merge","sources":["right"]}));
+    assert_eq!(joined["points"].as_array().unwrap().len(), 1);
+    let point = &joined["points"][0];
+    assert!(point["decision"].is_null());
+    for wording in ["Left text", "Right text"] {
+        assert!(
+            point["options"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|o| o["value"]["text"] == wording)
+        );
+    }
+}
+
+#[test]
+fn five_departments_keep_three_additions_in_the_requested_order() {
+    let mut p = project("Climate\nHomes 10");
+    let names = ["Transport", "Housing", "Energy", "Finance", "Nature"];
+    for (i, name) in names.iter().enumerate() {
+        branch(&mut p, name);
+        let mut doc = run(&mut p, json!({"do":"state"}))["doc"].clone();
+        doc[1]["runs"] = json!([[format!("Homes {}", 20 + i)]]);
+        if i < 3 {
+            doc.as_array_mut()
+                .unwrap()
+                .insert(1, paragraph(&fresh(), &format!("Solar {name}")));
+        }
+        run(&mut p, json!({"do":"save","branch":name,"doc":doc}));
+        commit(&mut p, name);
+    }
+    let result = save(&mut p, "main", json!({"mode":"take","sources":names}));
+    let points = result["points"].as_array().unwrap();
+    assert_eq!(points.len(), 2);
+    let added = points
+        .iter()
+        .find(|pt| pt["key"].as_str().unwrap().starts_with("add-"))
+        .unwrap();
+    let key = &added["key"];
+    save(
+        &mut p,
+        "main",
+        json!({"mode":"proposed","key":key,"selected":["Energy","Transport","Housing"]}),
+    );
+    let approved = save(&mut p, "main", json!({"mode":"approved","key":key}));
+    assert_eq!(
+        text(&run(&mut p, json!({"do":"state"}))),
+        "Climate\nSolar Energy\nSolar Transport\nSolar Housing\nHomes 10"
+    );
+    let homes = approved["points"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|pt| pt["key"] != *key)
+        .unwrap();
+    assert!(homes["decision"].is_null());
+    assert_eq!(homes["options"].as_array().unwrap().len(), 5);
+}

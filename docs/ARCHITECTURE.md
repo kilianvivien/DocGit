@@ -62,7 +62,8 @@ docgit.json               format version, language, title
 outline                   section IDs, in order
 sections/<id>             heading, level, block IDs in order. Its ID is that of its heading
 blocks/<xx>/<id>          one block. xx is the first two characters of its ID
-points/<id>.<facet>/      point.json, base, alt/<source>
+points/<id>.<facet>       starting blocks, alternatives by source and conflicting decisions
+points/sources            last commit taken from each source, including withdrawals
 decisions/<id>.<facet>    state, source, words, who, when, reason
 positions/<id>.<facet>    on a source’s branch only: what this source asks for
 threads/<id>              one discussion

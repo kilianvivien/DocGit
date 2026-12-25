@@ -18,6 +18,7 @@ const LIMIT: usize = 2 << 20;
 const IMPORT: &str = "DocGit-Kind: import";
 
 pub struct Project<B> {
+    negotiation: Option<crate::points::Preview>,
     store: Store<B>,
     /// The preview on screen. Only this can be committed.
     candidate: Option<Candidate>,
@@ -101,6 +102,8 @@ pub fn inspect(request: &Value, file: &[u8]) -> Value {
 pub fn code(error: &Error) -> &'static str {
     match error {
         Error::Damaged(_) | Error::Missing(_) | Error::NotACommit(_) => "damaged",
+        Error::Unknown(key) if key == "unresolved" => "unresolved",
+        Error::Unknown(key) if key == "anchor" => "anchor",
         Error::Unknown(_) => "unknown",
         Error::Exists(_) => "exists",
         Error::InvalidName(_) => "name",
@@ -191,6 +194,7 @@ impl<B: Backend> Project<B> {
 
     pub fn open(backend: B) -> Result<Self> {
         Ok(Self {
+            negotiation: None,
             store: Store::open(backend)?,
             candidate: None,
             received: None,
@@ -238,9 +242,11 @@ impl<B: Backend> Project<B> {
             }
             self.head(branch)?
         };
-        let doc = Document::read(&self.store.files(id)?)?;
+        let files = self.store.files(id)?;
+        let mut doc = Document::read(&files)?;
+        let marked = crate::points::export(&files, &mut doc, request["bracketed"] == true)?;
         let file = formats::export::clean(&doc.blocks).map_err(Error::Document)?;
-        let receipt = json!({"commit":id.to_string(),"sha256":hash(&file),"format":"docx","clean":true,"lines":doc.lines()});
+        let receipt = json!({"commit":id.to_string(),"sha256":hash(&file),"format":"docx","clean":!marked,"lines":doc.lines()});
         self.store
             .receipt(receipt.to_string().into_bytes(), &who(request)?)?;
         Ok(file)
@@ -251,11 +257,52 @@ impl<B: Backend> Project<B> {
         let candidate = self.candidate.take();
         let mut branch = request["branch"].as_str().unwrap_or("main").to_owned();
         match text(request, "do")? {
+            "points" => return crate::points::list(&self.store, self.head(&branch)?),
+            "origin" => {
+                return crate::points::origin(
+                    &self.store,
+                    self.head(&branch)?,
+                    text(request, "block")?,
+                );
+            }
+            "negotiate" => {
+                self.negotiation = None;
+                let (preview, result) =
+                    crate::points::preview(&self.store, &branch, request, &who(request)?, LIMIT)?;
+                self.negotiation = Some(preview);
+                return Ok(result);
+            }
+            "finish" => {
+                let preview = self
+                    .negotiation
+                    .take()
+                    .ok_or_else(|| Error::Moved(branch.clone()))?;
+                preview.finish(&mut self.store, &branch, request, &who(request)?)?;
+            }
             "state" => {}
             "save" => {
                 let before = self.store.current(&branch)?;
                 let next = Document::read(&before)?.edited(&request["doc"], LIMIT)?;
-                self.store.save(&branch, &next.edits(&before))?;
+                let mut edits = next.edits(&before);
+                if before.keys().any(|k| k.starts_with("positions/")) {
+                    // Recompute from the committed version so typing and then undoing
+                    // a change also clears any temporary position.
+                    let committed = self.store.files(self.head(&branch)?)?;
+                    let mut updated = Files::new();
+                    crate::points::positions(
+                        &Document::read(&committed)?,
+                        &next,
+                        Some(&committed),
+                        &mut updated,
+                    )?;
+                    for key in before.keys().filter(|k| k.starts_with("positions/")) {
+                        if !updated.contains_key(key) {
+                            edits.insert(key.clone(), None);
+                        }
+                    }
+                    edits.extend(updated.into_iter().map(|(k, v)| (k, Some(v))));
+                }
+                self.store.save(&branch, &edits)?;
                 let uncommitted = !self.store.working(&branch)?.is_empty();
                 let changes = self.typed(&branch, &next)?;
                 return Ok(json!({"uncommitted": uncommitted, "changes": changes}));
@@ -379,7 +426,10 @@ impl<B: Backend> Project<B> {
                     let mut files = raw.files();
                     new.keep(&mut files,json!({"from":from.to_string(),"reason":"contribution","placements":request["placements"]}));
                     let first = self.store.arrival(None, from, &files)?;
-                    let mut next = self.store.arrival(None, from, &placed.files())?;
+                    let mut assembled = placed.files();
+                    let sent = Document::read(&self.store.files(from)?)?;
+                    crate::points::positions(&sent, &placed, None, &mut assembled)?;
+                    let mut next = self.store.arrival(None, from, &assembled)?;
                     let received = text(request, "receivedMessage")?.trim();
                     if received.is_empty() {
                         return Err(Error::InvalidName("message".into()));
@@ -506,9 +556,13 @@ impl<B: Backend> Project<B> {
             {
                 continue;
             }
-            let Ok(doc) = Document::read(&self.store.files(id)?) else {
+            let files = self.store.files(id)?;
+            let Ok(mut doc) = Document::read(&files) else {
                 continue;
             };
+            if record["clean"] == false {
+                crate::points::export(&files, &mut doc, true)?;
+            }
             if json!(doc.lines()) != record["lines"] {
                 continue;
             }
@@ -572,13 +626,29 @@ impl<B: Backend> Project<B> {
             answers.insert(line, number(&answer[1]));
         }
         let mut ids = Ids::new(text(request, "seed")?)?;
-        let start = Document::read(&self.store.files(from)?)?;
+        let original = self.store.files(from)?;
+        let start = Document::read(&original)?;
         let last = onto.map(|b| Document::read(&self.store.files(self.head(b)?)?));
         let last = last.transpose()?;
         let mut new = (self.received.take()).ok_or_else(|| Error::Unknown("file".into()))?;
         new.candidate = None;
-        let found = received::review(&new.word, &start, last.as_ref(), &answers, &mut ids)
-            .ok_or_else(|| Error::Unknown("line".into()));
+        // Compare with the bracketed copy when its sent text is available.
+        // Positions below still use the underlying version as their baseline.
+        let mut sent = start.with(start.blocks.clone());
+        let marked = crate::points::export(&original, &mut sent, true)?
+            && sent.lines().iter().map(|(_, line)| line).eq(new
+                .word
+                .rejected
+                .as_ref()
+                .unwrap_or(&new.word.lines));
+        let found = received::review(
+            &new.word,
+            if marked { &sent } else { &start },
+            last.as_ref(),
+            &answers,
+            &mut ids,
+        )
+        .ok_or_else(|| Error::Unknown("line".into()));
         let ready = found.and_then(|found| {
             let answered: Vec<_> = answers.iter().map(|(i, j)| json!([i, j])).collect();
             let mut files = found.text.files();
@@ -592,12 +662,31 @@ impl<B: Backend> Project<B> {
                     "unmarked": found.unmarked,
                 }),
             );
+            let prior = onto
+                .map(|name| self.store.files(self.head(name)?))
+                .transpose()?;
+            if let Some(previous) = &prior {
+                // A returned file cannot remove or replace an existing decision.
+                for (path, data) in previous {
+                    if path.starts_with("points/") || path.starts_with("decisions/") {
+                        files.insert(path.clone(), data.clone());
+                    }
+                }
+            }
+            crate::points::positions(&start, &found.text, prior.as_ref(), &mut files)?;
             let next = self.store.arrival(onto, from, &files)?;
             Ok((found, next))
         });
         let ready = ready.map(|(found, next)| {
             new.candidate = Some(next);
-            json!({"changes": found.changes, "left": found.left, "open": found.open})
+            let mut result =
+                json!({"changes": found.changes, "left": found.left, "open": found.open});
+            if !found.changes.is_empty()
+                && new.word.lines.iter().any(|line| line.contains(['[', ']']))
+            {
+                result["brackets"] = json!(true);
+            }
+            result
         });
         self.received = Some(new);
         ready
@@ -641,7 +730,8 @@ impl<B: Backend> Project<B> {
             .into_iter()
             .find(|b| branches.contains_key(*b));
         let branch = branch.unwrap_or(&first);
-        let now = Document::read(&self.store.current(branch)?)?;
+        let current = self.store.current(branch)?;
+        let now = Document::read(&current)?;
         let history: Vec<_> = (self.store.history(&[branches[branch]])?.iter())
             .map(|(id, commit)| {
                 json!({
@@ -674,6 +764,12 @@ impl<B: Backend> Project<B> {
         });
         if let Some(redo) = redo {
             state["redo"] = describe(redo);
+        }
+        if current
+            .keys()
+            .any(|p| p.starts_with("points/") && p != "points/sources")
+        {
+            state["hasPoints"] = json!(true);
         }
         Ok(state)
     }

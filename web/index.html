@@ -143,6 +143,11 @@
           <ol id="outline"></ol>
         </nav>
         <div class="pinned">
+          <button id="openPoints" hidden>
+            <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
+              <path d="M2 4h2m3 0h9M2 9h2m3 0h9M2 14h2m3 0h9" /></svg
+            ><span></span>
+          </button>
           <button id="importDocument" hidden>
             <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
               <use href="#i-into" /></svg
@@ -374,6 +379,7 @@
       <p role="alert" id="queueFeedback"></p>
       <button class="plain" id="queueClose"></button>
     </dialog>
+    <dialog id="points" aria-labelledby="pointsTitle"></dialog>
     <dialog id="incoming" aria-labelledby="incomingTitle">
       <h2 id="incomingTitle"></h2>
       <p><b id="incomingFile"></b> <span id="asItIs"></span></p>

@@ -736,3 +736,114 @@ test("the server sends the deployed security rules", async ({ page }) => {
   );
   expect(refused).toBe(true);
 });
+
+test("Points preserve a decision, show origins and block clean copies while open", async ({
+  page,
+}) => {
+  test.setTimeout(60000);
+  await start(page);
+  await create(page);
+  await branch(page, "council");
+  await commit(page, () => longer, "Council mandate");
+  await go(page, "main");
+  await onBranch(page, "main");
+  await page.locator("#openPoints").click();
+  const sheet = page.locator("#points");
+  const click = (name) =>
+    sheet.getByRole("button", { name, exact: true }).click();
+  const finish = async () => {
+    await expect(sheet.locator(".pointDocument")).toBeVisible();
+    await click("Commit to main");
+    await expect(sheet.locator(".pointDocument")).toHaveCount(0);
+  };
+  await click("council");
+  await click("Take in positions");
+  await expect(sheet.locator(".pointList")).toContainText("45 days");
+  await finish();
+  await click("Close");
+  await more(page, "Export Word copy");
+  await page.locator("#askOk").click();
+  await expect(page.locator("#askFeedback")).toContainText("bracketed");
+  const [copy] = await Promise.all([
+    page.waitForEvent("download"),
+    page.locator("#askExtra").click(),
+  ]);
+  expect(copy.suggestedFilename()).toContain("[]");
+  await page.locator("#openPoints").click();
+  const card = sheet.locator(".pointList details").first();
+  await card.locator("summary").click();
+  await card.getByLabel("New wording").fill("Payment within 45 calendar days.");
+  await click("Propose");
+  await finish();
+  await card.locator("summary").click();
+  await card.getByLabel("Condition").fill("After signature");
+  await click("Record agreement");
+  await finish();
+  await expect(card).toContainText("Provisionally agreed");
+  await sheet.locator(".pointHistory summary").click();
+  await sheet.getByLabel("Choose a clause").selectOption({ index: 1 });
+  await click("Show history");
+  await expect(sheet.locator(".pointHistory")).toContainText("Council mandate");
+  await expect(sheet.locator(".pointHistory")).toContainText("After signature");
+  await click("Close");
+  await expectText(
+    page,
+    text.replace(
+      "Payment is due within 30 days.",
+      "Payment within 45 calendar days.",
+    ),
+  );
+  await page.reload();
+  await page.locator("#projectList button").click();
+  await useFrench(page);
+  await page.locator("#openPoints").click();
+  await expect(card).toContainText("Accord provisoire");
+  await card.locator("summary").click();
+  await expect(card).toContainText("After signature");
+  await click("Rouvrir");
+  await click("Valider sur main");
+  await expect(card.locator(".pointState")).toHaveText("Ouvert");
+  await click("Fermer");
+  await page.locator("#quickUndo").click();
+  await expectText(
+    page,
+    text.replace(
+      "Payment is due within 30 days.",
+      "Payment within 45 calendar days.",
+    ),
+  );
+});
+
+test("a merge preview leaves the document alone until committed", async ({
+  page,
+}) => {
+  await start(page);
+  await create(page);
+  await branch(page, "idea");
+  await commit(page, () => longer, "Try 45");
+  await go(page, "main");
+  await onBranch(page, "main");
+  const sheet = page.locator("#points");
+  const click = (name) =>
+    sheet.getByRole("button", { name, exact: true }).click();
+  for (const cancel of [true, false]) {
+    await page.locator("#openPoints").click();
+    await click("idea");
+    await click("Merge branches");
+    await expect(sheet.locator(".pointDocument")).toContainText("45 days");
+    if (cancel) {
+      await click("Close");
+      await expectText(page, text);
+    } else {
+      await click("Commit to main");
+      await expect(sheet.locator(".pointDocument")).toHaveCount(0);
+      await click("Close");
+      await expectText(page, longer);
+    }
+  }
+  await page.locator("#quickUndo").click();
+  await saved(page);
+  await expectText(page, longer);
+  await page.locator("#quickRedo").click();
+  await saved(page, true);
+});

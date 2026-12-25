@@ -41,6 +41,8 @@ Choose **New project** to start from an empty page or a pasted text. The toolbar
 
 Projects are saved in this browser. The text is saved 0.8 s after a pause and every 8 s during typing. **Commit** shows the changes before adding them to the history. The ⋯ menu holds branches, undo, downloads and project deletion. **Tracks** shows the history as a railway map. Choose a station to see its changes, read it, compare it with any other version, tag it, restore it, or start a branch from it. Hide the sidebar to write on a plain page. **Download project** gives a `.docgit` file, and **Open project** adds a copy of one. Browsers may clear their storage, so keep a downloaded copy. Settings shows how much is used.
 
+Open **Points** on the receiving branch after committing any edits. Choose one or more branches. **Take in positions** keeps their alternatives for review. **Merge branches** applies independent edits and opens points for conflicts. Check the preview and commit or close it. Expand a point to propose wording, then record agreement or approval separately. **Clause history** shows the commits behind a passage.
+
 ## Essai en français
 
 Exécutez les commandes ci-dessus à la racine du dépôt. Ouvrez le serveur local sur le port 4173. Si nécessaire, choisissez **Français** dans **Réglages** (menu ⋯). Choisissez **Partir d’un fichier Word ou Markdown**, puis un fichier `.docx`, `.md` ou `.markdown`. Son texte et sa structure deviennent le premier commit, accompagné du fichier. Pour un essai, prenez les [documents fictifs](../fixtures/documents) : partez de `fr-library-original.docx`, puis importez `fr-library-returned.docx`.
@@ -56,6 +58,8 @@ Les flèches à côté de DocGit et le menu ⋯ permettent d’annuler et de ré
 Une étiquette signale les changements portant uniquement sur des espaces de même type ou des tabulations. Les caractères sont conservés.
 
 Choisissez **Nouveau projet** pour partir d’une page vide ou d’un texte collé. La barre d’outils propose les styles, le gras, l’italique, le souligné, le barré, les liens, les notes, les tableaux et la recherche. Le bouton **Aa** la masque ou l’affiche. Un trait dans la marge signale ce qui a été écrit depuis le dernier commit, et **Afficher les changements** montre les mots. Le plan, dans le volet latéral, mène à chaque titre. Ses flèches déplacent un article avec tout son contenu. Les raccourcis sont ceux du tableau ci-dessus. Les projets sont enregistrés dans ce navigateur. **Valider** affiche les changements avant de les ajouter à l’historique. Le menu ⋯ permet de créer, de renommer ou de supprimer une branche, d’annuler la dernière action et de supprimer le projet. **Pistes** montre l’historique en plan de métro. Choisissez une station pour voir ses changements, la relire, la comparer à une autre version, l’étiqueter, la restaurer ou créer une branche à partir d’elle. Masquez le volet latéral pour écrire sur une page nue. **Télécharger le projet** produit un fichier `.docgit`, et **Ouvrir un projet** en ajoute une copie. Le navigateur peut effacer ses données : gardez une copie téléchargée.
+
+Ouvrez **Points** sur la branche de destination après avoir validé vos modifications. Sélectionnez une ou plusieurs branches. **Intégrer les positions** conserve les variantes pour examen. **Fusionner les branches** applique les modifications indépendantes et ouvre un point pour chaque conflit. Vérifiez le résultat, puis validez ou fermez l’aperçu. Dépliez un point pour proposer une formulation, puis enregistrez l’accord ou l’approbation séparément.
 
 ## Deploying on Vercel
 
@@ -161,7 +165,18 @@ In Chromium on the Linux cloud machine, one run with 6,000 lines took 0.4 s to s
 
 [`src/map.rs`](../src/map.rs) places each commit on the line of the branch it was made on, which only the operation log knows. A line is an unbroken run of first parents. A line that leaves or joins starts at the exact station it came from, even when that branch has moved on. `cargo test --test map` checks this at every step of 60 generated histories with merges, renames, deletions and undo. [`web/tracks.ts`](../web/tracks.ts) draws the lines and an ordered list of stations that says the same thing in words.
 
-The app cannot merge yet, so the drawing of merges was only checked by eye, on a project made with native code. Long histories are not folded.
+A merge joins the selected branches at the new commit. Long histories are not folded.
+
+## Points and working branches
+
+The [negotiation rules](../src/points.rs) run in the same Rust core in native tests and WebAssembly. A preview pins all participating commits. Closing the preview writes nothing. A commit records one action in the project log. Undoing a merge keeps the merged text as uncommitted edits. Undoing a decision restores the previous wording and point state together. Redo uses the same saved commits.
+
+- A source position covers text, presence, place or style. Each point stores the whole alternative, including overlapping rewrites. Select additions in the order to keep them. A table layout change is handled as a whole table.
+- A proposal can have a reason and a condition. Agreement and approval save the chosen wording and the positions at that moment. Taking in a later mandate flags changes. Reopen to reconsider a decision. Parking a point restores its starting wording.
+- A clean Word copy requires all points to be settled. The bracketed copy shows wording only. Check placement, formatting and notes in the project. During import, passages containing square brackets are excluded from position updates, including literal brackets. Returned files still have the text-only comparison limits above.
+- Source names follow the branch names used at the time of taking in. Keep a consistent source branch name between mandates. Use working branches for experiments and merge them separately.
+
+Run `cargo test --test points` for decision snapshots, revised mandates, independent edits, conflicting decisions, ordered additions, stale previews, withdrawals, generated six-source projects and exact document reconstruction. [Browser tests](../tests/projects.spec.js) exercise preview, cancellation, agreement, reload, French reopening, export and undo/redo. These cover the negotiation steps of the reference scenarios. The full scenarios also require later features such as the room and comparison reports.
 
 ## The window
 
