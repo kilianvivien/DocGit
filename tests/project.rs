@@ -4,10 +4,10 @@ use docgit_core::{
     store::{Memory, Sqlite, Store},
 };
 use serde_json::{Value, json};
-use std::{
-    collections::BTreeSet,
-    sync::atomic::{AtomicU64, Ordering::Relaxed},
-};
+use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+
+mod common;
+use common::{fresh, paragraph, text, write};
 
 const STEPS: &str = include_str!("../fixtures/project.json");
 
@@ -58,37 +58,6 @@ fn ids(project: &Project<Memory>) -> Vec<String> {
 }
 
 #[test]
-fn lines_keep_their_identity_while_the_text_changes() {
-    let start = "Title\nThe Parties shall meet every spring in the capital.\nPayment is due within 30 days.\n";
-    let mut p = project(start);
-    let old = ids(&p);
-    let mut save = |text: &str| {
-        let answer = p.run(&request(json!({"do": "save", "text": text})));
-        assert!(answer["error"].is_null(), "{answer}");
-        assert_eq!(p.run(&json!({"do": "state"}))["text"], text);
-        let now = ids(&p);
-        assert_eq!(now.iter().collect::<BTreeSet<_>>().len(), now.len());
-        now
-    };
-    assert_eq!(save(&start.replace("30", "45")), old);
-    let more = save(&start.replace("Title\n", "Title\nA preamble\n"));
-    assert_eq!([&more[..1], &more[2..]].concat(), old);
-    let split = save(&start.replace("spring in", "spring\nin"));
-    assert_eq!([&split[..2], &split[3..]].concat(), old);
-    assert_eq!(save(""), old[3..]);
-    // Undoing in the text box after a save brings the same lines back.
-    assert_eq!(save(start), old);
-    let turned = "Payment is due within 30 days.\nTitle\nThe Parties shall meet every spring in the capital.\n";
-    let moved = save(turned);
-    assert_eq!(moved, [2, 0, 1, 3].map(|i| old[i].clone()));
-    let line = "Payment is due within 30 days.";
-    let expected = json!({"changes": [{"moved": true, "runs": [["same", line]]}]});
-    assert_eq!(p.run(&json!({"do": "prepare"})), expected);
-    let commit = request(json!({"do": "commit", "message": "Moved"}));
-    assert_eq!(p.run(&commit)["uncommitted"], false);
-}
-
-#[test]
 fn random_editing_keeps_the_text_and_commits_what_was_previewed() {
     let mut n = 7u32;
     let mut dice = |max: usize| {
@@ -112,9 +81,9 @@ fn random_editing_keeps_the_text_and_commits_what_was_previewed() {
         lines.truncate(30);
         let text = lines.join("\n");
         let before = p.run(&json!({"do": "state"}));
-        let saved = p.run(&request(json!({"do": "save", "text": text})));
+        let saved = write(&mut p, "main", &text);
         let state = p.run(&json!({"do": "state"}));
-        assert_eq!(state["text"], text, "step {step}: {saved} {state}");
+        assert_eq!(common::text(&state), text, "step {step}: {saved} {state}");
         assert_eq!(saved["uncommitted"], state["uncommitted"]);
         ids(&p);
         if step % 5 == 0 && state["uncommitted"] == true {
@@ -122,12 +91,12 @@ fn random_editing_keeps_the_text_and_commits_what_was_previewed() {
             assert!(!changes["changes"].as_array().unwrap().is_empty());
             let done = p.run(&request(json!({"do": "commit", "message": "Next"})));
             assert_eq!(
-                (&done["text"], &done["uncommitted"]),
-                (&json!(text), &json!(false))
+                (common::text(&done), &done["uncommitted"]),
+                (text.clone(), &json!(false))
             );
             if step % 3 == 0 {
                 let undone = p.run(&request(json!({"do": "undo"})));
-                assert_eq!(undone["text"], text);
+                assert_eq!(common::text(&undone), text);
                 assert_eq!(undone["history"], before["history"]);
             }
         }
@@ -138,18 +107,23 @@ fn random_editing_keeps_the_text_and_commits_what_was_previewed() {
 #[test]
 fn a_refused_request_changes_nothing() {
     let mut p = project("One\nTwo");
-    p.run(&request(json!({"do": "save", "text": "One\nThree"})));
+    write(&mut p, "main", "One\nThree");
     let before = p.run(&json!({"do": "state"}));
+    let one = |line: &str| paragraph(&fresh(), line);
+    let again = one("twice");
     let long = "x".repeat((2 << 20) + 1);
     for (mut wrong, code) in [
-        (json!({"do": "save", "text": "a\rb"}), "name"),
-        (json!({"do": "save", "text": "a\0b"}), "name"),
-        (json!({"do": "save", "text": long}), "limit"),
+        (json!({"do": "save", "doc": [one("a\rb")]}), "name"),
+        (json!({"do": "save", "doc": [one("a\0b")]}), "name"),
+        (json!({"do": "save", "doc": [one(&long)]}), "limit"),
         (
-            json!({"do": "save", "text": "a", "branch": "no"}),
+            json!({"do": "save", "doc": [one("a")], "branch": "no"}),
             "unknown",
         ),
         (json!({"do": "save"}), "name"),
+        (json!({"do": "save", "doc": []}), "name"),
+        (json!({"do": "save", "doc": ["0123456789abcdef"]}), "name"),
+        (json!({"do": "save", "doc": [again, again]}), "name"),
         (json!({"do": "commit", "message": "Not previewed"}), "moved"),
         (json!({"do": "branch", "name": "main"}), "exists"),
         (json!({"do": "branch", "name": "two words"}), "name"),
@@ -175,7 +149,7 @@ fn a_refused_request_changes_nothing() {
     }
     // A preview is good for the next step only.
     assert!(p.run(&json!({"do": "prepare"}))["changes"].is_array());
-    p.run(&request(json!({"do": "save", "text": "One\nFour"})));
+    write(&mut p, "main", "One\nFour");
     let late = request(json!({"do": "commit", "message": "Late"}));
     assert_eq!(p.run(&late), json!({"error": "moved"}));
     p.run(&json!({"do": "prepare"}));
@@ -204,7 +178,7 @@ fn content_this_version_cannot_edit_is_refused_and_kept() {
         files.insert(path.into(), data.into());
         let store = Store::create(Memory::default(), &files, &who, "Start\n").unwrap();
         let mut p = Project::open(store.into_backend()).unwrap();
-        let save = request(json!({"do": "save", "text": "Lost"}));
+        let save = request(json!({"do": "save", "doc": [paragraph(&fresh(), "Lost")]}));
         for request in [json!({"do": "state"}), save] {
             assert_eq!(p.run(&request), json!({"error": "unsupported"}), "{path}");
         }
@@ -216,27 +190,27 @@ fn content_this_version_cannot_edit_is_refused_and_kept() {
 fn undoing_a_restore_keeps_what_was_typed_since() {
     let mut p = project("One\nTwo\nThree");
     let first = p.run(&json!({"do": "state"}))["history"][0]["id"].clone();
-    p.run(&request(json!({"do": "save", "text": "One\nTwo, changed"})));
+    write(&mut p, "main", "One\nTwo, changed");
     p.run(&json!({"do": "prepare"}));
     p.run(&request(json!({"do": "commit", "message": "Shorter"})));
     let restore = json!({"do": "restore", "commit": first});
-    assert_eq!(p.run(&request(restore.clone()))["text"], "One\nTwo\nThree");
+    assert_eq!(text(&p.run(&request(restore.clone()))), "One\nTwo\nThree");
     assert_eq!(p.run(&request(restore))["error"], "nothing");
     // The new line sits beside one that only the restored commit has.
     let typed = "One\nTwo\nThree\nFour";
-    p.run(&request(json!({"do": "save", "text": typed})));
+    write(&mut p, "main", typed);
     let back = p.run(&request(json!({"do": "undo"})));
     assert_eq!(
-        (&back["text"], &back["uncommitted"]),
-        (&typed.into(), &true.into())
+        (text(&back).as_str(), &back["uncommitted"]),
+        (typed, &true.into())
     );
     assert_eq!(back["history"].as_array().unwrap().len(), 2);
     // Without anything typed, the text goes back too.
-    p.run(&request(json!({"do": "save", "text": "One\nTwo, changed"})));
+    write(&mut p, "main", "One\nTwo, changed");
     p.run(&request(json!({"do": "restore", "commit": first})));
     let back = p.run(&request(json!({"do": "undo"})));
     assert_eq!(
-        (&back["text"], &back["uncommitted"]),
-        (&"One\nTwo, changed".into(), &false.into())
+        (text(&back).as_str(), &back["uncommitted"]),
+        ("One\nTwo, changed", &false.into())
     );
 }

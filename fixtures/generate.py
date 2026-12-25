@@ -157,12 +157,99 @@ def mixed():
     ])
 
 
+def look(text, properties):
+    return f"<w:r><w:rPr>{properties}</w:rPr>" + run(text)[len("<w:r>"):]
+
+
+def style(kind, name, properties="", base="", identifier=""):
+    base = base and f'<w:basedOn w:val="{base}"/>'
+    default = ' w:default="1"' if name == "Normal" else ""
+    return (f'<w:style w:type="{kind}"{default} w:styleId="{identifier or name}">'
+            f'<w:name w:val="{name}"/>{base}{properties}</w:style>')
+
+
+def level(number, form, words):
+    return (f'<w:lvl w:ilvl="{number}"><w:start w:val="1"/><w:numFmt w:val="{form}"/>'
+            f'<w:lvlText w:val="{words}"/></w:lvl>')
+
+
+def in_list(number, depth=0):
+    return f'<w:numPr><w:ilvl w:val="{depth}"/><w:numId w:val="{number}"/></w:numPr>'
+
+
+# French Word: the styles have French identifiers and English names.
+STYLES = "".join([
+    style("paragraph", "Normal"),
+    style("paragraph", "Title", "<w:rPr><w:b/></w:rPr>", "Normal", "Titre"),
+    style("paragraph", "heading 1", '<w:pPr><w:outlineLvl w:val="0"/></w:pPr><w:rPr><w:b/></w:rPr>',
+          "Normal", "Titre1"),
+    style("paragraph", "heading 2",
+          f'<w:pPr>{in_list(1)}<w:outlineLvl w:val="1"/></w:pPr>', "Titre1", "Titre2"),
+    style("paragraph", "Clause", "", "Titre2"),
+    style("paragraph", "Quote", "<w:rPr><w:i/></w:rPr>", "Normal", "Citation"),
+    style("character", "Strong", "<w:rPr><w:b/></w:rPr>", "", "lev"),
+    style("character", "Hyperlink", '<w:rPr><w:u w:val="single"/></w:rPr>', "", "Lien"),
+])
+LISTS = "".join([
+    f'<w:abstractNum w:abstractNumId="0">{level(0, "decimal", "Article %1")}</w:abstractNum>',
+    f'<w:abstractNum w:abstractNumId="1">{level(0, "bullet", "•")}{level(1, "bullet", "–")}</w:abstractNum>',
+    f'<w:abstractNum w:abstractNumId="2">{level(0, "lowerLetter", "%1)")}</w:abstractNum>',
+    *(f'<w:num w:numId="{n + 1}"><w:abstractNumId w:val="{n}"/></w:num>' for n in range(3)),
+])
+
+
+def styled():
+    """A document with the structure that DocGit keeps."""
+    def named(identifier, more=""):
+        return f'<w:pStyle w:val="{identifier}"/>{more}'
+
+    def cell(content, properties=""):
+        return f"<w:tc><w:tcPr>{properties}</w:tcPr>{content}</w:tc>"
+
+    note = '<w:r><w:footnoteReference w:id="{}"/></w:r>'
+    return "".join([
+        para(run("Convention des îles"), named("Titre")),
+        para(run("Dispositions"), named("Titre1")),
+        para(run("Horaires"), named("Titre2")),
+        para(run("Le premier bateau part à ") + look("7 heures", '<w:rStyle w:val="lev"/>')
+             + run(" ") + look("précises", "<w:i/>") + note.format(2) + run(".")),
+        para(run("Tarifs"), named("Clause")),
+        para(run("Voir ") + f'<w:hyperlink r:id="site" xmlns:r="{OFFICE}">'
+             + look("le site", '<w:rStyle w:val="Lien"/>') + "</w:hyperlink>"
+             + run(" ou ") + f'<w:hyperlink r:id="local" xmlns:r="{OFFICE}">'
+             + run("le fichier") + "</w:hyperlink>" + run(".")),
+        para(run("Vélos"), in_list(2)),
+        para(run("pliants"), in_list(2, 1)),
+        para(run("Chiens"), in_list(3)),
+        para(run("La mer est à tous."), named("Citation")),
+        para(run("Droit") + look(" et souligné", '<w:u w:val="single"/>'), named("Citation")),
+        '<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="3000"/><w:gridCol w:w="3000"/></w:tblGrid>'
+        f"<w:tr><w:trPr><w:tblHeader/></w:trPr>{cell(para(run('Passager')))}{cell(para(run('Prix')))}</w:tr>"
+        f"<w:tr>{cell(para(run('Adulte')) + para(run('plein tarif')))}{cell(para(look('12', '<w:b/>')))}</w:tr>"
+        f"<w:tr>{cell(para(run('Gratuit le dimanche')), '<w:gridSpan w:val=' + chr(34) + '2' + chr(34) + '/>')}</w:tr>"
+        "</w:tbl>",
+        para(""),
+    ])
+
+
 def documents():
     for name, case in CASES.items():
         for variant in ("original", "returned"):
             body = "".join(map(para, lines(case, variant == "returned")))
             yield f"{name}-{variant}", package(body)
     yield "en-mixed", package(mixed(), footnotes=NOTES, numbering=NUMBERS)
+    notes = f'<w:footnote w:id="2">{para(run(" Sauf en ") + look("hiver", "<w:i/>") + run("."))}</w:footnote>'
+    links = "".join(f'<Relationship Id="{name}" Type="{OFFICE}/hyperlink" Target="{to}" TargetMode="External"/>'
+                    for name, to in (("site", "https://example.org/iles"), ("local", "file:///C:/secret")))
+    parts = package(styled(), footnotes=notes, numbering=LISTS, styles=STYLES)
+    relations = "word/_rels/document.xml.rels"
+    parts[relations] = parts[relations].replace("</Relationships>", f"{links}</Relationships>")
+    yield "fr-styled", parts
+    body = parts["word/document.xml"]
+    for old, new in (("7 heures", "8 heures"), (">12<", ">14<"),
+                     ("</w:tbl>", "</w:tbl>" + para(run("Horaires d’hiver"), '<w:pStyle w:val="Titre1"/>'))):
+        body = body.replace(old, new)
+    yield "fr-styled-returned", {**parts, "word/document.xml": body}
 
 
 def read(path):

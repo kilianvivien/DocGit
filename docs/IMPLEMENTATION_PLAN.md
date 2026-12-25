@@ -1,7 +1,7 @@
 # DocGit implementation plan
 
 **Scope:** [PRD 0.4](PRD.md), from the web prototype to desktop V1. Technical choices are in the [architecture](ARCHITECTURE.md)  
-**Status:** Phase 00 experiments, the Phase 01 window, the Phase 02 history, with its browser storage and map, and the Phase 04 import of returned Word documents, on plain text, have started. All four gates remain open. See [development and evidence](DEVELOPMENT.md).
+**Status:** Phase 00 experiments, the Phase 01 window, the Phase 02 history, with its browser storage and map, the Phase 03 editor, and the Phase 04 import of Word documents have started. All four gates remain open. See [development and evidence](DEVELOPMENT.md).
 
 The hardest promise in the PRD is that nothing is flattened: every position, session and decision stays separate and can be found again. So the plan builds the history first, then import, and the toolbar later. The first useful build lets someone import two returned files, settle some points, commit with the others still open, close the browser and carry on the next day.
 
@@ -119,6 +119,8 @@ Questions 1 to 6 can run in parallel with 7. While doing this, build the corpus:
 
 **Gate.** Move an edited article, commit, and see one move with one edit inside it. The comparison of the commits before and after gives exactly the edits made.
 
+**State.** Built, and the gate passes in native tests and in Chromium. The gate stays open until the editor is tried in Safari and Firefox, with a screen reader, and with real keyboards and input methods. See [the editor](DEVELOPMENT.md#the-editor).
+
 ## Phase 04: Import and export
 
 This phase turns files into history. It is the center of the product, so it comes before the views.
@@ -151,7 +153,7 @@ This phase turns files into history. It is the center of the product, so it come
 2. Build **Changes** and **Columns**. In columns, settle a point in its row, choose and hide sources, and limit rows to open points or to what moved.
 3. Build **Tracks**, the railway map of the [history](PRD.md#tracks-the-history-as-a-railway-map), started early in phase 02 with its list for screen readers. Add folding for long histories. Build the **lens** on the writing page.
 4. Compare over time: this session with the last one, and a source with its previous text.
-5. Build the session panel and the commit sheet, with items that can be left out.
+5. Build the session panel and the commit sheet, with items that can be left out. Fill in a **suggested message** composed from the changes, in English or French, such as “Moved Article 2, edited 1 passage”. No model is involved. The person can edit it before committing.
 6. Build the room screen as a separate window that receives published copies only. It never reads the working copy.
 7. Write the bracketed DOCX and the column table as a landscape DOCX. Both create receipts, because both come back edited.
 
@@ -271,3 +273,9 @@ Split each phase into reviewable tasks. Name the PRD requirement, the fixture an
 | R35 export to Git | 02, 10 |
 
 **After V1.** AI, live collaboration, hosted projects, exchange with remote Git repositories and more formats stay outside this plan. Decide on them from what people run into.
+
+The first candidates for [optional AI](PRD.md#11-optional-ai-after-v1), each off until the person turns it on:
+
+- summaries linked to individual changes, and lists of unresolved questions
+- proposed wording for a selected conflict
+- **a commit message written from the changes**, in place of the simple one of phase 06, always editable and never committed by itself

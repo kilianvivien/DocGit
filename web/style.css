@@ -19,6 +19,8 @@
   --tint: light-dark(#fff, #2b2d34);
   --accent: light-dark(#0a62d6, #1f6fe0);
   --blue: light-dark(#0a5fd0, #6cb2ff);
+  --quick: 130ms ease-out;
+  --calm: 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 [data-theme="dark"] {
   color-scheme: dark;
@@ -48,6 +50,25 @@ button {
   padding: 0;
   cursor: pointer;
   text-align: inherit;
+}
+button,
+summary,
+select,
+.row,
+dialog input {
+  transition:
+    background-color var(--quick),
+    color var(--quick),
+    box-shadow var(--quick),
+    opacity var(--quick),
+    scale var(--quick);
+}
+.prime:active:enabled,
+.plain:active:enabled,
+.pinned button:active:enabled,
+.round:active,
+.tool:active {
+  scale: 0.96;
 }
 button:disabled {
   opacity: 0.5;
@@ -217,6 +238,29 @@ small {
   margin: 5px 10px;
 }
 
+.drop[open] > .menu {
+  animation: unfold var(--calm);
+  transform-origin: top;
+}
+@keyframes unfold {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.97);
+  }
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@keyframes drop {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+
 /* The window */
 #window {
   position: relative;
@@ -232,6 +276,7 @@ small {
   background: var(--paper);
 }
 #toggle {
+  view-transition-name: toggle;
   position: absolute;
   z-index: 11;
   top: 14px;
@@ -240,7 +285,27 @@ small {
 .bare #toggle {
   left: 14px;
 }
+/* The sidebar slides while the page fades to its new width. */
+::view-transition {
+  pointer-events: none;
+}
+::view-transition-group(*) {
+  animation-duration: 240ms;
+  animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+::view-transition-old(sidebar) {
+  animation: slide 240ms ease-in reverse both;
+}
+::view-transition-new(sidebar) {
+  animation: slide var(--calm) both;
+}
+@keyframes slide {
+  from {
+    transform: translateX(-100%);
+  }
+}
 #sidebar {
+  view-transition-name: sidebar;
   background: var(--side);
   box-shadow: 1px 0 0 var(--line);
   padding: 14px 10px 0;
@@ -307,9 +372,11 @@ small {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 7px;
   width: 100%;
   height: 36px;
+  font-size: 13px;
+  white-space: nowrap;
   border-radius: 99px;
   background: var(--tint);
   box-shadow: 0 0 0 1px var(--line);
@@ -392,6 +459,125 @@ main > .seg {
   flex: 1 1 200px;
 }
 
+.banner {
+  animation: drop var(--calm);
+}
+#format {
+  flex: none;
+  position: relative;
+  z-index: 6;
+  align-self: center;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  max-width: calc(100% - 24px);
+  padding: 0 0 8px;
+  animation: drop var(--calm);
+}
+#format > i {
+  width: 1px;
+  height: 18px;
+  margin: 0 5px;
+  background: var(--line);
+}
+#style {
+  height: 30px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--fill);
+}
+.tool {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 30px;
+  border-radius: 8px;
+  font-size: 15px;
+}
+.tool:hover:not(:disabled) {
+  background: var(--fill);
+}
+.tool[aria-pressed="true"],
+#formatOpen[aria-expanded="true"] {
+  color: var(--blue);
+  background: color-mix(in srgb, var(--blue) 14%, transparent);
+}
+#format .menu {
+  right: 0;
+}
+#findBar {
+  position: absolute;
+  z-index: 9;
+  top: 62px;
+  right: 16px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: calc(100% - 32px);
+  padding: 5px 6px 5px 12px;
+  border-radius: 99px;
+  animation: drop var(--calm);
+}
+#findWords {
+  width: 180px;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--edge);
+  border-radius: 99px;
+  background: var(--paper);
+}
+#findCount {
+  min-width: 62px;
+  text-align: center;
+  white-space: nowrap;
+}
+.heading {
+  display: flex;
+  align-items: center;
+}
+.heading h3 {
+  flex: 1;
+}
+.heading .round {
+  width: 26px;
+  height: 26px;
+  margin-top: 12px;
+}
+#outline {
+  list-style: none;
+  margin: 0 0 10px;
+  padding: 0;
+}
+#outline button {
+  display: block;
+  width: 100%;
+  min-height: 28px;
+  padding: 4px 9px;
+  border-radius: 8px;
+  color: var(--dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#outline [data-level="2"] {
+  padding-left: 21px;
+}
+#outline [data-level="3"] {
+  padding-left: 33px;
+}
+#outline button:hover {
+  background: var(--fill);
+}
+#outline [aria-current="true"] {
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow: inset 3px 0 0 var(--blue);
+  border-radius: 3px 8px 8px 3px;
+}
+
 /* The page */
 .scroll {
   flex: 1;
@@ -429,29 +615,199 @@ main > .seg {
   margin-bottom: 18px;
   text-wrap: balance;
 }
-.paper h2 {
-  font-size: 1.16em;
+#project:not([hidden]),
+#tracks:not([hidden]),
+#start:not([hidden]) > div {
+  animation: appear var(--calm);
+}
+#writing .text {
+  min-height: 50vh;
+}
+
+/* The document. The same rules serve the page, old versions and previews. */
+.text {
+  outline: 0;
+  font-variant-ligatures: normal;
+}
+.text > * {
+  position: relative;
+  margin: 0 0 0.55em;
+}
+.text :is(p, li, h2, h3, h4) {
+  min-height: 1.3em;
+}
+.text :is(h2, h3, h4) {
   line-height: 1.3;
   font-weight: 600;
-  margin: 22px 0 5px;
+  margin: 1.3em 0 0.35em;
 }
-#writing {
-  display: block;
+.text > :first-child {
+  margin-top: 0;
+}
+.text h2 {
+  font-size: 1.32em;
+}
+.text h3 {
+  font-size: 1.12em;
+}
+.text h4 {
+  font-size: 1em;
+  color: var(--dim);
+}
+.text [data-numbered]::before {
+  content: "Article " attr(data-n) "\2002";
+  color: var(--dim);
+}
+.text .item {
+  padding: 0 0 0 1.6em;
+  margin-bottom: 0.25em;
+  list-style: none;
+}
+.text .item[data-level="2"] {
+  margin-left: 1.6em;
+}
+.text .item[data-level="3"] {
+  margin-left: 3.2em;
+}
+.text .item[data-level="4"] {
+  margin-left: 4.8em;
+}
+.text .item > li {
+  position: relative;
+}
+.text .item::before {
+  content: "•";
+  position: absolute;
+  left: 0;
+  width: 1.25em;
+  text-align: right;
+  color: var(--dim);
+}
+.text .item:is([data-level="2"], [data-level="4"])::before {
+  content: "◦";
+}
+.text ol.item::before {
+  content: attr(data-n) ".";
+  left: -0.6em;
+  width: 1.85em;
+}
+.text blockquote {
+  margin-inline: 0;
+  padding-left: 1em;
+  border-left: 3px solid var(--line);
+  color: var(--dim);
+}
+.text table {
   width: 100%;
-  min-height: 50vh;
-  padding: 0;
-  border: 0;
-  outline: 0;
-  resize: none;
-  overflow: hidden;
-  background: none;
-  field-sizing: content;
+  margin: 0.9em 0;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 0.92em;
 }
-#old {
+.text :is(td, th) {
+  padding: 6px 10px;
+  border: 1px solid light-dark(#0000002e, #ffffff38);
+  text-align: left;
+  vertical-align: top;
+}
+.text th {
+  background: var(--fill);
+}
+.text :is(td, th) p {
+  margin: 0;
+}
+.text .selectedCell::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--blue) 18%, transparent);
+  pointer-events: none;
+}
+.text .selectedCell {
+  position: relative;
+}
+.text a {
+  color: var(--blue);
+  text-underline-offset: 2px;
+}
+.text .ref {
+  line-height: 0;
+  color: var(--blue);
+  padding: 0 1px;
+}
+.text .ref::before {
+  content: attr(data-n);
+}
+.text .notes {
+  margin-top: 2.2em;
+  padding-top: 0.9em;
+  border-top: 1px solid var(--line);
+  font-size: 0.86em;
+}
+.text .note {
+  position: relative;
+  margin: 0 0 0.4em;
+  padding-left: 1.7em;
+}
+.text .note::before {
+  content: attr(data-n) ".";
+  position: absolute;
+  left: 0;
+  color: var(--dim);
+}
+.text .blank::before {
+  content: var(--hint);
+  float: left;
+  height: 0;
+  color: var(--dim);
+  pointer-events: none;
+}
+/* Blocks far from the window wait for their layout. */
+.long > * {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 3.4em;
+  /* Room for the bar in the margin. */
+  overflow-clip-margin: 24px;
+}
+/* What was written since the last commit: a quiet bar in the margin. */
+.text > .changed::after,
+.text .note.changed::after {
+  content: "";
+  position: absolute;
+  left: -20px;
+  top: 0.2em;
+  bottom: 0.2em;
+  width: 3px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--blue) 65%, transparent);
+}
+.text .item.changed::after {
+  left: -20px;
+}
+.text :is(td, th) .changed {
+  box-shadow: -7px 0 0 -4px color-mix(in srgb, var(--blue) 65%, transparent);
+}
+.text [data-moved]::after {
+  background: light-dark(#ad4c00, #ffab5e) !important;
+}
+.text ins {
+  text-decoration-line: underline;
+}
+.gone {
+  user-select: none;
+  font-weight: 400;
+}
+div.gone {
+  margin: 0 0 0.55em;
   white-space: pre-wrap;
 }
-#old p {
-  min-height: 1.55em;
+.hit {
+  border-radius: 3px;
+  background: light-dark(#ffe48a, #6a5400);
+}
+.hit.now {
+  background: light-dark(#ffb52e, #a87400);
+  box-shadow: 0 0 0 2px light-dark(#ffb52e, #a87400);
 }
 #start > div {
   max-width: 460px;
@@ -493,6 +849,14 @@ del + ins {
   font: 600 13px/1.6 var(--ui);
   color: light-dark(#8f4a00, #ffbd77);
 }
+#changed .inside,
+#incomingList .inside {
+  margin-left: 18px;
+}
+#changed [data-kind="heading"],
+#incomingList [data-kind="heading"] {
+  font-weight: 600;
+}
 .spacing {
   font-size: 0;
 }
@@ -517,6 +881,35 @@ dialog {
 }
 dialog::backdrop {
   background: #0004;
+}
+/* Sheets rise into place and leave the same way. */
+dialog,
+dialog::backdrop {
+  opacity: 0;
+  transition:
+    opacity 180ms ease-out,
+    transform var(--calm),
+    overlay 180ms allow-discrete,
+    display 180ms allow-discrete;
+}
+dialog {
+  transform: translateY(14px) scale(0.98);
+}
+dialog[open],
+dialog[open]::backdrop {
+  opacity: 1;
+}
+dialog[open] {
+  transform: none;
+}
+@starting-style {
+  dialog[open],
+  dialog[open]::backdrop {
+    opacity: 0;
+  }
+  dialog[open] {
+    transform: translateY(14px) scale(0.98);
+  }
 }
 dialog h2 {
   font-size: 19px;
@@ -582,11 +975,14 @@ dialog textarea,
   background: var(--paper);
   box-shadow: 0 0 0 1px var(--line);
 }
-#askPreview p {
+#askPreview > p {
   padding: 8px 0;
 }
-#askPreview p + p {
+#askPreview > p + p {
   border-top: 1px solid var(--line);
+}
+#askPreview .text {
+  padding: 12px 0;
 }
 #incoming {
   scrollbar-color: var(--dim) transparent;
@@ -730,6 +1126,12 @@ dialog textarea,
   inset: 0;
   z-index: 1;
   pointer-events: none;
+}
+#stations button,
+#rail circle {
+  transition:
+    background-color var(--quick),
+    stroke-width var(--quick);
 }
 #rail path {
   fill: none;
@@ -899,8 +1301,31 @@ dialog textarea,
     inset: 0 auto 0 0;
     width: 252px;
   }
-  .paper {
+  .paper,
+  .bare #project .paper {
     padding: 28px 22px 48px;
+  }
+  .text > .changed::after,
+  .text .note.changed::after,
+  .text .item.changed::after {
+    left: -12px;
+  }
+  #format > i {
+    margin: 0 2px;
+  }
+  /* The menu hangs from the whole bar, so it stays on the screen. */
+  #tableMenu {
+    position: static;
+  }
+  #format .menu {
+    inset-inline: 12px;
+  }
+  #findBar {
+    left: 16px;
+  }
+  #findWords {
+    flex: 1;
+    width: 0;
   }
   .scroll {
     padding-inline: 14px;
@@ -910,7 +1335,14 @@ dialog textarea,
     padding-left: 8px;
   }
   #branchName {
-    max-width: 80px;
+    max-width: 72px;
+  }
+  #commit {
+    flex: none;
+    padding: 0 13px;
+  }
+  #commit .ic {
+    display: none;
   }
   #saved {
     max-width: 90px;
@@ -925,7 +1357,13 @@ dialog textarea,
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  * {
+  *,
+  ::before,
+  ::after,
+  ::backdrop,
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
     transition: none !important;
     animation: none !important;
   }

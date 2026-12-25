@@ -1,0 +1,404 @@
+import { test, expect } from "@playwright/test";
+import {
+  choose,
+  expectText,
+  paste,
+  read,
+  select,
+  useFrench,
+  write,
+} from "./window.js";
+
+const styled = new URL("../fixtures/documents/fr-styled.docx", import.meta.url)
+  .pathname;
+const articles = [
+  "Preamble",
+  "Timetable",
+  "Boats leave at noon.",
+  "No boat leaves on Sunday.",
+  "Night boats need a licence.",
+  "Payment",
+  "Payment is due within 30 days.",
+  "Late payment bears interest.",
+];
+const surface = (page) => page.locator("#writing .text");
+const blocks = (page) => page.locator("#writing .text > *:not(.notes, .gone)");
+const saved = (page, committed = false) =>
+  expect(page.locator("#saved")).toHaveText(
+    committed ? "Saved, all committed" : "Saved, not committed",
+  );
+const ids = (page) =>
+  blocks(page).evaluateAll((all) => all.map((node) => node.dataset.id));
+async function create(page, text) {
+  await page.goto("/");
+  await page.locator("#newProject").click();
+  await page.getByLabel("Title").fill("Ferry");
+  await page.getByLabel("Your name").fill("Chair");
+  await page.getByLabel("Text", { exact: true }).fill(text);
+  await page.locator("#askOk").click();
+  await expect(page.locator("#ask")).toBeHidden();
+}
+async function open(page, file = styled) {
+  await page.goto("/");
+  await choose(page, page.locator("#startDocument"), file);
+  await page.getByLabel("Your name").fill("Chair");
+  await page.locator("#askOk").click();
+  await expect(page.locator("#ask")).toBeHidden();
+}
+async function commit(page, message) {
+  await page.locator("#commit").click();
+  await page.getByLabel("What changed?").fill(message);
+  await page.locator("#askOk").click();
+  await expect(page.locator("#ask")).toBeHidden();
+}
+const style = (page, name) => page.locator("#style").selectOption(name);
+
+test("a moved and edited article is one move with one edit inside it", async ({
+  page,
+}) => {
+  await create(page, articles.join("\n"));
+  for (const i of [1, 5]) {
+    await select(page, i, 0);
+    await style(page, "article");
+  }
+  await expect(page.locator("#outline button")).toHaveText([
+    "Article 1 · Timetable",
+    "Article 2 · Payment",
+  ]);
+  await commit(page, "Articles");
+
+  await write(page, articles.join("\n").replace("30", "45"));
+  await page.locator("#outline button").last().click();
+  await page.locator("#upwards").click();
+  await expect(page.locator("#outline button")).toHaveText([
+    "Article 1 · Payment",
+    "Article 2 · Timetable",
+  ]);
+  await expect(page.locator("#outline [aria-current=true]")).toHaveText(
+    "Article 1 · Payment",
+  );
+  // It cannot go higher, so the focus is on the way back.
+  await expect(page.locator("#upwards")).toBeDisabled();
+  await expect(page.locator("#downwards")).toBeFocused();
+  // The numbers on the page follow.
+  await expect(blocks(page).nth(1)).toHaveAttribute("data-n", "1");
+  await commit(page, "Payment first");
+
+  await page.locator("#showTracks").click();
+  await expect(page.locator("#stationTitle")).toHaveText("Payment first");
+  const rows = page.locator("#changed p");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0)).toContainText("Payment");
+  await expect(rows.nth(0)).toContainText("Moved: 3 passages moved together");
+  await expect(rows.nth(1)).toHaveClass("inside");
+  await expect(rows.nth(1).locator("del")).toHaveText("30");
+  await expect(rows.nth(1).locator("ins")).toHaveText("45");
+});
+
+test("a Word document keeps its structure and its marks", async ({ page }) => {
+  await open(page);
+  const text = surface(page);
+  await expect(text.locator("h3[data-numbered]")).toHaveText([
+    "Horaires",
+    "Tarifs",
+  ]);
+  await expect(text.locator("strong").first()).toHaveText("7 heures");
+  await expect(text.getByRole("link", { name: "le site" })).toHaveAttribute(
+    "href",
+    "https://example.org/iles",
+  );
+  await expect(text.locator(".item[data-level='2']")).toHaveText("pliants");
+  await expect(text.locator("ol.item")).toHaveAttribute("data-n", "1");
+  await expect(text.locator("blockquote")).toHaveCount(2);
+  await expect(text.locator("th")).toHaveText(["Passager", "Prix"]);
+  await expect(text.locator(".note em")).toHaveText("hiver");
+  await expect(text.locator(".ref")).toHaveAttribute("aria-label", "1");
+  await saved(page, true);
+  // An edit in one place leaves the rest as it was, after a new start too.
+  await select(page, 3, 0, 3, 2);
+  await page.keyboard.insertText("Un");
+  await saved(page);
+  const html = await text.innerHTML();
+  await page.reload();
+  await page.locator("#projectList button").click();
+  await expect(text.locator("h3").first()).toBeVisible();
+  const again = await text.innerHTML();
+  const plain = (html) =>
+    html.replace(/ (class|style|contenteditable|draggable)="[^"]*"/g, "");
+  expect(plain(again)).toBe(plain(html));
+});
+
+test("a block keeps its identity when it is split, joined, copied or moved", async ({
+  page,
+}) => {
+  await create(page, "One\nTwo words\nThree");
+  const [one, two, three] = await ids(page);
+  // Split: the first part keeps it.
+  await select(page, 1, 4);
+  await page.keyboard.press("Enter");
+  await expectText(page, "One\nTwo \nwords\nThree");
+  let now = await ids(page);
+  expect([now[0], now[1], now[3]]).toEqual([one, two, three]);
+  expect(new Set(now).size).toBe(4);
+  // Join: the first one keeps it.
+  await page.keyboard.press("Backspace");
+  await expectText(page, "One\nTwo words\nThree");
+  expect(await ids(page)).toEqual([one, two, three]);
+  // A new line above leaves the text its own, and so does removing that line.
+  await select(page, 1, 0);
+  await page.keyboard.press("Enter");
+  now = await ids(page);
+  expect([now[0], now[2], now[3]]).toEqual([one, two, three]);
+  await page.keyboard.press("Backspace");
+  expect(await ids(page)).toEqual([one, two, three]);
+  // Move.
+  await page.keyboard.press("Alt+ArrowDown");
+  await expectText(page, "One\nThree\nTwo words");
+  expect(await ids(page)).toEqual([one, three, two]);
+  await page.keyboard.press("Control+z");
+  expect(await ids(page)).toEqual([one, two, three]);
+  // A copy is a new block, even when the original was cut.
+  await select(page, 0, 0, 1);
+  await page.keyboard.press("Control+c");
+  await select(page, 2, undefined);
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Control+v");
+  await expectText(page, "One\nTwo words\nThree\nOne\nTwo words");
+  now = await ids(page);
+  expect(now.slice(0, 3)).toEqual([one, two, three]);
+  expect(new Set(now).size).toBe(5);
+  await saved(page);
+});
+
+test("each branch keeps its own undo", async ({ page }) => {
+  await create(page, "Shared");
+  await write(page, "Shared on main");
+  await commit(page, "Main");
+  await page.locator("#more").click();
+  await page.locator("#newBranch").click();
+  await page.getByLabel("Branch name").fill("other");
+  await page.locator("#askOk").click();
+  await expect(page.locator("#branchList [aria-current=true]")).toHaveText(
+    "other",
+  );
+  await write(page, "Only here");
+  await page.locator("#branchList button", { hasText: "main" }).click();
+  await expectText(page, "Shared on main");
+  await surface(page).press("Control+z");
+  await expectText(page, "Shared");
+  await page.locator("#branchList button", { hasText: "other" }).click();
+  await expectText(page, "Only here");
+  await surface(page).press("Control+z");
+  // Undo never reaches the text of the other branch.
+  for (let i = 0; i < 5; i++) await page.keyboard.press("Control+z");
+  await expectText(page, "Shared on main");
+});
+
+test("what was typed since the last commit is marked without being asked", async ({
+  page,
+}) => {
+  await create(page, "First\nSecond passage\nThird");
+  const changed = page.locator("#writing .changed");
+  await expect(changed).toHaveCount(0);
+  await write(page, "First\nSecond long passage");
+  await expect(changed).toHaveText(["Second long passage"]);
+  // The words are shown only when the person wants them.
+  await expect(page.locator("#writing :is(ins, del)")).toHaveCount(0);
+  await page.locator("#tracked").click();
+  await expect(page.locator("#writing ins")).toHaveText("long ");
+  await expect(page.locator("#writing del")).toHaveText("Third");
+  // Marks are not part of the text.
+  expect(await read(page)).toBe("First\nSecond long passage");
+  await write(page, "First\nSecond longer passage");
+  await expect(page.locator("#writing ins")).toHaveText("longer ");
+  await commit(page, "Edited");
+  await expect(changed).toHaveCount(0);
+  await expect(page.locator("#writing :is(ins, del)")).toHaveCount(0);
+});
+
+test("styles, marks, links and lists come from the toolbar and the keyboard", async ({
+  page,
+}) => {
+  await create(page, "Rules\nBring a coat\nSee the site");
+  const text = surface(page);
+  await select(page, 0, 0);
+  await page.keyboard.press("Control+Alt+1");
+  await expect(text.locator("h2")).toHaveText("Rules");
+  await expect(page.locator("#style")).toHaveValue("heading1");
+  await select(page, 1, 0, 1, 5);
+  await page.keyboard.press("Control+b");
+  await expect(text.locator("strong")).toHaveText("Bring");
+  await expect(page.locator("#strong")).toHaveAttribute("aria-pressed", "true");
+  await style(page, "bullet");
+  await page.keyboard.press("End");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("and a hat");
+  await page.keyboard.press("Tab");
+  await expect(text.locator("ul[data-level='2']")).toHaveText("and a hat");
+  await page.keyboard.press("Shift+Tab");
+  await expect(text.locator("ul[data-level='1']")).toHaveCount(2);
+  // An empty item ends the list.
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("After");
+  await expect(text.locator("p", { hasText: "After" })).toBeVisible();
+  // Outside a list and a table, Tab leaves the text.
+  await page.keyboard.press("Tab");
+  await expect(text).not.toBeFocused();
+
+  await select(page, 4, 8, 4, 12);
+  await page.keyboard.press("Control+k");
+  const address = page.getByLabel("Address");
+  await address.fill("javascript:alert(1)");
+  await page.locator("#askOk").click();
+  await expect(page.locator("#askFeedback")).not.toBeEmpty();
+  await address.fill("example.org");
+  await page.locator("#askOk").click();
+  const link = text.getByRole("link", { name: "site" });
+  await expect(link).toHaveAttribute("href", "https://example.org");
+  await expect(text).toBeFocused();
+  await saved(page);
+  await page.locator("#commit").click();
+  const preview = page.locator("#askPreview");
+  await expect(preview).toContainText("Text → Heading 1");
+  await expect(preview).toContainText("Text → Bulleted list");
+  await expect(preview).toContainText("Added: Bold · Bring");
+  await expect(preview).toContainText("Added: Link (https://example.org)");
+});
+
+test("tables and footnotes are made, edited and removed", async ({ page }) => {
+  await create(page, "Fares");
+  const text = surface(page);
+  await select(page, 0, undefined);
+  const menu = async (name) => {
+    await page.locator("#tableTools").click();
+    await page.locator("#tableMenu").getByRole("button", { name }).click();
+  };
+  await menu("Insert a table");
+  await expect(text.locator("tr")).toHaveCount(3);
+  await page.keyboard.type("Adult");
+  await page.keyboard.press("Tab");
+  await page.keyboard.type("12");
+  await expect(text.locator("th")).toHaveText(["Adult", "12"]);
+  await menu("Add a column to the right");
+  await menu("Add a row below");
+  await expect(text.locator("tr")).toHaveCount(4);
+  await expect(text.locator("tr").first().locator("th")).toHaveCount(3);
+  // Pasted blocks stay in one cell.
+  await paste(page, { "text/plain": "a\nb" });
+  await expect(text.locator("tr")).toHaveCount(4);
+  await expect(text.locator("th").nth(1).locator("br")).not.toHaveCount(0);
+  await saved(page);
+  await menu("Delete the row");
+  await expect(text.locator("tr")).toHaveCount(3);
+
+  // A footnote opens where it is written, and Enter goes back.
+  await select(page, 0, undefined);
+  await page.locator("#note").click();
+  await page.keyboard.type("Children pay half.");
+  await expect(text.locator(".note")).toHaveText("Children pay half.");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("!");
+  await expect(blocks(page).first()).toHaveText("Fares!");
+  await saved(page);
+  // The text of a footnote goes with its sign, and comes back with it.
+  await page.keyboard.press("Backspace");
+  await page.keyboard.press("Backspace");
+  await expect(text.locator(".note")).toHaveCount(0);
+  await page.keyboard.press("Control+z");
+  await expect(text.locator(".note")).toHaveText("Children pay half.");
+  await saved(page);
+  await page.reload();
+  await page.locator("#projectList button").click();
+  await expect(text.locator(".note")).toHaveText("Children pay half.");
+});
+
+test("a page from the web or Word is pasted with its structure and nothing else", async ({
+  page,
+}) => {
+  const requests = [];
+  await create(page, "Start");
+  page.on("request", (r) => requests.push(r.url()));
+  await select(page, 0, undefined);
+  await page.keyboard.press("Enter");
+  await paste(page, {
+    "text/html": `<h1 id="x" onclick="alert(1)">Title</h1>
+      <p style="color:red">Some <b>bold</b> <a href="javascript:alert(1)">bad</a>
+      <a href="https://example.org/a">good</a><img src="https://example.org/p.png"></p>
+      <ul><li><p>one</p><ol><li>inner</li></ol></li></ul>
+      <table><tr><td colspan="2"><p>a</p><p>b</p></td></tr><tr><td>c</td><td>d</td></tr></table>
+      <script>alert(1)</script>`,
+  });
+  const text = surface(page);
+  await expect(text.locator("h2")).toHaveText("Title");
+  await expect(text.locator("strong")).toHaveText("bold");
+  await expect(text.locator("a")).toHaveText("good");
+  await expect(text.locator(".item")).toHaveText(["one", "inner"]);
+  await expect(text.locator("ol.item")).toHaveAttribute("data-level", "2");
+  await expect(text.locator("td")).toHaveCount(4);
+  await expect(text.locator("[style*=color], [onclick], img")).toHaveCount(0);
+  await expect(page.locator("#notice")).toContainText("Pictures");
+  await saved(page);
+  expect(requests).toEqual([]);
+});
+
+test("find goes through the text and leaves the caret there", async ({
+  page,
+}) => {
+  await create(page, "Été doux\nun été\nhiver");
+  await select(page, 0, 0);
+  await page.keyboard.press("Control+f");
+  await expect(page.locator("#findWords")).toBeFocused();
+  await page.keyboard.type("ÉTÉ");
+  await expect(page.locator("#findCount")).toHaveText("1 of 2");
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#findCount")).toHaveText("2 of 2");
+  await expect(page.locator(".hit.now")).toHaveText("été");
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#findCount")).toHaveText("1 of 2");
+  await page.keyboard.press("Shift+Enter");
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#findBar")).toBeHidden();
+  await expect(page.locator(".hit")).toHaveCount(0);
+  await page.keyboard.type("printemps");
+  await expectText(page, "Été doux\nun printemps\nhiver");
+});
+
+test("the tools speak French, work with arrows, and leave on a bare page", async ({
+  page,
+}) => {
+  await open(page);
+  await useFrench(page);
+  const bar = page.getByRole("toolbar", { name: "Mise en forme" });
+  await expect(bar).toBeVisible();
+  await expect(page.locator("#outlineTitle")).toHaveText("Plan");
+  await page.locator("#style").focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByRole("button", { name: "Gras" })).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("ArrowLeft");
+  await expect(bar.getByRole("button", { name: "Rechercher" })).toBeFocused();
+  // The outline leads to its article.
+  await page.locator("#outline button", { hasText: "Tarifs" }).click();
+  await expect(surface(page)).toBeFocused();
+  await expect(page.locator("#outline [aria-current=true]")).toHaveText(
+    "Article 2 · Tarifs",
+  );
+  await page.locator("#toggle").click();
+  await expect(bar).toBeHidden();
+  await page.getByRole("button", { name: "Outils de mise en forme" }).click();
+  await expect(bar).toBeVisible();
+});
+
+test("nothing moves for a person who asked for less motion", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await create(page, articles.join("\n"));
+  await select(page, 0, 0);
+  await page.keyboard.press("Alt+ArrowDown");
+  await page.locator("#toggle").click();
+  await page.locator("#more").click();
+  const running = () => document.getAnimations().length;
+  expect(await page.evaluate(running)).toBe(0);
+});

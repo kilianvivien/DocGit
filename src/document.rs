@@ -1,0 +1,950 @@
+//! The document: blocks with an identity of their own, and the files that hold them in a commit.
+use crate::{
+    compare,
+    store::{Edits, Error, Files, Result},
+};
+use serde_json::{Map, Value, json};
+use sha2::{Digest, Sha256};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+
+/// Stands for a footnote in the text of a block. It is never part of what people write.
+pub const NOTE: char = '\u{fffc}';
+/// A line break inside a paragraph. A line feed ends the block in its file.
+pub const BREAK: char = '\u{2028}';
+
+/// In the order in which the editor nests them.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Mark {
+    Strong,
+    Em,
+    Underline,
+    Strike,
+    Link(String),
+}
+
+impl Mark {
+    pub fn parse(name: &str) -> Option<Self> {
+        Some(match name {
+            "strong" => Self::Strong,
+            "em" => Self::Em,
+            "underline" => Self::Underline,
+            "strike" => Self::Strike,
+            _ => {
+                let to = name.strip_prefix("link:")?;
+                // A link never runs anything and never reads a file.
+                let safe = ["http://", "https://", "mailto:"].iter().any(|scheme| {
+                    (to.get(..scheme.len())).is_some_and(|s| s.eq_ignore_ascii_case(scheme))
+                });
+                let odd = |c: char| c.is_control() || c.is_whitespace();
+                if !safe || to.len() > 2000 || to.contains(odd) {
+                    return None;
+                }
+                Self::Link(to.to_owned())
+            }
+        })
+    }
+
+    pub fn name(&self) -> String {
+        match self {
+            Self::Strong => "strong".into(),
+            Self::Em => "em".into(),
+            Self::Underline => "underline".into(),
+            Self::Strike => "strike".into(),
+            Self::Link(to) => format!("link:{to}"),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Style {
+    Paragraph,
+    Heading {
+        level: u64,
+        numbered: bool,
+    },
+    Item {
+        level: u64,
+        ordered: bool,
+    },
+    Quote,
+    Table,
+    /// Only in a table.
+    Cell {
+        header: bool,
+    },
+    /// The body of a footnote, only beside its reference.
+    Note,
+}
+
+impl Style {
+    fn parse(from: &Value) -> Option<Self> {
+        let flag = |key: &str| match &from[key] {
+            Value::Null => Some(false),
+            value => value.as_bool(),
+        };
+        let level = |most| from["level"].as_u64().filter(|n| (1..=most).contains(n));
+        Some(match from["kind"].as_str()? {
+            "paragraph" => Self::Paragraph,
+            "heading" => Self::Heading {
+                level: level(3)?,
+                numbered: flag("numbered")?,
+            },
+            "item" => Self::Item {
+                level: level(4)?,
+                ordered: flag("ordered")?,
+            },
+            "quote" => Self::Quote,
+            "table" => Self::Table,
+            "cell" => Self::Cell {
+                header: flag("header")?,
+            },
+            "note" => Self::Note,
+            _ => return None,
+        })
+    }
+
+    /// Whether a block of this style can stand here. `inside` is the block that holds it.
+    fn fits(&self, inside: Option<&Style>) -> bool {
+        match self {
+            Self::Cell { .. } => inside == Some(&Self::Table),
+            Self::Note => inside.is_some_and(|s| !matches!(s, Self::Table | Self::Note)),
+            _ => inside.is_none(),
+        }
+    }
+
+    pub fn json(&self) -> Map<String, Value> {
+        let (kind, level, flag) = match self {
+            Self::Paragraph => ("paragraph", None, None),
+            Self::Heading { level, numbered } => {
+                ("heading", Some(*level), numbered.then_some("numbered"))
+            }
+            Self::Item { level, ordered } => ("item", Some(*level), ordered.then_some("ordered")),
+            Self::Quote => ("quote", None, None),
+            Self::Table => ("table", None, None),
+            Self::Cell { header } => ("cell", None, header.then_some("header")),
+            Self::Note => ("note", None, None),
+        };
+        let mut out = Map::from_iter([("kind".to_owned(), json!(kind))]);
+        out.extend(level.map(|n| ("level".into(), json!(n))));
+        out.extend(flag.map(|name| (name.into(), json!(true))));
+        out
+    }
+}
+
+/// A mark on a stretch of text, counted in Unicode characters.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct Span {
+    from: usize,
+    to: usize,
+    mark: Mark,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Block {
+    pub id: String,
+    pub style: Style,
+    pub text: String,
+    spans: Vec<Span>,
+    /// One for each [`NOTE`] in the text, in order.
+    pub notes: Vec<Block>,
+    /// The cells of a table. Every row has as many.
+    pub rows: Vec<Vec<Block>>,
+}
+
+/// The marks of each character. Most blocks have none.
+pub type Marks = Vec<BTreeSet<Mark>>;
+
+fn spans(marks: &Marks) -> Vec<Span> {
+    let mut open: BTreeMap<&Mark, usize> = BTreeMap::new();
+    let mut out = Vec::new();
+    let none = BTreeSet::new();
+    for (i, now) in marks.iter().chain([&none]).enumerate() {
+        open.retain(|mark, from| {
+            let stays = now.contains(*mark);
+            if !stays {
+                out.push(Span {
+                    from: *from,
+                    to: i,
+                    mark: (*mark).clone(),
+                });
+            }
+            stays
+        });
+        for mark in now {
+            open.entry(mark).or_insert(i);
+        }
+    }
+    out.sort();
+    out
+}
+
+fn wrong<T>() -> Result<T> {
+    Err(Error::InvalidName("doc".into()))
+}
+
+impl Block {
+    pub fn new(id: String, style: Style, text: &str) -> Self {
+        Self {
+            id,
+            style,
+            text: text.replace(NOTE, "\u{fffd}"),
+            spans: Vec::new(),
+            notes: Vec::new(),
+            rows: Vec::new(),
+        }
+    }
+
+    /// A block read from a file. It gets its ID when it enters a document.
+    /// `text` has a [`NOTE`] for each footnote, and `marks` one entry for each character.
+    pub fn found(style: Style, text: String, marks: &Marks, notes: Vec<Block>) -> Self {
+        Self {
+            text,
+            spans: spans(marks),
+            notes,
+            ..Self::new(String::new(), style, "")
+        }
+    }
+
+    fn named(mut self, ids: &mut Ids) -> Self {
+        self.id = ids.fresh();
+        self.notes = self.notes.into_iter().map(|b| b.named(ids)).collect();
+        let row = |row: Vec<Block>| row.into_iter().map(|b| b.named(ids)).collect();
+        self.rows = self.rows.into_iter().map(row).collect();
+        self
+    }
+
+    /// The text without the places of its footnotes.
+    pub fn bare(&self) -> String {
+        self.text.replace(NOTE, "")
+    }
+
+    pub fn marks(&self) -> Marks {
+        let mut marks = vec![BTreeSet::new(); self.text.chars().count()];
+        for span in &self.spans {
+            for at in &mut marks[span.from..span.to] {
+                at.insert(span.mark.clone());
+            }
+        }
+        marks
+    }
+
+    /// Whether every row has as many cells, and at least one.
+    fn even(&self) -> bool {
+        let wide = self.rows.first().map_or(0, Vec::len);
+        wide > 0 && self.rows.iter().all(|row| row.len() == wide)
+    }
+
+    fn inner(&self) -> impl Iterator<Item = &Block> {
+        self.notes.iter().chain(self.rows.iter().flatten())
+    }
+
+    fn file(&self) -> Vec<u8> {
+        let ids = |blocks: &Vec<Block>| json!(blocks.iter().map(|b| &b.id).collect::<Vec<_>>());
+        let mut head = self.style.json();
+        if !self.spans.is_empty() {
+            let mark = |s: &Span| json!([s.from, s.to, s.mark.name()]);
+            head.insert("marks".into(), self.spans.iter().map(mark).collect());
+        }
+        if !self.notes.is_empty() {
+            head.insert("notes".into(), ids(&self.notes));
+        }
+        if self.style == Style::Table {
+            head.insert("rows".into(), self.rows.iter().map(ids).collect());
+        }
+        format!("{}\n{}\n", Value::Object(head), self.text).into_bytes()
+    }
+
+    /// What the page shows and edits.
+    pub fn json(&self) -> Value {
+        let mut out = self.style.json();
+        out.insert("id".into(), json!(self.id));
+        if self.style == Style::Table {
+            let row = |row: &Vec<Block>| row.iter().map(Block::json).collect::<Value>();
+            out.insert("rows".into(), self.rows.iter().map(row).collect());
+            return Value::Object(out);
+        }
+        let mut runs = Vec::new();
+        if self.spans.is_empty() && self.notes.is_empty() {
+            runs.extend((!self.text.is_empty()).then(|| json!([self.text])));
+        } else {
+            let mut notes = self.notes.iter();
+            let mut run = String::new();
+            let mut with = BTreeSet::new();
+            let end = |run: &mut String, with: &BTreeSet<Mark>, runs: &mut Vec<Value>| {
+                if !run.is_empty() {
+                    let names = with.iter().map(Mark::name);
+                    let run = std::mem::take(run);
+                    runs.push([run].into_iter().chain(names).collect());
+                }
+            };
+            for (c, marks) in self.text.chars().zip(self.marks()) {
+                if c == NOTE || marks != with {
+                    end(&mut run, &with, &mut runs);
+                    with = marks;
+                }
+                match c {
+                    NOTE => runs.extend(notes.next().map(|n| json!({"note": n.json()}))),
+                    c => run.push(c),
+                }
+            }
+            end(&mut run, &with, &mut runs);
+        }
+        out.insert("runs".into(), json!(runs));
+        Value::Object(out)
+    }
+
+    /// A block as the page wrote it. `inside` is the block that holds it.
+    fn parse(from: &Value, inside: Option<&Style>) -> Option<Self> {
+        let id = from["id"].as_str()?;
+        let hex = |b: u8| matches!(b, b'0'..=b'9' | b'a'..=b'f');
+        if id.len() != 16 || !id.bytes().all(hex) {
+            return None;
+        }
+        let style = Style::parse(from)?;
+        if !style.fits(inside) {
+            return None;
+        }
+        let mut block = Self::new(id.to_owned(), style, "");
+        if block.style == Style::Table {
+            for row in from["rows"].as_array()? {
+                let cells = row.as_array()?.iter();
+                let cells = cells.map(|cell| Self::parse(cell, Some(&Style::Table)));
+                block.rows.push(cells.collect::<Option<_>>()?);
+            }
+            return block.even().then_some(block);
+        }
+        let mut marks = Marks::new();
+        for run in from["runs"].as_array()? {
+            if let Some(note) = run.get("note") {
+                block.notes.push(Self::parse(note, Some(&block.style))?);
+                block.text.push(NOTE);
+                marks.push(BTreeSet::new());
+                continue;
+            }
+            let run = run.as_array()?;
+            let text = run.first()?.as_str()?;
+            if text.contains(['\n', '\r', '\0', NOTE]) {
+                return None;
+            }
+            let with = run[1..].iter().map(|name| Mark::parse(name.as_str()?));
+            let with: BTreeSet<_> = with.collect::<Option<_>>()?;
+            if with.iter().filter(|m| matches!(m, Mark::Link(_))).count() > 1 {
+                return None;
+            }
+            block.text.push_str(text);
+            marks.extend(text.chars().map(|_| with.clone()));
+        }
+        block.spans = spans(&marks);
+        Some(block)
+    }
+
+    fn read(
+        files: &Files,
+        id: &str,
+        inside: Option<&Style>,
+        seen: &mut BTreeSet<String>,
+    ) -> Option<Self> {
+        if id.len() < 2 || !id.is_ascii() || !seen.insert(id.to_owned()) {
+            return None;
+        }
+        let file = std::str::from_utf8(files.get(&path(id))?).ok()?;
+        let (head, text) = file.split_once('\n')?;
+        let text = text.strip_suffix('\n').filter(|t| !t.contains('\n'))?;
+        // The most common block needs no parsing.
+        if head == "{\"kind\":\"paragraph\"}" && inside.is_none() && !text.contains(NOTE) {
+            return Some(Self::new(id.to_owned(), Style::Paragraph, text));
+        }
+        let head: Value = serde_json::from_str(head).ok()?;
+        let style = Style::parse(&head).filter(|s| s.fits(inside))?;
+        let mut block = Self::new(id.to_owned(), style.clone(), "");
+        block.text = text.to_owned();
+        let mut marks = block.marks();
+        for mark in head["marks"].as_array().into_iter().flatten() {
+            let at = |i: usize| usize::try_from(mark[i].as_u64()?).ok();
+            let name = Mark::parse(mark[2].as_str()?)?;
+            for marks in marks.get_mut(at(0)?..at(1)?)? {
+                marks.insert(name.clone());
+            }
+        }
+        block.spans = spans(&marks);
+        let mut inner = |ids: &Value| -> Option<Vec<Block>> {
+            let ids = ids.as_array().map_or(&[][..], Vec::as_slice);
+            (ids.iter()
+                .map(|id| Self::read(files, id.as_str()?, Some(&style), seen)))
+            .collect()
+        };
+        block.notes = inner(&head["notes"])?;
+        for row in head["rows"].as_array().into_iter().flatten() {
+            block.rows.push(inner(row)?);
+        }
+        let whole = text.matches(NOTE).count() == block.notes.len()
+            && (style != Style::Table || block.even());
+        whole.then_some(block)
+    }
+
+    /// This block with another text. Marks and footnotes stay on the words that stay.
+    pub fn carry(&self, line: &str) -> Self {
+        let bare = self.bare();
+        if bare == line {
+            return self.clone();
+        }
+        let mut old = self.text.chars().zip(self.marks()).peekable();
+        let mut text = String::new();
+        let mut marks = Marks::new();
+        let mut left: Option<BTreeSet<Mark>> = None;
+        for (kind, run) in compare(&bare, line) {
+            if kind == "ins" {
+                let right = old.peek().map(|(_, marks)| marks);
+                let with: BTreeSet<_> = match (&left, right) {
+                    (Some(left), Some(right)) => left & right,
+                    // At either end, like the only neighbour. A link does not grow by itself.
+                    (one, other) => (one.iter().chain(other).flatten())
+                        .filter(|m| !matches!(m, Mark::Link(_)))
+                        .cloned()
+                        .collect(),
+                };
+                marks.extend(run.chars().map(|_| with.clone()));
+                text.extend(run.chars().map(|c| if c == NOTE { '\u{fffd}' } else { c }));
+                continue;
+            }
+            for _ in run.chars() {
+                while let Some((_, with)) = old.next_if(|(c, _)| *c == NOTE) {
+                    text.push(NOTE);
+                    marks.push(with);
+                }
+                let Some((c, with)) = old.next() else { break };
+                if kind == "same" {
+                    text.push(c);
+                    marks.push(with.clone());
+                }
+                left = Some(with);
+            }
+        }
+        for (_, with) in old {
+            text.push(NOTE);
+            marks.push(with);
+        }
+        Self {
+            text,
+            spans: spans(&marks),
+            ..self.clone()
+        }
+    }
+}
+
+pub struct Document {
+    pub title: String,
+    /// The section before the first heading. The others have the ID of their heading.
+    opening: String,
+    pub blocks: Vec<Block>,
+}
+
+/// New IDs from the host's random bytes. They never depend on the content.
+pub struct Ids {
+    seed: String,
+    count: u32,
+}
+
+impl Ids {
+    pub fn new(seed: &str) -> Result<Self> {
+        if seed.len() < 32 {
+            return Err(Error::InvalidName("seed".into()));
+        }
+        Ok(Self {
+            seed: seed.to_owned(),
+            count: 0,
+        })
+    }
+
+    pub fn fresh(&mut self) -> String {
+        self.count += 1;
+        let hash = Sha256::digest(format!("{} {}", self.seed, self.count));
+        hash[..8].iter().map(|b| format!("{b:02x}")).collect()
+    }
+}
+
+fn path(id: &str) -> String {
+    format!("blocks/{}/{id}", &id[..2])
+}
+
+impl Document {
+    /// Plain text: each line is a paragraph.
+    pub fn new(title: &str, text: &str, ids: &mut Ids) -> Self {
+        let opening = ids.fresh();
+        let line = |line| Block::new(ids.fresh(), Style::Paragraph, line);
+        Self {
+            title: title.to_owned(),
+            opening,
+            blocks: text.split('\n').map(line).collect(),
+        }
+    }
+
+    /// A document read from a file.
+    pub fn found(title: &str, blocks: &[Block], ids: &mut Ids) -> Self {
+        Self {
+            title: title.to_owned(),
+            opening: ids.fresh(),
+            blocks: blocks.iter().map(|b| b.clone().named(ids)).collect(),
+        }
+    }
+
+    /// The same document with other content.
+    fn with(&self, blocks: Vec<Block>) -> Self {
+        Self {
+            title: self.title.clone(),
+            opening: self.opening.clone(),
+            blocks,
+        }
+    }
+
+    /// The document as the page now has it. A block that did not change comes as its ID alone.
+    pub fn edited(&self, doc: &Value, limit: usize) -> Result<Self> {
+        let known: HashMap<&str, &Block> = self.blocks.iter().map(|b| (b.id.as_str(), b)).collect();
+        let mut blocks = Vec::new();
+        for block in doc.as_array().into_iter().flatten() {
+            let block = match block.as_str() {
+                Some(id) => known.get(id).map(|b| (*b).clone()),
+                None => Block::parse(block, None),
+            };
+            match block {
+                Some(block) => blocks.push(block),
+                None => return wrong(),
+            }
+        }
+        let next = self.with(blocks);
+        let all = next.all();
+        let mut seen = BTreeSet::new();
+        if all.is_empty() || !all.iter().all(|p| seen.insert(&p.block.id)) {
+            return wrong();
+        }
+        match all.iter().map(|p| p.block.text.len() + 1).sum::<usize>() > limit {
+            true => Err(Error::TooLarge),
+            false => Ok(next),
+        }
+    }
+
+    pub fn json(&self) -> Value {
+        self.blocks.iter().map(Block::json).collect()
+    }
+
+    /// Each paragraph, item or cell with its text, in reading order and without footnotes.
+    /// This is how a document is read from a file.
+    pub fn lines(&self) -> Vec<(&str, String)> {
+        let lines = leaves(&self.blocks);
+        lines.map(|b| (b.id.as_str(), b.bare())).collect()
+    }
+
+    /// This document as a file returned it. `ids` names each paragraph, item and cell of
+    /// `blocks`. One that has the ID of a known block, here or in `other`, keeps its style, its
+    /// marks, its footnotes and its table: only the text of a returned file is compared.
+    pub fn arrange(
+        &self,
+        other: Option<&Document>,
+        blocks: &[Block],
+        ids: &[String],
+        new: &mut Ids,
+    ) -> Self {
+        let mut known: HashMap<&str, (&Block, Option<&Block>)> = HashMap::new();
+        for block in (other.into_iter().chain([self])).flat_map(|d| &d.blocks) {
+            known.insert(&block.id, (block, None));
+            for cell in block.rows.iter().flatten() {
+                known.insert(&cell.id, (cell, Some(block)));
+            }
+        }
+        let lines: HashMap<_, _> = (ids.iter().map(String::as_str))
+            .zip(leaves(blocks).map(Block::bare))
+            .collect();
+        let mut tables = BTreeSet::new();
+        let mut out = Vec::new();
+        let mut ids = ids.iter();
+        for block in blocks {
+            let own: Vec<_> = ids.by_ref().take(leaves([block]).count()).collect();
+            if own.iter().all(|id| !known.contains_key(id.as_str())) {
+                let mut fresh = block.clone().named(new);
+                match fresh.style {
+                    Style::Table => {
+                        let cells = fresh.rows.iter_mut().flatten();
+                        cells.zip(own).for_each(|(cell, id)| cell.id = id.clone());
+                    }
+                    _ => fresh.id = own[0].clone(),
+                }
+                out.push(fresh);
+                continue;
+            }
+            for id in own {
+                let line = &lines[id.as_str()];
+                match known.get(id.as_str()) {
+                    Some((_, Some(table))) => {
+                        if !tables.insert(&table.id) {
+                            continue;
+                        }
+                        let mut table = (*table).clone();
+                        // A cell cannot leave its table, so one that is gone is an empty one.
+                        for cell in table.rows.iter_mut().flatten() {
+                            let line = lines.get(cell.id.as_str());
+                            *cell = cell.carry(line.map_or("", |line| line));
+                        }
+                        out.push(table);
+                    }
+                    Some((block, None)) => out.push(block.carry(line)),
+                    // In a table that is already known, but in none of its cells.
+                    None => out.push(Block::new(id.clone(), Style::Paragraph, line)),
+                }
+            }
+        }
+        self.with(out)
+    }
+
+    pub fn files(&self) -> Files {
+        let settings = json!({"format": 1, "title": self.title});
+        let mut files = Files::from([("docgit.json".into(), format!("{settings}\n").into())]);
+        let mut outline = String::new();
+        let mut section = (self.opening.as_str(), "", 0, Vec::new());
+        let mut end = |section: (&str, &str, u64, Vec<&str>), files: &mut Files| {
+            let (id, heading, level, blocks) = section;
+            let content = json!({"blocks": blocks, "heading": heading, "level": level});
+            outline += &format!("{id}\n");
+            files.insert(format!("sections/{id}"), format!("{content}\n").into());
+        };
+        for block in &self.blocks {
+            // Moving an article then changes the outline and nothing else.
+            if let Style::Heading { level, .. } = block.style {
+                let next = (block.id.as_str(), block.id.as_str(), level, Vec::new());
+                end(std::mem::replace(&mut section, next), &mut files);
+            } else {
+                section.3.push(&block.id);
+            }
+        }
+        end(section, &mut files);
+        files.insert("outline".into(), outline.into());
+        for place in self.all() {
+            files.insert(path(&place.block.id), place.block.file());
+        }
+        files
+    }
+
+    pub fn read(files: &Files) -> Result<Self> {
+        Self::parse(files)
+            // Anything else in the tree, or written another way, would be lost by editing here.
+            .filter(|document| document.files() == *files)
+            .ok_or(Error::Unsupported)
+    }
+
+    fn parse(files: &Files) -> Option<Self> {
+        let get = |path: &str| std::str::from_utf8(files.get(path)?).ok();
+        let parse = |text: &str| serde_json::from_str::<Value>(text).ok();
+        let settings = parse(get("docgit.json")?)?;
+        if settings["format"] != 1 {
+            return None;
+        }
+        let mut sections = get("outline")?.lines();
+        let opening = sections.next()?.to_owned();
+        let mut blocks = Vec::new();
+        let mut seen = BTreeSet::new();
+        for (i, section) in [opening.as_str()].into_iter().chain(sections).enumerate() {
+            let content = parse(get(&format!("sections/{section}"))?)?;
+            if i > 0 {
+                blocks.push(Block::read(files, section, None, &mut seen)?);
+            }
+            for id in content["blocks"].as_array()? {
+                blocks.push(Block::read(files, id.as_str()?, None, &mut seen)?);
+            }
+        }
+        if blocks.is_empty() {
+            return None;
+        }
+        Some(Self {
+            title: settings["title"].as_str()?.to_owned(),
+            opening,
+            blocks,
+        })
+    }
+
+    /// The edits that turn `before` into this document.
+    pub fn edits(&self, before: &Files) -> Edits {
+        let after = self.files();
+        let gone = before.keys().filter(|path| !after.contains_key(*path));
+        let mut edits: Edits = gone.map(|path| (path.clone(), None)).collect();
+        for (path, data) in after {
+            if before.get(&path) != Some(&data) {
+                edits.insert(path, Some(data));
+            }
+        }
+        edits
+    }
+
+    /// Every block, each followed by those it holds.
+    fn all(&self) -> Vec<Place<'_>> {
+        fn add<'a>(block: &'a Block, parent: &'a str, out: &mut Vec<Place<'a>>) {
+            out.push(Place { block, parent });
+            for inner in block.inner() {
+                add(inner, &block.id, out);
+            }
+        }
+        let mut out = Vec::with_capacity(self.blocks.len());
+        for block in &self.blocks {
+            add(block, "", &mut out);
+        }
+        out
+    }
+}
+
+/// The blocks that hold text of their own, in reading order. Footnotes belong to theirs.
+pub fn leaves<'a>(blocks: impl IntoIterator<Item = &'a Block>) -> impl Iterator<Item = &'a Block> {
+    blocks.into_iter().flat_map(|block| {
+        let own = (block.style != Style::Table).then_some(block);
+        own.into_iter().chain(block.rows.iter().flatten())
+    })
+}
+
+struct Place<'a> {
+    block: &'a Block,
+    /// The ID of the table or paragraph that holds it, or nothing.
+    parent: &'a str,
+}
+
+/// What changed in one block. Consecutive blocks that moved together are one move.
+pub struct Change {
+    pub id: String,
+    style: Style,
+    pub moved: bool,
+    /// How many blocks this move has, on its first block only.
+    pub count: usize,
+    /// Part of a move that is already listed.
+    inside: bool,
+    /// Words kept, removed and added.
+    pub runs: Vec<(&'static str, String)>,
+    /// The previous style.
+    was: Option<Style>,
+    /// Marks added to or removed from words: which of the two, the mark, the words.
+    marks: Vec<(&'static str, String, String)>,
+    /// Rows and columns before and after.
+    size: Option<[[usize; 2]; 2]>,
+    /// For a block that is gone, the last one before it that is still there.
+    after: Option<String>,
+}
+
+impl Change {
+    pub fn json(&self) -> Value {
+        let mut out = json!({"id": self.id, "moved": self.moved, "runs": self.runs});
+        if self.style != Style::Paragraph {
+            out["style"] = self.style.json().into();
+        }
+        if self.count > 1 {
+            out["count"] = self.count.into();
+        }
+        if self.inside {
+            out["inside"] = true.into();
+        }
+        if let Some(was) = &self.was {
+            out["was"] = was.json().into();
+        }
+        if !self.marks.is_empty() {
+            out["marks"] = json!(self.marks);
+        }
+        if let Some(size) = self.size {
+            out["size"] = json!(size);
+        }
+        if let Some(after) = &self.after {
+            out["after"] = json!(after);
+        }
+        out
+    }
+}
+
+/// Which of these numbers stay, when as many as possible are kept in rising order.
+fn steady(order: &[usize]) -> Vec<bool> {
+    // The smallest last number of a rising row of each length, and what came before it.
+    let mut ends: Vec<usize> = Vec::new();
+    let mut before = vec![None; order.len()];
+    for (i, n) in order.iter().enumerate() {
+        let at = ends.partition_point(|&j| order[j] < *n);
+        before[i] = at.checked_sub(1).map(|at| ends[at]);
+        match ends.get_mut(at) {
+            Some(end) => *end = i,
+            None => ends.push(i),
+        }
+    }
+    let mut stays = vec![false; order.len()];
+    let mut next = ends.last().copied();
+    while let Some(i) = next {
+        stays[i] = true;
+        next = before[i];
+    }
+    stays
+}
+
+/// The marks that words gained or lost, in the order of the new text.
+fn remarked(
+    old: &Block,
+    new: &Block,
+    runs: &[(&str, String)],
+) -> Vec<(&'static str, String, String)> {
+    if old.spans.is_empty() && new.spans.is_empty() {
+        return Vec::new();
+    }
+    let (was, now) = (old.marks(), new.marks());
+    let (mut i, mut j) = (0, 0);
+    // For each new character: its text, what it had, and what it has.
+    let mut rows = Vec::new();
+    for (kind, run) in runs {
+        for c in run.chars() {
+            match *kind {
+                "del" => i += 1,
+                "same" => {
+                    rows.push((c, Some(&was[i]), &now[j]));
+                    (i, j) = (i + 1, j + 1);
+                }
+                _ => {
+                    rows.push((c, None, &now[j]));
+                    j += 1;
+                }
+            }
+        }
+    }
+    // An added word in a bold sentence is bold like the words around it. That is no change.
+    let old_marks: Vec<_> = (0..rows.len())
+        .map(|at| {
+            rows[at].1.cloned().unwrap_or_else(|| {
+                let kept = |r: &&(char, Option<&BTreeSet<Mark>>, &BTreeSet<Mark>)| r.1.is_some();
+                let near = [
+                    rows[..at].iter().rev().find(kept),
+                    rows[at..].iter().find(kept),
+                ];
+                let near = near.into_iter().flatten().flat_map(|r| r.2);
+                near.filter(|m| rows[at].2.contains(m)).cloned().collect()
+            })
+        })
+        .collect();
+    let mut out: Vec<(usize, &'static str, &Mark, String)> = Vec::new();
+    let mut open: BTreeMap<(&'static str, &Mark), usize> = BTreeMap::new();
+    for (at, (c, _, now)) in rows.iter().enumerate() {
+        let added = now.difference(&old_marks[at]).map(|m| ("add", m));
+        let gone = old_marks[at].difference(now).map(|m| ("drop", m));
+        let here: BTreeSet<_> = added.chain(gone).collect();
+        open.retain(|key, _| here.contains(key));
+        for key in here {
+            let row = *open.entry(key).or_insert_with(|| {
+                out.push((at, key.0, key.1, String::new()));
+                out.len() - 1
+            });
+            out[row].3.push(*c);
+        }
+    }
+    out.sort();
+    (out.into_iter())
+        .map(|(_, what, mark, words)| (what, mark.name(), words))
+        .collect()
+}
+
+/// Everything that turns `old` into `new`, in the order of the new text, then what is gone.
+pub fn changes(old: Option<&Document>, new: &Document) -> Vec<Change> {
+    let from = old.map(Document::all).unwrap_or_default();
+    let to = new.all();
+    let before: HashMap<&str, (usize, &Place)> = (from.iter().enumerate())
+        .map(|(i, place)| (place.block.id.as_str(), (i, place)))
+        .collect();
+
+    // For a moved block, the block that starts its move and how many follow it.
+    let mut moves: HashMap<&str, (&str, usize)> = HashMap::new();
+    let mut groups: BTreeMap<&str, Vec<(usize, &str)>> = BTreeMap::new();
+    for place in &to {
+        let id = place.block.id.as_str();
+        match before.get(id) {
+            Some((i, was)) if was.parent == place.parent => {
+                groups.entry(place.parent).or_default().push((*i, id));
+            }
+            Some(_) => drop(moves.insert(id, (id, 1))),
+            None => {}
+        }
+    }
+    for group in groups.values() {
+        let order: Vec<_> = group.iter().map(|(i, _)| *i).collect();
+        let stays = steady(&order);
+        let mut sorted = order.clone();
+        sorted.sort_unstable();
+        let rank = |n: usize| sorted.binary_search(&n).unwrap_or_default();
+        let mut first = 0;
+        for at in 0..group.len() {
+            if stays[at] {
+                continue;
+            }
+            let follows = at > 0 && !stays[at - 1] && rank(order[at]) == rank(order[at - 1]) + 1;
+            if !follows {
+                first = at;
+            }
+            let start = group[first].1;
+            moves.insert(group[at].1, (start, 1));
+            moves.insert(start, (start, at - first + 1));
+        }
+    }
+
+    let mut changes = Vec::new();
+    for Place { block, parent } in &to {
+        let size = |b: &Block| [b.rows.len(), b.rows.first().map_or(0, Vec::len)];
+        let mut change = Change {
+            id: block.id.clone(),
+            style: block.style.clone(),
+            moved: false,
+            count: 1,
+            inside: moves.contains_key(parent),
+            runs: Vec::new(),
+            was: None,
+            marks: Vec::new(),
+            size: None,
+            after: None,
+        };
+        if let Some((start, count)) = moves.get(block.id.as_str()) {
+            change.moved = *start == block.id;
+            change.count = *count;
+            change.inside |= !change.moved;
+        }
+        match before.get(block.id.as_str()) {
+            None => {
+                change.runs.push(("ins", block.text.clone()));
+                if block.style == Style::Table {
+                    change.size = Some([[0, 0], size(block)]);
+                }
+            }
+            Some((_, Place { block: was, .. })) => {
+                change.runs = match was.text == block.text {
+                    true => vec![("same", block.text.clone())],
+                    false => compare(&was.text, &block.text),
+                };
+                change.marks = remarked(was, block, &change.runs);
+                change.was = (was.style != block.style).then(|| was.style.clone());
+                let sizes = [size(was), size(block)];
+                change.size = (sizes[0] != sizes[1]).then_some(sizes);
+                let same = was.text == block.text
+                    && change.marks.is_empty()
+                    && change.was.is_none()
+                    && change.size.is_none();
+                if same && !change.moved {
+                    continue;
+                }
+            }
+        }
+        changes.push(change);
+    }
+    let kept: BTreeSet<_> = to.iter().map(|p| p.block.id.as_str()).collect();
+    let mut after = None;
+    for Place { block, .. } in &from {
+        if kept.contains(block.id.as_str()) {
+            after = Some(block.id.clone());
+            continue;
+        }
+        changes.push(Change {
+            id: block.id.clone(),
+            style: block.style.clone(),
+            moved: false,
+            count: 1,
+            inside: false,
+            runs: vec![("del", block.text.clone())],
+            was: None,
+            marks: Vec::new(),
+            size: None,
+            after: after.clone(),
+        });
+    }
+    changes
+}

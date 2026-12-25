@@ -11,14 +11,50 @@
   "mixed": {
     "accepted": [
       "Ferry schedule", "Boats leave at noon.", "Tickets are sold on board.",
-      "Dogs travel free of charge.", "First line", "second line", "Pier\tNorth",
+      "Dogs travel free of charge.", "First line\u2028second line", "Pier\tNorth",
       "Adult", "12", "Child", "6", "See the note", "Numbered", "Not on the page", "1 May", "", ""
     ],
     "rejected": [
       "Ferry schedule", "Boats leave at noon.", "Dogs travel ", "free of charge.",
-      "The bar is closed.", "First line", "second line", "Pier\tNorth",
+      "The bar is closed.", "First line\u2028second line", "Pier\tNorth",
       "Adult", "12", "See the note", "Numbered", "Not on the page", "1 May", "", ""
     ],
-    "found": ["fields", "hidden", "images", "notes", "numbering", "tables"]
+    "found": ["fields", "hidden", "images", "notes", "numbering"]
+  },
+  "styled": {
+    "found": ["merged", "notes", "numbering"],
+    "doc": [
+      {"kind": "heading", "level": 1, "runs": [["Convention des îles"]]},
+      {"kind": "heading", "level": 1, "runs": [["Dispositions"]]},
+      {"kind": "heading", "level": 2, "numbered": true, "runs": [["Horaires"]]},
+      {"kind": "paragraph", "runs": [
+        ["Le premier bateau part à "], ["7 heures", "strong"], [" "], ["précises", "em"],
+        {"note": {"kind": "note", "runs": [["Sauf en "], ["hiver", "em"], ["."]]}}, ["."]
+      ]},
+      {"kind": "heading", "level": 2, "numbered": true, "runs": [["Tarifs"]]},
+      {"kind": "paragraph", "runs": [
+        ["Voir "], ["le site", "link:https://example.org/iles"], [" ou le fichier."]
+      ]},
+      {"kind": "item", "level": 1, "runs": [["Vélos"]]},
+      {"kind": "item", "level": 2, "runs": [["pliants"]]},
+      {"kind": "item", "level": 1, "ordered": true, "runs": [["Chiens"]]},
+      {"kind": "quote", "runs": [["La mer est à tous.", "em"]]},
+      {"kind": "quote", "runs": [["Droit", "em"], [" et souligné", "em", "underline"]]},
+      {"kind": "table", "rows": [
+        [
+          {"kind": "cell", "header": true, "runs": [["Passager"]]},
+          {"kind": "cell", "header": true, "runs": [["Prix"]]}
+        ],
+        [
+          {"kind": "cell", "runs": [["Adulte\u2028plein tarif"]]},
+          {"kind": "cell", "runs": [["12", "strong"]]}
+        ],
+        [
+          {"kind": "cell", "runs": [["Gratuit le dimanche"]]},
+          {"kind": "cell", "runs": []}
+        ]
+      ]},
+      {"kind": "paragraph", "runs": []}
+    ]
   }
 }

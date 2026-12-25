@@ -1,9 +1,8 @@
 //! A document that came back: which passage is which, and what its author changed.
 use crate::{
+    document::{Block, Document, Ids, Style, changes, leaves},
     formats::docx::{Found, Word},
     matching::{Match, key, pair},
-    plain::{Ids, Text},
-    project::{Change, changes},
 };
 use serde_json::{Value, json};
 use similar::{Algorithm, DiffOp, capture_diff_slices};
@@ -13,7 +12,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 pub type Answers = BTreeMap<usize, Option<usize>>;
 
 pub struct Review {
-    pub text: Text,
+    pub text: Document,
     /// What the interface lists, in the order of the returned text.
     pub changes: Vec<Value>,
     /// Originals without a returned line. Each can still be the answer to a question.
@@ -24,8 +23,11 @@ pub struct Review {
     pub unmarked: Vec<String>,
 }
 
-fn lines(text: &Text) -> Vec<&str> {
-    text.blocks.iter().map(|b| b.1.as_str()).collect()
+/// A paragraph, item or cell: its ID and its text.
+type Line<'a> = (&'a str, String);
+
+fn texts<'a>(lines: &'a [Line]) -> Vec<&'a str> {
+    lines.iter().map(|l| l.1.as_str()).collect()
 }
 
 fn matches(from: &[&str], to: &[&str]) -> Vec<Match> {
@@ -42,10 +44,50 @@ fn matches(from: &[&str], to: &[&str]) -> Vec<Match> {
     found
 }
 
+/// In a table that kept its shape, a cell is known by its place: "12" and "14" share no word.
+fn cells(from: &Document, returned: &[Block], found: &mut [Match]) {
+    let shape = |b: &Block| (b.rows.len(), b.rows.first().map_or(0, Vec::len));
+    // Each table with the line of its first cell.
+    let tables = |blocks: &[Block]| {
+        let mut line = 0;
+        let mut out = Vec::new();
+        for block in blocks {
+            if block.style == Style::Table {
+                out.push((line, shape(block)));
+            }
+            line += leaves([block]).count();
+        }
+        out
+    };
+    let mut used: BTreeSet<_> = (found.iter())
+        .filter_map(|m| match m {
+            Match::Pair(j) => Some(*j),
+            _ => None,
+        })
+        .collect();
+    let old = tables(&from.blocks);
+    for (at, size) in tables(returned) {
+        let count = size.0 * size.1;
+        let here = &mut found[at..at + count];
+        let same = old.iter().find(|(start, was)| {
+            let stays = |(i, m): (usize, &Match)| *m == Match::Pair(start + i);
+            // Half of its cells are where they were.
+            let kept = here.iter().enumerate().filter(|m| stays(*m)).count();
+            *was == size && kept * 2 >= count
+        });
+        let Some((start, _)) = same else { continue };
+        for (i, m) in here.iter_mut().enumerate() {
+            if !matches!(m, Match::Pair(_)) && used.insert(start + i) {
+                *m = Match::Pair(start + i);
+            }
+        }
+    }
+}
+
 /// The blocks that the author changed without marking it, found in the text with every tracked
 /// change rejected. It should be the text that was sent.
-fn silent(from: &Text, rejected: &[&str], returned: &Text) -> BTreeSet<String> {
-    let old = lines(from);
+fn silent(from: &[Line], rejected: &[&str], returned: &[(String, String)]) -> BTreeSet<String> {
+    let old = texts(from);
     if old == rejected {
         return BTreeSet::new();
     }
@@ -64,8 +106,8 @@ fn silent(from: &Text, rejected: &[&str], returned: &Text) -> BTreeSet<String> {
         }
     }
     let mut silent = BTreeSet::new();
-    for ((id, line), kept) in from.blocks.iter().zip(kept) {
-        let same = kept == Some(line)
+    for ((id, line), kept) in from.iter().zip(kept) {
+        let same = kept == Some(line.as_str())
             || kept.is_none()
                 && unplaced.get_mut(line.as_str()).is_some_and(|n| {
                     let left = *n > 0;
@@ -73,7 +115,7 @@ fn silent(from: &Text, rejected: &[&str], returned: &Text) -> BTreeSet<String> {
                     left
                 });
         if !same {
-            silent.insert(id.clone());
+            silent.insert((*id).to_owned());
         }
     }
     // A passage that stands elsewhere without the tracked changes was moved in silence.
@@ -87,13 +129,13 @@ fn silent(from: &Text, rejected: &[&str], returned: &Text) -> BTreeSet<String> {
     for op in capture_diff_slices(Algorithm::Myers, &start, &order) {
         if !matches!(op, DiffOp::Equal { .. }) {
             let moved = &order[op.new_range()];
-            silent.extend(moved.iter().map(|&j| from.blocks[j].0.clone()));
+            silent.extend(moved.iter().map(|&j| from[j].0.to_owned()));
         }
     }
     // A new line that is there without the tracked changes was not marked as new.
-    let known: BTreeSet<_> = from.blocks.iter().map(|b| &b.0).collect();
-    let new: Vec<_> = (returned.blocks.iter())
-        .filter(|b| !known.contains(&b.0) && !b.1.trim().is_empty())
+    let known: BTreeSet<_> = from.iter().map(|b| b.0).collect();
+    let new: Vec<_> = (returned.iter())
+        .filter(|b| !known.contains(b.0.as_str()) && !b.1.trim().is_empty())
         .collect();
     let texts: Vec<_> = new.iter().map(|b| b.1.as_str()).collect();
     for (m, (id, line)) in pair(&added, &texts).iter().zip(new) {
@@ -109,14 +151,16 @@ fn silent(from: &Text, rejected: &[&str], returned: &Text) -> BTreeSet<String> {
 /// `None` when an answer does not fit, for example an original used twice.
 pub fn review(
     word: &Word,
-    from: &Text,
-    last: Option<&Text>,
+    from: &Document,
+    last: Option<&Document>,
     answers: &Answers,
     ids: &mut Ids,
 ) -> Option<Review> {
-    let old = lines(from);
+    let start = from.lines();
+    let old = texts(&start);
     let new: Vec<_> = word.lines.iter().map(String::as_str).collect();
     let mut found = matches(&old, &new);
+    cells(from, &word.blocks, &mut found);
     let mut used = vec![false; old.len()];
     for m in &found {
         if let Match::Pair(j) = m {
@@ -138,14 +182,14 @@ pub fn review(
         };
     }
 
-    let known: BTreeSet<_> = from.blocks.iter().map(|b| &b.0).collect();
-    let mut before: Vec<_> = (last.iter().flat_map(|t| &t.blocks))
-        .filter(|b| !known.contains(&b.0))
+    let known: BTreeSet<_> = start.iter().map(|b| b.0).collect();
+    let before: Vec<_> = (last.iter().flat_map(|t| t.lines()))
+        .filter(|b| !known.contains(b.0))
         .collect();
     let mut blocks: Vec<_> = (found.iter().zip(&new))
         .map(|(m, line)| {
             let id = match m {
-                Match::Pair(j) => Some(from.blocks[*j].0.clone()),
+                Match::Pair(j) => Some(start[*j].0.to_owned()),
                 _ => None,
             };
             (id, line.to_string())
@@ -158,30 +202,40 @@ pub fn review(
     let now: Vec<_> = fresh.iter().map(|&i| new[i]).collect();
     for (m, i) in matches(&earlier, &now).iter().zip(fresh) {
         if let Match::Pair(j) = m {
-            blocks[i].0 = Some(before[*j].0.clone());
+            blocks[i].0 = Some(before[*j].0.to_owned());
         }
     }
-    before.clear();
-    let blocks = (blocks.into_iter())
-        .map(|(id, line)| (id.unwrap_or_else(|| ids.next()), line))
+    let named: Vec<(String, String)> = (blocks.into_iter())
+        .map(|(id, line)| (id.unwrap_or_else(|| ids.fresh()), line))
         .collect();
-    let text = from.with(blocks);
+    let given: Vec<_> = named.iter().map(|(id, _)| id.clone()).collect();
+    let text = from.arrange(last, &word.blocks, &given, ids);
 
     let silent = match &word.rejected {
         Some(rejected) => {
             let rejected: Vec<_> = rejected.iter().map(String::as_str).collect();
-            silent(from, &rejected, &text)
+            silent(&start, &rejected, &named)
         }
         None => BTreeSet::new(),
     };
-    let place: HashMap<_, _> = (text.blocks.iter().enumerate())
+    let place: HashMap<_, _> = (named.iter().enumerate())
         .map(|(i, b)| (b.0.as_str(), i))
         .collect();
     let mut unmarked = Vec::new();
     let mut listed = Vec::new();
-    for Change { id, moved, runs } in changes(Some(from), &text) {
-        let mut row = json!({"moved": moved, "runs": runs});
-        if silent.contains(&id) {
+    for change in changes(Some(from), &text) {
+        let mut row = change.json();
+        // A move is listed once, for all the passages that moved together.
+        let start = place
+            .get(change.id.as_str())
+            .copied()
+            .unwrap_or(named.len());
+        let together = named[start..].iter().map(|b| &b.0);
+        let mut together = together
+            .filter(|id| known.contains(id.as_str()))
+            .take(change.count);
+        let id = change.id;
+        if silent.contains(&id) || change.moved && together.any(|id| silent.contains(id)) {
             row["unmarked"] = true.into();
             unmarked.push(id.clone());
         }
@@ -202,7 +256,9 @@ pub fn review(
     for (&i, answer) in answers {
         if let (Some(j), false) = (answer, listed.iter().any(|r| r["line"] == i)) {
             let runs = [("same", new[i])];
-            listed.push(json!({"moved": false, "runs": runs, "line": i, "answer": j}));
+            listed.push(
+                json!({"id": named[i].0, "moved": false, "runs": runs, "line": i, "answer": j}),
+            );
         }
     }
     let left = (0..old.len())
@@ -261,5 +317,5 @@ impl PartialOrd for Share {
 /// What the file holds, before anything is written.
 pub fn describe(word: &Word) -> Value {
     let found: &Found = &word.found;
-    json!({"text": word.lines.join("\n"), "tracked": word.rejected.is_some(), "found": found})
+    json!({"tracked": word.rejected.is_some(), "found": found})
 }

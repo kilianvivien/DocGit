@@ -5,6 +5,15 @@ import {
   workingCopies,
 } from "./tracks.js";
 
+import {
+  type Block,
+  type Change,
+  Editor,
+  readable,
+  show as showDocument,
+} from "./editor.js";
+import { Toolbar, emptied, notesOf, worthListing } from "./toolbar.js";
+
 const en = {
   projects: "My projects",
   newProject: "New project",
@@ -52,22 +61,26 @@ const en = {
   whichOne: "Which passage was it?",
   noAnswer: "Not answered",
   newPassage: "A new passage",
-  blank: "Blank line",
   content: "What is in the file",
   onlyText:
-    "Only the text is read and compared. Formatting stays in the original file.",
+    "Only the text is compared. Changes to formatting, tables and footnotes are not listed. Check them in the file.",
+  structure:
+    "Headings, lists, tables, footnotes, links, and bold, italic, underlined or struck text are kept. Fonts, colours, alignment and page layout stay in the original file.",
   accepted: "The project starts with its tracked changes accepted.",
   found: {
-    tables: "Tables: each paragraph of a cell becomes a line.",
+    merged:
+      "Merged cells are split, and tables inside tables become text. Check these tables.",
     images: "Images are not shown or compared.",
-    notes: "Footnotes and endnotes are not read. Check them in the file.",
+    notes: "Endnotes appear as footnotes.",
+    lost: "Some footnotes have no text in the file and are left out.",
     comments: "Comments are not read.",
     headers: "Headers and footers are not read.",
     boxes: "Text boxes are not read. Check them in the file.",
     equations: "Equations are not read. Check them in the file.",
     fields:
       "Dates and references are read as the file last showed them. A word processor may have updated them by itself.",
-    numbering: "Automatic numbers are not part of the text.",
+    numbering:
+      "Lists are numbered 1, 2, 3 here. Other numbers, such as a) or 1.1, stay in the original file.",
     hidden: "Hidden text is shown here like any other text.",
     symbols: "Some symbols cannot be shown. They appear as \ufffd.",
     objects: "Embedded objects and files are not read.",
@@ -120,6 +133,14 @@ const en = {
   restored: "Restored",
   already: "The branch already has this text.",
   writing: "Document text",
+  startWriting: "Start writing",
+  linkTitle: "Link",
+  linkTo: "Address",
+  linkHint: "A web address (https://…) or an email address (mailto:…).",
+  unlink: "Remove link",
+  apply: "Apply",
+  pictures: "Pictures cannot be kept yet, so they were left out of the paste.",
+  formatting: "Formatting tools",
   write: "Write",
   showTracks: "Tracks",
   map: "History of the project, in time order",
@@ -172,7 +193,6 @@ const en = {
   create: "Create",
   cancel: "Cancel",
   close: "Close",
-  moved: "Moved",
   someone: "Unknown",
   used: "Storage used by DocGit",
   kept: "The browser has agreed to keep your projects.",
@@ -251,24 +271,26 @@ const fr: typeof en = {
   whichOne: "Quel passage était-ce\u00a0?",
   noAnswer: "Sans réponse",
   newPassage: "Un nouveau passage",
-  blank: "Ligne vide",
   content: "Contenu du fichier",
   onlyText:
-    "Seul le texte est lu et comparé. La mise en forme reste dans le fichier d’origine.",
+    "Seul le texte est comparé. Les changements de mise en forme, de tableaux et de notes ne sont pas listés. Vérifiez-les dans le fichier.",
+  structure:
+    "Les titres, listes, tableaux, notes, liens et le texte gras, italique, souligné ou barré sont conservés. Les polices, couleurs, alignements et la mise en page restent dans le fichier d’origine.",
   accepted: "Le projet commence avec ses modifications suivies acceptées.",
   found: {
-    tables:
-      "Tableaux\u00a0: chaque paragraphe d’une cellule devient une ligne.",
+    merged:
+      "Les cellules fusionnées sont séparées et les tableaux imbriqués deviennent du texte. Vérifiez ces tableaux.",
     images: "Les images ne sont ni affichées ni comparées.",
-    notes:
-      "Les notes de bas de page et de fin ne sont pas lues. Vérifiez-les dans le fichier.",
+    notes: "Les notes de fin apparaissent comme des notes de bas de page.",
+    lost: "Certaines notes n’ont pas de texte dans le fichier et sont omises.",
     comments: "Les commentaires ne sont pas lus.",
     headers: "Les en-têtes et pieds de page ne sont pas lus.",
     boxes: "Les zones de texte ne sont pas lues. Vérifiez-les dans le fichier.",
     equations: "Les équations ne sont pas lues. Vérifiez-les dans le fichier.",
     fields:
       "Les dates et les renvois sont lus tels que le fichier les affichait. Un traitement de texte peut les avoir mis à jour de lui-même.",
-    numbering: "Les numéros automatiques ne font pas partie du texte.",
+    numbering:
+      "Les listes sont numérotées 1, 2, 3 ici. Les autres numéros, comme a) ou 1.1, restent dans le fichier d’origine.",
     hidden: "Le texte masqué est affiché ici comme le reste.",
     symbols:
       "Certains symboles ne peuvent pas être affichés. Ils apparaissent sous la forme \ufffd.",
@@ -323,6 +345,15 @@ const fr: typeof en = {
   restored: "Restauré",
   already: "La branche contient déjà ce texte.",
   writing: "Texte du document",
+  startWriting: "Commencez à écrire",
+  linkTitle: "Lien",
+  linkTo: "Adresse",
+  linkHint: "Une adresse web (https://…) ou de courriel (mailto:…).",
+  unlink: "Retirer le lien",
+  apply: "Appliquer",
+  pictures:
+    "Les images ne peuvent pas encore être conservées. Elles n’ont pas été collées.",
+  formatting: "Outils de mise en forme",
   write: "Rédiger",
   showTracks: "Pistes",
   map: "Historique du projet, par ordre chronologique",
@@ -376,7 +407,6 @@ const fr: typeof en = {
   create: "Créer",
   cancel: "Annuler",
   close: "Fermer",
-  moved: "Déplacé",
   someone: "Inconnu",
   used: "Espace utilisé par DocGit",
   kept: "Le navigateur a accepté de conserver vos projets.",
@@ -412,12 +442,13 @@ type State = {
   title: string;
   branch: string;
   branches: string[];
-  text: string;
+  doc: Block[];
+  /** What was written since the last commit. */
+  changes: Change[];
   uncommitted: boolean;
   undo: { kind: string; name: string } | null;
   readonly: boolean;
 };
-type Change = { moved: boolean; runs: ["same" | "ins" | "del", string][] };
 /** A change found in a received document. Lines count from zero. */
 type Found = Change & {
   line?: number;
@@ -428,8 +459,8 @@ type Found = Change & {
   new?: boolean;
   answer?: number;
 };
-type Described = { text: string; tracked: boolean; found: string[] };
-type Incoming = Described & {
+type Described = { doc: Block[]; tracked: boolean; found: string[] };
+type Incoming = Omit<Described, "doc"> & {
   name: string;
   from: string | null;
   reason: string;
@@ -447,7 +478,6 @@ type Field = { key: string; label: string; value?: string; rows?: number };
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) =>
   document.getElementById(id) as T;
-const writing = el<HTMLTextAreaElement>("writing");
 const ask = el<HTMLDialogElement>("ask");
 const picker = el<HTMLInputElement>("picker");
 const documentPicker = el<HTMLInputElement>("documentPicker");
@@ -471,8 +501,6 @@ let file: string | undefined;
 let state: State | undefined;
 let shown = false;
 let working = false;
-/** The text the store has. Anything else in the text box still has to be saved. */
-let stored = "";
 let saveError = "";
 let notice: (() => string) | undefined;
 let incoming: Incoming | undefined;
@@ -480,7 +508,7 @@ let reviews = 0;
 let view: "write" | "tracks" = "write";
 /** An old commit on the page, in place of the text being written. */
 let reading:
-  | { id: string; title: string; time: number; text: string }
+  | { id: string; title: string; time: number; doc: Block[] }
   | undefined;
 let map: History | undefined;
 /** A commit, or `=` and the branch of a working copy. */
@@ -537,31 +565,65 @@ function stamp(who = remembered()) {
 let pause: number | undefined;
 let latest: number | undefined;
 let saving: Promise<boolean> | undefined;
-const dirty = () => !!state && !state.readonly && writing.value !== stored;
+const editor = new Editor(el("writing"), {
+  locked: () => !state || state.readonly || working,
+  scroller: el("project"),
+  changed(text) {
+    if (text) {
+      notice = undefined;
+      schedule();
+    }
+    // Reading a long text takes time, so do it once per frame and not once per key.
+    if (!drawn) requestAnimationFrame(() => ((drawn = false), render()));
+    drawn = true;
+  },
+  // After the paste itself, which clears the last notice.
+  lost: () =>
+    queueMicrotask(() => {
+      notice = () => copy.pictures;
+      render();
+    }),
+  link: editLink,
+  find: () => toolbar.find(),
+});
+let drawn = false;
+const toolbar = new Toolbar(editor, editLink, render);
+/** The place of a branch among the texts that the editor keeps. */
+const keyFor = (branch: string) => `${file}\n${branch}`;
+const dirty = () => !!state && !state.readonly && editor.dirty;
 
 function schedule() {
   clearTimeout(pause);
-  pause = setTimeout(flush, 800);
-  latest ??= setTimeout(flush, 8000);
+  pause = setTimeout(flush, 800, true);
+  latest ??= setTimeout(flush, 8000, true);
 }
-/** Save now. True once the store has everything that is in the text box. */
-function flush(): Promise<boolean> {
+/**
+ * Save now. True once the store has everything that is on the page. In the background, once is
+ * enough: what was typed meanwhile waits for the next pause.
+ */
+let hurry = false;
+function flush(background = false): Promise<boolean> {
+  hurry ||= !background;
   clearTimeout(pause);
   clearTimeout(latest);
   latest = undefined;
   saving ??= (async () => {
     while (dirty()) {
-      const text = writing.value;
-      const request = { ...stamp(), do: "save", branch: state!.branch, text };
+      const now = editor.doc;
+      const doc = editor.blocks();
+      const request = { do: "save", branch: state!.branch, doc };
       const reply = await send("run", { file, request });
       saveError = reply.error ?? "";
       if (saveError) break;
-      stored = text;
+      editor.saved(now, reply.changes);
       state!.uncommitted = reply.uncommitted;
+      if (!hurry) break;
     }
     saving = undefined;
+    hurry = false;
+    if (dirty() && !saveError) schedule();
     // Room may come back without another key being pressed.
-    if (saveError) latest ??= setTimeout(flush, 8000);
+    if (saveError) latest ??= setTimeout(flush, 8000, true);
     render();
     return !dirty();
   })();
@@ -571,10 +633,8 @@ function flush(): Promise<boolean> {
 
 function show(next: State) {
   state = next;
-  stored = next.text;
   saveError = "";
-  // Setting the value moves the cursor, so leave it when nothing changed.
-  if (writing.value !== next.text) writing.value = next.text;
+  editor.open(keyFor(next.branch), next.doc, next.changes, next.readonly);
 }
 
 /** Save, then do something with the project. Typing waits meanwhile, so nothing is overwritten. */
@@ -594,7 +654,7 @@ async function act(run: () => Promise<string | void>): Promise<string> {
   if (error) notice = () => errorText(error);
   const used = document.activeElement;
   render();
-  if (used instanceof HTMLButtonElement && used.disabled) writing.focus();
+  if (used instanceof HTMLButtonElement && used.disabled) editor.focus();
   return error;
 }
 
@@ -606,6 +666,9 @@ async function change(request: object, who?: string, stay = false) {
     request: { branch, ...stamp(who), ...request },
   });
   if (reply.error) return reply.error as string;
+  const { do: what } = request as { do: string };
+  if (what === "rename" || (what === "undo" && state!.undo?.kind === "rename"))
+    editor.rename(keyFor(branch), keyFor(reply.branch));
   show(reply);
   reading = undefined;
   if (view === "tracks") return loadMap(!stay);
@@ -686,7 +749,7 @@ async function open(entry: Entry) {
     }
     forget();
     state = undefined;
-    writing.value = stored = "";
+    editor.forget(entry.file);
     return reply.error;
   });
 }
@@ -723,22 +786,27 @@ function describeSpace(value: string) {
 
 function line(change: Change) {
   const block = document.createElement("p");
-  for (const [kind, value] of change.runs) {
+  const { style, inside } = change;
+  if (style) block.dataset.kind = style.kind;
+  if (inside) block.className = "inside";
+  // The size of a table says it all.
+  const runs = style?.kind === "table" ? [] : change.runs;
+  for (const [kind, value] of runs) {
     const part = document.createElement(kind === "same" ? "span" : kind);
     // The characters stay as they are, so that a copy is exact.
-    part.textContent = value;
+    part.textContent = readable(value);
     const space = kind === "same" ? undefined : describeSpace(value);
     if (space) {
       part.setAttribute("aria-label", space);
       part.className = "spacing";
     } else if (kind !== "same" && !value) {
-      part.textContent = copy.blank;
+      part.textContent = emptied(change);
     }
     block.append(part);
   }
-  if (change.moved) {
+  for (const text of notesOf(change)) {
     const note = document.createElement("small");
-    note.textContent = copy.moved;
+    note.textContent = text;
     block.append(note);
   }
   return block;
@@ -875,9 +943,12 @@ async function bytesOf(chosen: File) {
   return chosen.arrayBuffer().catch(() => "storage");
 }
 const bare = (name: string) => name.replace(/\.[^.]*$/, "") || name;
-const about = (document: Described) => [
-  copy.onlyText,
-  ...document.found.map((kind) => copy.found[kind] ?? kind),
+const about = (document: Described | Omit<Described, "doc">) => [
+  "doc" in document ? copy.structure : copy.onlyText,
+  ...document.found
+    // These have nothing to do with a comparison of texts.
+    .filter((kind) => "doc" in document || !["notes", "merged"].includes(kind))
+    .map((kind) => copy.found[kind] ?? kind),
 ];
 
 async function startFrom(chosen: File) {
@@ -892,17 +963,14 @@ async function startFrom(chosen: File) {
     described = reply;
   });
   if (!described) return;
-  const lines = described.text.split("\n");
-  const shown = lines.slice(0, 60).map((text) => {
-    const block = document.createElement("p");
-    block.textContent = text;
-    return block;
-  });
-  if (lines.length > shown.length) shown.push(new Text("…") as never);
+  const preview = document.createElement("div");
+  // Enough to recognise it. A long document would take time to draw twice.
+  showDocument(preview, described.doc.slice(0, 60));
+  if (described.doc.length > 60) preview.append("…");
   dialog(
     {
       title: copy.newProject,
-      preview: shown,
+      preview: [preview],
       hint: [
         copy.asItIs,
         ...(described.tracked ? [`${copy.isTracked} ${copy.accepted}`] : []),
@@ -1056,7 +1124,9 @@ function renderIncoming() {
     `${copy.questions}: ${review?.open ?? 0}. ${copy.questionsHint}`,
   );
   const used = (document.activeElement as HTMLElement | null)?.dataset.line;
-  el("incomingList").replaceChildren(...changes.map(incomingChange));
+  el("incomingList").replaceChildren(
+    ...changes.filter(worthListing).map(incomingChange),
+  );
   if (used)
     sheet.querySelector<HTMLElement>(`select[data-line="${used}"]`)?.focus();
 }
@@ -1191,7 +1261,7 @@ el("commit").onclick = async () => {
     {
       title: `${copy.commitTo} ${state!.branch}`,
       ok: copy.commit,
-      preview: changes.map(line),
+      preview: changes.filter(worthListing).map(line),
       fields: [
         { key: "message", label: copy.message },
         { key: "who", label: copy.name, value: remembered() },
@@ -1256,14 +1326,14 @@ el("read").onclick = () =>
     const reply = await send("run", { file, request });
     if (reply.error) return reply.error;
     const { id, time } = commit;
-    reading = { id, title: subject(commit), time, text: reply.text };
+    reading = { id, title: subject(commit), time, doc: reply.doc };
     view = "write";
     el("project").scrollTop = 0;
   });
 el("back").onclick = () => {
   reading = undefined;
   render();
-  writing.focus({ preventScroll: true });
+  editor.focus();
 };
 el("branchOld").onclick = () => {
   if (reading) newBranch(`${copy.startsAt}: ${reading.title}`, reading.id);
@@ -1329,7 +1399,7 @@ async function restore(commit: string) {
       title: `${copy.restoreOn} ${branch}`,
       hint: copy.restoreHint,
       ok: copy.restore,
-      preview: changes.map(line),
+      preview: changes.filter(worthListing).map(line),
       fields: [{ key: "who", label: copy.name, value: remembered() }],
     },
     ({ who }) =>
@@ -1375,7 +1445,8 @@ el("deleteProject").onclick = () => {
       latest = undefined;
       forget();
       file = state = undefined;
-      writing.value = stored = saveError = "";
+      editor.forget(gone);
+      saveError = "";
       shown = false;
       notice = () => copy.projectDeleted;
       await refresh();
@@ -1454,14 +1525,49 @@ ask.onclose = () => {
   el("askPreview").replaceChildren();
   el("askFields").replaceChildren();
 };
-let drawn = false;
-writing.oninput = () => {
-  notice = undefined;
-  schedule();
-  // Reading a long text takes time, so do it once per frame and not once per key.
-  if (!drawn) requestAnimationFrame(() => ((drawn = false), render()));
-  drawn = true;
+function editLink() {
+  const { link, selected } = editor.here;
+  if (el<HTMLButtonElement>("link").disabled) return;
+  let address = link || (selected ? "" : "https://");
+  dialog(
+    {
+      title: copy.linkTitle,
+      hint: copy.linkHint,
+      ok: copy.apply,
+      fields: [{ key: "to", label: copy.linkTo, value: address }],
+      extra: link
+        ? {
+            label: copy.unlink,
+            run: () => (ask.close(), editor.link(""), editor.focus()),
+          }
+        : undefined,
+    },
+    async ({ to }) => {
+      address = to.trim();
+      // People type addresses without the beginning.
+      if (!/^[a-z][a-z0-9+.-]*:/i.test(address))
+        address = (address.includes("@") ? "mailto:" : "https://") + address;
+      if (!editor.link(address)) return "link";
+    },
+  );
+  ask.addEventListener("close", () => editor.focus(), { once: true });
+}
+el("formatOpen").onclick = () => {
+  tools = el("format").hidden;
+  try {
+    localStorage.setItem("docgit-format", String(tools));
+  } catch {}
+  render();
 };
+/** Shown beside the sidebar. Without it the page is bare, unless the person asked for the tools. */
+let tools: boolean | undefined;
+try {
+  const kept = localStorage.getItem("docgit-format");
+  if (kept) tools = kept === "true";
+} catch {}
+new MutationObserver(render).observe(el("window"), {
+  attributeFilter: ["class"],
+});
 document.addEventListener("visibilitychange", () => {
   if (document.hidden && dirty()) flush();
 });
@@ -1476,6 +1582,7 @@ function set(node: HTMLElement, text: string) {
   if (node.textContent !== text) node.textContent = text;
 }
 
+let closeOld: (() => void) | undefined;
 function render() {
   for (const key of [
     "projects",
@@ -1507,7 +1614,7 @@ function render() {
   ] as const)
     set(el(key), copy[key]);
   set(el("restoreOld"), copy.restore);
-  writing.setAttribute("aria-label", copy.writing);
+  editor.name(copy.writing, copy.startWriting);
   // The buttons stay enabled while working, because disabling one drops the focus.
   const ready = status === "ready";
   el<HTMLButtonElement>("newProject").disabled = !ready;
@@ -1565,25 +1672,30 @@ function render() {
   set(el("undo"), undo[state?.undo?.kind ?? ""] ?? copy.undo);
   // The text on screen is an old one, so there is nothing here to commit.
   if (reading) el<HTMLButtonElement>("commit").disabled = true;
-  writing.readOnly = !state || state.readonly || working;
-  writing.hidden = !state || !!reading;
-  if (!CSS.supports("field-sizing", "content") && !writing.hidden) {
-    writing.style.height = "auto";
-    writing.style.height = writing.scrollHeight + "px";
+  const writes = !!state && !reading;
+  el("writing").hidden = !writes;
+  const canFormat = shown && writes && view === "write" && !state!.readonly;
+  el("formatOpen").hidden = !canFormat;
+  const wants = tools ?? !el("window").classList.contains("bare");
+  el("format").hidden = !canFormat || !wants;
+  el("formatOpen").setAttribute("aria-expanded", String(wants));
+  el("formatOpen").setAttribute("aria-label", copy.formatting);
+  el("formatOpen").title = copy.formatting;
+  if (shown && writes && view === "write") toolbar.render();
+  else {
+    toolbar.closeFind();
+    el("outlinePart").hidden = true;
   }
   const old = el("old");
   el("reading").hidden = !shown || !reading;
   old.hidden = !reading;
-  if (!reading) old.replaceChildren();
-  else {
-    if (old.dataset.commit !== reading.id || !old.firstChild)
-      old.replaceChildren(
-        ...reading.text.split("\n").map((text) => {
-          const block = document.createElement("p");
-          block.textContent = text;
-          return block;
-        }),
-      );
+  if (!reading || old.dataset.commit !== reading.id) {
+    closeOld?.();
+    closeOld = undefined;
+    old.dataset.commit = "";
+  }
+  if (reading) {
+    closeOld ??= showDocument(old, reading.doc);
     old.dataset.commit = reading.id;
     const day = new Intl.DateTimeFormat(copy === en ? "en" : "fr", {
       dateStyle: "medium",
@@ -1753,7 +1865,7 @@ function renderTracks(editable: boolean) {
     choice.replaceChildren(...options);
     choice.value = sides[key];
   }
-  const shownChanges = changes?.map(line) ?? [];
+  const shownChanges = changes?.filter(worthListing).map(line) ?? [];
   if (compareError || changes?.length === 0) {
     const none = document.createElement("p");
     none.textContent = compareError ? errorText(compareError) : copy.same;
@@ -1781,6 +1893,7 @@ export async function describeStorage() {
 
 export function setLanguage(french: boolean) {
   copy = french ? fr : en;
+  toolbar.setLanguage(french);
   render();
 }
 

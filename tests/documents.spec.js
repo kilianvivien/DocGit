@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { readFileSync } from "node:fs";
-import { choose, useFrench } from "./window.js";
+import { choose, expectText, read, useFrench, write } from "./window.js";
 
 const path = (name) =>
   new URL(`../fixtures/documents/${name}`, import.meta.url).pathname;
@@ -68,7 +68,7 @@ test("a returned document is reviewed, committed on its branch and undone", asyn
   page.on("request", (r) => requests.push([r.method(), r.url()]));
   await start(page);
   await expect(page.locator("#projectTitle")).toHaveText("fr-library-original");
-  const text = await page.locator("#writing").inputValue();
+  const text = await read(page);
   expect(text).toContain("trente jours");
   expect(requests.every(([method]) => method === "GET")).toBe(true);
   const before = requests.length;
@@ -79,7 +79,7 @@ test("a returned document is reviewed, committed on its branch and undone", asyn
   await expect(page.locator("#reason")).toContainText("most passages");
   await expect(page.locator("#started option")).toHaveCount(1);
   const rows = page.locator("#incomingList > div");
-  await expect(rows).toHaveCount(8);
+  await expect(rows).toHaveCount(7);
   const row = (text) => rows.filter({ hasText: text });
   await expect(row("durée de prêt").locator("del")).toHaveText("trente");
   await expect(row("durée de prêt").locator("ins")).toHaveText("quinze");
@@ -94,11 +94,11 @@ test("a returned document is reviewed, committed on its branch and undone", asyn
   await question.selectOption({
     label: "8 · Les cartes papier restent valables.",
   });
-  await expect(rows).toHaveCount(7);
+  await expect(rows).toHaveCount(6);
   await expect(page.locator("#openHint")).toBeHidden();
   await expect(question).toBeFocused();
   await question.selectOption({ label: "Not answered" });
-  await expect(rows).toHaveCount(8);
+  await expect(rows).toHaveCount(7);
   await question.selectOption({ label: "A new passage" });
   await expect(page.locator("#openHint")).toBeHidden();
 
@@ -127,7 +127,7 @@ test("a returned document is reviewed, committed on its branch and undone", asyn
     readFileSync(returned),
   );
   await page.locator("#write").click();
-  await expect(page.locator("#writing")).toHaveValue(text);
+  await expectText(page, text);
   await expect(page.locator("#saved")).toHaveText("Saved, all committed");
 
   await receive(page, returned);
@@ -139,7 +139,7 @@ test("a returned document is reviewed, committed on its branch and undone", asyn
   await page.locator("#more").click();
   await page.getByRole("button", { name: "Undo import" }).click();
   await expect(page.locator("#branchList button")).toHaveText(["main"]);
-  await expect(page.locator("#writing")).toHaveValue(text);
+  await expectText(page, text);
   // Nothing went anywhere.
   expect(requests.slice(before)).toEqual([]);
 });
@@ -148,7 +148,7 @@ test("the version is asked for when nothing points to one", async ({
   page,
 }) => {
   await start(page);
-  await page.locator("#writing").fill("Something else");
+  await write(page, "Something else");
   await page.locator("#commit").click();
   await page.getByLabel("What changed?").fill("Rewritten");
   await page.locator("#askOk").click();
@@ -158,7 +158,7 @@ test("the version is asked for when nothing points to one", async ({
   await expect(page.locator("#incomingOk")).toBeDisabled();
   await expect(page.locator("#started")).toBeFocused();
   // What is not read is said.
-  await expect(page.locator("#content")).toContainText("Footnotes");
+  await expect(page.locator("#content")).toContainText("footnotes are not");
   await expect(page.locator("#content")).toContainText("Images");
   const first = page.locator("#started option", { hasText: "First version" });
   await page
@@ -257,7 +257,7 @@ test("the browser shows the exact bilingual word groups, spaces included", async
   await page.getByLabel("Text", { exact: true }).fill(lines("ins"));
   await page.locator("#askOk").click();
   await expect(page.locator("#ask")).toBeHidden();
-  await page.locator("#writing").fill(lines("del"));
+  await write(page, lines("del"));
   await page.locator("#commit").click();
   const changed = words.filter(({ runs }) =>
     runs.some(([kind]) => kind !== "same"),

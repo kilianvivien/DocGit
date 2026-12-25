@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { inflateSync } from "node:zlib";
-import { choose, useFrench } from "./window.js";
+import { choose, expectText, read, useFrench, write } from "./window.js";
 
 const steps = JSON.parse(
   readFileSync(new URL("../fixtures/project.json", import.meta.url)),
@@ -18,6 +18,9 @@ const native = (...args) =>
 const text = "Agreement\nPayment is due within 30 days.\nThe end.";
 const longer = text.replace("30", "45");
 
+const textOf = ({ doc }) =>
+  doc.map(({ runs }) => runs.map(([words]) => words).join("")).join("\n");
+
 async function start(page) {
   await page.goto("/");
   await expect(page.locator("#newProject")).toBeEnabled();
@@ -29,7 +32,7 @@ async function create(page, title = "Ferry", body = text) {
   await page.getByLabel("Text", { exact: true }).fill(body);
   await page.getByRole("button", { name: "Create" }).click();
   await expect(page.locator("#ask")).toBeHidden();
-  await expect(page.locator("#writing")).toHaveValue(body);
+  await expectText(page, body);
 }
 async function more(page, name) {
   await page.locator("#more").click();
@@ -40,8 +43,7 @@ const onBranch = (page, name) =>
 const go = (page, name) =>
   page.locator("#branchList").getByRole("button", { name }).click();
 async function commit(page, change, message) {
-  const writing = page.locator("#writing");
-  await writing.fill(change(await writing.inputValue()));
+  await write(page, change(await read(page)));
   await page.locator("#commit").click();
   await page.getByLabel("What changed?").fill(message);
   await page.locator("#askOk").click();
@@ -131,6 +133,12 @@ test("a worker stopped at any moment leaves a complete project", async ({
       Array.from({ length: 200 }, (_, i) => `Line ${i} of round ${n}`).join(
         "\n",
       );
+    const blocks = (text) =>
+      text.split("\n").map((line, i) => {
+        const id = i.toString(16).padStart(16, "0");
+        return { id, kind: "paragraph", runs: [[line]] };
+      });
+    const textOf = ({ doc }) => doc.map((b) => b.runs[0][0]).join("\n");
     await connect();
     const request = { ...base, title: "T", text: body(0), message: "0" };
     const { file } = await send({ action: "create", request });
@@ -143,7 +151,8 @@ test("a worker stopped at any moment leaves a complete project", async ({
           const seed = crypto.randomUUID();
           const run = (request) =>
             send({ action: "run", file, request: { ...base, ...request } });
-          await run({ do: "save", text: body(n), seed });
+          const doc = blocks(body(n));
+          await run({ do: "save", doc, seed });
           await run({ do: "prepare" });
           const done = await run({ do: "commit", message: String(n) });
           if (done.error) throw new Error(done.error);
@@ -162,8 +171,8 @@ test("a worker stopped at any moment leaves a complete project", async ({
       const last = Number(state.history[0].message);
       if (last !== known && last !== known + 1) return { known, last };
       if (state.history.length !== last + 1) return { gap: last };
-      const next = state.text === body(last + 1);
-      if (state.text !== body(last) && !next) return { mixed: last };
+      const next = textOf(state) === body(last + 1);
+      if (textOf(state) !== body(last) && !next) return { mixed: last };
       if (state.uncommitted !== next) return { wrong: last };
       if (next || last > known) stopped++;
       if ((await run({ do: "verify" })).damaged) return { damaged: last };
@@ -189,7 +198,7 @@ test("closing the tab keeps both branches and the uncommitted text", async ({
   await start(page);
   await create(page);
   await branch(page, "counter-proposal");
-  await page.locator("#writing").fill(longer);
+  await write(page, longer);
   await saved(page);
   await page.close();
 
@@ -199,10 +208,10 @@ test("closing the tab keeps both branches and the uncommitted text", async ({
     .locator("#projectList")
     .getByRole("button", { name: "Ferry" })
     .click();
-  await expect(next.locator("#writing")).toHaveValue(text);
+  await expectText(next, text);
   await saved(next, true);
   await go(next, "counter-proposal");
-  await expect(next.locator("#writing")).toHaveValue(longer);
+  await expectText(next, longer);
   await saved(next);
 
   await next.locator("#commit").click();
@@ -214,15 +223,13 @@ test("closing the tab keeps both branches and the uncommitted text", async ({
   await expect(next.locator("#notice")).toContainText("Download project");
 
   // Text typed just before the deletion comes back with the branch.
-  await next.locator("#writing").fill(longer + "\nOne more line");
+  await write(next, longer + "\nOne more line");
   await more(next, "Delete branch");
   await onBranch(next, "main");
-  await expect(next.locator("#writing")).toHaveValue(text);
+  await expectText(next, text);
   await more(next, "Undo branch deletion");
   await onBranch(next, "counter-proposal");
-  await expect(next.locator("#writing")).toHaveValue(
-    longer + "\nOne more line",
-  );
+  await expectText(next, longer + "\nOne more line");
   // Everything stays in the browser.
   for (const [method, url] of requests) {
     expect(method).toBe("GET");
@@ -235,7 +242,7 @@ test("typing is saved after a pause and during long typing", async ({
 }) => {
   await start(page);
   await create(page);
-  const writing = page.locator("#writing");
+  const writing = page.locator("#writing .text");
   await writing.press("Control+End");
   await writing.pressSequentially(" More");
   await expect(page.locator("#saved")).toHaveText("Saving…");
@@ -261,13 +268,13 @@ test("typing is saved after a pause and during long typing", async ({
   // Later than one pause, so the typing really went on.
   expect(after).toBeGreaterThan(5000);
   await saved(page);
-  const now = await writing.inputValue();
+  const now = await read(page);
   await page.reload();
   await page
     .locator("#projectList")
     .getByRole("button", { name: "Ferry" })
     .click();
-  await expect(writing).toHaveValue(now);
+  await expectText(page, now);
 });
 
 test("one tab writes and the next takes over", async ({ page, context }) => {
@@ -278,14 +285,14 @@ test("one tab writes and the next takes over", async ({ page, context }) => {
   await expect(second.locator("#projectsNote")).toContainText("another DocGit");
   await expect(second.locator("#newProject")).toBeDisabled();
   await expect(second.locator("#projectList button")).toHaveCount(0);
-  await page.locator("#writing").fill(longer);
+  await write(page, longer);
   await saved(page);
   await page.close();
   await second
     .locator("#projectList")
     .getByRole("button", { name: "Ferry" })
     .click();
-  await expect(second.locator("#writing")).toHaveValue(longer);
+  await expectText(second, longer);
 });
 
 test("text stays on screen when the browser has no room for it", async ({
@@ -304,7 +311,7 @@ test("text stays on screen when the browser has no room for it", async ({
     (_, i) => `${i} ${"word ".repeat(20)}`,
   );
   const large = lines.join("\n");
-  await page.locator("#writing").fill(large);
+  await write(page, large);
   await expect(page.locator("#saved")).toHaveText("Not saved");
   await expect(page.locator("#notice")).toContainText("out of space");
   // Leaving the branch or the project would lose the text, so it is refused.
@@ -313,7 +320,7 @@ test("text stays on screen when the browser has no room for it", async ({
   await page.getByRole("button", { name: "Create" }).click();
   await expect(page.locator("#askFeedback")).toContainText("out of space");
   await page.keyboard.press("Escape");
-  await expect(page.locator("#writing")).toHaveValue(large);
+  await expectText(page, large);
   await quota(undefined);
   // Saved again without another key.
   await expect(page.locator("#saved")).toContainText("Saved", {
@@ -324,7 +331,7 @@ test("text stays on screen when the browser has no room for it", async ({
     .locator("#projectList")
     .getByRole("button", { name: "Ferry" })
     .click();
-  await expect(page.locator("#writing")).toHaveValue(large);
+  await expectText(page, large);
 });
 
 test("project files move between the browser and the desktop", async ({
@@ -334,12 +341,13 @@ test("project files move between the browser and the desktop", async ({
   await start(page);
   await create(page, "Ferry: été");
   await branch(page, "rival");
-  await page.locator("#writing").fill(longer);
+  await write(page, longer);
   const path = info.outputPath("project.docgit");
   expect(await download(page, path)).toBe("Ferry- été.docgit");
   const [main, verified] = native(path);
   expect(verified).toEqual({ damaged: 0 });
-  expect(main).toMatchObject({ text, branches: ["main", "rival"] });
+  expect(main.branches).toEqual(["main", "rival"]);
+  expect(textOf(main)).toBe(text);
 
   const context = await browser.newContext();
   const other = await context.newPage();
@@ -347,14 +355,14 @@ test("project files move between the browser and the desktop", async ({
   await openFile(other, path);
   await expect(other.locator("#projectTitle")).toHaveText("Ferry: été");
   await go(other, "rival");
-  await expect(other.locator("#writing")).toHaveValue(longer);
+  await expectText(other, longer);
   await saved(other);
 
   const desktop = info.outputPath("desktop.docgit");
   native(desktop, JSON.stringify({ ...steps[0][0], title: "From desktop" }));
   await openFile(other, desktop);
   await expect(other.locator("#projectTitle")).toHaveText("From desktop");
-  await expect(other.locator("#writing")).toHaveValue(steps[0][0].text);
+  await expectText(other, steps[0][0].text);
   await expect(other.locator("#projectList button")).toHaveCount(2);
 
   // A newer format can be read, not changed.
@@ -362,7 +370,10 @@ test("project files move between the browser and the desktop", async ({
   db.exec("PRAGMA user_version=2");
   await openFile(other, desktop);
   await expect(other.locator("#notice")).toContainText("newer version");
-  await expect(other.locator("#writing")).toHaveJSProperty("readOnly", true);
+  await expect(other.locator("#writing .text")).toHaveAttribute(
+    "aria-readonly",
+    "true",
+  );
   await expect(other.locator("#commit")).toBeDisabled();
   await other.locator("#more").click();
   await expect(other.locator("#download")).toBeEnabled();
@@ -397,7 +408,7 @@ test("project files move between the browser and the desktop", async ({
   file.close();
   await openFile(other, damaged);
   await expect(other.locator("#notice")).toContainText("Damaged items");
-  await expect(other.locator("#writing")).toHaveValue(text);
+  await expectText(other, text);
   await context.close();
 });
 
@@ -494,7 +505,9 @@ test("an unreadable project is kept and can be downloaded", async ({
   const db = new DatabaseSync(path);
   db.exec("PRAGMA application_id=1148150599");
   db.close();
-  expect(native(path)[0]).toMatchObject({ title: "Ferry", text });
+  const kept = native(path)[0];
+  expect(kept.title).toBe("Ferry");
+  expect(textOf(kept)).toBe(text);
   await more(page, "Delete project");
   await page.locator("#askOk").click();
   await expect(page.locator("#projectList button")).toHaveCount(0);
@@ -512,7 +525,7 @@ test("the tracks show where branches leave, and compare any two versions", async
   await commit(page, (t) => t + "\nAnnex", "Annex added");
   await go(page, "council");
   await onBranch(page, "council");
-  await page.locator("#writing").fill(longer.replace("45", "60"));
+  await write(page, longer.replace("45", "60"));
   await page.locator("#showTracks").click();
   const stations = page.locator("#stations button");
   // The list says in words what the lines say, in time order.
@@ -559,9 +572,7 @@ test("the tracks show where branches leave, and compare any two versions", async
   await expect(page.locator("#writing")).toBeHidden();
   await expect(page.locator("#commit")).toBeDisabled();
   await page.getByRole("button", { name: "Back to today" }).click();
-  await expect(page.locator("#writing")).toHaveValue(
-    longer.replace("45", "60"),
-  );
+  await expectText(page, longer.replace("45", "60"));
   await expect(page.locator("#commit")).toBeEnabled();
 
   // A branch can start from an old commit. The text being written stays behind.
@@ -573,11 +584,9 @@ test("the tracks show where branches leave, and compare any two versions", async
   await onBranch(page, "idea");
   await expect(page.locator("#lines")).toHaveText("maincouncilidea");
   await page.locator("#write").click();
-  await expect(page.locator("#writing")).toHaveValue(text);
+  await expectText(page, text);
   await go(page, "council");
-  await expect(page.locator("#writing")).toHaveValue(
-    longer.replace("45", "60"),
-  );
+  await expectText(page, longer.replace("45", "60"));
 });
 
 test("on a small screen the sidebar gives way to the page", async ({
@@ -646,7 +655,7 @@ test("branches are renamed, commits are tagged and restored, and undo reverses e
 
   // Text that is not committed must not be replaced.
   await page.locator("#write").click();
-  await page.locator("#writing").fill("Something else");
+  await write(page, longer + " Something else");
   await page.locator("#showTracks").click();
   await stations.nth(0).click();
   await page.locator("#restore").click();
@@ -654,7 +663,7 @@ test("branches are renamed, commits are tagged and restored, and undo reverses e
     "Commit your changes first.",
   );
   await page.locator("#write").click();
-  await page.locator("#writing").fill(longer);
+  await write(page, longer);
   await saved(page, true);
   await page.locator("#showTracks").click();
   await stations.nth(0).click();
@@ -665,9 +674,9 @@ test("branches are renamed, commits are tagged and restored, and undo reverses e
   await expect(stations).toHaveCount(3);
   await expect(stations.nth(2)).toContainText("Restored: First version");
   await page.locator("#write").click();
-  await expect(page.locator("#writing")).toHaveValue(text);
+  await expectText(page, text);
   await more(page, "Undo restore");
-  await expect(page.locator("#writing")).toHaveValue(longer);
+  await expectText(page, longer);
 
   // From the page of an old commit too.
   await page.locator("#showTracks").click();
@@ -676,7 +685,7 @@ test("branches are renamed, commits are tagged and restored, and undo reverses e
   await page.locator("#restoreOld").click();
   await page.locator("#askOk").click();
   await expect(page.locator("#reading")).toBeHidden();
-  await expect(page.locator("#writing")).toHaveValue(text);
+  await expectText(page, text);
 });
 
 test("a deleted project leaves nothing in the browser", async ({
@@ -685,11 +694,11 @@ test("a deleted project leaves nothing in the browser", async ({
   await start(page);
   await create(page, "Other");
   await create(page, "Ferry", "Marker 7Q. " + text);
-  await page.locator("#writing").fill("Not saved yet");
+  await write(page, "Not saved yet");
   await more(page, "Delete project");
   await expect(page.locator("#askCancel")).toBeFocused();
   await page.locator("#askCancel").click();
-  await expect(page.locator("#writing")).toHaveValue("Not saved yet");
+  await expectText(page, "Not saved yet");
   await more(page, "Delete project");
   const [file] = await Promise.all([
     page.waitForEvent("download"),
@@ -697,12 +706,12 @@ test("a deleted project leaves nothing in the browser", async ({
   ]);
   const path = info.outputPath("last.docgit");
   await file.saveAs(path);
-  expect(native(path)[0]).toMatchObject({ text: "Not saved yet" });
+  expect(textOf(native(path)[0])).toBe("Not saved yet");
   await page.locator("#askOk").click();
   await expect(page.locator("#start")).toBeVisible();
   await expect(page.locator("#projectsNote")).toHaveText("Project deleted");
   await expect(page.locator("#projectList button")).toHaveText(["Other"]);
-  await expect(page.locator("#writing")).toHaveValue("");
+  await expectText(page, "");
   await page.goto("/style.css");
   const full = await page.evaluate(async () => {
     const root = await navigator.storage.getDirectory();
@@ -717,7 +726,7 @@ test("a deleted project leaves nothing in the browser", async ({
   expect(full).toBe(1);
   await start(page);
   await page.locator("#projectList button").click();
-  await expect(page.locator("#writing")).toHaveValue(text);
+  await expectText(page, text);
 });
 
 test("the server sends the deployed security rules", async ({ page }) => {

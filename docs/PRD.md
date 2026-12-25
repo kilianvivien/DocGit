@@ -470,6 +470,8 @@ Treat budgets as hypotheses until measured. The memory targets are the least cer
 
 Start with summaries linked to individual changes, lists of unresolved questions and proposed wording for a selected conflict. Keep deterministic comparison and manual review available throughout.
 
+**Commit messages.** Propose a message for a commit or an import, written from the changes about to be committed, in the language of the document. The person can edit or ignore it. Nothing is committed without their action. The simple version needs no model and comes first: a message composed from the list of changes, such as “Moved Article 2, edited 1 passage”. It stays the default, and the fallback when no model is enabled.
+
 Support separately enabled local models and remote APIs. Before remote use, show provider, scope and exact material to be sent. Never fall back from local to remote automatically. Keep credentials outside project files. Model output is a labeled suggestion requiring human action. It cannot approve changes, resolve threads or rewrite history. Evaluate factual accuracy, source links, resource use and French quality before release.
 
 ## 12. Delivery and validation

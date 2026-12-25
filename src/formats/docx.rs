@@ -1,19 +1,27 @@
-//! The text of a Word document, one line for each paragraph. Whatever is not text is named, so
-//! that the person can be told what is missing.
+//! The text of a Word document with its structure: headings, lists, tables, emphasis, links and
+//! footnotes. Whatever else it holds is named, so that the person can be told what is missing.
 use super::{Error, zip::Package};
+use crate::document::{BREAK, Block, Mark, Marks, NOTE, Style, leaves};
 use roxmltree::{Document, Node, ParsingOptions};
-use std::collections::{BTreeMap, BTreeSet};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    rc::Rc,
+};
 
 /// The largest file accepted, pictures included.
 pub const LIMIT: usize = 20 << 20;
 /// Real documents stay far below, even with tables inside tables.
 const DEPTH: usize = 250;
+/// Text and cells that a short file could ask to repeat without end.
+const REPEATED: usize = 8 << 20;
 
-/// What the file holds beyond plain text. The interface has a sentence for each name.
+/// What the file holds that is not kept, or not as it was. The interface has a sentence for each name.
 pub type Found = BTreeSet<&'static str>;
 
 pub struct Word {
-    /// The text as if every tracked change were accepted.
+    /// The document as if every tracked change were accepted. Blocks have no ID yet.
+    pub blocks: Vec<Block>,
+    /// The text of each paragraph, item and cell of `blocks`, without footnotes.
     pub lines: Vec<String>,
     /// The text as if every one were rejected. Only when the file has some.
     pub rejected: Option<Vec<String>>,
@@ -92,57 +100,276 @@ fn parse(xml: &str) -> Result<Document<'_>, Error> {
     }
 }
 
-/// The part of this kind that a relationship file names.
-fn target(package: &Package, links: &str, kind: &str) -> Result<Option<String>, Error> {
-    let Some(bytes) = package.get(links)? else {
-        return Ok(None);
+/// What a relationship file names: the kind, the target and whether it is outside the package.
+struct Link {
+    id: String,
+    kind: String,
+    to: String,
+    outside: bool,
+}
+
+fn links(package: &Package, path: &str) -> Result<Vec<Link>, Error> {
+    let Some(bytes) = package.get(path)? else {
+        return Ok(Vec::new());
     };
     let xml = text(bytes)?;
     let links = parse(&xml)?;
-    let found = (links.root_element().children()).find(|n| {
-        let named = value(*n, "Type").and_then(|t| t.rsplit('/').next());
-        named == Some(kind) && value(*n, "TargetMode") != Some("External")
-    });
-    Ok(found.and_then(|n| value(n, "Target")).map(str::to_owned))
+    let read = |n: Node| {
+        Some(Link {
+            id: value(n, "Id").unwrap_or_default().to_owned(),
+            kind: value(n, "Type")?.rsplit('/').next()?.to_owned(),
+            to: value(n, "Target")?.to_owned(),
+            outside: value(n, "TargetMode") == Some("External"),
+        })
+    };
+    Ok(links.root_element().children().filter_map(read).collect())
 }
 
-/// Paragraph styles that number their paragraphs.
-fn numbered(xml: &str) -> Result<BTreeSet<String>, Error> {
-    let styles = parse(xml)?;
-    let mut above = BTreeMap::new();
-    let mut found = BTreeSet::new();
-    for style in styles.root_element().children() {
-        let Some(id) = value(style, "styleId") else {
-            continue;
+/// The path of a part named in `folder`.
+fn inside(folder: &str, to: &str) -> String {
+    match to.strip_prefix('/') {
+        Some(path) => path.to_owned(),
+        None if folder.is_empty() => to.to_owned(),
+        None => format!("{folder}/{to}"),
+    }
+}
+
+/// Emphasis that a style or a run sets, or takes away.
+#[derive(Clone, Copy, Default)]
+struct Look {
+    /// Bold, italic, underlined, struck.
+    on: [Option<bool>; 4],
+}
+
+impl Look {
+    fn read(properties: Option<Node>) -> Self {
+        let Some(p) = properties else {
+            return Self::default();
         };
-        if let Some(base) = child(style, "basedOn").and_then(|n| value(n, "val")) {
-            above.insert(id, base);
-        }
-        if child(style, "pPr").is_some_and(|p| child(p, "numPr").is_some()) {
-            found.insert(id.to_owned());
+        let switch = |name: &str| child(p, name).map(|n| on(Some(n)));
+        let line = child(p, "u").map(|n| !matches!(value(n, "val"), Some("none")));
+        Self {
+            on: [
+                switch("b"),
+                switch("i"),
+                line,
+                switch("strike").or(switch("dstrike")),
+            ],
         }
     }
-    // Real chains are short. The limit also stops a circle.
-    for _ in 0..12 {
-        let next = above.iter().filter(|(_, base)| found.contains(**base));
-        let next: Vec<_> = next.map(|(id, _)| (*id).to_owned()).collect();
-        found.extend(next);
+
+    /// This look, then whatever it leaves open.
+    fn over(self, below: Self) -> Self {
+        let mut on = self.on;
+        for (on, below) in on.iter_mut().zip(below.on) {
+            *on = on.or(below);
+        }
+        Self { on }
     }
-    Ok(found)
+}
+
+/// A list, and the level in it.
+type Place = (Option<String>, Option<usize>);
+
+fn place(properties: Option<Node>) -> Option<Place> {
+    let n = child(properties?, "numPr")?;
+    let get = |name| child(n, name).and_then(|n| value(n, "val"));
+    let level = get("ilvl").and_then(|n| n.parse().ok());
+    Some((get("numId").map(str::to_owned), level))
+}
+
+/// What a named style says, once the styles it is based on are applied.
+#[derive(Clone, Default)]
+struct Named {
+    above: Option<String>,
+    heading: Option<u64>,
+    /// Said by the style itself and not by the one below: a body text style can cancel it.
+    quote: bool,
+    list: Option<Place>,
+    look: Look,
+}
+
+fn outline(properties: Option<Node>) -> Option<u64> {
+    let level = child(properties?, "outlineLvl").and_then(|n| value(n, "val"))?;
+    level.parse().ok()
+}
+
+#[derive(Default)]
+struct Styles {
+    named: BTreeMap<String, Named>,
+    /// The style of paragraphs that name none.
+    usual: Option<String>,
+}
+
+impl Styles {
+    fn read(xml: &str) -> Result<Self, Error> {
+        let document = parse(xml)?;
+        let mut out = Self::default();
+        for style in document.root_element().children() {
+            let Some(id) = value(style, "styleId") else {
+                continue;
+            };
+            let properties = child(style, "pPr");
+            // The built-in names are in English in every language of Word.
+            let called = child(style, "name").and_then(|n| value(n, "val"));
+            let called = called.unwrap_or_default().to_lowercase();
+            let level = called.strip_prefix("heading ").and_then(|n| n.parse().ok());
+            let level: Option<u64> = level.map(|n: u64| n.saturating_sub(1));
+            let heading = match called.as_str() {
+                "title" => Some(0),
+                _ => outline(properties).or(level),
+            };
+            let kind = value(style, "type");
+            if kind == Some("paragraph") && matches!(value(style, "default"), Some("1" | "true")) {
+                out.usual = Some(id.to_owned());
+            }
+            let named = Named {
+                above: (child(style, "basedOn").and_then(|n| value(n, "val"))).map(str::to_owned),
+                heading,
+                quote: matches!(called.as_str(), "quote" | "intense quote"),
+                list: place(properties),
+                look: Look::read(child(style, "rPr")),
+            };
+            out.named.insert(id.to_owned(), named);
+        }
+        Ok(out)
+    }
+
+    fn get(&self, id: Option<&str>) -> Named {
+        let mut out = Named::default();
+        let mut next = id.map(str::to_owned);
+        // Real chains are short. The limit also stops a circle.
+        for _ in 0..12 {
+            let Some(style) = next.and_then(|id| self.named.get(&id)) else {
+                break;
+            };
+            out.heading = out.heading.or(style.heading);
+            out.quote |= style.quote;
+            out.look = out.look.over(style.look);
+            out.list = match (out.list, &style.list) {
+                (Some((list, level)), Some(below)) => {
+                    Some((list.or(below.0.clone()), level.or(below.1)))
+                }
+                (own, below) => own.or(below.clone()),
+            };
+            next = style.above.clone();
+        }
+        out
+    }
+}
+
+/// How each level of each list is numbered: with bullets or not, and with which words.
+#[derive(Default)]
+struct Lists(BTreeMap<String, Rc<Levels>>);
+
+type Levels = BTreeMap<usize, (bool, String)>;
+
+impl Lists {
+    fn read(xml: &str) -> Result<Self, Error> {
+        let document = parse(xml)?;
+        let mut shapes = BTreeMap::new();
+        let mut out = BTreeMap::new();
+        for node in document.root_element().children() {
+            let get = |node, name| child(node, name).and_then(|n| value(n, "val"));
+            match name(node) {
+                "abstractNum" => {
+                    let levels = node.children().filter(|n| name(*n) == "lvl");
+                    let levels = levels.filter_map(|n| {
+                        let words = get(n, "lvlText").unwrap_or_default().to_owned();
+                        let bullet = get(n, "numFmt") == Some("bullet");
+                        Some((value(n, "ilvl")?.parse().ok()?, (bullet, words)))
+                    });
+                    let id = value(node, "abstractNumId").unwrap_or_default();
+                    shapes.insert(id, Rc::new(levels.collect::<Levels>()));
+                }
+                // The definitions always come first.
+                "num" => {
+                    let shape = get(node, "abstractNumId").and_then(|id| shapes.get(id));
+                    let id = value(node, "numId").unwrap_or_default();
+                    out.insert(id.to_owned(), shape.cloned().unwrap_or_default());
+                }
+                _ => {}
+            }
+        }
+        Ok(Self(out))
+    }
+}
+
+/// Everything in the package that the text refers to.
+#[derive(Default)]
+struct Parts {
+    styles: Styles,
+    lists: Lists,
+    /// Where links lead, by their number in the main part.
+    links: BTreeMap<String, Mark>,
+}
+
+/// Rows and cells can be wrapped in the same things as paragraphs.
+fn gather<'n>(parent: Node<'n, 'n>, wanted: &str, out: &mut Vec<Node<'n, 'n>>) {
+    for node in parent.children() {
+        match name(node) {
+            kind if kind == wanted => out.push(node),
+            "sdt" => {
+                if let Some(content) = child(node, "sdtContent") {
+                    gather(content, wanted, out);
+                }
+            }
+            "customXml" => gather(node, wanted, out),
+            _ => {}
+        }
+    }
 }
 
 struct Reader<'a> {
     accept: bool,
-    numbered: &'a BTreeSet<String>,
-    lines: Vec<String>,
-    line: String,
+    parts: &'a Parts,
+    /// Footnotes and endnotes by kind and number, already read.
+    notes: &'a BTreeMap<(&'static str, String), Block>,
+    blocks: Vec<Block>,
+    text: String,
+    marks: Marks,
+    held: Vec<Block>,
     /// The end of the last paragraph was itself added or deleted, so the next one continues it.
     joined: bool,
+    /// The style of the paragraph being read, and the look of its text.
+    style: Style,
+    look: Look,
+    link: Option<Mark>,
     tracked: bool,
     found: Found,
+    repeated: usize,
 }
 
-impl Reader<'_> {
+impl<'a> Reader<'a> {
+    fn new(
+        accept: bool,
+        parts: &'a Parts,
+        notes: &'a BTreeMap<(&'static str, String), Block>,
+    ) -> Self {
+        Self {
+            accept,
+            parts,
+            notes,
+            blocks: Vec::new(),
+            text: String::new(),
+            marks: Marks::new(),
+            held: Vec::new(),
+            joined: false,
+            style: Style::Paragraph,
+            look: Look::default(),
+            link: None,
+            tracked: false,
+            found: Found::new(),
+            repeated: 0,
+        }
+    }
+
+    /// Whether there is room to repeat this much.
+    fn room(&mut self, size: usize) -> bool {
+        self.repeated = self.repeated.saturating_add(size);
+        self.repeated <= REPEATED
+    }
+
     /// Whether the content of a tracked change belongs to this reading.
     fn shown(&mut self, name: &str) -> bool {
         self.tracked = true;
@@ -176,58 +403,64 @@ impl Reader<'_> {
     }
 
     fn end(&mut self) {
-        let line = std::mem::take(&mut self.line);
-        self.lines.extend(line.split('\n').map(str::to_owned));
+        let text = std::mem::take(&mut self.text);
+        let marks = std::mem::take(&mut self.marks);
+        let held = std::mem::take(&mut self.held);
+        let style = std::mem::replace(&mut self.style, Style::Paragraph);
+        self.blocks.push(Block::found(style, text, &marks, held));
         self.joined = false;
     }
 
     /// Nothing follows a joined paragraph here, so what it holds stands alone.
     fn close(&mut self) {
-        if self.joined && !self.line.is_empty() {
+        if self.joined && !self.text.is_empty() {
             self.end();
         }
         self.joined = false;
     }
 
-    fn blocks(&mut self, parent: Node) {
+    fn write(&mut self, text: &str, look: Look) {
+        let mut with = BTreeSet::new();
+        let kinds = [Mark::Strong, Mark::Em, Mark::Underline, Mark::Strike];
+        for (mark, on) in kinds.into_iter().zip(look.on) {
+            // A link is underlined already, and a heading has a look of its own.
+            let own = match mark {
+                Mark::Underline => self.link.is_some(),
+                Mark::Strong => matches!(self.style, Style::Heading { .. }),
+                _ => false,
+            };
+            if on == Some(true) && !own {
+                with.insert(mark);
+            }
+        }
+        with.extend(self.link.clone());
+        self.marks.extend(text.chars().map(|_| with.clone()));
+        self.text
+            .extend(text.chars().map(|c| if c == NOTE { '\u{fffd}' } else { c }));
+    }
+
+    fn body(&mut self, parent: Node) {
         for node in parent.children() {
             match name(node) {
                 "p" => self.paragraph(node),
                 "tbl" => {
                     self.close();
-                    self.found.insert("tables");
-                    self.formatting(child(node, "tblPr"));
-                    self.blocks(node);
-                    self.close();
-                }
-                "tr" => {
-                    self.formatting(child(node, "trPr"));
-                    if !self.hidden(child(node, "trPr")) {
-                        self.blocks(node);
-                    }
-                }
-                "tc" => {
-                    self.formatting(child(node, "tcPr"));
-                    if !self.hidden(child(node, "tcPr")) {
-                        self.close();
-                        self.blocks(node);
-                        self.close();
-                    }
+                    self.table(node);
                 }
                 kind @ ("ins" | "del" | "moveFrom" | "moveTo") => {
                     if self.shown(kind) {
-                        self.blocks(node);
+                        self.body(node);
                     }
                 }
                 "sdt" => {
                     if let Some(content) = child(node, "sdtContent") {
-                        self.blocks(content);
+                        self.body(content);
                     }
                 }
-                "customXml" | "smartTag" => self.blocks(node),
+                "customXml" | "smartTag" => self.body(node),
                 "AlternateContent" => {
                     if let Some(first) = node.children().find(Node::is_element) {
-                        self.blocks(first);
+                        self.body(first);
                     }
                 }
                 "altChunk" => drop(self.found.insert("objects")),
@@ -238,6 +471,92 @@ impl Reader<'_> {
         }
     }
 
+    fn table(&mut self, node: Node) {
+        self.formatting(child(node, "tblPr"));
+        let mut rows = Vec::new();
+        gather(node, "tr", &mut rows);
+        let mut table = Block::found(Style::Table, String::new(), &Marks::new(), Vec::new());
+        for row in rows {
+            let properties = child(row, "trPr");
+            self.formatting(properties);
+            if self.hidden(properties) {
+                continue;
+            }
+            let get = |name| {
+                let skipped = child(properties?, name).and_then(|n| value(n, "val"))?;
+                skipped.parse::<usize>().ok()
+            };
+            let style = Style::Cell {
+                header: on(properties.and_then(|p| child(p, "tblHeader"))),
+            };
+            let blank = || Block::found(style.clone(), String::new(), &Marks::new(), Vec::new());
+            let mut cells = vec![blank(); get("gridBefore").unwrap_or_default().min(63)];
+            let mut found = Vec::new();
+            gather(row, "tc", &mut found);
+            for cell in found {
+                let properties = child(cell, "tcPr");
+                self.formatting(properties);
+                if self.hidden(properties) {
+                    continue;
+                }
+                let above = std::mem::take(&mut self.blocks);
+                self.body(cell);
+                self.close();
+                let inner = std::mem::replace(&mut self.blocks, above);
+                cells.push(self.cell(style.clone(), &inner));
+                let span = properties.and_then(|p| child(p, "gridSpan"));
+                let span = span.and_then(|n| value(n, "val")?.parse::<usize>().ok());
+                // Word itself stops at 63 columns.
+                let more = span.unwrap_or(1).clamp(1, 63) - 1;
+                let merged = properties.is_some_and(|p| child(p, "vMerge").is_some());
+                if more > 0 || merged {
+                    self.found.insert("merged");
+                }
+                if self.room(more * 64) {
+                    cells.extend((0..more).map(|_| blank()));
+                }
+            }
+            if !cells.is_empty() {
+                table.rows.push(cells);
+            }
+        }
+        let wide = table.rows.iter().map(Vec::len).max().unwrap_or_default();
+        let blanks: usize = table.rows.iter().map(|row| wide - row.len()).sum();
+        if !self.room(blanks.saturating_mul(64)) {
+            return;
+        }
+        for row in &mut table.rows {
+            let last = Block::found(
+                row[0].style.clone(),
+                String::new(),
+                &Marks::new(),
+                Vec::new(),
+            );
+            row.resize(wide, last);
+        }
+        if !table.rows.is_empty() {
+            self.blocks.push(table);
+        }
+    }
+
+    /// A cell is one text. Its paragraphs become lines of it.
+    fn cell(&mut self, style: Style, inner: &[Block]) -> Block {
+        if inner.iter().any(|b| b.style == Style::Table) {
+            self.found.insert("merged");
+        }
+        let (mut text, mut marks, mut notes) = (String::new(), Marks::new(), Vec::new());
+        for (i, block) in leaves(inner).enumerate() {
+            if i > 0 {
+                text.push(BREAK);
+                marks.push(BTreeSet::new());
+            }
+            text += &block.text;
+            marks.extend(block.marks());
+            notes.extend(block.notes.iter().cloned());
+        }
+        Block::found(style, text, &marks, notes)
+    }
+
     fn section(&mut self, node: Node) {
         let kinds = ["headerReference", "footerReference"];
         if node.children().any(|n| kinds.contains(&name(n))) {
@@ -246,32 +565,67 @@ impl Reader<'_> {
         self.formatting(Some(node));
     }
 
+    /// The style of a paragraph, and the look of its text.
+    fn styled(&mut self, properties: Option<Node>) -> (Style, Look) {
+        let own = properties.and_then(|p| child(p, "pStyle"));
+        let id = own.and_then(|n| value(n, "val"));
+        let named = (self.parts.styles).get(id.or(self.parts.styles.usual.as_deref()));
+        let (mut list, mut level) = named.list.unwrap_or_default();
+        if let Some(direct) = place(properties) {
+            (list, level) = (direct.0.or(list), direct.1.or(level));
+        }
+        let at = level.unwrap_or_default();
+        // List 0 takes a paragraph out of the list of its style.
+        let list = list.filter(|id| id != "0").map(|id| {
+            let levels = self.parts.lists.0.get(&id);
+            levels.and_then(|l| l.get(&at)).cloned().unwrap_or_default()
+        });
+        // Level 9 stands for body text.
+        let heading = outline(properties).or(named.heading).filter(|n| *n < 9);
+        let style = if let Some(level) = heading {
+            let article = |(_, words): &(bool, String)| words.to_lowercase().starts_with("article");
+            let numbered = list.as_ref().is_some_and(article);
+            if list.is_some() && !numbered {
+                self.found.insert("numbering");
+            }
+            Style::Heading {
+                level: level.min(2) + 1,
+                numbered,
+            }
+        } else if let Some((bullet, _)) = list {
+            if !bullet {
+                self.found.insert("numbering");
+            }
+            Style::Item {
+                level: at.min(3) as u64 + 1,
+                ordered: !bullet,
+            }
+        } else if named.quote {
+            Style::Quote
+        } else {
+            Style::Paragraph
+        };
+        (style, named.look)
+    }
+
     fn paragraph(&mut self, node: Node) {
         let properties = child(node, "pPr");
         let mark = properties.and_then(|p| child(p, "rPr"));
-        if let Some(p) = properties {
-            let own = child(p, "numPr").map(|n| {
-                let list = child(n, "numId").and_then(|n| value(n, "val"));
-                list != Some("0")
-            });
-            let style = child(p, "pStyle").and_then(|n| value(n, "val"));
-            if own.unwrap_or(style.is_some_and(|s| self.numbered.contains(s))) {
-                self.found.insert("numbering");
-            }
-            if let Some(section) = child(p, "sectPr") {
-                self.section(section);
-            }
+        if let Some(section) = properties.and_then(|p| child(p, "sectPr")) {
+            self.section(section);
         }
         self.formatting(properties);
         self.formatting(mark);
-        self.inline(node);
+        // Of paragraphs that were joined, the last one gives the style, as in Word.
+        (self.style, self.look) = self.styled(properties);
+        self.inline(node, self.look);
         match self.hidden(mark) {
             true => self.joined = true,
             false => self.end(),
         }
     }
 
-    fn inline(&mut self, parent: Node) {
+    fn inline(&mut self, parent: Node, look: Look) {
         for node in parent.children() {
             match name(node) {
                 "pPr" | "rPr" => {}
@@ -281,7 +635,11 @@ impl Reader<'_> {
                     if on(properties.and_then(|p| child(p, "vanish"))) {
                         self.found.insert("hidden");
                     }
-                    self.inline(node);
+                    let style = properties.and_then(|p| child(p, "rStyle"));
+                    let named = style.and_then(|n| value(n, "val"));
+                    let named = named.map(|id| self.parts.styles.get(Some(id)).look);
+                    let look = named.unwrap_or_default().over(look);
+                    self.inline(node, Look::read(properties).over(look));
                 }
                 "t" | "delText" => {
                     let written = node.text().unwrap_or_default();
@@ -289,18 +647,19 @@ impl Reader<'_> {
                     // Word drops the spaces around a text that does not ask to keep them.
                     let space = ("http://www.w3.org/XML/1998/namespace", "space");
                     let keep = node.ancestors().find_map(|n| n.attribute(space));
-                    self.line.push_str(match keep {
+                    let written = match keep {
                         Some("preserve") => &written,
                         _ => written.trim_matches([' ', '\t']),
-                    });
+                    };
+                    self.write(written, look);
                 }
-                "tab" | "ptab" => self.line.push('\t'),
-                "noBreakHyphen" => self.line.push('\u{2011}'),
-                "softHyphen" => self.line.push('\u{ad}'),
-                "cr" => self.line.push('\n'),
+                "tab" | "ptab" => self.write("\t", look),
+                "noBreakHyphen" => self.write("\u{2011}", look),
+                "softHyphen" => self.write("\u{ad}", look),
+                "cr" => self.write("\u{2028}", Look::default()),
                 // The others start a page or a column.
                 "br" if matches!(value(node, "type"), None | Some("textWrapping")) => {
-                    self.line.push('\n');
+                    self.write("\u{2028}", Look::default());
                 }
                 "sym" => {
                     let code = value(node, "char").and_then(|c| u32::from_str_radix(c, 16).ok());
@@ -311,35 +670,42 @@ impl Reader<'_> {
                     if symbol.is_none() {
                         self.found.insert("symbols");
                     }
-                    self.line.push(symbol.unwrap_or('\u{fffd}'));
+                    self.write(&symbol.unwrap_or('\u{fffd}').to_string(), look);
                 }
                 kind @ ("ins" | "del" | "moveFrom" | "moveTo") => {
                     if self.shown(kind) {
-                        self.inline(node);
+                        self.inline(node, look);
                     }
                 }
                 "sdt" => {
                     if let Some(content) = child(node, "sdtContent") {
-                        self.inline(content);
+                        self.inline(content, look);
                     }
                 }
                 "ruby" => {
                     if let Some(base) = child(node, "rubyBase") {
-                        self.inline(base);
+                        self.inline(base, look);
                     }
                 }
                 "AlternateContent" => {
                     if let Some(first) = node.children().find(Node::is_element) {
-                        self.inline(first);
+                        self.inline(first, look);
                     }
                 }
-                "hyperlink" | "smartTag" | "customXml" | "dir" | "bdo" => self.inline(node),
+                "hyperlink" => {
+                    let to = value(node, "id").and_then(|id| self.parts.links.get(id));
+                    let above = std::mem::replace(&mut self.link, to.cloned());
+                    self.inline(node, look);
+                    self.link = above;
+                }
+                "smartTag" | "customXml" | "dir" | "bdo" => self.inline(node, look),
                 "fldSimple" => {
                     self.found.insert("fields");
-                    self.inline(node);
+                    self.inline(node, look);
                 }
                 "instrText" | "delInstrText" => drop(self.found.insert("fields")),
-                "footnoteReference" | "endnoteReference" => drop(self.found.insert("notes")),
+                "footnoteReference" => self.note("footnote", node),
+                "endnoteReference" => self.note("endnote", node),
                 "commentReference" => drop(self.found.insert("comments")),
                 "drawing" | "pict" => {
                     let boxed = node.descendants().any(|n| name(n) == "txbxContent");
@@ -354,6 +720,63 @@ impl Reader<'_> {
             }
         }
     }
+
+    fn note(&mut self, kind: &'static str, node: Node) {
+        self.found.insert("notes");
+        let id = value(node, "id").unwrap_or_default().to_owned();
+        if let Some(body) = self.notes.get(&(kind, id)) {
+            if self.room(body.text.len()) {
+                self.held.push(body.clone());
+                self.text.push(NOTE);
+                self.marks.push(BTreeSet::new());
+            }
+        } else {
+            self.found.insert("lost");
+        }
+    }
+}
+
+/// The footnotes or endnotes of a document, by their number.
+fn notes(
+    xml: &str,
+    kind: &'static str,
+    parts: &Parts,
+    accept: bool,
+    out: &mut BTreeMap<(&'static str, String), Block>,
+) -> Result<bool, Error> {
+    let document = parse(xml)?;
+    let mut tracked = false;
+    let none = BTreeMap::new();
+    for node in document.root_element().children() {
+        // The others are the lines drawn above the notes.
+        if name(node) != kind || value(node, "type").is_some_and(|t| t != "normal") {
+            continue;
+        }
+        let mut reader = Reader::new(accept, parts, &none);
+        reader.body(node);
+        reader.close();
+        tracked |= reader.tracked;
+        let blocks = std::mem::take(&mut reader.blocks);
+        let body = reader.cell(Style::Note, &blocks);
+        // Word puts a space between the number and the text.
+        let skipped = body
+            .text
+            .chars()
+            .take_while(|c| *c == ' ' || *c == '\t')
+            .count();
+        let text = body.text.chars().skip(skipped).collect();
+        let body = Block::found(
+            Style::Note,
+            text,
+            &body.marks()[skipped..].to_vec(),
+            Vec::new(),
+        );
+        out.insert(
+            (kind, value(node, "id").unwrap_or_default().to_owned()),
+            body,
+        );
+    }
+    Ok(tracked)
 }
 
 pub fn read(file: &[u8]) -> Result<Word, Error> {
@@ -362,8 +785,9 @@ pub fn read(file: &[u8]) -> Result<Word, Error> {
     }
     let package = Package::open(file)?;
     // Another kind of package, such as a spreadsheet, has a main part of its own.
-    let main = target(&package, "_rels/.rels", "officeDocument")?.ok_or(Error::NotADocument)?;
-    let main = main.trim_start_matches('/').to_owned();
+    let main = links(&package, "_rels/.rels")?.into_iter();
+    let main = { main }.find(|l| l.kind == "officeDocument" && !l.outside);
+    let main = inside("", &main.ok_or(Error::NotADocument)?.to);
     let xml = text(package.get(&main)?.ok_or(Error::Unreadable)?)?;
     let document = parse(&xml)?;
     if name(document.root_element()) != "document" {
@@ -372,39 +796,57 @@ pub fn read(file: &[u8]) -> Result<Word, Error> {
     let body = child(document.root_element(), "body").ok_or(Error::Unreadable)?;
 
     let (folder, file) = main.rsplit_once('/').unwrap_or(("", &main));
-    let styles = target(&package, &format!("{folder}/_rels/{file}.rels"), "styles")?;
-    let styles = styles.map(|path| match path.starts_with('/') {
-        true => path,
-        false => format!("{folder}/{path}"),
-    });
-    let styles = styles.map_or(Ok(None), |path| package.get(&path))?;
-    let numbered = styles.map_or(Ok(BTreeSet::new()), |bytes| numbered(&text(bytes)?))?;
+    let near = links(&package, &inside(folder, &format!("_rels/{file}.rels")))?;
+    let part = |kind: &str| -> Result<Option<String>, Error> {
+        let Some(link) = near.iter().find(|l| l.kind == kind && !l.outside) else {
+            return Ok(None);
+        };
+        package
+            .get(&inside(folder, &link.to))?
+            .map(text)
+            .transpose()
+    };
+    let outside = near.iter().filter(|l| l.kind == "hyperlink" && l.outside);
+    let outside =
+        outside.filter_map(|l| Some((l.id.clone(), Mark::parse(&format!("link:{}", l.to))?)));
+    let parts = Parts {
+        styles: part("styles")?.map_or(Ok(Styles::default()), |xml| Styles::read(&xml))?,
+        lists: part("numbering")?.map_or(Ok(Lists::default()), |xml| Lists::read(&xml))?,
+        links: outside.collect(),
+    };
+    let foot = [
+        ("footnote", part("footnotes")?),
+        ("endnote", part("endnotes")?),
+    ];
 
     let reading = |accept| {
-        let mut reader = Reader {
-            accept,
-            numbered: &numbered,
-            lines: Vec::new(),
-            line: String::new(),
-            joined: false,
-            tracked: false,
-            found: Found::new(),
-        };
-        reader.blocks(body);
-        reader.close();
-        if reader.lines.is_empty() {
-            reader.lines.push(String::new());
+        let mut found = BTreeMap::new();
+        let mut tracked = false;
+        for (kind, xml) in &foot {
+            if let Some(xml) = xml {
+                tracked |= notes(xml, kind, &parts, accept, &mut found)?;
+            }
         }
-        reader
+        let mut reader = Reader::new(accept, &parts, &found);
+        reader.tracked = tracked;
+        reader.body(body);
+        reader.close();
+        if reader.blocks.is_empty() {
+            reader.end();
+        }
+        match reader.repeated > REPEATED {
+            true => Err(Error::TooLarge),
+            false => Ok((reader.blocks, reader.tracked, reader.found)),
+        }
     };
-    let accepted = reading(true);
-    let rejected = reading(false);
-    let mut found = accepted.found;
-    found.extend(&rejected.found);
-    let tracked = accepted.tracked || rejected.tracked;
+    let (blocks, one, mut found) = reading(true)?;
+    let (rejected, other, more) = reading(false)?;
+    found.extend(more);
+    let lines = |blocks: &[Block]| leaves(blocks).map(Block::bare).collect();
     Ok(Word {
-        lines: accepted.lines,
-        rejected: tracked.then_some(rejected.lines),
+        lines: lines(&blocks),
+        rejected: (one || other).then(|| lines(&rejected)),
+        blocks,
         found,
     })
 }

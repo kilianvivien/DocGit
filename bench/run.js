@@ -130,8 +130,9 @@ try {
   const appBytes = [
     "index.html",
     "style.css",
+    "editor.css",
     "app.js",
-    "worker.js",
+    "projects-worker.js",
     "docgit_core.wasm",
   ].reduce((total, name) => total + readFileSync("dist/" + name).length, 0);
   const downloadBytes =

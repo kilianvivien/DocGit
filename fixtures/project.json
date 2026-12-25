@@ -1,43 +1,43 @@
 [
   [
     {"do":"create","message":"First version","offset":120,"seed":"0000000000000000000000000000000000000000000000000000000000000001","text":"Accord\nPayment is due within 30 days.\nLes Parties se réunissent chaque année 🚢.\n","time":1790000060,"title":"Ferry — accord","who":"Présidente"},
-    {"branch":"main","branches":["main"],"history":[{"id":"5fde12e0255e0d31d6312da0be1262870a6b68f82688935cf5cd0bb811eaadc3","message":"First version","time":1790000060,"who":"Présidente"}],"readonly":false,"text":"Accord\nPayment is due within 30 days.\nLes Parties se réunissent chaque année 🚢.\n","title":"Ferry — accord","uncommitted":false,"undo":null}
+    {"branch":"main","branches":["main"],"changes":[],"doc":[{"id":"cf2b8a318dc082a9","kind":"paragraph","runs":[["Accord"]]},{"id":"cfb485aba2d5a0f6","kind":"paragraph","runs":[["Payment is due within 30 days."]]},{"id":"bd26e3b931254ef0","kind":"paragraph","runs":[["Les Parties se réunissent chaque année 🚢."]]},{"id":"294311734bd33db8","kind":"paragraph","runs":[]}],"history":[{"id":"5fde12e0255e0d31d6312da0be1262870a6b68f82688935cf5cd0bb811eaadc3","message":"First version","time":1790000060,"who":"Présidente"}],"readonly":false,"title":"Ferry — accord","uncommitted":false,"undo":null}
   ],
   [
     {"branch":"main","do":"branch","name":"counter-proposal","offset":120,"seed":"0000000000000000000000000000000000000000000000000000000000000002","time":1790000120,"who":"Présidente"},
-    {"branch":"counter-proposal","branches":["counter-proposal","main"],"history":[{"id":"5fde12e0255e0d31d6312da0be1262870a6b68f82688935cf5cd0bb811eaadc3","message":"First version","time":1790000060,"who":"Présidente"}],"readonly":false,"text":"Accord\nPayment is due within 30 days.\nLes Parties se réunissent chaque année 🚢.\n","title":"Ferry — accord","uncommitted":false,"undo":{"kind":"branch","name":"counter-proposal"}}
+    {"branch":"counter-proposal","branches":["counter-proposal","main"],"changes":[],"doc":[{"id":"cf2b8a318dc082a9","kind":"paragraph","runs":[["Accord"]]},{"id":"cfb485aba2d5a0f6","kind":"paragraph","runs":[["Payment is due within 30 days."]]},{"id":"bd26e3b931254ef0","kind":"paragraph","runs":[["Les Parties se réunissent chaque année 🚢."]]},{"id":"294311734bd33db8","kind":"paragraph","runs":[]}],"history":[{"id":"5fde12e0255e0d31d6312da0be1262870a6b68f82688935cf5cd0bb811eaadc3","message":"First version","time":1790000060,"who":"Présidente"}],"readonly":false,"title":"Ferry — accord","uncommitted":false,"undo":{"kind":"branch","name":"counter-proposal"}}
   ],
   [
-    {"branch":"counter-proposal","do":"save","offset":120,"seed":"0000000000000000000000000000000000000000000000000000000000000003","text":"Accord\nPayment is due within 45 days.\nLes Parties se réunissent chaque année 🚢.\n","time":1790000180,"who":"Présidente"},
-    {"uncommitted":true}
+    {"branch":"counter-proposal","do":"save","doc":["cf2b8a318dc082a9",{"id":"cfb485aba2d5a0f6","kind":"paragraph","runs":[["Payment is due within 45 days."]]},"bd26e3b931254ef0","294311734bd33db8"],"offset":120,"seed":"0000000000000000000000000000000000000000000000000000000000000003","time":1790000180,"who":"Présidente"},
+    {"changes":[{"id":"cfb485aba2d5a0f6","moved":false,"runs":[["same","Payment is due within "],["del","30"],["ins","45"],["same"," days."]]}],"uncommitted":true}
   ],
   [
     {"branch":"main","do":"state"},
-    {"branch":"main","branches":["counter-proposal","main"],"history":[{"id":"5fde12e0255e0d31d6312da0be1262870a6b68f82688935cf5cd0bb811eaadc3","message":"First version","time":1790000060,"who":"Présidente"}],"readonly":false,"text":"Accord\nPayment is due within 30 days.\nLes Parties se réunissent chaque année 🚢.\n","title":"Ferry — accord","uncommitted":false,"undo":{"kind":"branch","name":"counter-proposal"}}
+    {"branch":"main","branches":["counter-proposal","main"],"changes":[],"doc":[{"id":"cf2b8a318dc082a9","kind":"paragraph","runs":[["Accord"]]},{"id":"cfb485aba2d5a0f6","kind":"paragraph","runs":[["Payment is due within 30 days."]]},{"id":"bd26e3b931254ef0","kind":"paragraph","runs":[["Les Parties se réunissent chaque année 🚢."]]},{"id":"294311734bd33db8","kind":"paragraph","runs":[]}],"history":[{"id":"5fde12e0255e0d31d6312da0be1262870a6b68f82688935cf5cd0bb811eaadc3","message":"First version","time":1790000060,"who":"Présidente"}],"readonly":false,"title":"Ferry — accord","uncommitted":false,"undo":{"kind":"branch","name":"counter-proposal"}}
   ],
   [
     {"do":"open"},
-    {"branch":"main","branches":["counter-proposal","main"],"history":[{"id":"5fde12e0255e0d31d6312da0be1262870a6b68f82688935cf5cd0bb811eaadc3","message":"First version","time":1790000060,"who":"Présidente"}],"readonly":false,"text":"Accord\nPayment is due within 30 days.\nLes Parties se réunissent chaque année 🚢.\n","title":"Ferry — accord","uncommitted":false,"undo":{"kind":"branch","name":"counter-proposal"}}
+    {"branch":"main","branches":["counter-proposal","main"],"changes":[],"doc":[{"id":"cf2b8a318dc082a9","kind":"paragraph","runs":[["Accord"]]},{"id":"cfb485aba2d5a0f6","kind":"paragraph","runs":[["Payment is due within 30 days."]]},{"id":"bd26e3b931254ef0","kind":"paragraph","runs":[["Les Parties se réunissent chaque année 🚢."]]},{"id":"294311734bd33db8","kind":"paragraph","runs":[]}],"history":[{"id":"5fde12e0255e0d31d6312da0be1262870a6b68f82688935cf5cd0bb811eaadc3","message":"First version","time":1790000060,"who":"Présidente"}],"readonly":false,"title":"Ferry — accord","uncommitted":false,"undo":{"kind":"branch","name":"counter-proposal"}}
   ],
   [
     {"branch":"counter-proposal","do":"state"},
-    {"branch":"counter-proposal","branches":["counter-proposal","main"],"history":[{"id":"5fde12e0255e0d31d6312da0be1262870a6b68f82688935cf5cd0bb811eaadc3","message":"First version","time":1790000060,"who":"Présidente"}],"readonly":false,"text":"Accord\nPayment is due within 45 days.\nLes Parties se réunissent chaque année 🚢.\n","title":"Ferry — accord","uncommitted":true,"undo":{"kind":"branch","name":"counter-proposal"}}
+    {"branch":"counter-proposal","branches":["counter-proposal","main"],"changes":[{"id":"cfb485aba2d5a0f6","moved":false,"runs":[["same","Payment is due within "],["del","30"],["ins","45"],["same"," days."]]}],"doc":[{"id":"cf2b8a318dc082a9","kind":"paragraph","runs":[["Accord"]]},{"id":"cfb485aba2d5a0f6","kind":"paragraph","runs":[["Payment is due within 45 days."]]},{"id":"bd26e3b931254ef0","kind":"paragraph","runs":[["Les Parties se réunissent chaque année 🚢."]]},{"id":"294311734bd33db8","kind":"paragraph","runs":[]}],"history":[{"id":"5fde12e0255e0d31d6312da0be1262870a6b68f82688935cf5cd0bb811eaadc3","message":"First version","time":1790000060,"who":"Présidente"}],"readonly":false,"title":"Ferry — accord","uncommitted":true,"undo":{"kind":"branch","name":"counter-proposal"}}
   ],
   [
     {"branch":"counter-proposal","do":"prepare"},
-    {"changes":[{"moved":false,"runs":[["same","Payment is due within "],["del","30"],["ins","45"],["same"," days."]]}]}
+    {"changes":[{"id":"cfb485aba2d5a0f6","moved":false,"runs":[["same","Payment is due within "],["del","30"],["ins","45"],["same"," days."]]}]}
   ],
   [
     {"branch":"counter-proposal","do":"commit","message":"Longer deadline","offset":120,"seed":"0000000000000000000000000000000000000000000000000000000000000004","time":1790000240,"who":"Présidente"},
-    {"branch":"counter-proposal","branches":["counter-proposal","main"],"history":[{"id":"e327f6d6c7a0ec70a2adee01daab43a9b3319484f76d71d36fed5528239ba0c8","message":"Longer deadline","time":1790000240,"who":"Présidente"},{"id":"5fde12e0255e0d31d6312da0be1262870a6b68f82688935cf5cd0bb811eaadc3","message":"First version","time":1790000060,"who":"Présidente"}],"readonly":false,"text":"Accord\nPayment is due within 45 days.\nLes Parties se réunissent chaque année 🚢.\n","title":"Ferry — accord","uncommitted":false,"undo":{"kind":"commit","name":"counter-proposal"}}
+    {"branch":"counter-proposal","branches":["counter-proposal","main"],"changes":[],"doc":[{"id":"cf2b8a318dc082a9","kind":"paragraph","runs":[["Accord"]]},{"id":"cfb485aba2d5a0f6","kind":"paragraph","runs":[["Payment is due within 45 days."]]},{"id":"bd26e3b931254ef0","kind":"paragraph","runs":[["Les Parties se réunissent chaque année 🚢."]]},{"id":"294311734bd33db8","kind":"paragraph","runs":[]}],"history":[{"id":"e327f6d6c7a0ec70a2adee01daab43a9b3319484f76d71d36fed5528239ba0c8","message":"Longer deadline","time":1790000240,"who":"Présidente"},{"id":"5fde12e0255e0d31d6312da0be1262870a6b68f82688935cf5cd0bb811eaadc3","message":"First version","time":1790000060,"who":"Présidente"}],"readonly":false,"title":"Ferry — accord","uncommitted":false,"undo":{"kind":"commit","name":"counter-proposal"}}
   ],
   [
     {"branch":"counter-proposal","do":"prepare"},
     {"error":"nothing"}
   ],
   [
-    {"branch":"counter-proposal","do":"save","offset":120,"seed":"0000000000000000000000000000000000000000000000000000000000000005","text":"Accord\nPayment is due within 60 days.\nLes Parties se réunissent chaque année 🚢.\nNew line","time":1790000300,"who":"Présidente"},
-    {"uncommitted":true}
+    {"branch":"counter-proposal","do":"save","doc":["cf2b8a318dc082a9",{"id":"cfb485aba2d5a0f6","kind":"paragraph","runs":[["Payment is due within 60 days."]]},"bd26e3b931254ef0",{"id":"294311734bd33db8","kind":"paragraph","runs":[["New line"]]}],"offset":120,"seed":"0000000000000000000000000000000000000000000000000000000000000005","time":1790000300,"who":"Présidente"},
+    {"changes":[{"id":"cfb485aba2d5a0f6","moved":false,"runs":[["same","Payment is due within "],["del","45"],["ins","60"],["same"," days."]]},{"id":"294311734bd33db8","moved":false,"runs":[["ins","New line"]]}],"uncommitted":true}
   ],
   [
     {"do":"map"},
@@ -45,15 +45,15 @@
   ],
   [
     {"do":"compare","from":{"commit":"5fde12e0255e0d31d6312da0be1262870a6b68f82688935cf5cd0bb811eaadc3"},"to":{"commit":"e327f6d6c7a0ec70a2adee01daab43a9b3319484f76d71d36fed5528239ba0c8"}},
-    {"changes":[{"moved":false,"runs":[["same","Payment is due within "],["del","30"],["ins","45"],["same"," days."]]}]}
+    {"changes":[{"id":"cfb485aba2d5a0f6","moved":false,"runs":[["same","Payment is due within "],["del","30"],["ins","45"],["same"," days."]]}]}
   ],
   [
     {"do":"compare","from":{"commit":"e327f6d6c7a0ec70a2adee01daab43a9b3319484f76d71d36fed5528239ba0c8"},"to":{"commit":"5fde12e0255e0d31d6312da0be1262870a6b68f82688935cf5cd0bb811eaadc3"}},
-    {"changes":[{"moved":false,"runs":[["same","Payment is due within "],["del","45"],["ins","30"],["same"," days."]]}]}
+    {"changes":[{"id":"cfb485aba2d5a0f6","moved":false,"runs":[["same","Payment is due within "],["del","45"],["ins","30"],["same"," days."]]}]}
   ],
   [
     {"do":"compare","from":{"commit":"5fde12e0255e0d31d6312da0be1262870a6b68f82688935cf5cd0bb811eaadc3"},"to":{"branch":"counter-proposal"}},
-    {"changes":[{"moved":false,"runs":[["same","Payment is due within "],["del","30"],["ins","60"],["same"," days."]]},{"moved":false,"runs":[["ins","New line"]]}]}
+    {"changes":[{"id":"cfb485aba2d5a0f6","moved":false,"runs":[["same","Payment is due within "],["del","30"],["ins","60"],["same"," days."]]},{"id":"294311734bd33db8","moved":false,"runs":[["ins","New line"]]}]}
   ],
   [
     {"do":"compare","from":{"branch":"main"},"to":{"commit":"5fde12e0255e0d31d6312da0be1262870a6b68f82688935cf5cd0bb811eaadc3"}},
@@ -61,7 +61,7 @@
   ],
   [
     {"do":"compare","from":null,"to":{"commit":"5fde12e0255e0d31d6312da0be1262870a6b68f82688935cf5cd0bb811eaadc3"}},
-    {"changes":[{"moved":false,"runs":[["ins","Accord"]]},{"moved":false,"runs":[["ins","Payment is due within 30 days."]]},{"moved":false,"runs":[["ins","Les Parties se réunissent chaque année 🚢."]]},{"moved":false,"runs":[["ins",""]]}]}
+    {"changes":[{"id":"cf2b8a318dc082a9","moved":false,"runs":[["ins","Accord"]]},{"id":"cfb485aba2d5a0f6","moved":false,"runs":[["ins","Payment is due within 30 days."]]},{"id":"bd26e3b931254ef0","moved":false,"runs":[["ins","Les Parties se réunissent chaque année 🚢."]]},{"id":"294311734bd33db8","moved":false,"runs":[["ins",""]]}]}
   ],
   [
     {"do":"compare","from":null,"to":{"branch":"nowhere"}},
@@ -69,39 +69,39 @@
   ],
   [
     {"branch":"counter-proposal","do":"delete","offset":120,"seed":"0000000000000000000000000000000000000000000000000000000000000006","time":1790000360,"who":"Présidente"},
-    {"branch":"main","branches":["main"],"history":[{"id":"5fde12e0255e0d31d6312da0be1262870a6b68f82688935cf5cd0bb811eaadc3","message":"First version","time":1790000060,"who":"Présidente"}],"readonly":false,"text":"Accord\nPayment is due within 30 days.\nLes Parties se réunissent chaque année 🚢.\n","title":"Ferry — accord","uncommitted":false,"undo":{"kind":"delete","name":"counter-proposal"}}
+    {"branch":"main","branches":["main"],"changes":[],"doc":[{"id":"cf2b8a318dc082a9","kind":"paragraph","runs":[["Accord"]]},{"id":"cfb485aba2d5a0f6","kind":"paragraph","runs":[["Payment is due within 30 days."]]},{"id":"bd26e3b931254ef0","kind":"paragraph","runs":[["Les Parties se réunissent chaque année 🚢."]]},{"id":"294311734bd33db8","kind":"paragraph","runs":[]}],"history":[{"id":"5fde12e0255e0d31d6312da0be1262870a6b68f82688935cf5cd0bb811eaadc3","message":"First version","time":1790000060,"who":"Présidente"}],"readonly":false,"title":"Ferry — accord","uncommitted":false,"undo":{"kind":"delete","name":"counter-proposal"}}
   ],
   [
     {"do":"undo","offset":120,"seed":"0000000000000000000000000000000000000000000000000000000000000007","time":1790000420,"who":"Présidente"},
-    {"branch":"main","branches":["counter-proposal","main"],"history":[{"id":"5fde12e0255e0d31d6312da0be1262870a6b68f82688935cf5cd0bb811eaadc3","message":"First version","time":1790000060,"who":"Présidente"}],"readonly":false,"text":"Accord\nPayment is due within 30 days.\nLes Parties se réunissent chaque année 🚢.\n","title":"Ferry — accord","uncommitted":false,"undo":{"kind":"commit","name":"counter-proposal"}}
+    {"branch":"main","branches":["counter-proposal","main"],"changes":[],"doc":[{"id":"cf2b8a318dc082a9","kind":"paragraph","runs":[["Accord"]]},{"id":"cfb485aba2d5a0f6","kind":"paragraph","runs":[["Payment is due within 30 days."]]},{"id":"bd26e3b931254ef0","kind":"paragraph","runs":[["Les Parties se réunissent chaque année 🚢."]]},{"id":"294311734bd33db8","kind":"paragraph","runs":[]}],"history":[{"id":"5fde12e0255e0d31d6312da0be1262870a6b68f82688935cf5cd0bb811eaadc3","message":"First version","time":1790000060,"who":"Présidente"}],"readonly":false,"title":"Ferry — accord","uncommitted":false,"undo":{"kind":"commit","name":"counter-proposal"}}
   ],
   [
     {"branch":"counter-proposal","do":"state"},
-    {"branch":"counter-proposal","branches":["counter-proposal","main"],"history":[{"id":"e327f6d6c7a0ec70a2adee01daab43a9b3319484f76d71d36fed5528239ba0c8","message":"Longer deadline","time":1790000240,"who":"Présidente"},{"id":"5fde12e0255e0d31d6312da0be1262870a6b68f82688935cf5cd0bb811eaadc3","message":"First version","time":1790000060,"who":"Présidente"}],"readonly":false,"text":"Accord\nPayment is due within 60 days.\nLes Parties se réunissent chaque année 🚢.\nNew line","title":"Ferry — accord","uncommitted":true,"undo":{"kind":"commit","name":"counter-proposal"}}
+    {"branch":"counter-proposal","branches":["counter-proposal","main"],"changes":[{"id":"cfb485aba2d5a0f6","moved":false,"runs":[["same","Payment is due within "],["del","45"],["ins","60"],["same"," days."]]},{"id":"294311734bd33db8","moved":false,"runs":[["ins","New line"]]}],"doc":[{"id":"cf2b8a318dc082a9","kind":"paragraph","runs":[["Accord"]]},{"id":"cfb485aba2d5a0f6","kind":"paragraph","runs":[["Payment is due within 60 days."]]},{"id":"bd26e3b931254ef0","kind":"paragraph","runs":[["Les Parties se réunissent chaque année 🚢."]]},{"id":"294311734bd33db8","kind":"paragraph","runs":[["New line"]]}],"history":[{"id":"e327f6d6c7a0ec70a2adee01daab43a9b3319484f76d71d36fed5528239ba0c8","message":"Longer deadline","time":1790000240,"who":"Présidente"},{"id":"5fde12e0255e0d31d6312da0be1262870a6b68f82688935cf5cd0bb811eaadc3","message":"First version","time":1790000060,"who":"Présidente"}],"readonly":false,"title":"Ferry — accord","uncommitted":true,"undo":{"kind":"commit","name":"counter-proposal"}}
   ],
   [
-    {"branch":"main","do":"save","offset":120,"seed":"0000000000000000000000000000000000000000000000000000000000000008","text":"\n","time":1790000480,"who":"Présidente"},
-    {"uncommitted":true}
+    {"branch":"main","do":"save","doc":["294311734bd33db8",{"id":"7998480c202f9181","kind":"paragraph","runs":[]}],"offset":120,"seed":"0000000000000000000000000000000000000000000000000000000000000008","time":1790000480,"who":"Présidente"},
+    {"changes":[{"id":"7998480c202f9181","moved":false,"runs":[["ins",""]]},{"id":"cf2b8a318dc082a9","moved":false,"runs":[["del","Accord"]]},{"id":"cfb485aba2d5a0f6","moved":false,"runs":[["del","Payment is due within 30 days."]]},{"id":"bd26e3b931254ef0","moved":false,"runs":[["del","Les Parties se réunissent chaque année 🚢."]]}],"uncommitted":true}
   ],
   [
     {"branch":"main","do":"prepare"},
-    {"changes":[{"moved":false,"runs":[["ins",""]]},{"moved":false,"runs":[["del","Accord"]]},{"moved":false,"runs":[["del","Payment is due within 30 days."]]},{"moved":false,"runs":[["del","Les Parties se réunissent chaque année 🚢."]]}]}
+    {"changes":[{"id":"7998480c202f9181","moved":false,"runs":[["ins",""]]},{"id":"cf2b8a318dc082a9","moved":false,"runs":[["del","Accord"]]},{"id":"cfb485aba2d5a0f6","moved":false,"runs":[["del","Payment is due within 30 days."]]},{"id":"bd26e3b931254ef0","moved":false,"runs":[["del","Les Parties se réunissent chaque année 🚢."]]}]}
   ],
   [
-    {"branch":"main","do":"save","offset":120,"seed":"0000000000000000000000000000000000000000000000000000000000000009","text":"Accord\nPayment is due within 30 days.\nLes Parties se réunissent chaque année 🚢.\n","time":1790000540,"who":"Présidente"},
-    {"uncommitted":false}
+    {"branch":"main","do":"save","doc":[{"id":"cf2b8a318dc082a9","kind":"paragraph","runs":[["Accord"]]},{"id":"cfb485aba2d5a0f6","kind":"paragraph","runs":[["Payment is due within 30 days."]]},{"id":"bd26e3b931254ef0","kind":"paragraph","runs":[["Les Parties se réunissent chaque année 🚢."]]},"294311734bd33db8"],"offset":120,"seed":"0000000000000000000000000000000000000000000000000000000000000009","time":1790000540,"who":"Présidente"},
+    {"changes":[],"uncommitted":false}
   ],
   [
     {"do":"undo","offset":120,"seed":"000000000000000000000000000000000000000000000000000000000000000a","time":1790000600,"who":"Présidente"},
-    {"branch":"main","branches":["counter-proposal","main"],"history":[{"id":"5fde12e0255e0d31d6312da0be1262870a6b68f82688935cf5cd0bb811eaadc3","message":"First version","time":1790000060,"who":"Présidente"}],"readonly":false,"text":"Accord\nPayment is due within 30 days.\nLes Parties se réunissent chaque année 🚢.\n","title":"Ferry — accord","uncommitted":false,"undo":{"kind":"branch","name":"counter-proposal"}}
+    {"branch":"main","branches":["counter-proposal","main"],"changes":[],"doc":[{"id":"cf2b8a318dc082a9","kind":"paragraph","runs":[["Accord"]]},{"id":"cfb485aba2d5a0f6","kind":"paragraph","runs":[["Payment is due within 30 days."]]},{"id":"bd26e3b931254ef0","kind":"paragraph","runs":[["Les Parties se réunissent chaque année 🚢."]]},{"id":"294311734bd33db8","kind":"paragraph","runs":[]}],"history":[{"id":"5fde12e0255e0d31d6312da0be1262870a6b68f82688935cf5cd0bb811eaadc3","message":"First version","time":1790000060,"who":"Présidente"}],"readonly":false,"title":"Ferry — accord","uncommitted":false,"undo":{"kind":"branch","name":"counter-proposal"}}
   ],
   [
     {"branch":"counter-proposal","do":"state"},
-    {"branch":"counter-proposal","branches":["counter-proposal","main"],"history":[{"id":"5fde12e0255e0d31d6312da0be1262870a6b68f82688935cf5cd0bb811eaadc3","message":"First version","time":1790000060,"who":"Présidente"}],"readonly":false,"text":"Accord\nPayment is due within 60 days.\nLes Parties se réunissent chaque année 🚢.\nNew line","title":"Ferry — accord","uncommitted":true,"undo":{"kind":"branch","name":"counter-proposal"}}
+    {"branch":"counter-proposal","branches":["counter-proposal","main"],"changes":[{"id":"cfb485aba2d5a0f6","moved":false,"runs":[["same","Payment is due within "],["del","30"],["ins","60"],["same"," days."]]},{"id":"294311734bd33db8","moved":false,"runs":[["ins","New line"]]}],"doc":[{"id":"cf2b8a318dc082a9","kind":"paragraph","runs":[["Accord"]]},{"id":"cfb485aba2d5a0f6","kind":"paragraph","runs":[["Payment is due within 60 days."]]},{"id":"bd26e3b931254ef0","kind":"paragraph","runs":[["Les Parties se réunissent chaque année 🚢."]]},{"id":"294311734bd33db8","kind":"paragraph","runs":[["New line"]]}],"history":[{"id":"5fde12e0255e0d31d6312da0be1262870a6b68f82688935cf5cd0bb811eaadc3","message":"First version","time":1790000060,"who":"Présidente"}],"readonly":false,"title":"Ferry — accord","uncommitted":true,"undo":{"kind":"branch","name":"counter-proposal"}}
   ],
   [
     {"do":"undo","offset":120,"seed":"000000000000000000000000000000000000000000000000000000000000000b","time":1790000660,"who":"Présidente"},
-    {"branch":"main","branches":["main"],"history":[{"id":"5fde12e0255e0d31d6312da0be1262870a6b68f82688935cf5cd0bb811eaadc3","message":"First version","time":1790000060,"who":"Présidente"}],"readonly":false,"text":"Accord\nPayment is due within 30 days.\nLes Parties se réunissent chaque année 🚢.\n","title":"Ferry — accord","uncommitted":false,"undo":null}
+    {"branch":"main","branches":["main"],"changes":[],"doc":[{"id":"cf2b8a318dc082a9","kind":"paragraph","runs":[["Accord"]]},{"id":"cfb485aba2d5a0f6","kind":"paragraph","runs":[["Payment is due within 30 days."]]},{"id":"bd26e3b931254ef0","kind":"paragraph","runs":[["Les Parties se réunissent chaque année 🚢."]]},{"id":"294311734bd33db8","kind":"paragraph","runs":[]}],"history":[{"id":"5fde12e0255e0d31d6312da0be1262870a6b68f82688935cf5cd0bb811eaadc3","message":"First version","time":1790000060,"who":"Présidente"}],"readonly":false,"title":"Ferry — accord","uncommitted":false,"undo":null}
   ],
   [
     {"do":"undo","offset":120,"seed":"000000000000000000000000000000000000000000000000000000000000000c","time":1790000720,"who":"Présidente"},
@@ -109,15 +109,15 @@
   ],
   [
     {"branch":"main","do":"branch","name":"talks","offset":120,"seed":"0000000000000000000000000000000000000000000000000000000000000021","time":1790000840,"who":"Présidente"},
-    {"branch":"talks","branches":["main","talks"],"history":[{"id":"5fde12e0255e0d31d6312da0be1262870a6b68f82688935cf5cd0bb811eaadc3","message":"First version","time":1790000060,"who":"Présidente"}],"readonly":false,"text":"Accord\nPayment is due within 30 days.\nLes Parties se réunissent chaque année 🚢.\n","title":"Ferry — accord","uncommitted":false,"undo":{"kind":"branch","name":"talks"}}
+    {"branch":"talks","branches":["main","talks"],"changes":[],"doc":[{"id":"cf2b8a318dc082a9","kind":"paragraph","runs":[["Accord"]]},{"id":"cfb485aba2d5a0f6","kind":"paragraph","runs":[["Payment is due within 30 days."]]},{"id":"bd26e3b931254ef0","kind":"paragraph","runs":[["Les Parties se réunissent chaque année 🚢."]]},{"id":"294311734bd33db8","kind":"paragraph","runs":[]}],"history":[{"id":"5fde12e0255e0d31d6312da0be1262870a6b68f82688935cf5cd0bb811eaadc3","message":"First version","time":1790000060,"who":"Présidente"}],"readonly":false,"title":"Ferry — accord","uncommitted":false,"undo":{"kind":"branch","name":"talks"}}
   ],
   [
-    {"branch":"talks","do":"save","offset":120,"seed":"0000000000000000000000000000000000000000000000000000000000000022","text":"Accord\nPayment is due within 90 days.\n","time":1790000900,"who":"Présidente"},
-    {"uncommitted":true}
+    {"branch":"talks","do":"save","doc":["cf2b8a318dc082a9",{"id":"cfb485aba2d5a0f6","kind":"paragraph","runs":[["Payment is due within 90 days."]]},"294311734bd33db8"],"offset":120,"seed":"0000000000000000000000000000000000000000000000000000000000000022","time":1790000900,"who":"Présidente"},
+    {"changes":[{"id":"cfb485aba2d5a0f6","moved":false,"runs":[["same","Payment is due within "],["del","30"],["ins","90"],["same"," days."]]},{"after":"cfb485aba2d5a0f6","id":"bd26e3b931254ef0","moved":false,"runs":[["del","Les Parties se réunissent chaque année 🚢."]]}],"uncommitted":true}
   ],
   [
     {"branch":"talks","do":"rename","name":"council","offset":120,"seed":"0000000000000000000000000000000000000000000000000000000000000023","time":1790000960,"who":"Présidente"},
-    {"branch":"council","branches":["council","main"],"history":[{"id":"5fde12e0255e0d31d6312da0be1262870a6b68f82688935cf5cd0bb811eaadc3","message":"First version","time":1790000060,"who":"Présidente"}],"readonly":false,"text":"Accord\nPayment is due within 90 days.\n","title":"Ferry — accord","uncommitted":true,"undo":{"kind":"rename","name":"talks"}}
+    {"branch":"council","branches":["council","main"],"changes":[{"id":"cfb485aba2d5a0f6","moved":false,"runs":[["same","Payment is due within "],["del","30"],["ins","90"],["same"," days."]]},{"after":"cfb485aba2d5a0f6","id":"bd26e3b931254ef0","moved":false,"runs":[["del","Les Parties se réunissent chaque année 🚢."]]}],"doc":[{"id":"cf2b8a318dc082a9","kind":"paragraph","runs":[["Accord"]]},{"id":"cfb485aba2d5a0f6","kind":"paragraph","runs":[["Payment is due within 90 days."]]},{"id":"294311734bd33db8","kind":"paragraph","runs":[]}],"history":[{"id":"5fde12e0255e0d31d6312da0be1262870a6b68f82688935cf5cd0bb811eaadc3","message":"First version","time":1790000060,"who":"Présidente"}],"readonly":false,"title":"Ferry — accord","uncommitted":true,"undo":{"kind":"rename","name":"talks"}}
   ],
   [
     {"branch":"council","do":"rename","name":"main","offset":120,"seed":"0000000000000000000000000000000000000000000000000000000000000024","time":1790001020,"who":"Présidente"},
@@ -125,19 +125,19 @@
   ],
   [
     {"branch":"council","do":"undo","offset":120,"seed":"0000000000000000000000000000000000000000000000000000000000000025","time":1790001080,"who":"Présidente"},
-    {"branch":"talks","branches":["main","talks"],"history":[{"id":"5fde12e0255e0d31d6312da0be1262870a6b68f82688935cf5cd0bb811eaadc3","message":"First version","time":1790000060,"who":"Présidente"}],"readonly":false,"text":"Accord\nPayment is due within 90 days.\n","title":"Ferry — accord","uncommitted":true,"undo":{"kind":"branch","name":"talks"}}
+    {"branch":"talks","branches":["main","talks"],"changes":[{"id":"cfb485aba2d5a0f6","moved":false,"runs":[["same","Payment is due within "],["del","30"],["ins","90"],["same"," days."]]},{"after":"cfb485aba2d5a0f6","id":"bd26e3b931254ef0","moved":false,"runs":[["del","Les Parties se réunissent chaque année 🚢."]]}],"doc":[{"id":"cf2b8a318dc082a9","kind":"paragraph","runs":[["Accord"]]},{"id":"cfb485aba2d5a0f6","kind":"paragraph","runs":[["Payment is due within 90 days."]]},{"id":"294311734bd33db8","kind":"paragraph","runs":[]}],"history":[{"id":"5fde12e0255e0d31d6312da0be1262870a6b68f82688935cf5cd0bb811eaadc3","message":"First version","time":1790000060,"who":"Présidente"}],"readonly":false,"title":"Ferry — accord","uncommitted":true,"undo":{"kind":"branch","name":"talks"}}
   ],
   [
     {"branch":"talks","do":"prepare"},
-    {"changes":[{"moved":false,"runs":[["same","Payment is due within "],["del","30"],["ins","90"],["same"," days."]]},{"moved":false,"runs":[["del","Les Parties se réunissent chaque année 🚢."]]}]}
+    {"changes":[{"id":"cfb485aba2d5a0f6","moved":false,"runs":[["same","Payment is due within "],["del","30"],["ins","90"],["same"," days."]]},{"after":"cfb485aba2d5a0f6","id":"bd26e3b931254ef0","moved":false,"runs":[["del","Les Parties se réunissent chaque année 🚢."]]}]}
   ],
   [
     {"branch":"talks","do":"commit","message":"Ninety days","offset":120,"seed":"0000000000000000000000000000000000000000000000000000000000000026","time":1790001140,"who":"Présidente"},
-    {"branch":"talks","branches":["main","talks"],"history":[{"id":"80ddcf844a732f566aad55e9819810af7b34af2548e5789497396d235ee5992a","message":"Ninety days","time":1790001140,"who":"Présidente"},{"id":"5fde12e0255e0d31d6312da0be1262870a6b68f82688935cf5cd0bb811eaadc3","message":"First version","time":1790000060,"who":"Présidente"}],"readonly":false,"text":"Accord\nPayment is due within 90 days.\n","title":"Ferry — accord","uncommitted":false,"undo":{"kind":"commit","name":"talks"}}
+    {"branch":"talks","branches":["main","talks"],"changes":[],"doc":[{"id":"cf2b8a318dc082a9","kind":"paragraph","runs":[["Accord"]]},{"id":"cfb485aba2d5a0f6","kind":"paragraph","runs":[["Payment is due within 90 days."]]},{"id":"294311734bd33db8","kind":"paragraph","runs":[]}],"history":[{"id":"80ddcf844a732f566aad55e9819810af7b34af2548e5789497396d235ee5992a","message":"Ninety days","time":1790001140,"who":"Présidente"},{"id":"5fde12e0255e0d31d6312da0be1262870a6b68f82688935cf5cd0bb811eaadc3","message":"First version","time":1790000060,"who":"Présidente"}],"readonly":false,"title":"Ferry — accord","uncommitted":false,"undo":{"kind":"commit","name":"talks"}}
   ],
   [
     {"branch":"talks","commit":"5fde12e0255e0d31d6312da0be1262870a6b68f82688935cf5cd0bb811eaadc3","do":"tag","name":"séance-1","offset":120,"seed":"0000000000000000000000000000000000000000000000000000000000000027","time":1790001200,"who":"Présidente"},
-    {"branch":"talks","branches":["main","talks"],"history":[{"id":"80ddcf844a732f566aad55e9819810af7b34af2548e5789497396d235ee5992a","message":"Ninety days","time":1790001140,"who":"Présidente"},{"id":"5fde12e0255e0d31d6312da0be1262870a6b68f82688935cf5cd0bb811eaadc3","message":"First version","time":1790000060,"who":"Présidente"}],"readonly":false,"text":"Accord\nPayment is due within 90 days.\n","title":"Ferry — accord","uncommitted":false,"undo":{"kind":"tag","name":"séance-1"}}
+    {"branch":"talks","branches":["main","talks"],"changes":[],"doc":[{"id":"cf2b8a318dc082a9","kind":"paragraph","runs":[["Accord"]]},{"id":"cfb485aba2d5a0f6","kind":"paragraph","runs":[["Payment is due within 90 days."]]},{"id":"294311734bd33db8","kind":"paragraph","runs":[]}],"history":[{"id":"80ddcf844a732f566aad55e9819810af7b34af2548e5789497396d235ee5992a","message":"Ninety days","time":1790001140,"who":"Présidente"},{"id":"5fde12e0255e0d31d6312da0be1262870a6b68f82688935cf5cd0bb811eaadc3","message":"First version","time":1790000060,"who":"Présidente"}],"readonly":false,"title":"Ferry — accord","uncommitted":false,"undo":{"kind":"tag","name":"séance-1"}}
   ],
   [
     {"branch":"talks","commit":"5fde12e0255e0d31d6312da0be1262870a6b68f82688935cf5cd0bb811eaadc3","do":"tag","name":"séance-1","offset":120,"seed":"0000000000000000000000000000000000000000000000000000000000000028","time":1790001260,"who":"Présidente"},
@@ -149,35 +149,35 @@
   ],
   [
     {"branch":"talks","do":"untag","name":"séance-1","offset":120,"seed":"0000000000000000000000000000000000000000000000000000000000000029","time":1790001320,"who":"Présidente"},
-    {"branch":"talks","branches":["main","talks"],"history":[{"id":"80ddcf844a732f566aad55e9819810af7b34af2548e5789497396d235ee5992a","message":"Ninety days","time":1790001140,"who":"Présidente"},{"id":"5fde12e0255e0d31d6312da0be1262870a6b68f82688935cf5cd0bb811eaadc3","message":"First version","time":1790000060,"who":"Présidente"}],"readonly":false,"text":"Accord\nPayment is due within 90 days.\n","title":"Ferry — accord","uncommitted":false,"undo":{"kind":"untag","name":"séance-1"}}
+    {"branch":"talks","branches":["main","talks"],"changes":[],"doc":[{"id":"cf2b8a318dc082a9","kind":"paragraph","runs":[["Accord"]]},{"id":"cfb485aba2d5a0f6","kind":"paragraph","runs":[["Payment is due within 90 days."]]},{"id":"294311734bd33db8","kind":"paragraph","runs":[]}],"history":[{"id":"80ddcf844a732f566aad55e9819810af7b34af2548e5789497396d235ee5992a","message":"Ninety days","time":1790001140,"who":"Présidente"},{"id":"5fde12e0255e0d31d6312da0be1262870a6b68f82688935cf5cd0bb811eaadc3","message":"First version","time":1790000060,"who":"Présidente"}],"readonly":false,"title":"Ferry — accord","uncommitted":false,"undo":{"kind":"untag","name":"séance-1"}}
   ],
   [
     {"branch":"talks","do":"undo","offset":120,"seed":"000000000000000000000000000000000000000000000000000000000000002a","time":1790001380,"who":"Présidente"},
-    {"branch":"talks","branches":["main","talks"],"history":[{"id":"80ddcf844a732f566aad55e9819810af7b34af2548e5789497396d235ee5992a","message":"Ninety days","time":1790001140,"who":"Présidente"},{"id":"5fde12e0255e0d31d6312da0be1262870a6b68f82688935cf5cd0bb811eaadc3","message":"First version","time":1790000060,"who":"Présidente"}],"readonly":false,"text":"Accord\nPayment is due within 90 days.\n","title":"Ferry — accord","uncommitted":false,"undo":{"kind":"tag","name":"séance-1"}}
+    {"branch":"talks","branches":["main","talks"],"changes":[],"doc":[{"id":"cf2b8a318dc082a9","kind":"paragraph","runs":[["Accord"]]},{"id":"cfb485aba2d5a0f6","kind":"paragraph","runs":[["Payment is due within 90 days."]]},{"id":"294311734bd33db8","kind":"paragraph","runs":[]}],"history":[{"id":"80ddcf844a732f566aad55e9819810af7b34af2548e5789497396d235ee5992a","message":"Ninety days","time":1790001140,"who":"Présidente"},{"id":"5fde12e0255e0d31d6312da0be1262870a6b68f82688935cf5cd0bb811eaadc3","message":"First version","time":1790000060,"who":"Présidente"}],"readonly":false,"title":"Ferry — accord","uncommitted":false,"undo":{"kind":"tag","name":"séance-1"}}
   ],
   [
-    {"branch":"talks","do":"save","offset":120,"seed":"000000000000000000000000000000000000000000000000000000000000002b","text":"Typed","time":1790001440,"who":"Présidente"},
-    {"uncommitted":true}
+    {"branch":"talks","do":"save","doc":[{"id":"cbbd33a04f4000b7","kind":"paragraph","runs":[["Typed"]]}],"offset":120,"seed":"000000000000000000000000000000000000000000000000000000000000002b","time":1790001440,"who":"Présidente"},
+    {"changes":[{"id":"cbbd33a04f4000b7","moved":false,"runs":[["ins","Typed"]]},{"id":"cf2b8a318dc082a9","moved":false,"runs":[["del","Accord"]]},{"id":"cfb485aba2d5a0f6","moved":false,"runs":[["del","Payment is due within 90 days."]]},{"id":"294311734bd33db8","moved":false,"runs":[["del",""]]}],"uncommitted":true}
   ],
   [
     {"branch":"talks","commit":"5fde12e0255e0d31d6312da0be1262870a6b68f82688935cf5cd0bb811eaadc3","do":"restore","offset":120,"seed":"000000000000000000000000000000000000000000000000000000000000002c","time":1790001500,"who":"Présidente"},
     {"error":"uncommitted"}
   ],
   [
-    {"branch":"talks","do":"save","offset":120,"seed":"000000000000000000000000000000000000000000000000000000000000002d","text":"Accord\nPayment is due within 90 days.\n","time":1790001560,"who":"Présidente"},
-    {"uncommitted":false}
+    {"branch":"talks","do":"save","doc":[{"id":"cf2b8a318dc082a9","kind":"paragraph","runs":[["Accord"]]},{"id":"cfb485aba2d5a0f6","kind":"paragraph","runs":[["Payment is due within 90 days."]]},{"id":"294311734bd33db8","kind":"paragraph","runs":[]}],"offset":120,"seed":"000000000000000000000000000000000000000000000000000000000000002d","time":1790001560,"who":"Présidente"},
+    {"changes":[],"uncommitted":false}
   ],
   [
     {"branch":"talks","commit":"5fde12e0255e0d31d6312da0be1262870a6b68f82688935cf5cd0bb811eaadc3","do":"restore","offset":120,"seed":"000000000000000000000000000000000000000000000000000000000000002e","time":1790001620,"who":"Présidente"},
-    {"branch":"talks","branches":["main","talks"],"history":[{"id":"1e68417a0c0b8a0fa57964469a9bae2b0fb2037ba981c29e433ceeb14498d523","message":"Restore 5fde12e0255e0d31d6312da0be1262870a6b68f82688935cf5cd0bb811eaadc3\n\nDocGit-Kind: restore","time":1790001620,"who":"Présidente"},{"id":"80ddcf844a732f566aad55e9819810af7b34af2548e5789497396d235ee5992a","message":"Ninety days","time":1790001140,"who":"Présidente"},{"id":"5fde12e0255e0d31d6312da0be1262870a6b68f82688935cf5cd0bb811eaadc3","message":"First version","time":1790000060,"who":"Présidente"}],"readonly":false,"text":"Accord\nPayment is due within 30 days.\nLes Parties se réunissent chaque année 🚢.\n","title":"Ferry — accord","uncommitted":false,"undo":{"kind":"restore","name":"talks"}}
+    {"branch":"talks","branches":["main","talks"],"changes":[],"doc":[{"id":"cf2b8a318dc082a9","kind":"paragraph","runs":[["Accord"]]},{"id":"cfb485aba2d5a0f6","kind":"paragraph","runs":[["Payment is due within 30 days."]]},{"id":"bd26e3b931254ef0","kind":"paragraph","runs":[["Les Parties se réunissent chaque année 🚢."]]},{"id":"294311734bd33db8","kind":"paragraph","runs":[]}],"history":[{"id":"1e68417a0c0b8a0fa57964469a9bae2b0fb2037ba981c29e433ceeb14498d523","message":"Restore 5fde12e0255e0d31d6312da0be1262870a6b68f82688935cf5cd0bb811eaadc3\n\nDocGit-Kind: restore","time":1790001620,"who":"Présidente"},{"id":"80ddcf844a732f566aad55e9819810af7b34af2548e5789497396d235ee5992a","message":"Ninety days","time":1790001140,"who":"Présidente"},{"id":"5fde12e0255e0d31d6312da0be1262870a6b68f82688935cf5cd0bb811eaadc3","message":"First version","time":1790000060,"who":"Présidente"}],"readonly":false,"title":"Ferry — accord","uncommitted":false,"undo":{"kind":"restore","name":"talks"}}
   ],
   [
     {"branch":"talks","do":"undo","offset":120,"seed":"000000000000000000000000000000000000000000000000000000000000002f","time":1790001680,"who":"Présidente"},
-    {"branch":"talks","branches":["main","talks"],"history":[{"id":"80ddcf844a732f566aad55e9819810af7b34af2548e5789497396d235ee5992a","message":"Ninety days","time":1790001140,"who":"Présidente"},{"id":"5fde12e0255e0d31d6312da0be1262870a6b68f82688935cf5cd0bb811eaadc3","message":"First version","time":1790000060,"who":"Présidente"}],"readonly":false,"text":"Accord\nPayment is due within 90 days.\n","title":"Ferry — accord","uncommitted":false,"undo":{"kind":"tag","name":"séance-1"}}
+    {"branch":"talks","branches":["main","talks"],"changes":[],"doc":[{"id":"cf2b8a318dc082a9","kind":"paragraph","runs":[["Accord"]]},{"id":"cfb485aba2d5a0f6","kind":"paragraph","runs":[["Payment is due within 90 days."]]},{"id":"294311734bd33db8","kind":"paragraph","runs":[]}],"history":[{"id":"80ddcf844a732f566aad55e9819810af7b34af2548e5789497396d235ee5992a","message":"Ninety days","time":1790001140,"who":"Présidente"},{"id":"5fde12e0255e0d31d6312da0be1262870a6b68f82688935cf5cd0bb811eaadc3","message":"First version","time":1790000060,"who":"Présidente"}],"readonly":false,"title":"Ferry — accord","uncommitted":false,"undo":{"kind":"tag","name":"séance-1"}}
   ],
   [
     {"do":"open"},
-    {"branch":"main","branches":["main","talks"],"history":[{"id":"5fde12e0255e0d31d6312da0be1262870a6b68f82688935cf5cd0bb811eaadc3","message":"First version","time":1790000060,"who":"Présidente"}],"readonly":false,"text":"Accord\nPayment is due within 30 days.\nLes Parties se réunissent chaque année 🚢.\n","title":"Ferry — accord","uncommitted":false,"undo":{"kind":"tag","name":"séance-1"}}
+    {"branch":"main","branches":["main","talks"],"changes":[],"doc":[{"id":"cf2b8a318dc082a9","kind":"paragraph","runs":[["Accord"]]},{"id":"cfb485aba2d5a0f6","kind":"paragraph","runs":[["Payment is due within 30 days."]]},{"id":"bd26e3b931254ef0","kind":"paragraph","runs":[["Les Parties se réunissent chaque année 🚢."]]},{"id":"294311734bd33db8","kind":"paragraph","runs":[]}],"history":[{"id":"5fde12e0255e0d31d6312da0be1262870a6b68f82688935cf5cd0bb811eaadc3","message":"First version","time":1790000060,"who":"Présidente"}],"readonly":false,"title":"Ferry — accord","uncommitted":false,"undo":{"kind":"tag","name":"séance-1"}}
   ],
   [
     {"do":"verify"},

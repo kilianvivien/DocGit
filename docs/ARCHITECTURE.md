@@ -1,6 +1,6 @@
 # DocGit architecture
 
-**Status:** technical decisions for the web prototype and the Mac app, 25 December 2026. The [history store](DEVELOPMENT.md#history-store), its browser storage, the history map, block matching and the [import of returned Word documents](DEVELOPMENT.md#word-documents) exist as a first version. The rest is not built.
+**Status:** technical decisions for the web prototype and the Mac app, 25 December 2026. The [history store](DEVELOPMENT.md#history-store), its browser storage, the history map, block matching, the [structured editor](DEVELOPMENT.md#the-editor) and the [import of returned Word documents](DEVELOPMENT.md#word-documents) exist as a first version. The rest is not built.
 The [PRD](PRD.md) says what DocGit does. This document says how. The [implementation plan](IMPLEMENTATION_PLAN.md) says in what order.
 
 Each choice below is made, not listed as an option. [Section 11](#11-what-is-proven-and-what-is-not) separates what has been tested from what a prototype must still prove.
@@ -60,7 +60,7 @@ cache     (key TEXT PRIMARY KEY, value BLOB)                          -- can alw
 ```
 docgit.json               format version, language, title
 outline                   section IDs, in order
-sections/<id>             heading, level, block IDs in order
+sections/<id>             heading, level, block IDs in order. Its ID is that of its heading
 blocks/<xx>/<id>          one block. xx is the first two characters of its ID
 points/<id>.<facet>/      point.json, base, alt/<source>
 decisions/<id>.<facet>    state, source, words, who, when, reason
@@ -70,7 +70,7 @@ assets/<hash>             images
 import/                   on an import commit only: record.json and the original file
 ```
 
-**A block** is UTF-8 text: a JSON line with its kind, style and properties, then its content with inline marks. Keys are sorted, line ends are LF, and the user’s characters are kept exactly, without Unicode normalization. The same block always gives the same hash.
+**A block** is UTF-8 text: a JSON line with its kind, style and properties, then its text. Marks are ranges in the JSON line, counted in characters: `"marks":[[8,16,"strong"]]`. So are the IDs of its footnotes and, for a table, of its cells, which are blocks too. A footnote holds its place in the text with U+FFFC, and a line break is U+2028. Keys are sorted, line ends are LF, and the user’s characters are kept exactly, without Unicode normalization. The same block always gives the same hash.
 
 **Moving an article** rewrites `outline` and nothing else. The article’s own files do not change, so an ordinary Git client shows one moved line and not a rewritten article.
 
@@ -223,6 +223,8 @@ Formatting is compared apart from words. Results are cached by the pair of block
 
 ProseMirror holds the text being typed. Every block node carries its ID. The page uses `content-visibility: auto` on top-level blocks: laying out all 6,000 blocks on each key press takes more than twice the typing budget.
 
+- **Marks on the page.** ProseMirror looks through every mark for each block. With thousands of both, that alone exceeds the budget, so the editor finds the marks of a block by its place.
+- **Changes since the last commit** come from the core with every save, so nothing has to be turned on. The page marks the blocks and, when asked, the words.
 - **IDs.** When a paragraph is split, the first part keeps the ID and the second gets a new one. When two are joined, the first ID stays. Pasted blocks always get new IDs. A plugin checks after every edit that no ID is missing or used twice.
 - **Open points** appear in the text as units that cannot be edited letter by letter. They change through a choice or a new wording.
 - **Saving.** Changed blocks go to the core in batches, are converted by one pure function, and are written to `working`. This happens within two seconds of a pause, and at least every ten seconds while typing.
@@ -274,7 +276,7 @@ The [experiments](experiments) can be rerun following the [development guide](DE
 | Block matching on real texts, in English and French | **Partly.** [Five published revisions](DEVELOPMENT.md#matching-published-agreements) gave no wrong match without a flag, but heavy rewrites need more than 5% of blocks reviewed. Near-twins can still mislead. The highest remaining risk |
 | Word and Writer keep text stable through a save | **Partly.** Writer preserved the checked text in 20 synthetic DOCX files and five edited copies. Word remains untested |
 | Rust and SQLite in a browser worker, size and speed | **Partly.** [Storage benchmark](DEVELOPMENT.md#browser-storage-benchmark) passed the initial budgets in Chromium and Firefox on Linux. Safari remains untested |
-| ProseMirror with 6,000 blocks and accents | **Partly.** [44 ms at the 95th percentile](DEVELOPMENT.md#typing-benchmark) in Chromium, only when distant blocks are not laid out. Other browsers and real input methods remain untested |
+| ProseMirror with 6,000 blocks and accents | **Partly.** [48 ms at the 95th percentile](DEVELOPMENT.md#typing-benchmark) in the app in Chromium, only when distant blocks are not laid out. Other browsers and real input methods remain untested |
 | A text can be removed for good | **Tested** on a [model](DEVELOPMENT.md#permanent-removal-experiment): 40 random projects, raw file searched. Not yet on the real store |
 
 A failure in a row marked “Partly” changes the plan. [Phase 00](IMPLEMENTATION_PLAN.md#phase-00-prove-the-remaining-risks) names the test and the fallback for each.

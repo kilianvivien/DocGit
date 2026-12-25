@@ -1,0 +1,1345 @@
+// The writing surface. Every block has an ID of its own, which stays with it when it is edited,
+// split, joined or moved. ProseMirror holds the text being typed. The core gets changed blocks.
+import {
+  baseKeymap,
+  chainCommands,
+  deleteSelection,
+  joinBackward,
+  joinForward,
+  selectNodeBackward,
+  selectNodeForward,
+  splitBlock,
+  toggleMark,
+} from "prosemirror-commands";
+import { history, redo, undo } from "prosemirror-history";
+import { keymap } from "prosemirror-keymap";
+import {
+  Fragment,
+  type Mark,
+  type MarkSpec,
+  Node,
+  type NodeSpec,
+  Schema,
+  Slice,
+} from "prosemirror-model";
+import {
+  type Command,
+  EditorState,
+  Plugin,
+  PluginKey,
+  Selection,
+  TextSelection,
+  type Transaction,
+} from "prosemirror-state";
+import {
+  addColumnAfter,
+  addRowAfter,
+  deleteColumn,
+  deleteRow,
+  deleteTable,
+  goToNextCell,
+  isInTable,
+  tableEditing,
+  tableNodes,
+  toggleHeaderRow,
+} from "prosemirror-tables";
+import { Decoration, DecorationSet, EditorView } from "prosemirror-view";
+
+/** Words with the names of their marks, or a footnote. */
+export type Run = [string, ...string[]] | { note: Block };
+export type Block = {
+  id: string;
+  kind: string;
+  level?: number;
+  numbered?: boolean;
+  ordered?: boolean;
+  header?: boolean;
+  runs?: Run[];
+  rows?: Block[][];
+};
+/** What the core says of a changed block. */
+export type Change = {
+  id: string;
+  moved: boolean;
+  runs: ["same" | "ins" | "del", string][];
+  style?: Omit<Block, "id">;
+  was?: Omit<Block, "id">;
+  count?: number;
+  inside?: boolean;
+  marks?: ["add" | "drop", string, string][];
+  size?: [[number, number], [number, number]];
+  /** For a block that is gone, the one it followed. */
+  after?: string;
+};
+
+/** A line break inside a block. */
+export const BREAK = "\u2028";
+/** The place of a footnote in the text that the core compares. */
+export const NOTE = "\ufffc";
+
+// ---- the document ----
+
+const named = (tag: string, rest: NodeSpec): NodeSpec => ({
+  ...rest,
+  attrs: { id: { default: null }, ...rest.attrs },
+  toDOM: (node) => [tag, { "data-id": node.attrs.id }, 0],
+});
+const tables = tableNodes({
+  tableGroup: "block",
+  cellContent: "cell",
+  cellAttributes: {},
+});
+const safe = (to: string) =>
+  /^(https?:\/\/|mailto:)[^\s\p{Cc}]+$/iu.test(to) && to.length < 2000;
+const listOf = (item: HTMLElement) => {
+  let level = 0;
+  for (let up = item.parentElement; up; up = up.parentElement)
+    if (/^[UO]L$/.test(up.tagName)) level++;
+  const own = Number(item.parentElement?.dataset.level);
+  return {
+    level: Math.min(own || level || 1, 4),
+    ordered: item.parentElement?.tagName === "OL",
+  };
+};
+const nodes: Record<string, NodeSpec> = {
+  doc: { content: "block+ notes?" },
+  paragraph: named("p", {
+    group: "block",
+    content: "inline*",
+    parseDOM: [{ tag: "p" }, { tag: "pre" }],
+  }),
+  heading: {
+    group: "block",
+    content: "inline*",
+    defining: true,
+    attrs: {
+      id: { default: null },
+      level: { default: 1 },
+      numbered: { default: false },
+    },
+    parseDOM: [1, 2, 3, 4, 5, 6].map((n) => ({
+      tag: "h" + n,
+      getAttrs: (dom: HTMLElement) => ({
+        // Inside the page, the title of the project comes first.
+        level: dom.dataset.id ? n - 1 : Math.min(n, 3),
+        numbered: "numbered" in dom.dataset,
+      }),
+    })),
+    toDOM: ({ attrs }) => [
+      "h" + (attrs.level + 1),
+      { "data-id": attrs.id, ...(attrs.numbered && { "data-numbered": "" }) },
+      0,
+    ],
+  },
+  item: {
+    group: "block",
+    content: "inline*",
+    attrs: {
+      id: { default: null },
+      level: { default: 1 },
+      ordered: { default: false },
+    },
+    parseDOM: [{ tag: "li", getAttrs: listOf }],
+    toDOM: ({ attrs }) => [
+      attrs.ordered ? "ol" : "ul",
+      { class: "item", "data-level": attrs.level, "data-id": attrs.id },
+      ["li", 0],
+    ],
+  },
+  quote: {
+    ...named("blockquote", { group: "block", content: "inline*" }),
+    parseDOM: [{ tag: "blockquote" }],
+  },
+  ...tables,
+  table: { ...tables.table, attrs: { id: { default: null } } },
+  cell: named("p", { content: "inline*" }),
+  notes: {
+    content: "note+",
+    isolating: true,
+    selectable: false,
+    parseDOM: [{ tag: "section.notes" }],
+    toDOM: () => ["section", { class: "notes", role: "doc-endnotes" }, 0],
+  },
+  note: {
+    content: "(text | break)*",
+    isolating: true,
+    selectable: false,
+    attrs: { id: { default: null } },
+    parseDOM: [
+      {
+        tag: "p.note",
+        priority: 60,
+        getAttrs: (dom) => ({ id: dom.dataset.id }),
+      },
+    ],
+    toDOM: (node) => [
+      "p",
+      { class: "note", "data-id": node.attrs.id, role: "doc-footnote" },
+      0,
+    ],
+  },
+  text: { group: "inline" },
+  ref: {
+    group: "inline",
+    inline: true,
+    atom: true,
+    marks: "",
+    attrs: { id: { default: null } },
+    leafText: () => NOTE,
+    parseDOM: [
+      { tag: "sup[data-ref]", getAttrs: (dom) => ({ id: dom.dataset.ref }) },
+    ],
+    toDOM: (node) => [
+      "sup",
+      { class: "ref", "data-ref": node.attrs.id, role: "doc-noteref" },
+    ],
+  },
+  break: {
+    group: "inline",
+    inline: true,
+    selectable: false,
+    leafText: () => BREAK,
+    parseDOM: [{ tag: "br" }],
+    toDOM: () => ["br"],
+  },
+};
+const mark = (tag: string, ...rules: any[]): MarkSpec => ({
+  parseDOM: [{ tag }, ...rules],
+  toDOM: () => [tag, 0],
+});
+const marks: Record<string, MarkSpec> = {
+  // Some pages use <b> for text that is not bold.
+  strong: {
+    ...mark("strong"),
+    parseDOM: [
+      { tag: "strong" },
+      {
+        tag: "b",
+        getAttrs: (dom) =>
+          /^(normal|400)$/.test(dom.style.fontWeight) ? false : null,
+      },
+      {
+        style: "font-weight",
+        getAttrs: (value) =>
+          /^(bold(er)?|[6-9]\d\d)$/.test(value as string) && null,
+      },
+    ],
+  },
+  em: mark("em", { tag: "i" }, { style: "font-style=italic" }),
+  underline: mark("u", { style: "text-decoration=underline" }),
+  strike: mark("s", { tag: "del" }, { style: "text-decoration=line-through" }),
+  link: {
+    attrs: { to: {} },
+    inclusive: false,
+    parseDOM: [
+      {
+        tag: "a[href]",
+        getAttrs: (dom) => {
+          const to = dom.getAttribute("href")!;
+          return safe(to) && { to };
+        },
+      },
+    ],
+    toDOM: ({ attrs }) => [
+      "a",
+      { href: attrs.to, target: "_blank", rel: "noopener noreferrer" },
+      0,
+    ],
+  },
+};
+const schema = new Schema({ nodes, marks });
+const type = schema.nodes;
+
+const bytes = new Uint8Array(8);
+const fresh = () =>
+  [...crypto.getRandomValues(bytes)]
+    .map((n) => n.toString(16).padStart(2, "0"))
+    .join("");
+/** The core keeps one line for each block, so nothing else may end one. */
+const clean = (text: string) => text.replace(/[\n\r\0\ufffc\u2028]/g, " ");
+
+function inline(runs: Run[] = [], notes: Node[]): Node[] {
+  return runs.flatMap((run) => {
+    if (!Array.isArray(run)) {
+      const { id, runs } = run.note;
+      notes.push(type.note.create({ id }, inline(runs, notes)));
+      return type.ref.create({ id });
+    }
+    const [text, ...names] = run;
+    const with_ = names.map((name) =>
+      name.startsWith("link:")
+        ? schema.mark("link", { to: name.slice(5) })
+        : schema.mark(name),
+    );
+    return text
+      .split(BREAK)
+      .flatMap((part, i) => [
+        ...(i ? [type.break.create(null, null, with_)] : []),
+        ...(part ? [schema.text(part, with_)] : []),
+      ]);
+  });
+}
+function toDocument(blocks: Block[]): Node {
+  const notes: Node[] = [];
+  const all = blocks.map((block) => {
+    const { id, kind, runs, rows, level, numbered, ordered } = block;
+    if (rows)
+      return type.table.create(
+        { id },
+        rows.map((row) =>
+          type.table_row.create(
+            null,
+            row.map((cell) => {
+              const kind = cell.header ? type.table_header : type.table_cell;
+              const content = inline(cell.runs, notes);
+              return kind.create(null, type.cell.create(cell, content));
+            }),
+          ),
+        ),
+      );
+    const attrs = { id, level, numbered: !!numbered, ordered: !!ordered };
+    return type[kind].create(attrs, inline(runs, notes));
+  });
+  if (notes.length) all.push(type.notes.create(null, notes));
+  return type.doc.create(null, all);
+}
+
+const nameOf = (mark: Mark) =>
+  mark.type.name === "link" ? "link:" + mark.attrs.to : mark.type.name;
+function runsOf(node: Node, bodies: Map<string, Node>): Run[] {
+  const runs: Run[] = [];
+  let last = "";
+  node.forEach((child) => {
+    if (child.type === type.ref) {
+      const { id } = child.attrs;
+      const body = bodies.get(id);
+      const note = { id, kind: "note", runs: body ? runsOf(body, bodies) : [] };
+      runs.push({ note });
+      last = "";
+      return;
+    }
+    const text = child.isText ? clean(child.text!) : BREAK;
+    const names = child.marks.map(nameOf);
+    const key = "=" + names.join("\n");
+    if (key === last) (runs.at(-1) as string[])[0] += text;
+    else runs.push([text, ...names]);
+    last = key;
+  });
+  return runs;
+}
+const bodiesOf = (doc: Node) => {
+  const bodies = new Map<string, Node>();
+  if (doc.lastChild!.type === type.notes)
+    doc.lastChild!.forEach((note) => bodies.set(note.attrs.id, note));
+  return bodies;
+};
+function toBlock(node: Node, bodies: Map<string, Node>): Block {
+  const { id, level, numbered, ordered } = node.attrs;
+  if (node.type === type.table) {
+    const rows = node.children.map((row) =>
+      row.children.map((cell) => ({
+        id: cell.firstChild!.attrs.id,
+        kind: "cell",
+        ...(cell.type === type.table_header && { header: true }),
+        runs: runsOf(cell.firstChild!, bodies),
+      })),
+    );
+    return { id, kind: "table", rows };
+  }
+  return {
+    id,
+    kind: node.type.name,
+    ...(level && { level }),
+    ...(numbered && { numbered }),
+    ...(ordered && { ordered }),
+    runs: runsOf(node, bodies),
+  };
+}
+
+// ---- identities ----
+
+const hasRef = (() => {
+  const known = new WeakMap<Node, boolean>();
+  return (node: Node) => {
+    let found = known.get(node);
+    if (found === undefined) {
+      found = false;
+      node.descendants((n) => ((found ||= n.type === type.ref), !found));
+      known.set(node, found);
+    }
+    return found;
+  };
+})();
+
+/**
+ * Every block has one ID, and no two share it. The first holder keeps it, so a split keeps the ID
+ * on the first part. Each footnote has its text at the end, in the order of the references.
+ */
+const identities = () => {
+  // The last text of each footnote, for one that is cut and then pasted.
+  const known = new Map<string, Fragment>();
+  return new Plugin({
+    appendTransaction(transactions, _, state) {
+      if (!transactions.some((tr) => tr.docChanged)) return null;
+      const seen = new Set<string>();
+      const refs: string[] = [];
+      const { tr } = state;
+      const bodies = bodiesOf(state.doc);
+      for (const [id, body] of bodies) known.set(id, body.content);
+      state.doc.descendants((node, pos) => {
+        if (node.type === type.notes) return false;
+        if (node.type.spec.attrs && "id" in node.type.spec.attrs) {
+          let { id } = node.attrs;
+          if (!id || seen.has(id)) {
+            const text = known.get(id);
+            id = fresh();
+            if (text) known.set(id, text);
+            tr.setNodeAttribute(pos, "id", id);
+          }
+          seen.add(id);
+          if (node.type === type.ref) refs.push(id);
+        }
+        return !node.isTextblock || hasRef(node);
+      });
+      if ([...bodies.keys()].join() !== refs.join()) {
+        const notes = refs.map(
+          (id) => bodies.get(id) ?? type.note.create({ id }, known.get(id)),
+        );
+        const last = state.doc.lastChild!;
+        const end = state.doc.content.size;
+        const start = last.type === type.notes ? end - last.nodeSize : end;
+        const next = notes.length ? type.notes.create(null, notes) : [];
+        tr.replaceWith(start, end, next);
+      }
+      return tr.docChanged ? tr : null;
+    },
+    props: {
+      // Pasted blocks never keep the ID they were copied with, even if the original was cut.
+      transformPasted(slice) {
+        const strip = (fragment: Fragment): Fragment => {
+          const nodes: Node[] = [];
+          fragment.forEach((node) => {
+            if (node.type === type.notes || node.type === type.note) {
+              node.descendants((note) => {
+                if (note.type === type.note)
+                  known.set(note.attrs.id, note.content);
+              });
+              return;
+            }
+            if (node.isText) return void nodes.push(node);
+            const { attrs } = node;
+            // A pasted reference has to find its text again.
+            const id = node.type === type.ref ? attrs.id : null;
+            const again = "id" in attrs ? { ...attrs, id } : attrs;
+            nodes.push(
+              node.type.create(again, strip(node.content), node.marks),
+            );
+          });
+          return Fragment.from(nodes);
+        };
+        const content = strip(slice.content);
+        const cut = content.childCount < slice.content.childCount;
+        return new Slice(content, slice.openStart, cut ? 0 : slice.openEnd);
+      },
+      handlePaste(view, _, slice) {
+        const { $from } = view.state.selection;
+        if ($from.parent.type !== type.cell && $from.parent.type !== type.note)
+          return false;
+        // A cell and a footnote hold one text, so pasted blocks become lines of it.
+        const parts: Node[] = [];
+        slice.content.descendants((node) => {
+          if (!node.isTextblock && !node.isInline) return true;
+          if (node.isTextblock && parts.length) parts.push(type.break.create());
+          const inner = node.isTextblock ? node.children : [node];
+          const note = $from.parent.type === type.note;
+          parts.push(...inner.filter((n) => !note || n.type !== type.ref));
+          return false;
+        });
+        view.dispatch(
+          view.state.tr
+            .replaceSelection(new Slice(Fragment.from(parts), 0, 0))
+            .scrollIntoView(),
+        );
+        return true;
+      },
+    },
+  });
+};
+
+/** Make pasted pages fit: one text for each cell and item, and no pictures. */
+function tidy(html: string, lost: () => void) {
+  const page = new DOMParser().parseFromString(html, "text/html");
+  const pictures = page.querySelectorAll("img, svg, video, canvas");
+  if (pictures.length) lost();
+  for (const node of [
+    ...pictures,
+    ...page.querySelectorAll("style, script, title"),
+  ])
+    node.remove();
+  for (const cell of page.querySelectorAll("td, th")) {
+    cell.removeAttribute("colspan");
+    cell.removeAttribute("rowspan");
+  }
+  const flat = "td p, th p, td div, th div, td li, th li, li p, td h1, td h2";
+  for (const part of page.querySelectorAll(flat)) {
+    if (part.previousSibling && part.textContent)
+      part.before(page.createElement("br"));
+    part.replaceWith(...part.childNodes);
+  }
+  return page.body.innerHTML;
+}
+
+/**
+ * ProseMirror looks through all marks for each block, which is too slow with many of both. Here,
+ * marks stand on whole blocks or inside one, so the marks of a block are found by its place.
+ */
+function quick(set: DecorationSet) {
+  const { children } = set as unknown as {
+    children: (number | DecorationSet)[];
+  };
+  if (set === DecorationSet.empty || Object.hasOwn(set, "forChild")) return set;
+  const at = new Map<number, DecorationSet>();
+  for (let i = 0; i < children.length; i += 3)
+    at.set(children[i] as number, children[i + 2] as DecorationSet);
+  const forChild = (offset: number) => at.get(offset) ?? DecorationSet.empty;
+  return Object.assign(set, { forChild });
+}
+
+// ---- numbers ----
+
+/** Articles, numbered lists and footnotes count by themselves. */
+function numbersOf(doc: Node) {
+  const found: { pos: number; size: number; n: string; id: string }[] = [];
+  let articles = 0;
+  let notes = 0;
+  const lists = [0, 0, 0, 0];
+  const add = (node: Node, pos: number, n: number) =>
+    found.push({ pos, size: node.nodeSize, n: String(n), id: node.attrs.id });
+  doc.forEach((node, pos) => {
+    if (node.type === type.item) {
+      const { level, ordered } = node.attrs;
+      lists.fill(0, ordered ? level : level - 1);
+      if (ordered) add(node, pos, ++lists[level - 1]);
+    } else {
+      lists.fill(0);
+      if (node.attrs.numbered) add(node, pos, ++articles);
+      if (node.type === type.notes)
+        node.forEach((note, at, i) => add(note, pos + 1 + at, i + 1));
+    }
+    if (hasRef(node))
+      node.descendants((ref, at) => {
+        if (ref.type === type.ref) add(ref, pos + 1 + at, ++notes);
+      });
+  });
+  return found;
+}
+const numbers = new Plugin<{ key: string; set: DecorationSet }>({
+  state: {
+    init: (_, { doc }) => numbered(doc),
+    apply(tr, now) {
+      if (!tr.docChanged) return now;
+      const found = numbersOf(tr.doc);
+      // Most typing changes no number, and moving the old marks is quicker.
+      if (keyOf(tr.doc, found) !== now.key) return numbered(tr.doc, found);
+      const set = now.set.map(tr.mapping, tr.doc);
+      // A block that moved or changed style has lost its mark.
+      const whole =
+        set.find().length === found.length + Number(isBlank(tr.doc));
+      return whole ? { key: now.key, set } : numbered(tr.doc, found);
+    },
+  },
+  props: {
+    decorations(state) {
+      return quick(this.getState(state)!.set);
+    },
+  },
+});
+const isBlank = (doc: Node) =>
+  doc.childCount === 1 && doc.firstChild!.content.size === 0;
+const keyOf = (doc: Node, found: ReturnType<typeof numbersOf>) =>
+  isBlank(doc) + found.map(({ id, n }) => id + n).join();
+function numbered(doc: Node, found = numbersOf(doc)) {
+  const marks = found.map(({ pos, size, n }) => {
+    const label = doc.nodeAt(pos)!.type === type.ref && { "aria-label": n };
+    return Decoration.node(pos, pos + size, { "data-n": n, ...label });
+  });
+  if (isBlank(doc))
+    marks.push(Decoration.node(0, doc.content.size, { class: "blank" }));
+  return { key: keyOf(doc, found), set: DecorationSet.create(doc, marks) };
+}
+
+// ---- what was typed since the last commit ----
+
+const typed = new PluginKey<DecorationSet>("typed");
+const tracked = new Plugin({
+  key: typed,
+  state: {
+    init: () => DecorationSet.empty,
+    apply: (tr, set) => tr.getMeta(typed) ?? set.map(tr.mapping, tr.doc),
+  },
+  props: {
+    decorations: (state) => quick(typed.getState(state)!),
+  },
+});
+function marksOf(doc: Node, changes: Change[], words: boolean, moved: string) {
+  const at = new Map<string, { pos: number; node: Node; end: number }>();
+  doc.forEach((top, start) => {
+    const end = start + top.nodeSize;
+    if (top.attrs.id) at.set(top.attrs.id, { pos: start, node: top, end });
+    if (top.isTextblock) return;
+    top.descendants((node, pos) => {
+      if (node.attrs.id)
+        at.set(node.attrs.id, { pos: start + 1 + pos, node, end });
+      return !node.isTextblock;
+    });
+  });
+  const found: Decoration[] = [];
+  const gone = (tag: string, text: string) => () => {
+    const node = document.createElement(tag);
+    const old = document.createElement("del");
+    old.textContent = readable(text);
+    node.append(old);
+    node.className = "gone";
+    node.contentEditable = "false";
+    return node;
+  };
+  for (const change of changes) {
+    const place = at.get(change.id);
+    if (!place) {
+      const text = change.runs[0]?.[1];
+      const after = change.after ? at.get(change.after)?.end : 0;
+      if (words && text && after !== undefined)
+        found.push(
+          Decoration.widget(after, gone("div", text), {
+            side: -1,
+            key: change.id,
+          }),
+        );
+      continue;
+    }
+    const { pos, node } = place;
+    found.push(
+      Decoration.node(pos, pos + node.nodeSize, {
+        class: "changed",
+        ...(words && change.moved && { "data-moved": moved }),
+      }),
+    );
+    if (!words || !node.isTextblock) continue;
+    let here = pos + 1;
+    for (const [kind, text] of change.runs) {
+      if (kind === "del") {
+        const key = `${change.id} ${here} ${text}`;
+        found.push(
+          Decoration.widget(here, gone("span", text), { side: -1, key }),
+        );
+        continue;
+      }
+      if (kind === "ins" && text)
+        found.push(
+          Decoration.inline(here, here + text.length, { nodeName: "ins" }),
+        );
+      here += text.length;
+    }
+  }
+  return DecorationSet.create(doc, found);
+}
+/** Text as the core compares it, for people. */
+export const readable = (text: string) =>
+  text.replaceAll(BREAK, "\n").replaceAll(NOTE, "\u2020");
+
+// ---- find ----
+
+type Found = { query: string; at: number; all: [number, number][] };
+const finding = new PluginKey<Found>("finding");
+function search(doc: Node, query: string) {
+  const all: [number, number][] = [];
+  if (!query) return all;
+  const words = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "giu");
+  doc.descendants((node, pos) => {
+    if (!node.isTextblock) return true;
+    const text = node.textBetween(0, node.content.size);
+    for (const match of text.matchAll(words))
+      all.push([
+        pos + 1 + match.index,
+        pos + 1 + match.index + match[0].length,
+      ]);
+    return false;
+  });
+  return all;
+}
+const finder = new Plugin<Found>({
+  key: finding,
+  state: {
+    init: () => ({ query: "", at: 0, all: [] }),
+    apply(tr, now) {
+      const next = tr.getMeta(finding) ?? now;
+      if (next === now && (!tr.docChanged || !now.query)) return now;
+      const all = search(tr.doc, next.query);
+      return {
+        ...next,
+        all,
+        at: Math.min(next.at, Math.max(all.length - 1, 0)),
+      };
+    },
+  },
+  props: {
+    decorations(state) {
+      const { all, at } = finding.getState(state)!;
+      if (!all.length) return null;
+      return quick(
+        DecorationSet.create(
+          state.doc,
+          all.map(([from, to], i) =>
+            Decoration.inline(from, to, {
+              class: i === at ? "hit now" : "hit",
+            }),
+          ),
+        ),
+      );
+    },
+  },
+});
+
+// ---- commands ----
+
+const styles: Record<string, [string, object]> = {
+  paragraph: ["paragraph", {}],
+  heading1: ["heading", { level: 1, numbered: false }],
+  heading2: ["heading", { level: 2, numbered: false }],
+  heading3: ["heading", { level: 3, numbered: false }],
+  article: ["heading", { level: 2, numbered: true }],
+  bullet: ["item", { ordered: false }],
+  number: ["item", { ordered: true }],
+  quote: ["quote", {}],
+};
+export type StyleName = keyof typeof styles;
+function styleOf(node: Node) {
+  for (const [name, [kind, attrs]] of Object.entries(styles))
+    if (
+      node.type.name === kind &&
+      Object.entries(attrs).every(([key, value]) => node.attrs[key] === value)
+    )
+      return name;
+  return "";
+}
+const restyle =
+  (name: string): Command =>
+  (state, dispatch) => {
+    const [kind, attrs] = styles[name];
+    const { tr } = state;
+    for (const { $from, $to } of state.selection.ranges)
+      tr.setBlockType($from.pos, $to.pos, type[kind], (old: Node) => ({
+        level: old.attrs.level ?? 1,
+        ...attrs,
+        id: old.attrs.id,
+      }));
+    if (!tr.docChanged) return false;
+    dispatch?.(tr.scrollIntoView());
+    return true;
+  };
+const inside = (state: EditorState) => state.selection.$head.parent;
+/** A caret at one end of its block. */
+const caret = (state: EditorState, end: "start" | "end") => {
+  const { empty, $head } = state.selection;
+  const edge = end === "start" ? 0 : $head.parent.content.size;
+  return empty && $head.parent.isTextblock && $head.parentOffset === edge;
+};
+const insertBreak: Command = (state, dispatch) => {
+  dispatch?.(
+    state.tr.replaceSelectionWith(type.break.create()).scrollIntoView(),
+  );
+  return true;
+};
+const enter: Command = (state, dispatch) => {
+  const { $head } = state.selection;
+  const node = $head.parent;
+  if (node.type === type.cell) return insertBreak(state, dispatch);
+  if (node.type === type.note) {
+    // Back to the text, after the reference.
+    state.doc.descendants((ref, pos) => {
+      if (ref.type === type.ref && ref.attrs.id === node.attrs.id)
+        dispatch?.(
+          state.tr
+            .setSelection(TextSelection.create(state.doc, pos + 1))
+            .scrollIntoView(),
+        );
+    });
+    return true;
+  }
+  if (node.type === type.item && !node.content.size)
+    return shift(-1)(state, dispatch) || restyle("paragraph")(state, dispatch);
+  // Before a text, a new block comes above it and the text keeps its identity.
+  if (caret(state, "start") && node.content.size) {
+    const kind = node.type === type.heading ? type.paragraph : node.type;
+    const above = kind.create({ ...node.attrs, id: null });
+    dispatch?.(state.tr.insert($head.before(), above).scrollIntoView());
+    return true;
+  }
+  if (caret(state, "end") && node.type === type.item) {
+    const attrs = { ...node.attrs, id: null };
+    dispatch?.(
+      state.tr
+        .split($head.pos, 1, [{ type: type.item, attrs }])
+        .scrollIntoView(),
+    );
+    return true;
+  }
+  return splitBlock(state, dispatch);
+};
+const backspace: Command = (state, dispatch) => {
+  if (!caret(state, "start")) return false;
+  const { $head } = state.selection;
+  const node = $head.parent;
+  if (node.type === type.cell || node.type === type.note) return true;
+  if (node.type !== type.paragraph)
+    return shift(-1)(state, dispatch) || restyle("paragraph")(state, dispatch);
+  // An empty block above goes away, and the text keeps its identity.
+  const above = state.doc.resolve($head.before()).nodeBefore;
+  if (!above?.isTextblock || above.content.size) return false;
+  const end = $head.before();
+  dispatch?.(state.tr.delete(end - above.nodeSize, end).scrollIntoView());
+  return true;
+};
+const forward: Command = (state, dispatch) => {
+  if (!caret(state, "end")) return false;
+  const { $head } = state.selection;
+  const node = $head.parent;
+  if (node.type === type.cell || node.type === type.note) return true;
+  const next = state.doc.resolve($head.after()).nodeAfter;
+  if (!next || next.type === type.notes) return true;
+  if (node.content.size || !next.isTextblock) return false;
+  dispatch?.(state.tr.delete($head.before(), $head.after()).scrollIntoView());
+  return true;
+};
+/** Move the items of a list in or out by one level. */
+const shift =
+  (by: number): Command =>
+  (state, dispatch) => {
+    const { tr } = state;
+    const { from, to } = state.selection;
+    state.doc.nodesBetween(from, to, (node, pos) => {
+      const level = node.attrs.level + by;
+      if (node.type === type.item && level >= 1 && level <= 4)
+        tr.setNodeAttribute(pos, "level", level);
+      return false;
+    });
+    if (!tr.docChanged) return false;
+    dispatch?.(tr);
+    return true;
+  };
+
+/** The last block before the footnotes, plus one. */
+const count = (doc: Node) =>
+  doc.childCount - Number(doc.lastChild!.type === type.notes);
+const levelAt = (doc: Node, i: number) => {
+  const node = i < count(doc) ? doc.child(i) : null;
+  return node?.type === type.heading ? (node.attrs.level as number) : 9;
+};
+/** From a heading to the next one of the same rank or above, or a single block. */
+function partAt(doc: Node, i: number) {
+  const level = levelAt(doc, i);
+  let end = i + 1;
+  if (level < 9) while (end < count(doc) && levelAt(doc, end) > level) end++;
+  return { start: i, end, level };
+}
+/** Move an article with all it holds, or a block, past the one before or after it. */
+const move =
+  (by: 1 | -1, article = false): Command =>
+  (state, dispatch) => {
+    const { doc, selection } = state;
+    let i = selection.$from.index(0);
+    if (article) while (i > 0 && levelAt(doc, i) === 9) i--;
+    if (i >= count(doc) || (article && levelAt(doc, i) === 9)) return false;
+    const { start, end, level } = partAt(doc, i);
+    let to: number;
+    if (by < 0) {
+      to = start - 1;
+      if (level < 9) while (to >= 0 && levelAt(doc, to) > level) to--;
+      if (to < 0) return false;
+    } else {
+      if (end >= count(doc)) return false;
+      to = end + 1;
+      if (level < 9) while (to < count(doc) && levelAt(doc, to) > level) to++;
+    }
+    if (!dispatch) return true;
+    const at = (i: number) => {
+      let pos = 0;
+      for (let k = 0; k < i; k++) pos += doc.child(k).nodeSize;
+      return pos;
+    };
+    const [from, until, target] = [at(start), at(end), at(to)];
+    const part = doc.slice(from, until).content;
+    const tr = state.tr.delete(from, until);
+    const place = tr.mapping.map(target);
+    tr.insert(place, part);
+    // The caret goes along, wherever it was.
+    const pos = (n: number) =>
+      Math.min(Math.max(n - from, 0), part.size) + place;
+    const { anchor, head } = selection;
+    tr.setSelection(
+      TextSelection.between(
+        tr.doc.resolve(pos(anchor)),
+        tr.doc.resolve(pos(head)),
+      ),
+    );
+    dispatch(tr.setMeta("moved", true).scrollIntoView());
+    return true;
+  };
+
+const insertTable: Command = (state, dispatch) => {
+  const { $head } = state.selection;
+  if ($head.depth !== 1) return false;
+  const row = (kind: typeof type.table_cell) =>
+    type.table_row.create(
+      null,
+      [0, 1].map(() => kind.createAndFill()!),
+    );
+  const { table_header, table_cell } = type;
+  const table = type.table.create(null, [
+    row(table_header),
+    row(table_cell),
+    row(table_cell),
+  ]);
+  // Take the place of an empty paragraph, and leave room to write after the table.
+  const replaces =
+    $head.parent.type === type.paragraph && !$head.parent.content.size;
+  const pos = replaces ? $head.before() : $head.after();
+  const { tr } = state;
+  tr.insert(pos, table);
+  const last = $head.index(0) === count(state.doc) - 1;
+  if (last && !replaces)
+    tr.insert(pos + table.nodeSize, type.paragraph.create());
+  tr.setSelection(Selection.near(tr.doc.resolve(pos + 1)));
+  dispatch?.(tr.scrollIntoView());
+  return true;
+};
+const insertNote: Command = (state, dispatch) => {
+  const { $to } = state.selection;
+  if (!$to.parent.type.contentMatch.matchType(type.ref)) return false;
+  const id = fresh();
+  dispatch?.(
+    state.tr.insert($to.pos, type.ref.create({ id })).setMeta("note", id),
+  );
+  return true;
+};
+
+const commands: Record<string, Command> = {
+  undo,
+  redo,
+  table: insertTable,
+  note: insertNote,
+  row: addRowAfter,
+  column: addColumnAfter,
+  dropRow: deleteRow,
+  dropColumn: deleteColumn,
+  headerRow: toggleHeaderRow,
+  dropTable: deleteTable,
+  up: move(-1, true),
+  down: move(1, true),
+  ...Object.fromEntries(
+    ["strong", "em", "underline", "strike"].map((name) => [
+      name,
+      toggleMark(schema.marks[name]),
+    ]),
+  ),
+};
+export type CommandName =
+  | "undo"
+  | "redo"
+  | "table"
+  | "note"
+  | "row"
+  | "column"
+  | "dropRow"
+  | "dropColumn"
+  | "headerRow"
+  | "dropTable"
+  | "up"
+  | "down"
+  | "strong"
+  | "em"
+  | "underline"
+  | "strike";
+
+// ---- the editor ----
+
+type Session = { state: EditorState; stored: Node; scroll: number };
+type Host = {
+  /** While something else is at work, nothing may change. */
+  locked(): boolean;
+  /** After each change of the text or the selection. */
+  changed(text: boolean): void;
+  /** Something that was pasted could not be kept. */
+  lost(): void;
+  link(): void;
+  find(): void;
+  scroller: HTMLElement;
+};
+
+/** A document that can only be read. */
+export function show(place: HTMLElement, blocks: Block[]) {
+  place.replaceChildren();
+  const state = EditorState.create({
+    doc: toDocument(blocks),
+    plugins: [numbers],
+  });
+  const view = new EditorView(place, {
+    state,
+    editable: () => false,
+    attributes: { class: size(state.doc) },
+  });
+  return () => view.destroy();
+}
+/** Only in a long text are the blocks far from the window left out of the layout. */
+const size = (doc: Node) => (doc.childCount > 400 ? "text long" : "text");
+
+export class Editor {
+  #view: EditorView;
+  #host: Host;
+  #plugins: Plugin[];
+  /** Each branch keeps its own undo, selection and place while the page is open. */
+  #sessions = new Map<string, Session>();
+  #key = "";
+  #stored: Node;
+  #changes: Change[] = [];
+  #words = false;
+  #moved = "";
+  #readonly = false;
+  #name = "";
+
+  constructor(place: HTMLElement, host: Host) {
+    this.#host = host;
+    this.#plugins = [
+      keymap({
+        "Mod-z": undo,
+        "Mod-y": redo,
+        "Shift-Mod-z": redo,
+        "Mod-b": commands.strong,
+        "Mod-i": commands.em,
+        "Mod-u": commands.underline,
+        "Mod-k": () => (host.link(), true),
+        "Mod-f": () => (host.find(), true),
+        "Mod-Alt-0": restyle("paragraph"),
+        "Mod-Alt-1": restyle("heading1"),
+        "Mod-Alt-2": restyle("heading2"),
+        "Mod-Alt-3": restyle("heading3"),
+        "Mod-Alt-4": restyle("article"),
+        "Mod-Alt-f": insertNote,
+        "Alt-ArrowUp": move(-1),
+        "Alt-ArrowDown": move(1),
+        "Shift-Enter": insertBreak,
+        // Elsewhere, Tab leaves the text as it leaves any field.
+        Tab: chainCommands(goToNextCell(1), shift(1)),
+        "Shift-Tab": chainCommands(goToNextCell(-1), shift(-1)),
+        Enter: enter,
+        Backspace: chainCommands(
+          deleteSelection,
+          backspace,
+          joinBackward,
+          selectNodeBackward,
+        ),
+        Delete: chainCommands(
+          deleteSelection,
+          forward,
+          joinForward,
+          selectNodeForward,
+        ),
+      }),
+      keymap(baseKeymap),
+      history(),
+      numbers,
+      tracked,
+      finder,
+      tableEditing(),
+      identities(),
+      new Plugin({
+        filterTransaction: (tr) => !tr.docChanged || !host.locked(),
+      }),
+    ];
+    const state = this.#open([{ id: fresh(), kind: "paragraph", runs: [] }]);
+    this.#stored = state.doc;
+    this.#view = new EditorView(place, {
+      state,
+      editable: () => !this.#readonly,
+      attributes: (state) => ({
+        class: size(state.doc),
+        role: "textbox",
+        "aria-multiline": "true",
+        "aria-label": this.#name,
+        "aria-readonly": String(this.#readonly),
+        // Text that cannot be changed can still be reached and read with the keyboard.
+        tabindex: "0",
+      }),
+      transformPastedHTML: (html) => tidy(html, host.lost),
+      transformPastedText: (text) => text.replace(/[\0\ufffc]/g, ""),
+      dispatchTransaction: (tr) => this.#apply(tr),
+    });
+  }
+
+  #open(blocks: Block[]) {
+    return EditorState.create({
+      doc: toDocument(blocks),
+      plugins: this.#plugins,
+    });
+  }
+
+  #apply(tr: Transaction) {
+    const before = this.#view.state;
+    const { state } = before.applyTransaction(tr);
+    const settle = tr.getMeta("moved") && this.#watch();
+    this.#view.updateState(state);
+    if (settle) settle();
+    const note = tr.getMeta("note");
+    if (note && state.doc !== before.doc) this.#goTo(note);
+    if (state.doc !== before.doc || !state.selection.eq(before.selection))
+      this.#host.changed(state.doc !== before.doc);
+  }
+
+  /** Blocks that change places slide there, so the eye can follow them. */
+  #watch() {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const seen = () => {
+      const tops = new Map<string, [HTMLElement, number]>();
+      for (const node of this.#view.dom.children as Iterable<HTMLElement>) {
+        const { top, bottom } = node.getBoundingClientRect();
+        if (bottom > -innerHeight && top < 2 * innerHeight && node.dataset.id)
+          tops.set(node.dataset.id, [node, top]);
+      }
+      return tops;
+    };
+    const before = seen();
+    return () => {
+      for (const [id, [node, top]] of seen()) {
+        const from = before.get(id);
+        if (!from || Math.abs(from[1] - top) < 1) continue;
+        const start = { transform: `translateY(${from[1] - top}px)` };
+        node.animate([start, { transform: "none" }], {
+          duration: 260,
+          easing: "cubic-bezier(0.2, 0.8, 0.2, 1)",
+        });
+      }
+    };
+  }
+
+  /** Show the text of a branch. What was typed there before can still be undone. */
+  open(key: string, blocks: Block[], changes: Change[], readonly: boolean) {
+    const { scroller } = this.#host;
+    const doc = toDocument(blocks);
+    this.#readonly = readonly;
+    if (this.#key !== key || !this.#view.state.doc.eq(doc)) {
+      this.#leave();
+      const known = this.#sessions.get(key);
+      const kept = known?.state.doc.eq(doc) ? known : undefined;
+      this.#key = key;
+      this.#view.updateState(kept?.state ?? this.#open(blocks));
+      scroller.scrollTop = kept?.scroll ?? 0;
+    }
+    this.#stored = this.#view.state.doc;
+    this.track(changes);
+  }
+  #leave() {
+    if (!this.#key) return;
+    this.#sessions.set(this.#key, {
+      state: this.#view.state,
+      stored: this.#stored,
+      scroll: this.#host.scroller.scrollTop,
+    });
+  }
+  /** Forget the texts of a project, or of all. */
+  forget(prefix = "") {
+    for (const key of this.#sessions.keys())
+      if (key.startsWith(prefix)) this.#sessions.delete(key);
+    if (!this.#key.startsWith(prefix)) return;
+    this.#key = "";
+    const state = this.#open([{ id: fresh(), kind: "paragraph", runs: [] }]);
+    this.#stored = state.doc;
+    this.#view.updateState(state);
+  }
+  rename(from: string, to: string) {
+    if (this.#key === from) this.#key = to;
+    this.#sessions.delete(from);
+  }
+
+  get doc() {
+    return this.#view.state.doc;
+  }
+  /** Whether the store has less than what is on the page. */
+  get dirty() {
+    return !!this.#key && !this.doc.eq(this.#stored);
+  }
+  /** The document for the core. A block that the store has already goes as its ID alone. */
+  blocks(): (string | Block)[] {
+    const bodies = bodiesOf(this.doc);
+    const stored = new Map<string, Node>();
+    this.#stored.forEach((node) => stored.set(node.attrs.id, node));
+    return this.doc.children.slice(0, count(this.doc)).map((node) => {
+      const { id } = node.attrs;
+      const same = stored.get(id) === node && !hasRef(node);
+      return same ? id : toBlock(node, bodies);
+    });
+  }
+  saved(doc: Node, changes: Change[]) {
+    this.#stored = doc;
+    // Later typing moved the marks. They are drawn again after the next save.
+    if (doc === this.doc) this.track(changes);
+  }
+  track(changes = this.#changes, words = this.#words, moved = this.#moved) {
+    this.#changes = changes;
+    this.#words = words;
+    this.#moved = moved;
+    const { state } = this.#view;
+    const marks = marksOf(state.doc, changes, words, moved);
+    this.#view.updateState(state.apply(state.tr.setMeta(typed, marks)));
+  }
+
+  name(text: string, hint: string) {
+    if (this.#name === text) return;
+    this.#name = text;
+    this.#view.dom.style.setProperty("--hint", JSON.stringify(hint));
+    this.#view.setProps({});
+  }
+  focus() {
+    this.#view.dom.focus({ preventScroll: true });
+  }
+
+  run(name: CommandName) {
+    const done = commands[name](this.#view.state, this.#view.dispatch);
+    this.#view.focus();
+    return done;
+  }
+  can(name: CommandName) {
+    return !this.#readonly && commands[name](this.#view.state);
+  }
+  style(name: string) {
+    restyle(name)(this.#view.state, this.#view.dispatch);
+    this.#view.focus();
+  }
+
+  /** What the toolbar shows of the place where the caret is. */
+  get here() {
+    const { state } = this.#view;
+    const { $from, $to, empty } = state.selection;
+    const marks = empty
+      ? (state.storedMarks ?? $from.marks())
+      : ($from.marksAcross($to) ?? []);
+    const link = $from
+      .marksAcross(state.doc.resolve(Math.min($from.pos + 1, $from.end())))
+      ?.find((m) => m.type === schema.marks.link);
+    return {
+      style: styleOf(inside(state)),
+      marks: marks.map((m) => m.type.name),
+      link: (link?.attrs.to as string) ?? "",
+      table: isInTable(state),
+      selected: !empty,
+    };
+  }
+  /** Link the selected words, or change or remove the link under the caret. */
+  link(to: string) {
+    const { state } = this.#view;
+    const { link } = schema.marks;
+    let { from, to: end } = state.selection;
+    if (to && !safe(to)) return false;
+    const { tr } = state;
+    if (from === end) {
+      const { parent } = state.selection.$from;
+      const start = state.selection.$from.start();
+      const old = this.here.link;
+      parent.forEach((node, at) => {
+        const own = node.marks.some(
+          (m) => m.type === link && m.attrs.to === old,
+        );
+        const [a, b] = [start + at, start + at + node.nodeSize];
+        if (old && own && a <= from && b >= from) [from, end] = [a, b];
+      });
+      if (from === end) {
+        if (!to) return true;
+        tr.insertText(to, from);
+        end = from + to.length;
+      }
+    }
+    tr.removeMark(from, end, link);
+    if (to) tr.addMark(from, end, link.create({ to }));
+    this.#view.dispatch(tr);
+    return true;
+  }
+
+  /** The headings, with their numbers. */
+  outline() {
+    const { doc, selection } = this.#view.state;
+    const here = Math.min(selection.$head.index(0), count(doc) - 1);
+    let article = 0;
+    const found: {
+      id: string;
+      level: number;
+      number: number;
+      text: string;
+      current: boolean;
+    }[] = [];
+    doc.forEach((node, _, i) => {
+      if (node.type !== type.heading) return;
+      const { id, level, numbered } = node.attrs;
+      const text = node.textBetween(0, node.content.size, "", " ").trim();
+      const number = numbered ? ++article : 0;
+      if (i <= here && found.length) found.at(-1)!.current = false;
+      found.push({ id, level, number, text, current: i <= here });
+    });
+    return found;
+  }
+  /** Put the caret in a block and bring it into view. */
+  #goTo(id: string) {
+    const { state } = this.#view;
+    let place = -1;
+    state.doc.descendants((node, pos) => {
+      if (node.isTextblock && node.attrs.id === id) place = pos + 1;
+      return place < 0;
+    });
+    if (place < 0) return;
+    const { tr } = state;
+    tr.setSelection(TextSelection.create(state.doc, place));
+    this.#view.dispatch(tr);
+    const block = this.#view.nodeDOM(place - 1) as HTMLElement | null;
+    const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    block?.scrollIntoView({
+      block: "center",
+      behavior: calm || state.doc.childCount > 400 ? "auto" : "smooth",
+    });
+    this.#view.focus();
+  }
+  goTo(id: string) {
+    this.#goTo(id);
+  }
+
+  /** Mark every place with these words. Returns how many there are and which one is current. */
+  find(query: string, step = 0) {
+    const { state } = this.#view;
+    const old = finding.getState(state)!;
+    let at = 0;
+    if (query === old.query && old.all.length)
+      at = (old.at + step + old.all.length) % old.all.length;
+    else {
+      const from = state.selection.from;
+      at = Math.max(
+        search(state.doc, query).findIndex(([start]) => start >= from),
+        0,
+      );
+    }
+    const { tr } = state;
+    this.#view.dispatch(tr.setMeta(finding, { query, at, all: [] }));
+    const now = finding.getState(this.#view.state)!;
+    const hit = now.all[now.at];
+    if (hit) {
+      const near = this.#view.domAtPos(hit[0], 1).node;
+      const block = near instanceof HTMLElement ? near : near.parentElement;
+      block?.scrollIntoView({ block: "center" });
+    }
+    return { at: now.all.length ? now.at + 1 : 0, all: now.all.length };
+  }
+  /** Close the search, with the caret on the place it showed. */
+  found() {
+    const { all, at } = finding.getState(this.#view.state)!;
+    const { tr } = this.#view.state;
+    if (all[at]) tr.setSelection(TextSelection.create(tr.doc, ...all[at]));
+    this.#view.dispatch(tr.setMeta(finding, { query: "", at: 0, all: [] }));
+    this.#view.focus();
+  }
+}

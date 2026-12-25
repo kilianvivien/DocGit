@@ -70,6 +70,9 @@ fn text(file: &[u8]) -> Word {
     read(file).unwrap_or_else(|e| panic!("{e:?}"))
 }
 
+mod common;
+use common::write;
+
 // ---- reading ----
 
 #[test]
@@ -79,6 +82,48 @@ fn a_document_is_read_with_its_changes_accepted_and_rejected() {
     assert_eq!(json!(found.lines), expected["accepted"]);
     assert_eq!(json!(found.rejected), expected["rejected"]);
     assert_eq!(json!(found.found), expected["found"]);
+}
+
+/// A document without its IDs, which are random.
+fn nameless(mut value: Value) -> Value {
+    if let Value::Object(map) = &mut value {
+        map.remove("id");
+        map.values_mut().for_each(|v| *v = nameless(v.take()));
+    } else if let Value::Array(list) = &mut value {
+        list.iter_mut().for_each(|v| *v = nameless(v.take()));
+    }
+    value
+}
+
+#[test]
+fn the_structure_of_a_document_is_kept() {
+    let expected = &expected()["styled"];
+    let file = fixture("fr-styled.docx");
+    let ask = json!({"do": "inspect", "file": "fr-styled.docx"});
+    let seen = inspect(&ask, &file);
+    assert_eq!(seen["found"], expected["found"]);
+    assert_eq!(nameless(seen["doc"].clone()), expected["doc"]);
+    let mut p = start(&file);
+    let state = p.run(&json!({"do": "state"}));
+    assert_eq!(nameless(state["doc"].clone()), expected["doc"]);
+    // The same file, saved again with another text: only that text changes, and it keeps its marks.
+    let from = head(&p, "main");
+    let found = receive(&mut p, &fixture("fr-styled-returned.docx"));
+    assert_eq!(found["from"], from);
+    let changes = review(&mut p, &from, None, json!([]))["changes"].clone();
+    let runs = |i: usize| changes[i]["runs"].clone();
+    assert_eq!(changes.as_array().unwrap().len(), 3, "{changes}");
+    assert_eq!(runs(0)[1], json!(["del", "7"]));
+    assert_eq!(runs(1), json!([["del", "12"], ["ins", "14"]]));
+    assert_eq!(runs(2), json!([["ins", "Horaires d’hiver"]]));
+    let done = import(&mut p, "council");
+    let read = p.run(&json!({"do": "read", "commit": done["imported"]}));
+    let mut wanted = expected["doc"].clone();
+    wanted[3]["runs"][1][0] = json!("8 heures");
+    wanted[11]["rows"][1][1]["runs"][0][0] = json!("14");
+    let new = json!({"kind": "heading", "level": 1, "runs": [["Horaires d’hiver"]]});
+    wanted.as_array_mut().unwrap().insert(12, new);
+    assert_eq!(nameless(read["doc"].clone()), wanted);
 }
 
 #[test]
@@ -178,6 +223,7 @@ fn tracked_moves_and_deleted_cells_follow_the_reading() {
     .concat();
     let table = text(&body(&format!("<w:tbl><w:tr>{row}</w:tr></w:tbl>")));
     assert_eq!(table.lines, ["a", "c"]);
+    assert_eq!(table.blocks[0].rows[0].len(), 2);
     assert_eq!(table.rejected.unwrap(), ["a", "b"]);
 }
 
@@ -282,7 +328,7 @@ fn head(p: &Project<Memory>, branch: &str) -> Value {
     json!(p.store().branches().unwrap()[branch].to_string())
 }
 fn commit(p: &mut Project<Memory>, text: &str) {
-    p.run(&request(json!({"do": "save", "text": text})));
+    write(p, "main", text);
     p.run(&json!({"do": "prepare"}));
     let done = p.run(&request(json!({"do": "commit", "message": "Next"})));
     assert!(done["error"].is_null(), "{done}");
@@ -350,9 +396,7 @@ fn an_import_changes_one_branch_and_can_be_undone() {
     let original = word(V1);
     let returned = word(&V1.replace("30", "45"));
     let mut p = start(&original);
-    p.run(&request(
-        json!({"do": "save", "text": V1.replace("Agreement", "Accord")}),
-    ));
+    write(&mut p, "main", &V1.replace("Agreement", "Accord"));
     let before = p.run(&json!({"do": "state"}));
     let working = p.store().current("main").unwrap();
 
@@ -377,7 +421,7 @@ fn an_import_changes_one_branch_and_can_be_undone() {
     let done = import(&mut p, "council");
     assert_eq!(done["branches"], json!(["council", "main"]));
     assert_eq!(done["undo"], json!({"kind": "import", "name": "council"}));
-    for key in ["branch", "text", "uncommitted", "history"] {
+    for key in ["branch", "doc", "uncommitted", "history"] {
         assert_eq!(done[key], before[key], "{key}");
     }
     assert_eq!(p.store().current("main").unwrap(), working);
@@ -405,7 +449,7 @@ fn an_import_changes_one_branch_and_can_be_undone() {
 
     let undone = p.run(&request(json!({"do": "undo"})));
     assert_eq!(undone["branches"], json!(["main"]));
-    assert_eq!(undone["text"], before["text"]);
+    assert_eq!(undone["doc"], before["doc"]);
     assert!(receive(&mut p, &returned)["already"].is_null());
     assert_eq!(p.run(&json!({"do": "verify"})), json!({"damaged": 0}));
 }
@@ -525,8 +569,8 @@ fn a_second_file_follows_the_first_on_its_branch() {
     assert_eq!(head(&p, "council"), two);
     let state = p.run(&json!({"do": "state", "branch": "council"}));
     assert_eq!(
-        (&state["text"], &state["uncommitted"]),
-        (&json!(next), &json!(false))
+        (common::text(&state), &state["uncommitted"]),
+        (next, &json!(false))
     );
     assert_eq!(p.run(&json!({"do": "verify"})), json!({"damaged": 0}));
 }
@@ -536,11 +580,13 @@ fn the_received_file_stays_with_its_own_commit() {
     let mut p = start(&word(V1));
     let first = head(&p, "main");
     // Typing, returning to the committed text, committing and undoing never see the file.
-    let save = |p: &mut Project<Memory>, text: &str| {
-        p.run(&request(json!({"do": "save", "text": text})))["uncommitted"].clone()
+    let save = |p: &mut Project<Memory>, text: &str| write(p, "main", text)["uncommitted"].clone();
+    let doc = p.run(&json!({"do": "state"}))["doc"].clone();
+    let back = |p: &mut Project<Memory>| {
+        p.run(&json!({"do": "save", "branch": "main", "doc": doc}))["uncommitted"].clone()
     };
     assert_eq!(save(&mut p, "Other"), true);
-    assert_eq!(save(&mut p, V1), false);
+    assert_eq!(back(&mut p), false);
     assert_eq!(
         p.run(&json!({"do": "prepare"})),
         json!({"error": "nothing"})
@@ -550,11 +596,11 @@ fn the_received_file_stays_with_its_own_commit() {
     assert!(p.original(&second).is_err());
     let undone = p.run(&request(json!({"do": "undo"})));
     assert_eq!(undone["uncommitted"], true);
-    assert_eq!(save(&mut p, V1), false);
+    assert_eq!(back(&mut p), false);
     commit(&mut p, "Other");
     // A restored text is not a received document.
     let back = p.run(&request(json!({"do": "restore", "commit": first})));
-    assert_eq!(back["text"], V1);
+    assert_eq!(common::text(&back), V1);
     assert!(p.original(&json!({"commit": head(&p, "main")})).is_err());
     let again = p.run(&request(json!({"do": "restore", "commit": first})));
     assert_eq!(again["error"], "nothing");
@@ -593,7 +639,8 @@ fn answers_are_used_once_and_can_be_changed() {
         // What was reviewed before must not be committed in its place.
         assert_eq!(import(&mut p, "council"), json!({"error": "moved"}));
     }
-    assert_eq!(review(&mut p, &first, None, json!([])), open);
+    let again = review(&mut p, &first, None, json!([]));
+    assert_eq!(nameless(again), nameless(open));
 }
 
 #[test]
@@ -655,13 +702,12 @@ fn text_waiting_on_the_source_branch_is_not_overwritten() {
     let mut p = start(&word(V1));
     let first = head(&p, "main");
     bring(&mut p, &word(&V1.replace("30", "45")), "council", false);
-    let mine = json!({"do": "save", "branch": "council", "text": "Mine"});
-    p.run(&request(mine));
+    write(&mut p, "council", "Mine");
     receive(&mut p, &word(&V1.replace("30", "60")));
     review(&mut p, &first, Some("council"), json!([]));
     assert_eq!(import(&mut p, "council"), json!({"error": "uncommitted"}));
     let state = p.run(&json!({"do": "state", "branch": "council"}));
-    assert_eq!(state["text"], "Mine");
+    assert_eq!(common::text(&state), "Mine");
 }
 
 /// `fixtures/import.json` lists requests and answers. The browser must give the same ones.

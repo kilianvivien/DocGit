@@ -14,23 +14,34 @@ GitHub Actions uses Chrome preinstalled on the Ubuntu 24.04 runner. To choose an
 
 Open the local server on port 4173. Run `npm run build` after source changes. The server serves only `dist/`. The standalone browser tests use port 4174. The build checks both language catalogs with TypeScript and fails on missing keys. The test command also checks formatting, Clippy, native tests and Chromium behavior.
 
-Choose **Start from a Word document** and pick a `.docx` file. Its text becomes the first commit, with the file beside it. To try it without a document of your own, use the [fictional ones](../fixtures/documents): start from `en-ferry-original.docx`, then import `en-ferry-returned.docx`.
+Choose **Start from a Word document** and pick a `.docx` file. Its text and structure become the first commit, with the file beside it. To try it without a document of your own, use the [fictional ones](../fixtures/documents): start from `en-ferry-original.docx`, then import `en-ferry-returned.docx`.
 
 **Import a returned document**, in the sidebar, opens a review. Dropping the file on the window does the same. The review shows the version the file started from and why, the changes, and what the file holds that is not read. Choose another version if DocGit is wrong. The commit button stays off while no version is chosen. When a passage cannot be matched with certainty, **Which passage was it?** links it to an original or confirms that it is new. **Commit to** puts the document on the branch of its source. The branch on screen does not change. **Undo import**, in the ⋯ menu, takes it back. In **Tracks**, a received document is compared with the version it started from, and **Save a copy** returns the original file.
 
 A change made only of spaces or tabs of one kind has a visible label. The characters themselves are kept.
 
-Choose **New project** to write a plain text instead. Projects are saved in this browser. Each line is a block. The text is saved 0.8 s after a pause and every 8 s during typing. **Commit** shows the changes before adding them to the history. The ⋯ menu holds branches, undo, downloads and project deletion. **Tracks** shows the history as a railway map. Choose a station to see its changes, read it, compare it with any other version, tag it, restore it, or start a branch from it. Hide the sidebar to write on a plain page. **Download project** gives a `.docgit` file, and **Open project** adds a copy of one. Browsers may clear their storage, so keep a downloaded copy. Settings shows how much is used.
+Choose **New project** to start from an empty page or a pasted text. The toolbar has styles, bold, italic, underline, strikethrough, links, footnotes, tables and search. The **Aa** button hides or shows it. A bar in the margin marks what was written since the last commit, and **Show changes** adds the words. The outline in the sidebar leads to each heading. Its arrows move an article with everything under it.
+
+| Keys | Action |
+|---|---|
+| Ctrl or ⌘ + B, I, U, K, F | Bold, italic, underline, link, find |
+| Ctrl or ⌘ + Alt + 0 to 4 | Text, headings 1 to 3, numbered article |
+| Ctrl or ⌘ + Alt + F | Footnote. Enter goes back to the text |
+| Alt + ↑ or ↓ | Move the paragraph, or the article from its heading |
+| Tab, Shift + Tab | Level of a list item, next or previous cell. Elsewhere, leave the text |
+| Shift + Enter | Line break |
+
+Projects are saved in this browser. The text is saved 0.8 s after a pause and every 8 s during typing. **Commit** shows the changes before adding them to the history. The ⋯ menu holds branches, undo, downloads and project deletion. **Tracks** shows the history as a railway map. Choose a station to see its changes, read it, compare it with any other version, tag it, restore it, or start a branch from it. Hide the sidebar to write on a plain page. **Download project** gives a `.docgit` file, and **Open project** adds a copy of one. Browsers may clear their storage, so keep a downloaded copy. Settings shows how much is used.
 
 ## Essai en français
 
-Exécutez les commandes ci-dessus à la racine du dépôt. Ouvrez le serveur local sur le port 4173. Si nécessaire, choisissez **Français** dans **Réglages** (menu ⋯). Choisissez **Partir d’un document Word**, puis un fichier `.docx`. Son texte devient le premier commit, accompagné du fichier. Pour un essai, prenez les [documents fictifs](../fixtures/documents) : partez de `fr-library-original.docx`, puis importez `fr-library-returned.docx`.
+Exécutez les commandes ci-dessus à la racine du dépôt. Ouvrez le serveur local sur le port 4173. Si nécessaire, choisissez **Français** dans **Réglages** (menu ⋯). Choisissez **Partir d’un document Word**, puis un fichier `.docx`. Son texte et sa structure deviennent le premier commit, accompagné du fichier. Pour un essai, prenez les [documents fictifs](../fixtures/documents) : partez de `fr-library-original.docx`, puis importez `fr-library-returned.docx`.
 
 **Importer un document renvoyé**, dans le volet latéral, ouvre une vérification. Vous pouvez aussi déposer le fichier sur la fenêtre. Elle indique la version de départ et la raison de ce choix, les changements, et ce que le fichier contient sans que DocGit le lise. Choisissez une autre version si nécessaire. Quand un passage n’est pas reconnu avec certitude, **Quel passage était-ce ?** permet de le relier à l’original ou de confirmer qu’il est nouveau. **Valider sur** place le document sur la branche de sa source. La branche affichée ne change pas. **Annuler l’import**, dans le menu ⋯, revient en arrière. Dans **Pistes**, **Enregistrer une copie** rend le fichier d’origine.
 
 Une étiquette signale les changements portant uniquement sur des espaces de même type ou des tabulations. Les caractères sont conservés.
 
-Choisissez **Nouveau projet** pour écrire plutôt un texte brut. Les projets sont enregistrés dans ce navigateur. **Valider** affiche les changements avant de les ajouter à l’historique. Le menu ⋯ permet de créer, de renommer ou de supprimer une branche, d’annuler la dernière action et de supprimer le projet. **Pistes** montre l’historique en plan de métro. Choisissez une station pour voir ses changements, la relire, la comparer à une autre version, l’étiqueter, la restaurer ou créer une branche à partir d’elle. Masquez le volet latéral pour écrire sur une page nue. **Télécharger le projet** produit un fichier `.docgit`, et **Ouvrir un projet** en ajoute une copie. Le navigateur peut effacer ses données : gardez une copie téléchargée.
+Choisissez **Nouveau projet** pour partir d’une page vide ou d’un texte collé. La barre d’outils propose les styles, le gras, l’italique, le souligné, le barré, les liens, les notes, les tableaux et la recherche. Le bouton **Aa** la masque ou l’affiche. Un trait dans la marge signale ce qui a été écrit depuis le dernier commit, et **Afficher les changements** montre les mots. Le plan, dans le volet latéral, mène à chaque titre. Ses flèches déplacent un article avec tout son contenu. Les raccourcis sont ceux du tableau ci-dessus. Les projets sont enregistrés dans ce navigateur. **Valider** affiche les changements avant de les ajouter à l’historique. Le menu ⋯ permet de créer, de renommer ou de supprimer une branche, d’annuler la dernière action et de supprimer le projet. **Pistes** montre l’historique en plan de métro. Choisissez une station pour voir ses changements, la relire, la comparer à une autre version, l’étiqueter, la restaurer ou créer une branche à partir d’elle. Masquez le volet latéral pour écrire sur une page nue. **Télécharger le projet** produit un fichier `.docgit`, et **Ouvrir un projet** en ajoute une copie. Le navigateur peut effacer ses données : gardez une copie téléchargée.
 
 ## Deploying on Vercel
 
@@ -45,13 +56,14 @@ The script was run in an empty home folder on Linux. No deployment on Vercel has
 
 ## Word documents
 
-[`src/formats`](../src/formats/docx.rs) reads a `.docx`, and [`src/received.rs`](../src/received.rs) compares it with the version it started from. This is the first part of [Phase 04](IMPLEMENTATION_PLAN.md#phase-04-import-and-export), built on the temporary plain-text model.
+[`src/formats`](../src/formats/docx.rs) reads a `.docx`, and [`src/received.rs`](../src/received.rs) compares it with the version it started from. This is the first part of [Phase 04](IMPLEMENTATION_PLAN.md#phase-04-import-and-export).
 
 | What | How |
 |---|---|
-| Text | Each paragraph is a line, in table cells too. A line break inside a paragraph starts another line |
+| Structure | Headings, from styles or outline levels, with numbered articles. Lists with four levels, quotes, tables, footnotes, links, bold, italic, underline, strikethrough. The paragraphs of a cell become lines of one text |
+| Simplified, and said so | Merged cells are split and nested tables become text. Endnotes become footnotes. Lists count 1, 2, 3 |
 | Tracked changes | Insertions, deletions, moves, joined and split paragraphs, table rows and cells. The file is read twice, with them accepted and rejected |
-| Not read, and said so | Formatting, images, footnotes, comments, headers, text boxes, equations, embedded objects, automatic numbers |
+| Not read, and said so | Fonts, colours, alignment, images, comments, headers, text boxes, equations, embedded objects |
 | Refused | Passwords, the old `.doc` format, damaged packages, repeated part names, document types and entities, more than 20 MB, a text above 32 MB of XML or 2 MB of text |
 
 - **The original file** is kept byte for byte in `import/`, with a record of its hash, its starting version and the reason for it, the answers given and the unmarked changes. It belongs to its own commit: later commits do not repeat it.
@@ -60,18 +72,20 @@ The script was run in an empty home folder on Linux. No deployment on Vercel has
 - **A second file from a source** follows the first on its branch. A passage that source had already added keeps its identity.
 - The same file is not imported twice. An import changes one branch, and undo takes all of it back.
 - **A field can change by itself.** LibreOffice Writer updates a date when it saves. DocGit then reports a change its author did not make. The review says that dates and references may have been updated.
+- **Only the text of a returned copy is compared.** Its passages take the style they had in the starting version. Changes to formatting, tables and footnotes are not listed, and the review says so.
+- **Projects imported before the editor existed** hold plain paragraphs. Their original file is still inside. Start a new project from it to get the structure.
 - **An automatic match cannot be corrected yet** in the review. Only doubtful and new passages can.
 - Separate contributions, series of versions, several files at once and Word export are not built.
 
 `cargo test --test documents` covers reading, hostile files, the starting version, identities, answers and undo. It also cuts a file at every byte and changes every byte in turn. [`fixtures/import.json`](../fixtures/import.json) lists requests and answers that memory, native SQLite and the browser must all give. `tests/documents.spec.js` covers the review itself.
 
-Writer 24.2 opened and saved the nine fictional documents and the 25 of the experiment below. DocGit then read the same text in both forms from 33 of them. The other one holds a date, which Writer updated. One of the saved files is [a fixture](../fixtures/documents/en-ferry-writer.docx). **No file saved by Microsoft Word has been tested.**
+Writer also opened and saved `fr-styled.docx`. DocGit read the same blocks, marks, table and footnote from both files. Earlier, Writer 24.2 opened and saved the nine fictional documents and the 25 of the experiment below. DocGit then read the same text in both forms from 33 of them. The other one holds a date, which Writer updated. One of the saved files is [a fixture](../fixtures/documents/en-ferry-writer.docx). **No file saved by Microsoft Word has been tested.**
 
 In Chromium on the Linux cloud machine, a project with 21 versions of 6,000 paragraphs received a file with 200 edits and a moved part in 0.6 s, compared it in 0.5 s and committed it in 0.4 s. This was a single measurement.
 
 ### Fictional documents
 
-Run `python3 fixtures/generate.py` to recreate the [fictional Word documents](../fixtures/documents), except the one saved by Writer. The ferry, garden, library and market agreements cover reordered articles, edited numbers and words, omitted clauses and additions. In the French library, one edit is tracked and another is not. `en-mixed.docx` holds one of each thing that is read in its own way. The [expected results](../fixtures/documents/expected.json) are written by hand. Indexes are zero-based and include the final empty line. A [separate duplicate example](../fixtures/review.json) has answers as pairs: a returned line, and its original or `null` for a new passage. `npm test` checks that the files are current.
+Run `python3 fixtures/generate.py` to recreate the [fictional Word documents](../fixtures/documents), except the one saved by Writer. The ferry, garden, library and market agreements cover reordered articles, edited numbers and words, omitted clauses and additions. In the French library, one edit is tracked and another is not. `fr-styled.docx` holds each kind of structure. `en-mixed.docx` holds one of each thing that is read in its own way. The [expected results](../fixtures/documents/expected.json) are written by hand. Indexes are zero-based and include the final empty line. A [separate duplicate example](../fixtures/review.json) has answers as pairs: a returned line, and its original or `null` for a new passage. `npm test` checks that the files are current.
 
 ## DOCX round-trip experiment
 
@@ -110,7 +124,7 @@ On the Linux cloud machine, with 6,000 blocks and 300 commits of 12 edits, a rel
 
 ### In the browser
 
-A [worker](../web/projects-worker.ts) keeps each project as one SQLite file in the browser’s private storage. [`src/project.rs`](../src/project.rs) answers the requests of the screens, and [`src/plain.rs`](../src/plain.rs) turns lines into blocks that keep their ID when the text changes. This plain-text model is temporary, until the structured editor exists.
+A [worker](../web/projects-worker.ts) keeps each project as one SQLite file in the browser’s private storage. [`src/project.rs`](../src/project.rs) answers the requests of the screens, and [`src/document.rs`](../src/document.rs) turns the document into files and lists what differs between two.
 
 - One tab uses the projects. Another tab says so and takes over when the first closes.
 - If a save fails, the text stays on screen, the status says **Not saved**, and leaving the branch is refused. Saving is tried again every 8 s.
@@ -128,11 +142,25 @@ The app cannot merge yet, so the drawing of merges was only checked by eye, on a
 
 ## The window
 
-The page follows the [mockup](mockups/final.html): sidebar, view switcher, paper page, sheets, menus, and a bare page when the sidebar is hidden. Changes, Columns, the lens, the room view, received texts and the outline are left out until they work. Only Chromium has been tested.
+The page follows the [mockup](mockups/final.html): sidebar, view switcher, paper page, sheets, menus, and a bare page when the sidebar is hidden. Changes, Columns, the lens, the room view and received texts are left out until they work. Sheets, menus, the sidebar, notices and moved articles are animated, briefly. Nothing moves when the system asks for less motion. Only Chromium has been tested.
 
 The ⋯ menu renames and deletes branches, and deletes the project. Tracks tags a commit or restores it, after showing what would change. Undo reverses each of these except deleting a project, which erases it from the browser at once. The sheet offers a download first.
 
 Unused objects are kept until the cleanup planned for Phase 10.
+
+## The editor
+
+[`web/editor.ts`](../web/editor.ts) is the writing surface, on ProseMirror. [`web/toolbar.ts`](../web/toolbar.ts) holds the tools, the search and the outline. This is [Phase 03](IMPLEMENTATION_PLAN.md#phase-03-the-structured-editor).
+
+- **One block, one ID**, by the [rules of the architecture](ARCHITECTURE.md#8-working-copy-and-commits). An empty line made above a paragraph is the new block, not the paragraph. A paragraph deleted and typed again is a new one. Undo gives the old one back.
+- **A save sends changed blocks only.** The core checks them, and refuses an ID used twice, an unknown mark or an unsafe link.
+- **A move is listed once**, for all the passages that moved together, with the edits inside it. Changes of style, of marks, and of the size of a table are listed too.
+- **Pasted pages** keep headings, lists, tables, emphasis and web or email links. Pictures are left out and a notice says so. Merged cells become single cells.
+- **Undo** belongs to a branch, while the page is open.
+
+`cargo test --test structure` checks the gate, and 150 random documents whose edits must be listed exactly, each once. `tests/editor.spec.js` covers the gate on the page, identities, undo, tables, footnotes, paste, search, the keyboard and French.
+
+Images, comments, page settings and column widths are not built. Screen readers get headings, lists, tables, footnotes and marked insertions as such, but none has been tried.
 
 ## Browser storage benchmark
 
@@ -172,17 +200,16 @@ The previous matcher asked about 9%, 16%, 21% and 2% of the first four and misse
 
 ## Typing benchmark
 
-Run `npm run bench:typing`. It needs Chromium, like the browser tests. The [page](../bench/typing-page.js) opens 150,000 words in 6,000 blocks in ProseMirror, with 100 tables, 1,200 change marks and a plugin that keeps block IDs unique. The comparison core runs in its worker throughout. The [runner](../bench/typing.js) sends keys and dead-key compositions through the browser’s input pipeline at about 15 a second, and measures from the input to the first task after the next frame.
+Run `npm run bench:typing`. It needs Chromium, like the browser tests. The [runner](../bench/typing.js) opens the app itself on 150,000 words in 6,000 blocks, with 100 tables, 300 numbered articles and 1,200 uncommitted changes shown in the text. It sends keys and dead-key compositions through the browser’s input pipeline at about 15 a second, and measures from the input to the first task after the next frame. The app saves and compares meanwhile, as it does for a person.
 
 | Linux cloud run, Chromium 159 | p95, all | Start | Middle | End | Table cell |
 |---|---:|---:|---:|---:|---:|
-| Layout near the window only | 43.9 ms | 34.7 ms | 41.2 ms | 48.8 ms | 42.5 ms |
-| Every block laid out (`--all`) | 116.9 ms | 46.3 ms | 108.2 ms | 132.3 ms | 114.5 ms |
+| The app | 48.3 ms | 37.5 ms | 42.3 ms | 53.4 ms | 45.2 ms |
 | Budget | ≤ 50 ms | | | | |
 
-The editor itself takes about 3 ms for each edit. The rest is the browser’s layout and paint. `content-visibility: auto` on top-level blocks lets the browser skip those far from the window, and is **required** to meet the budget. The margin is thin, on a headless browser without a graphics card. A 100-block document measured the same way took 6 ms.
+**The margin is thin**, and the end of the document alone exceeds the budget, on a headless browser without a graphics card. Most of the time is the browser’s layout and paint. `content-visibility: auto` on top-level blocks lets it skip those far from the window, and is **required**: on the earlier test page, laying out every block took 117 ms.
 
-The run also checks that no accent is lost, that an abandoned accent leaves no trace, that a composition inside a word lands in place, that split, join, copy, cut and paste follow the [rules for block IDs](ARCHITECTURE.md#8-working-copy-and-commits), and that undo restores the first document with its IDs. Compositions are simulated: real keyboards and input methods, Firefox, Safari and the reference Mac remain untested.
+The run also checks that no accent is lost, that an abandoned accent leaves no trace and that no ID is used twice. Compositions are simulated: real keyboards and input methods, Firefox, Safari and the reference Mac remain untested.
 
 ## Permanent removal experiment
 
@@ -207,7 +234,7 @@ The [four synthetic pairs](../fixtures/drafts.json) have [handwritten expectatio
 | 3. Office save | LibreOfficeDev 26.8.0.0.alpha0 preserved the checked text in 20 synthetic DOCX files | Microsoft Word, additional editor versions and production reader |
 | 4. Targeted edits | Five generated copies passed package checks and Writer text checks | Microsoft Word, layout and complex real-world file preservation |
 | 5. Browser core | Rust and SQLite passed the large storage benchmark in Chromium and Firefox | Safari and reference hardware |
-| 6. Typing | [Benchmark](#typing-benchmark) passes in Chromium when distant blocks are not laid out | Firefox, Safari, real input methods and reference hardware |
+| 6. Typing | [Benchmark](#typing-benchmark) passes in the app in Chromium when distant blocks are not laid out | Firefox, Safari, real input methods and reference hardware |
 | 7. Interface | Untested | Moderated sessions |
 | 8. Removal | [Model](#permanent-removal-experiment) passes on 40 random projects | The same checks on the Rust store and in the browser |
 

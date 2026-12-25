@@ -1,16 +1,14 @@
 //! What the screens can ask of a project. Requests and answers are JSON, the same everywhere.
 use crate::{
-    compare,
+    document::{Block, Change, Document, Ids, changes},
     formats::{self, docx, docx::Word},
     map,
-    plain::{Ids, Text},
     received::{self, Answers, Share},
     store::{Backend, Candidate, Commit, Error, Files, Folders, Id, ONCE, Operation, Result},
     store::{Signature, Store},
 };
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use similar::{Algorithm, DiffOp, capture_diff_slices};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// 2 MB of text is far above the largest document in the PRD.
@@ -66,7 +64,7 @@ impl Received {
         record["sha256"] = json!(hash(&self.file));
         record["found"] = json!(self.word.found);
         record["tracked"] = json!(self.word.rejected.is_some());
-        record["reader"] = json!(1);
+        record["reader"] = json!(2);
         files.insert(format!("{ONCE}/original.docx"), self.file.clone());
         files.insert(
             format!("{ONCE}/record.json"),
@@ -78,7 +76,11 @@ impl Received {
 /// What is under review, without a project. The first document starts one.
 pub fn inspect(request: &Value, file: &[u8]) -> Value {
     match received(request, file) {
-        Ok(new) => received::describe(&new.word),
+        Ok(new) => {
+            let mut answer = received::describe(&new.word);
+            answer["doc"] = new.word.blocks.iter().map(Block::json).collect();
+            answer
+        }
         Err(error) => json!({"error": code(&error)}),
     }
 }
@@ -155,7 +157,7 @@ impl<B: Backend> Project<B> {
     pub fn create(backend: B, request: &Value) -> Result<Self> {
         let title = title(request)?;
         let mut ids = Ids::new(text(request, "seed")?)?;
-        let first = Text::new(title, body(request)?, &mut ids);
+        let first = Document::new(title, body(request)?, &mut ids);
         Self::start(backend, &first.files(), request, text(request, "message")?)
     }
 
@@ -163,7 +165,7 @@ impl<B: Backend> Project<B> {
     pub fn from_document(backend: B, request: &Value, file: &[u8]) -> Result<Self> {
         let new = received(request, file)?;
         let mut ids = Ids::new(text(request, "seed")?)?;
-        let first = Text::new(title(request)?, &new.word.lines.join("\n"), &mut ids);
+        let first = Document::found(title(request)?, &new.word.blocks, &mut ids);
         let mut files = first.files();
         new.keep(&mut files, json!({}));
         let message = format!("{}\n\n{IMPORT}\n", text(request, "message")?.trim());
@@ -216,14 +218,12 @@ impl<B: Backend> Project<B> {
         match text(request, "do")? {
             "state" => {}
             "save" => {
-                let mut ids = Ids::new(text(request, "seed")?)?;
                 let before = self.store.current(&branch)?;
-                let mut now = Text::read(&before)?;
-                let committed = Text::read(&self.store.files(self.head(&branch)?)?)?;
-                now.update(body(request)?, &committed, &mut ids);
-                self.store.save(&branch, &now.edits(&before))?;
+                let next = Document::read(&before)?.edited(&request["doc"], LIMIT)?;
+                self.store.save(&branch, &next.edits(&before))?;
                 let uncommitted = !self.store.working(&branch)?.is_empty();
-                return Ok(json!({"uncommitted": uncommitted}));
+                let changes = self.typed(&branch, &next)?;
+                return Ok(json!({"uncommitted": uncommitted, "changes": changes}));
             }
             "prepare" => {
                 let next = self.store.candidate(&branch, &[])?;
@@ -277,8 +277,8 @@ impl<B: Backend> Project<B> {
                 }
             }
             "read" => {
-                let old = Text::read(&self.store.files(commit(&request["commit"])?)?)?;
-                return Ok(json!({"text": old.text()}));
+                let old = Document::read(&self.store.files(commit(&request["commit"])?)?)?;
+                return Ok(json!({"doc": old.json()}));
             }
             "map" => return self.map(),
             "compare" => {
@@ -328,6 +328,15 @@ impl<B: Backend> Project<B> {
             other => return Err(Error::Unknown(other.to_owned())),
         }
         self.state(&branch)
+    }
+
+    /// What was written on a branch since its last commit.
+    fn typed(&self, branch: &str, now: &Document) -> Result<Vec<Value>> {
+        if self.store.working(branch)?.is_empty() {
+            return Ok(Vec::new());
+        }
+        let old = Document::read(&self.store.files(self.head(branch)?)?)?;
+        Ok(differences(Some(&old), now))
     }
 
     fn head(&self, branch: &str) -> Result<Id> {
@@ -399,17 +408,18 @@ impl<B: Backend> Project<B> {
             }
             // A damaged version cannot be compared. The others still can.
             let files = self.store.files_among(id, &mut folders);
-            let text = match files.and_then(|files| Text::read(&files)) {
+            let text = match files.and_then(|files| Document::read(&files)) {
                 Ok(text) => text,
                 Err(Error::Storage(error)) => return Err(Error::Storage(error)),
                 Err(_) => continue,
             };
-            let lines: Vec<_> = text.blocks.iter().map(|b| b.1.as_str()).collect();
+            let lines = text.lines();
+            let lines: Vec<_> = lines.iter().map(|l| l.1.as_str()).collect();
             if lines == sent {
                 return Ok((Some(id), "same"));
             }
             let share = Share::new(&lines, &sent);
-            let whole = text.text();
+            let whole = lines.join("\n");
             match &best {
                 Some((most, ..)) if share < *most => {}
                 Some((most, _, other)) if share == *most => tie |= *other != whole,
@@ -435,8 +445,8 @@ impl<B: Backend> Project<B> {
             answers.insert(line, number(&answer[1]));
         }
         let mut ids = Ids::new(text(request, "seed")?)?;
-        let start = Text::read(&self.store.files(from)?)?;
-        let last = onto.map(|b| Text::read(&self.store.files(self.head(b)?)?));
+        let start = Document::read(&self.store.files(from)?)?;
+        let last = onto.map(|b| Document::read(&self.store.files(self.head(b)?)?));
         let last = last.transpose()?;
         let mut new = (self.received.take()).ok_or_else(|| Error::Unknown("file".into()))?;
         new.candidate = None;
@@ -495,7 +505,7 @@ impl<B: Backend> Project<B> {
             .into_iter()
             .find(|b| branches.contains_key(*b));
         let branch = branch.unwrap_or(&first);
-        let now = Text::read(&self.store.current(branch)?)?;
+        let now = Document::read(&self.store.current(branch)?)?;
         let history: Vec<_> = (self.store.history(&[branches[branch]])?.iter())
             .map(|(id, commit)| {
                 json!({
@@ -518,7 +528,8 @@ impl<B: Backend> Project<B> {
             "title": now.title,
             "branch": branch,
             "branches": branches.keys().collect::<Vec<_>>(),
-            "text": now.text(),
+            "doc": now.json(),
+            "changes": self.typed(branch, &now)?,
             "uncommitted": !self.store.working(branch)?.is_empty(),
             "history": history,
             "undo": undo,
@@ -527,7 +538,7 @@ impl<B: Backend> Project<B> {
     }
 
     /// One side of a comparison: a commit, the working copy of a branch, or nothing at all.
-    fn side(&self, side: &Value) -> Result<Option<Text>> {
+    fn side(&self, side: &Value) -> Result<Option<Document>> {
         let files = match (&side["branch"], side) {
             (_, Value::Null) => return Ok(None),
             (Value::String(branch), _) => {
@@ -536,7 +547,7 @@ impl<B: Backend> Project<B> {
             }
             _ => self.store.files(commit(&side["commit"])?)?,
         };
-        Text::read(&files).map(Some)
+        Document::read(&files).map(Some)
     }
 
     fn map(&self) -> Result<Value> {
@@ -590,8 +601,8 @@ impl<B: Backend> Project<B> {
 
     /// What the commit would change. Read from the candidate itself.
     fn changes(&self, branch: &str, next: &Candidate) -> Result<Vec<Value>> {
-        let old = Text::read(&self.store.files(self.head(branch)?)?)?;
-        let new = Text::read(&self.store.preview(next)?)?;
+        let old = Document::read(&self.store.files(self.head(branch)?)?)?;
+        let new = Document::read(&self.store.preview(next)?)?;
         let changes = differences(Some(&old), &new);
         match changes.is_empty() {
             true => Err(Error::NothingToCommit),
@@ -600,55 +611,6 @@ impl<B: Backend> Project<B> {
     }
 }
 
-/// Each changed line, as words kept, removed and added.
-pub(crate) struct Change {
-    pub id: String,
-    pub moved: bool,
-    pub runs: Vec<(&'static str, String)>,
-}
-
-fn differences(old: Option<&Text>, new: &Text) -> Vec<Value> {
-    (changes(old, new).into_iter())
-        .map(|c| json!({"moved": c.moved, "runs": c.runs}))
-        .collect()
-}
-
-pub(crate) fn changes(old: Option<&Text>, new: &Text) -> Vec<Change> {
-    let old = old.map_or(&[][..], |old| &old.blocks);
-    let (from, to): (Vec<_>, Vec<_>) = (
-        old.iter().map(|b| &b.0).collect(),
-        new.blocks.iter().map(|b| &b.0).collect(),
-    );
-    let mut placed: BTreeSet<&String> = BTreeSet::new();
-    for op in capture_diff_slices(Algorithm::Myers, &from, &to) {
-        if matches!(op, DiffOp::Equal { .. }) {
-            placed.extend(to[op.new_range()].iter().copied());
-        }
-    }
-    let mut before: BTreeMap<_, _> = old.iter().map(|b| (&b.0, &b.1)).collect();
-    let mut changes = Vec::new();
-    for (id, line) in &new.blocks {
-        let was = before.remove(id);
-        let moved = was.is_some() && !placed.contains(id);
-        let runs = match was {
-            Some(was) if was == line => match moved {
-                true => vec![("same", line.clone())],
-                false => continue,
-            },
-            Some(was) => compare(was, line),
-            None => vec![("ins", line.clone())],
-        };
-        let id = id.clone();
-        changes.push(Change { id, moved, runs });
-    }
-    for (id, line) in old {
-        if before.contains_key(id) {
-            changes.push(Change {
-                id: id.clone(),
-                moved: false,
-                runs: vec![("del", line.clone())],
-            });
-        }
-    }
-    changes
+fn differences(old: Option<&Document>, new: &Document) -> Vec<Value> {
+    changes(old, new).iter().map(Change::json).collect()
 }

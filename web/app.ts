@@ -74,7 +74,13 @@ function look(choice: string) {
 }
 sidebar(!narrow.matches);
 look(keep("look") ?? "auto");
-el("toggle").onclick = () => sidebar(el("sidebar").hidden);
+/** Slide the sidebar in or out, where the browser can and the person wants motion. */
+function slide(show: boolean) {
+  const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (calm || !document.startViewTransition) sidebar(show);
+  else document.startViewTransition(() => sidebar(show));
+}
+el("toggle").onclick = () => slide(el("sidebar").hidden);
 for (const key of ["auto", "light", "dark"])
   el(key).onclick = () => look(keep("look", key) ?? key);
 el("settings").onclick = () => {
@@ -126,7 +132,7 @@ document.addEventListener("pointerdown", (event) => {
 // On a small screen the sidebar covers the page, so it leaves after a choice.
 el("sidebar").addEventListener("click", (event) => {
   const chosen = (event.target as HTMLElement).closest("button");
-  if (chosen && narrow.matches) sidebar(false);
+  if (chosen && narrow.matches && !chosen.closest(".heading")) slide(false);
 });
 setLanguage(copy === fr);
 render();

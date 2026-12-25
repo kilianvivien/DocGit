@@ -1,8 +1,8 @@
 //! The core of DocGit: the same results in the browser and on the desktop.
+pub mod document;
 pub mod formats;
 pub mod map;
 mod matching;
-mod plain;
 pub mod project;
 mod received;
 pub mod store;

@@ -8,6 +8,7 @@
       content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'"
     />
     <title>DocGit</title>
+    <link rel="stylesheet" href="editor.css" />
     <link rel="stylesheet" href="style.css" />
     <script type="module" src="app.js"></script>
   </head>
@@ -48,6 +49,40 @@
       <symbol id="i-plus" viewBox="0 0 18 18">
         <path d="M9 3v12M3 9h12" />
       </symbol>
+      <symbol id="i-format" viewBox="0 0 18 18">
+        <path
+          d="M1.500 14L5.500 4l4 10M3 10.500h5M11 14.500V9.800M16.500 9v5.500"
+        />
+        <circle cx="13.700" cy="11.800" r="2.700" />
+      </symbol>
+      <symbol id="i-link" viewBox="0 0 18 18">
+        <path
+          d="M7.500 10.500l3-3M8 5.500l1.700-1.700a3.200 3.200 0 0 1 4.500 4.500L12.500 10M10 12.500l-1.700 1.700a3.200 3.200 0 0 1-4.500-4.500L5.500 8"
+        />
+      </symbol>
+      <symbol id="i-table" viewBox="0 0 18 18">
+        <rect x="2" y="3" width="14" height="12" rx="1.500" />
+        <path d="M2 7h14M2 11h14M9 3v12" />
+      </symbol>
+      <symbol id="i-note" viewBox="0 0 18 18">
+        <path d="M2 5h8M2 9h12M2 13h12M14 2.500l1.500-1V6" />
+      </symbol>
+      <symbol id="i-changes" viewBox="0 0 18 18">
+        <path d="M3 3v12M7 5h8M7 9h5M7 13h8" />
+      </symbol>
+      <symbol id="i-find" viewBox="0 0 18 18">
+        <circle cx="8" cy="8" r="5" />
+        <path d="M12 12l4 4" />
+      </symbol>
+      <symbol id="i-up" viewBox="0 0 18 18">
+        <path d="M4.500 11L9 6.500l4.500 4.500" />
+      </symbol>
+      <symbol id="i-down" viewBox="0 0 18 18">
+        <path d="M4.500 7L9 11.500L13.500 7" />
+      </symbol>
+      <symbol id="i-close" viewBox="0 0 18 18">
+        <path d="M5 5l8 8M13 5l-8 8" />
+      </symbol>
       <symbol id="i-more" viewBox="0 0 18 18">
         <path d="M4 9h.01M9 9h.01M14 9h.01" stroke-width="2.6" />
       </symbol>
@@ -77,6 +112,22 @@
           <h3 id="workingBranches"></h3>
           <div id="branchList"></div>
         </div>
+        <nav id="outlinePart" aria-labelledby="outlineTitle" hidden>
+          <div class="heading">
+            <h3 id="outlineTitle"></h3>
+            <button id="upwards" class="round">
+              <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
+                <use href="#i-up" />
+              </svg>
+            </button>
+            <button id="downwards" class="round">
+              <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
+                <use href="#i-down" />
+              </svg>
+            </button>
+          </div>
+          <ol id="outline"></ol>
+        </nav>
         <div class="pinned">
           <button id="importDocument" hidden>
             <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
@@ -116,6 +167,11 @@
           </details>
           <div class="end">
             <small id="saved" role="status"></small>
+            <button id="formatOpen" class="round" aria-controls="format" hidden>
+              <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
+                <use href="#i-format" />
+              </svg>
+            </button>
             <details id="moreMenu" class="drop">
               <summary id="more" class="round">
                 <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
@@ -153,6 +209,71 @@
           <button id="restoreOld" class="plain"></button>
           <button id="back" class="plain"></button>
         </div>
+        <div id="format" role="toolbar" hidden>
+          <select id="style"></select>
+          <i></i>
+          <button id="strong" class="tool"><b>B</b></button>
+          <button id="em" class="tool"><em>I</em></button>
+          <button id="underline" class="tool"><u>U</u></button>
+          <button id="strike" class="tool"><s>S</s></button>
+          <i></i>
+          <button id="link" class="tool">
+            <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
+              <use href="#i-link" />
+            </svg>
+          </button>
+          <button id="note" class="tool">
+            <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
+              <use href="#i-note" />
+            </svg>
+          </button>
+          <details id="tableMenu" class="drop">
+            <summary id="tableTools" class="tool">
+              <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
+                <use href="#i-table" />
+              </svg>
+            </summary>
+            <div class="menu glass">
+              <button id="newTable"></button>
+              <button id="row"></button>
+              <button id="column"></button>
+              <button id="headerRow"></button>
+              <button id="dropRow"></button>
+              <button id="dropColumn"></button>
+              <button id="dropTable"></button>
+            </div>
+          </details>
+          <i></i>
+          <button id="tracked" class="tool">
+            <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
+              <use href="#i-changes" />
+            </svg>
+          </button>
+          <button id="findOpen" class="tool">
+            <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
+              <use href="#i-find" />
+            </svg>
+          </button>
+        </div>
+        <div id="findBar" role="search" class="glass" hidden>
+          <input id="findWords" type="text" autocomplete="off" />
+          <small id="findCount" aria-live="polite"></small>
+          <button id="findPrevious" class="round">
+            <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
+              <use href="#i-up" />
+            </svg>
+          </button>
+          <button id="findNext" class="round">
+            <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
+              <use href="#i-down" />
+            </svg>
+          </button>
+          <button id="findClose" class="round">
+            <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
+              <use href="#i-close" />
+            </svg>
+          </button>
+        </div>
         <div id="start" class="scroll">
           <div>
             <h1 id="welcome"></h1>
@@ -170,7 +291,7 @@
         >
           <div class="paper">
             <h1 id="projectTitle"></h1>
-            <textarea id="writing" rows="1"></textarea>
+            <div id="writing"></div>
             <div id="old" hidden></div>
           </div>
         </section>
