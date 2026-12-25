@@ -1,6 +1,9 @@
 import { defineConfig } from "@playwright/test";
 import { existsSync } from "node:fs";
 
+const executablePath =
+  process.env.DOCGIT_BROWSER ||
+  (existsSync("/usr/bin/chromium") ? "/usr/bin/chromium" : undefined);
 const url = "http://127.0.0.1:4174";
 export default defineConfig({
   testDir: "./tests",
@@ -10,8 +13,6 @@ export default defineConfig({
   },
   use: {
     baseURL: url,
-    launchOptions: existsSync("/usr/bin/chromium")
-      ? { executablePath: "/usr/bin/chromium" }
-      : {},
+    launchOptions: { executablePath },
   },
 });
