@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>DocGit B: Lens</title>
+<link rel="stylesheet" href="shared.css"><style>
+/* B. Lens: only the page, and glass you slide over it to read another version in place. */
+.desk.lens{background:radial-gradient(70% 90% at 85% 0,#ffd9b0,transparent 62%),radial-gradient(90% 80% at 0 100%,#e2825f,transparent 65%),radial-gradient(70% 70% at 40% 20%,#f7b98c,transparent 70%),#d99a86}
+.lens .win{background:var(--paper)}.lens .scroll{position:absolute;inset:0;overflow:auto;padding:84px 0 130px}
+.lens .win::before{content:"";position:absolute;z-index:5;inset:0 0 auto;height:78px;background:linear-gradient(var(--paper) 62%,transparent);pointer-events:none}
+.top{position:absolute;z-index:6;top:12px;left:16px;right:16px;display:flex;align-items:center;gap:14px;pointer-events:none}.top>*{pointer-events:auto}.top .end{margin-left:auto}
+.dock{position:absolute;z-index:6;bottom:16px;left:0;right:0;display:flex;justify-content:center;pointer-events:none}.dock>*{pointer-events:auto}
+.sheetp{width:720px;margin:auto;position:relative}.sheetp .doc{font-size:19px;line-height:1.6}.sheetp .paper{background:none}
+.float{position:absolute;z-index:4;border-radius:22px;padding:12px;width:max-content;--g:62%}.float .hd{display:flex;align-items:center;gap:10px;padding:0 6px 8px}.float .hd b{margin-right:auto}
+.sidep{position:absolute;right:18px;top:70px;width:268px;border-radius:22px;padding:14px 8px;max-height:calc(100% - 160px);overflow:auto;z-index:4;--g:96%}
+/* the lens */
+.stk{display:grid}.stk>*{grid-area:1/1;visibility:hidden}.stk>.show{visibility:visible}.slot{height:32px;margin:6px 0;border-radius:8px;font:14px/32px var(--ui);padding:0 10px}
+.ghost{color:var(--dim);font:14px/1.6 var(--ui)}.has>.show{text-decoration:underline dotted 1.500px light-dark(#a2a5ad,#7a7d88);text-underline-offset:5px}.lz .has>.show{text-decoration:none}
+.lz{position:absolute;left:-54px;right:-54px;height:210px;border-radius:30px;overflow:hidden;z-index:3;cursor:grab;touch-action:none;background:var(--paper);box-shadow:inset 0 2px 1px light-dark(#fff,#ffffff70),inset 0 0 0 1px light-dark(#ffffffc0,#ffffff38),inset 0 0 26px color-mix(in srgb,var(--k) 38%,transparent),inset 0 -7px 14px -5px color-mix(in srgb,var(--k) 55%,transparent),0 0 0 1px color-mix(in srgb,var(--k) 60%,transparent),0 22px 50px #0004}.lz:active{cursor:grabbing}.lz .in{position:absolute;left:54px;width:720px;transform-origin:0 0}
+.lz ins{font-weight:600}
+.lt{position:absolute;z-index:5;left:50%;transform:translate(-50%,-50%);--g:78%}.lt .grip{display:grid;place-items:center;width:36px;color:var(--dim);cursor:grab;touch-action:none}
+.ticks{position:absolute;right:26px;top:88px;bottom:110px;width:18px;z-index:4}.ticks button{position:absolute;left:0;width:18px;height:18px;display:grid;place-items:center}.ticks i{width:14px;height:5px;border-radius:3px;background:var(--k);opacity:.9}.ticks .ok i{opacity:.3}.ticks [aria-current] i{height:11px;width:18px}
+/* columns: the selected point opens up, the rest stay one line */
+.fish{width:min(1240px,calc(100% - 60px));margin:auto}.fr{display:grid;grid-template-columns:190px repeat(4,minmax(0,1fr));gap:0 18px;width:100%;align-items:baseline;border-bottom:1px solid var(--line);padding:8px 14px;font:14px/1.45 var(--dc)}.fr>*{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fr>:first-child{font:500 14px var(--ui)}.fr.head{position:sticky;top:-24px;background:var(--paper);z-index:3;font:600 14px var(--ui)}.fr.un{opacity:.62}button.fr:hover{background:var(--fill)}
+.wide{background:var(--win);border-radius:20px;margin:10px 0;padding:18px 14px 20px;box-shadow:0 0 0 1px var(--line)}.wide .fr{border:0;padding:0;align-items:start}.wide .fr>*{white-space:normal;font-size:21px;line-height:1.4}.wide .fr>:first-child{font:600 16px/1.35 var(--ui)}.wide .take{margin:14px 0 0 208px}.wide em{color:var(--dim)}
+.hz{padding:4px 34px 96px}.lane{background:var(--paper)}.hz .cinfo{margin:6px 0 0 20px;max-width:640px}.hz .gwrap{overflow-x:auto;padding-bottom:10px}
+.hz .stack{display:flex;flex-direction:row;gap:8px}.hz .stack>*{flex:none;width:auto;white-space:nowrap}.hz .cinfo{max-width:none}</style></head><body><script src="shared.js"></script><script>
+const DIR = { key: 'lens', visual: () => L('Lens', 'Loupe'), icon: 'lens' };
+S.side = 0; S.through = 'c'; S.ly = null;
+ACT.through = v => { S.through = v; };
+// Every version of a clause shares one grid cell, so the page and the lens always line up.
+function layer(show) {
+  const vs = ['m', 'b', 'c', 't'], on = v => v === show ? 'show' : '', one = (x, v) => v === 'm' ? (S.edit[x.id] !== undefined ? mine(x, 'own', false) : bracket(x)) || `<span class="ghost">${L('Deleted', 'Supprimé')}</span>` : ver(x, v) == null ? (v === 'b' || x.b == null ? `<span class="ghost">${L('No text here', 'Aucun texte ici')}</span>` : mine(x, v)) : v === 'b' ? esc(x.b) : mine(x, v, false);
+  const at = S.dec.move === 'c';
+  return `<h1>${TITLE}</h1>` + order(at).map(s => {
+    const bl = inSec(s).map(x => { const h = `<div class="stk ${kind(x) ? 'has' : ''}">${vs.map(v => `<div class="${on(v)}">${one(x, v)}</div>`).join('')}</div>`; return x.row ? `<tr data-b="${x.id}"><td>${x.row}</td><td>${h}</td></tr>` : `<div data-b="${x.id}" style="margin-bottom:8px">${h}</div>`; }).join('');
+    return `<section data-s="${s}"><h2>Article ${artOf(s)}. ${secName(s)}</h2>${s === 'prices' ? `<table>${bl}</table>` : bl}</section>${s === 'delivery' && !at ? `<div class="slot" data-b="move" style="${show === 'c' ? 'background:color-mix(in srgb,var(--c) 14%,transparent);color:var(--c)' : 'visibility:hidden'}">${L('Council places Due dates here', 'Le Conseil place « Due dates » ici')}</div>` : ''}`;
+  }).join('');
+}
+function lens() {
+  return `<div class="sheetp"><div class="doc" id="under">${layer('m')}</div><div class="lz ${S.through}" id="lz"><div class="in doc" aria-live="off">${layer(S.through)}</div></div>
+    <div class="seg glass lt" id="lt" role="group" aria-label="${L('Version in the lens', 'Version dans la loupe')}"><span class="grip" id="grip" tabindex="0" role="slider" aria-orientation="vertical" aria-label="${L('Move the lens', 'Déplacer la loupe')}" aria-valuemin="1" aria-valuemax="${CH.length}" aria-valuenow="1">${ic('grip')}</span>${['b', 'c', 't'].map(v => btn('through:' + v, `<span>${dot(v)}${names[v]()}</span>`, '', `aria-pressed="${S.through === v}"`)).join('')}</div></div>`;
+}
+const ticks = () => `<div class="ticks" role="group" aria-label="${L('Points in the document', 'Points dans le document')}">${CH.map(c => btn('sel:' + c.id, '<i></i>', `${c.k === 'conflict' ? 'x' : c.k} ${agreed(c.id) ? 'ok' : ''}`, `data-tick="${c.id}" style="${c.k === 'conflict' ? '--k:var(--x)' : ''}" aria-label="${WHAT[c.id]()}" title="${WHAT[c.id]()}"`)).join('')}</div>`;
+function fish() {
+  const pre = x => x.row ? `${x.row}: ` : '', cell = (x, v) => v === 'm' ? pre(x) + (agreed(x.id) ? mine(x, 'm', false) || `<em>${L('Deleted', 'Supprimé')}</em>` : bracket(x)) : ver(x, v) == null && x.b == null ? `<em>${L('No text', 'Aucun texte')}</em>` : v !== 'b' && ver(x, v) === x.b ? `<em>${L('As proposed', 'Comme la proposition')}</em>` : pre(x) + (v === 'b' ? esc(x.b) : mine(x, v));
+  return `<div class="fish"><div class="fr head"><span></span><span>${dot('b')}${L('Proposal', 'Proposition')}</span><span>${dot('c')}${names.c()}</span><span>${dot('t')}${names.t()}</span><span>${dot('own')}${L('Compromise', 'Compromis')}</span></div>${order(S.dec.move === 'c').flatMap(s => [...(s === 'payment' ? ['move'] : []), ...inSec(s)]).map(x => {
+    if (x === 'move') { const on = S.sel === 'move', r = `<span>${WHAT.move()}</span><span>${bit('move', 'b')}</span><span><ins class="c">${bit('move', 'c')}</ins></span><span><em>${L('As proposed', 'Comme la proposition')}</em></span><span>${S.dec.move ? bit('move', S.dec.move) : `<span class="br">[${bit('move', 'b')}]</span> <span class="br">[${bit('move', 'c')}]</span>`}</span>`; return on ? `<div class="wide" data-cur><div class="fr">${r}</div><div class="take">${choices('move')}<div style="margin-top:10px">${parkBtn('move')}</div></div></div>` : btn('sel:move', r, 'fr'); }
+    const k = kind(x), r = `<span>${k ? WHAT[x.id]() : `Article ${artOf(x.sec)}`}</span>` + ['b', 'c', 't', 'm'].map(v => `<span>${cell(x, v)}</span>`).join('');
+    return !k ? `<div class="fr un">${r}</div>` : S.sel === x.id ? `<div class="wide" data-cur><div class="fr">${r}</div><div class="take">${choices(x.id)}<div style="margin-top:10px">${parkBtn(x.id)}</div></div></div>` : btn('sel:' + x.id, r, 'fr'); }).join('')}</div>`;
+}
+const VIEW = {
+  write: () => `<div class="sheetp">${writePage()}</div>`, track: () => `<div class="sheetp"><article class="doc">${trackDoc()}</article></div><div class="float glass" id="float"><div class="hd"><span class="st ${status(S.sel)}">${stName(S.sel)}</span><b>${WHAT[S.sel]()}</b>${parkBtn(S.sel)}${nav()}</div>${choices(S.sel)}</div>`,
+  cols: fish, visual: lens, history: () => `<div class="hz row2"><div class="gwrap">${graph(true)}</div>${commitInfo()}</div>`,
+};
+function view() {
+  const v = S.view;
+  return `<div class="top">${lights}${branchBtn()}<span class="end">${commitBtn()}</span></div>${v === 'room' ? `<div style="height:calc(100% - 62px)">${room()}</div>` : `<div class="scroll" data-scroll id="sc">${VIEW[v]()}</div>`}${v === 'write' && !S.side ? '' : v === 'write' ? `<aside class="sidep glass">${session()}</aside>` : ''}${v === 'visual' ? ticks() : ''}<div class="dock" style="${v === 'visual' ? 'flex-direction:column;align-items:center;gap:10px' : ''}">${v === 'visual' ? decider() : ''}${viewSeg()}</div>`;
+}
+const LH = 210;
+function put(y, live) { // move the lens; report the point nearest its centre
+  const u = $('#under'); if (!u) return; const o = u.getBoundingClientRect(), max = u.offsetHeight - LH + 30; S.ly = Math.max(-20, Math.min(max, y));
+  $('#lz').style.top = S.ly + 'px'; $('#lz .in').style.top = -S.ly + 'px'; $('#lt').style.top = S.ly + 'px';
+  if (!live) return; let best, bd = 1e9; CH.forEach(c => { const e = $(`[data-b="${c.id}"]`, u) || $(`[data-s="payment"]`, u), r = e.getBoundingClientRect(), d = Math.abs(r.top + r.height / 2 - o.top - S.ly - LH / 2); if (d < bd) { bd = d; best = c.id; } });
+  if (best !== S.sel) { S.sel = best; $('#decider').outerHTML = decider(); mark(); }
+}
+const mark = () => { $$('.ticks button').forEach(b => b.dataset.tick === S.sel ? b.setAttribute('aria-current', 'true') : b.removeAttribute('aria-current')); const g = $('#grip'); g.setAttribute('aria-valuenow', CH.findIndex(c => c.id === S.sel) + 1); g.setAttribute('aria-valuetext', WHAT[S.sel]()); };
+let lastSel;
+function after() {
+  gend();
+  if (S.view === 'track') { const m = $('.mk.on') || $(`[data-b="${S.sel}"]`) || $(`[data-s="${C(S.sel).sec}"]`), f = $('#float'), p = $('#sc'), o = p.getBoundingClientRect(), r = m.getBoundingClientRect(); f.style.top = r.bottom - o.top + p.scrollTop + 10 + 'px'; f.style.left = Math.max(20, Math.min(o.width - f.offsetWidth - 20, r.left - o.left + r.width / 2 - f.offsetWidth / 2)) + 'px'; }
+  if (S.view !== 'visual') { lastSel = null; return; }
+  const u = $('#under'), o = u.getBoundingClientRect(), pos = id => { const r = ($(`[data-b="${id}"]`, u) || $('[data-s="payment"]', u)).getBoundingClientRect(); return r.top - o.top + r.height / 2; };
+  $$('.ticks button').forEach(b => b.style.top = `calc(${pos(b.dataset.tick) / u.offsetHeight * 100}% - 9px)`);
+  if (S.sel !== lastSel || S.ly == null) { put(pos(S.sel) - LH / 2); const sc = $('#sc'); sc.scrollTop = u.offsetTop + S.ly - (sc.clientHeight - 130) / 2 + LH / 2 + 60; lastSel = S.sel; } else put(S.ly);
+  mark();
+  let sy, s0; const down = e => { if (e.target.closest('button')) return; sy = e.clientY; s0 = S.ly; e.currentTarget.setPointerCapture(e.pointerId); e.preventDefault(); $('#grip').focus({ preventScroll: true }); }, move = e => { if (sy != null) { put(s0 + e.clientY - sy, true); lastSel = S.sel; } }, up = () => sy = null;
+  [$('#lz'), $('#grip')].forEach(e => { e.onpointerdown = down; e.onpointermove = move; e.onpointerup = e.onpointercancel = up; });
+  $('#grip').onkeydown = e => { const d = { ArrowUp: -28, ArrowDown: 28, PageUp: -200, PageDown: 200 }[e.key]; if (d) { e.preventDefault(); put(S.ly + d, true); lastSel = S.sel; $('#lz').scrollIntoView({ block: 'nearest' }); } };
+}
+start();
+</script></body></html>

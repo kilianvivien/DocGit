@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>DocGit A: Folio</title>
+<link rel="stylesheet" href="shared.css"><style>
+/* A. Folio: the document window people know, with a sidebar and a flow map. */
+.desk.folio{background:radial-gradient(90% 80% at 12% 6%,#bfe3f2,transparent 60%),radial-gradient(80% 90% at 92% 18%,#4f9ec9,transparent 62%),radial-gradient(90% 90% at 60% 110%,#0f4f77,transparent 70%),#7fbcd6}
+.folio .win{display:grid;grid-template-columns:244px minmax(0,1fr)}
+.folio nav.side{border-radius:0;padding:16px 10px;overflow:auto;box-shadow:1px 0 0 var(--line);background:color-mix(in srgb,light-dark(#dfeef6,#23323d) 70%,var(--win))}.side .lights{padding:2px 8px 16px}.side h3{font-size:12.5px;font-weight:600;color:var(--dim);margin:16px 9px 4px}
+.side button{display:flex;align-items:center;gap:9px;width:100%;height:32px;padding:0 9px;border-radius:8px}.side button:hover{background:var(--fill)}.side [aria-current]{background:var(--acc);color:#fff}.side button span:last-child{margin-left:auto;color:var(--dim);font-size:12.5px}.side [aria-current] span:last-child{color:#fff}.side .ic{color:var(--k)}.side .o{--k:var(--own)}.side .s{--k:light-dark(#b3367c,#f58ac0)}.side [aria-current] .ic{color:#fff}.side button b{font-weight:400;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.main{position:relative;height:100%}.bar{position:absolute;z-index:5;top:12px;left:18px;right:18px;display:flex;align-items:center;gap:14px;justify-content:space-between;pointer-events:none}.bar>*{pointer-events:auto}
+.main::before{content:"";position:absolute;z-index:4;inset:0 0 auto;height:72px;background:linear-gradient(var(--win) 88%,transparent);pointer-events:none}
+.scroll{position:absolute;inset:0;overflow:auto;padding:74px 24px 100px}
+.pg{display:grid;grid-template-columns:660px 270px;gap:26px;justify-content:center;position:relative}.pg .paper{padding:50px 60px 60px;box-shadow:0 0 0 .5px #0003,0 3px 16px #0002;height:max-content}
+.bal{position:absolute;width:270px;right:0;border-radius:12px;padding:9px 12px;background:var(--paper);box-shadow:0 0 0 1px var(--line)}.bals{position:relative}.bal small{display:flex;align-items:center}.bal>.st{display:flex;margin-top:3px}.bal>b{font-weight:600;display:block;line-height:1.3}.bal.on{box-shadow:0 0 0 2px var(--act)}.bal .choices{flex-wrap:wrap;margin:8px 0 4px;gap:5px}.bal .choices button{flex:1 1 100px;padding:4px 10px 5px}.bal .plain{height:28px;margin-top:4px}.pg svg.lead{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.lead path{fill:none;stroke:var(--k);stroke-width:1.3}
+.foot{position:absolute;bottom:16px;left:0;right:0;display:flex;justify-content:center;z-index:4;pointer-events:none}.foot>*{pointer-events:auto}
+/* four columns, every clause */
+.four{width:100%;border-collapse:separate;border-spacing:0;font:15px/1.5 var(--dc);background:var(--paper);border-radius:12px;box-shadow:0 0 0 1px var(--line)}.four th,.four td{border-bottom:1px solid var(--line);border-right:1px solid var(--line);padding:9px 12px;text-align:left;vertical-align:top;width:23.5%}.four .n{width:5%;font:13px/1.8 var(--ui);color:var(--dim)}.four tr>:last-child{border-right:0}
+.four thead th{position:sticky;top:-14px;z-index:3;font:600 14px/1.3 var(--ui);background:var(--win);border-radius:0}.four thead small{display:block;font-weight:400}.four .art td{font:600 14px var(--ui);background:var(--fill)}.four .same{color:var(--dim);font:13px/1.7 var(--ui)}.four tr.on td{background:color-mix(in srgb,var(--acc) 9%,transparent)}.four tr[data-a]{cursor:pointer}.four .st{display:flex;margin-top:5px}
+/* flow */
+.flow{display:grid;grid-template-columns:1fr 1.1fr 1fr;gap:112px;position:relative;max-width:1080px;margin:auto}.flow>svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.strip>h3{font-size:14px;margin:0 0 8px;display:flex;align-items:center}.strip>h3 small{margin-left:auto;font-weight:400}
+.card{background:var(--paper);border-radius:9px;box-shadow:0 0 0 1px var(--line);padding:7px 11px 9px;margin-bottom:9px}.card b{font-size:12.5px;font-weight:600;display:block;margin-bottom:4px}.bk{display:flex;flex-wrap:wrap;gap:3px;padding:3px;margin:0 -3px;border-radius:4px;width:calc(100% + 6px)}.bk i{height:5px;border-radius:3px;background:light-dark(#c9ccd3,#5a5d67)}.bk i.v{background:var(--k);height:8px;margin-top:-1.500px}.bk i.gone{background:none;box-shadow:inset 0 0 0 1.500px var(--k);height:8px;margin-top:-1.500px}.bk i.q{background:none;box-shadow:inset 0 0 0 1.500px var(--x);height:8px;margin-top:-1.500px}button.bk:hover{background:var(--fill)}.bk.on{box-shadow:0 0 0 2px var(--act)}
+.flow .none{height:14px;border:1.500px dashed var(--dim);border-radius:4px;opacity:.6}
+.hist{display:grid;grid-template-columns:minmax(0,600px) 300px;gap:50px;justify-content:center;padding-top:10px}
+.with{display:grid;grid-template-columns:660px 270px;gap:26px;justify-content:center}.with .paper{padding:50px 60px 60px;box-shadow:0 0 0 .5px #0003,0 3px 16px #0002}
+</style></head><body><script src="shared.js"></script><script>
+const DIR = { key: 'folio', visual: () => L('Flow', 'Flux'), icon: 'flow' };
+const count = (s, k) => CH.filter(c => c.sec === s && (!k || c.k.includes(k)) && !agreed(c.id)).length;
+function side() {
+  const b = (n, k, v, cur) => btn(v, ic('branch') + `<b>${n}</b><span>${cur && pending() ? '●' : ''}</span>`, k, cur ? 'aria-current="true"' : ''), cur = n => S.cur === n && !S.at, head = n => S.at === tip(n).id;
+  return `<nav class="side">${lights}<h3>${L('Branches', 'Branches')}</h3>${b('compromise', 'o', 'switch:compromise', cur('compromise'))}${['chair-idea', ...S.extra].map(n => b(n, 's', 'switch:' + n, cur(n))).join('')}<h3>${L('Positions', 'Positions')}</h3>${b('main', 'b', 'at:4e1a9c2', head('main'))}${b('council', 'c', 'at:' + tip('council').id, head('council'))}${b('assembly', 't', 'at:' + tip('assembly').id, head('assembly'))}
+    <h3>${L('Open points by article', 'Points ouverts par article')}</h3>${order(S.dec.move === 'c').map(s => { const c = CH.filter(x => x.sec === s), n = count(s); return btn(c.length ? 'sel:' + (c.find(x => !agreed(x.id)) || c[0]).id : 'idle:' + s, `<b>${artOf(s)}. ${secName(s)}</b><span>${n || (c.length ? '✓' : '')}</span>`); }).join('')}</nav>`;
+}
+const bar = () => `<div class="bar">${viewSeg()}<span style="display:flex;gap:10px;align-items:center"><small data-state>${state()}</small>${commitBtn()}</span></div>`;
+// Rows keep the number they have in the proposal, whatever moves or is hidden.
+const NO = Object.fromEntries(BL.map((x, i) => [x.id, i + 1]));
+const keepRow = x => S.only === 'all' || (kind(x) && (S.only === 'open' ? !agreed(x.id) : Object.keys(num(x).was || {}).length));
+const tools = () => `<div class="tools"><span class="pair">${[['all', L('Every clause', 'Toutes les clauses')], ['open', L('Not agreed', 'Sans accord')], ['moved', L('Position changed', 'Position modifiée')]].map(([v, n]) => btn('only:' + v, n, '', `aria-pressed="${S.only === v}"`)).join('')}</span><span class="end"></span><small>${L('Columns', 'Colonnes')}</small>${['b', 'c', 't'].map(v => btn('off:' + v, dot(v) + names[v](), 'chip', `aria-pressed="${!S.off[v]}"`)).join('')}</div>`;
+window.typedOwn = id => { const e = $('[data-mid]'); if (e) e.innerHTML = midCell(B(id)); };
+const midCell = x => (x.row ? x.row + ': ' : '') + (agreed(x.id) ? mine(x, 'm', false) || `<span class="same">${L('Deleted', 'Supprimé')}</span>` : bracket(x)) + `<span class="st ${status(x.id)}">${stName(x.id)}</span>${S.why[x.id] ? `<small>${esc(S.why[x.id])}</small>` : ''}`;
+function cols() {
+  const on = v => !S.off[v], span = 2 + ['b', 'c', 't'].filter(on).length;
+  return tools() + `<table class="four"><thead><tr><th class="n"></th>${on('b') ? `<th>${dot('b')}${names.b()}<small>4e1a9c2, ${L(...all()[0].d)}</small></th>` : ''}${['c', 't'].filter(on).map(v => { const k = tip(v === 'c' ? 'council' : 'assembly'); return `<th>${dot(v)}${names[v]()}<small>${k.id}, ${L(...k.d)}</small></th>`; }).join('')}<th>${dot('own')}${L('Compromise', 'Compromis')}<small>${leftText()}</small></th></tr></thead><tbody>${order(S.dec.move === 'c').filter(s => inSec(s).some(keepRow)).map(s => `<tr class="art"><td colspan="${span}">Article ${artOf(s)}. ${secName(s)}${s === 'payment' ? ' ' + btn('sel:move', `<small>${L('Council would place it after Access to data', 'Le Conseil le placerait après « Access to data »')}, ${stName('move').toLowerCase()}</small>`) : ''}</td></tr>` + inSec(s).filter(keepRow).map(x => {
+    const k = kind(x), pre = x.row ? x.row + ': ' : '', cell = v => !on(v) ? '' : ver(x, v) === x.b ? `<td class="same">${L('As proposed', 'Comme la proposition')}${k ? wasNote(C(x.id), v) : ''}</td>` : `<td>${pre}${mine(x, v)}${k ? wasNote(C(x.id), v) : ''}</td>`;
+    return `<tr ${k ? `data-a="sel:${x.id}" class="${S.sel === x.id ? 'on' : ''}" ${S.sel === x.id ? 'data-cur' : ''}` : ''}><td class="n">${k ? btn('sel:' + x.id, NO[x.id], '', `aria-label="${WHAT[x.id]()}"`) : NO[x.id]}</td>${on('b') ? `<td>${x.b == null ? `<span class="same">${L('No text', 'Aucun texte')}</span>` : pre + esc(x.b)}</td>` : ''}${cell('c')}${cell('t')}<td>${k ? (S.sel === x.id ? `<div data-mid>${midCell(x)}</div>${agreed(x.id) ? '' : `<textarea data-own="${x.id}" aria-label="${L('Write a compromise', 'Rédiger un compromis')}" placeholder="${L('Write a compromise', 'Rédiger un compromis')}">${esc(S.dec[x.id] === 'own' ? res(x) : '')}</textarea>`}` : midCell(x)) : S.edit[x.id] !== undefined ? mine(x, 'own') : `<span class="same">${L('Unchanged', 'Inchangé')}</span>`}</td></tr>`; }).join('')).join('')}</tbody></table>`;
+}
+// Each word is a bar. Coloured bars are the words that differ from the proposal.
+const bars = (d, k) => d.map(([o, w]) => w.filter(x => x !== '.').map(x => `<i style="width:${Math.max(5, x.length * 3.1)}px" class="${o === '=' ? '' : o === '+' ? 'v ' + k : 'gone ' + k}"></i>`).join('')).join('');
+function strip(v) {
+  const mid = v === 'm', moved = mid ? S.dec.move === 'c' : v === 'c';
+  return `<div class="strip"><h3>${dot(mid ? 'own' : v)}${mid ? L('Compromise', 'Compromis') : names[v]()}<small>${mid ? leftText() : L(`${CH.filter(c => c.k === v || c.k === 'both' || c.k === 'conflict').length} proposals`, `${CH.filter(c => c.k === v || c.k === 'both' || c.k === 'conflict').length} propositions`)}</small></h3>${order(moved).map(s => `<div class="card" data-sec="${s}" ${mid ? `data-flip="sec-${s}"` : ''}><b>${secName(s)}</b>${inSec(s).map(x => {
+    const k = kind(x), chg = k && (mid || ver(x, v) !== x.b), d = S.dec[x.id];
+    if (!chg) return x.b == null || (mid && !(res(x) || '')) ? '' : `<div class="bk">${mid ? bars(diff(x.b, res(x)), 'own') : bars([['=', x.b.split(' ')]])}</div>`;
+    const kk = k === 'both' ? 'both' : v, h = mid ? (d ? bars(diff(x.b, res(x)), cls(x.id, d)) : bars(diff(x.b, ver(x, 'c') !== x.b ? ver(x, 'c') : ver(x, 't')).filter(e => e[0] !== '+' || x.b == null)).replace(/gone undefined|v undefined/g, 'q')) || (x.b ? bars([['=', x.b.split(' ')]]) : '<i class="gone b" style="width:26px"></i>') : bars(diff(x.b, ver(x, v)), kk);
+    return btn('sel:' + x.id, h, 'bk ' + (S.sel === x.id ? 'on' : ''), `data-k="${x.id}" aria-label="${WHAT[x.id]()}, ${mid ? stName(x.id) : names[v]()}"`); }).join('')}</div>`).join('')}</div>`;
+}
+const VIEW = {
+  write: () => `<div class="with" ${S.side ? '' : 'style="grid-template-columns:660px"'}><div>${writePage()}</div>${S.side ? session() : ''}</div>`,
+  track: () => `<div class="pg"><article class="paper doc">${trackDoc()}</article><div class="bals">${CH.map(c => `<div class="bal ${S.sel === c.id ? 'on' : ''}" data-bal="${c.id}"><small>${dot(c.k === 'conflict' ? 'b' : c.k)}${c.k === 'conflict' ? names.both() : names[c.k]()}</small>${btn('sel:' + c.id, WHAT[c.id](), '', 'style="font-weight:600"')}${S.sel === c.id ? choices(c.id) + parkBtn(c.id) : `<span class="st ${status(c.id)}">${S.dec[c.id] ? `${stName(c.id)}, ${bit(c.id, 'm')}` : stName(c.id)}</span>${moved(c.id) ? `<small>${L('A newer position has arrived', 'Une position plus récente est arrivée')}</small>` : ''}`}</div>`).join('')}</div><svg class="lead" aria-hidden="true"></svg></div>`,
+  cols, visual: () => `<div class="flow"><svg aria-hidden="true"></svg>${strip('c')}${strip('m')}${strip('t')}</div>`,
+  history: () => `<div class="hist">${graph(false)}${commitInfo()}</div>`,
+};
+function view() {
+  const v = S.view;
+  return `${side()}<div class="main">${bar()}${v === 'room' ? room() : `<div class="scroll" data-scroll>${VIEW[v]()}</div>${v === 'cols' || v === 'visual' ? `<div class="foot">${decider()}</div>` : ''}`}</div>`;
+}
+function after() {
+  if (S.view === 'track') { // margin balloons: level with their change, pushed down when they would overlap
+    const pg = $('.pg'), o = pg.getBoundingClientRect(), pap = $('.paper').getBoundingClientRect(), it = $$('.bal').map(e => { const m = $(`.paper [data-m="${e.dataset.bal}"]`) || $(`.paper [data-b="${e.dataset.bal}"]`) || $(`.paper [data-s="${C(e.dataset.bal).sec}"]`); const r = m.getBoundingClientRect(); return { e, y: r.top - o.top, x: Math.min(r.right, pap.right) - o.left, h: e.offsetHeight, k: C(e.dataset.bal).k }; }).sort((a, b) => a.y - b.y), at = Math.max(0, it.findIndex(i => i.e.dataset.bal === S.sel));
+    const tops = it.map(i => i.y - 6); for (let i = at + 1; i < it.length; i++) tops[i] = Math.max(tops[i], tops[i - 1] + it[i - 1].h + 8); for (let i = at - 1; i >= 0; i--) tops[i] = Math.min(tops[i], tops[i + 1] - it[i].h - 8);
+    const lift = Math.min(0, tops[0]); if (lift) for (let i = 0, y = 0; i < it.length; i++) { tops[i] = Math.max(tops[i], y); y = tops[i] + it[i].h + 8; }
+    it.forEach((i, n) => i.e.style.top = tops[n] + 'px'); const bx = $('.bals').getBoundingClientRect().left - o.left; $('.bals').style.height = Math.max(...it.map((i, n) => tops[n] + i.h)) + 'px';
+    $('.lead').innerHTML = it.map((i, n) => `<path class="${i.k === 'conflict' ? 'b' : i.k}" opacity="${i.e.dataset.bal === S.sel ? 1 : .45}" d="M${i.x} ${i.y + 16}L${pap.right - o.left - 14} ${i.y + 16}L${bx} ${tops[n] + 16}"/>`).join('');
+  }
+  if (S.view === 'visual') {
+    const f = $('.flow'), o = f.getBoundingClientRect(), [l, m, r] = $$('.strip'), box = (e, side) => { const c = e.closest('.card').getBoundingClientRect(), b = e.getBoundingClientRect(); return { x: (side ? c.right : c.left) - o.left, y: b.top - o.top, h: Math.max(8, b.height) }; };
+    const rib = (a, z, c, op) => { const q = (a.x + z.x) / 2; return `<path d="M${a.x} ${a.y}C${q} ${a.y} ${q} ${z.y} ${z.x} ${z.y}L${z.x} ${z.y + z.h}C${q} ${z.y + z.h} ${q} ${a.y + a.h} ${a.x} ${a.y + a.h}Z" fill="var(--${c})" opacity="${op}"/>`; };
+    let out = '', top = '';
+    [[l, 'c', 1], [r, 't', 0]].forEach(([s, v, rt]) => {
+      $$('.card', s).forEach(e => { const z = $(`.card[data-sec="${e.dataset.sec}"]`, m), mv = v === 'c' && e.dataset.sec === 'payment'; out += rib(box(e.firstChild.parentNode, rt), box(z, !rt), mv ? 'c' : 'b', mv ? (S.dec.move === 'b' ? .1 : S.sel === 'move' ? .5 : .24) : .09); });
+      $$('[data-k]', s).forEach(e => { const id = e.dataset.k, z = $(`[data-k="${id}"]`, m), d = S.dec[id], win = !d || d === v || (C(id).k === 'both' && d === 'c'); if (!z) return; const p = rib(box(e, rt), box(z, !rt), v, !win ? .1 : S.sel === id ? .95 : d ? .6 : .38); S.sel === id ? top += p : out += p; });
+    });
+    $('svg', f).innerHTML = out + top;
+  }
+}
+start();
+</script></body></html>

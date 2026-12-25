@@ -1,63 +1,92 @@
 # DocGit — Product requirements
 
-**Draft 0.1 · 25 December 2026**  
-[Project repository](https://github.com/kilianvivien/DocGit) · Product definition only
+**Draft 0.3 · 25 December 2026**  
+[Project repository](https://github.com/kilianvivien/DocGit) · Product definition only  
+Section 13 lists the decisions that need the owner’s answer. Section 14 maps requirements to releases.
 
 ## 1. Product promise
 
-DocGit is a quiet desktop editor for documents that go through many hands. A writer can explore two versions of a clause, bring back a reviewer’s file, see exactly what changed, and build a final draft while keeping every earlier decision recoverable.
+DocGit is a document editor for texts that are negotiated. Several parties propose changes to the same document, over many sessions, and one person has to produce the text they agree on. DocGit keeps every position, shows them side by side, and lets that person write the compromise live, in front of the room if needed.
 
-The defining question is **“What changed since the version we agreed on, and which changes do I want to keep?”** A good answer includes the words, their location, the surrounding structure, the author when known, and the discussion that explains the decision.
+**The first rule: nothing is flattened.** A Word file with tracked changes holds one text and a layer of marks. Accept or reject a change and the other position is gone. Merge a third file and it becomes hard to say who asked for what, and when. DocGit keeps each party’s text, each session’s state and each decision as separate, permanent records. The document on screen is a view of them.
 
-Writing should feel as simple as opening a page. Revision tools appear when the writer asks for them. A person unfamiliar with Git should be able to use the whole product.
+This is what Git does for source code, and DocGit is built on the same model. Each party’s position is a branch. Each session ends in a commit. A compromise is a merge that can stay open for weeks. The user needs no command line and no previous knowledge of Git.
+
+The defining question is **“Who asked for what, what have we settled, and what did this say last time?”** A good answer includes the words, their place, the party, the session and the reason.
+
+Writing should still feel as simple as opening a page. Comparison is one click away, never in the way.
 
 ### Product commitments
 
 - Support DOCX, Markdown and LibreOffice Writer documents, with explicit limits on fidelity.
-- Provide independent working drafts, precise comments, durable history, selective merging and multiple comparison views.
-- Deliver macOS, Windows and Linux desktop apps and a browser experience initially focused on demos. Set the visual quality bar on macOS.
-- Ship English and French together from the first user-facing build. Early macOS distribution must work without an Apple Developer membership or notarization.
+- Build changes and saving on Git’s model: branches, commits, merges and content-addressed storage. Allow a commit while points are still open.
+- Offer three forms of comparison over the same changes: traditional tracked changes, a table with one column per position, and a visual view.
+- Support drafting live in front of an audience. The room sees only what the operator chooses to show.
+- Start with a web prototype, then build the macOS app, then Windows and Linux. Set the visual quality bar on macOS, with Apple’s Liquid Glass design.
+- Ship English and French together from the first user-facing build. Early macOS builds are distributed without an Apple Developer membership, with first-launch instructions.
 - Keep typing responsive and memory use low. Evaluate Rust for the shared engine and WebAssembly for the browser.
 - Keep future AI features optional. All core workflows must work without a model.
 
-The milestones, format boundaries, interface terminology and numerical targets below are proposals for validation. **V1** means the first full desktop release. **Preview** means the smaller end-to-end release described in section 12.
+The milestones, format boundaries, interface terminology and numerical targets below are proposals for validation. **V1** means the first full desktop release. The smaller releases before it are described in section 12.
+
+### Why existing tools leave a gap
+
+Word processors can already track edits and compare two files. They serve one reviewer well. Administrations and international organisations use them for much harder work: long texts, many delegations, sessions spread over months, and four-column tables rebuilt by hand before each meeting. DocGit has to be clearly better at four things: keeping every position distinct, producing the comparison table without manual work, showing what moved since the last session, and drafting live in the room. If tests in section 12 show that people do this just as well with the compare feature they already own, stop and rethink the product.
 
 ## 2. Who it serves
 
 | User | Situation | Successful outcome |
 |---|---|---|
+| Negotiation secretary or legal drafter | Keeps the master text of an agreement across many sessions and delegations | Knows the state of every clause, updates it during the meeting and circulates an exact record the same day |
+| Chair or facilitator | Looks for landing zones and proposes compromise wording, often live | Sees all positions on a clause at once, tries a wording privately, then shows it to the room |
+| Delegation | Sends amendments and revised mandates as ordinary files | Finds its position recorded word for word, and sees what changed since the last session |
 | Document owner | Receives several edited copies of a proposal or contract | Incorporates selected changes without losing the agreed wording or overwriting another review |
 | Reviewer | Needs to explain a change to one sentence or table value | Can return to that exact passage and see how the owner decided |
-| Long-form author | Wants to try a different structure for a report or manuscript | Can work in both drafts, compare them and keep only the useful parts |
+| Long-form author | Wants to try a different structure for a report or manuscript | Can work on two branches, compare them and keep only the useful parts |
 | Occasional recipient | Wants to understand a revision without setting up software | Can read a clean file or a self-contained comparison report |
 
-**Initial focus.** One person manages the authoritative project locally. Other contributors can use their existing editors and exchange ordinary files. Live co-editing, user accounts, hosted repositories, permissions administration, Git remote operations, spreadsheets, slides and professional page layout are outside V1.
+**Initial focus.** Negotiated texts in public administrations and international organisations, with one person or secretariat holding the authoritative project. The same model serves a contract with two reviewers. Other contributors can use their existing editors and exchange ordinary files. A project can hold any number of positions. A comparison shows the base, the compromise and the positions the user picks. The first releases are designed and tested for two positions at a time, with a target of six by V1. Live co-editing, user accounts, hosted repositories, permissions administration, Git remote operations, spreadsheets, slides and professional page layout are outside V1.
 
-### Reference acceptance scenario
+### Reference scenario: a negotiation over three sessions
 
-A bilingual team agrees on a 30-day payment term in a DOCX proposal. The owner saves a version called *Sent to reviewers* and creates two drafts from it. One reviewer moves the payment clause and changes 30 to 45. Another changes 30 to 60 and corrects a price in a table. A comment asks whether the term means calendar days.
+The interface mockups use this scenario. All names are fictional.
 
-1. The owner imports each returned file against the sent version. DocGit retains both originals and asks for the base if it cannot establish one.
-2. The table view shows the price correction with row and column context. The visual view shows where the clause went. Inline review isolates the changed numbers.
+1. A secretariat circulates a *Draft Agreement on Shared Monitoring of the River Marel*. It is the first commit on `main`, tagged `proposal`.
+2. The Council returns a DOCX mandate and the Assembly an ODT file with amendments. Each is imported on its own branch from `proposal`. Files and authors are kept.
+3. The secretary opens the negotiation on a branch called `compromise`. DocGit finds 11 points: one-sided changes, two real conflicts on numbers, one identical change on both sides, one added table row and one moved article.
+4. Session 1 settles two points. The secretary commits with nine still open. Between sessions the Council sends a revised mandate and the chair tries an idea on a separate branch.
+5. In session 2 the text shows which positions moved: the Council now asks for 45 days, up from 40. Silence as acceptance is parked, with the reason noted: it waits for the reporting period.
+6. In session 3 the room sees one clause in large type with each position below it. The secretary tries “45 calendar days” privately, checks a note, then shows it to the room. The room accepts, and the secretary records the agreement with its condition. During the session the Council sends another mandate. Open points take its new numbers. Points already agreed keep their wording and show that the Council has moved.
+7. The session is committed. The four-column table and a clean text with open points in square brackets go out that afternoon.
+8. Months later someone asks why Article 5 says “calendar”. The answer is one click from the word: the session, the positions at the time and the note recorded with the commit.
+
+Repeat it with a delegation that withdraws a concession, a file based on the wrong session, and a power cut during session 3.
+
+### Second scenario: one document, two reviewers
+
+A bilingual team agrees on a 30-day payment term in a DOCX proposal. The owner commits it, tags it `sent`, and sends the file to two reviewers. One reviewer moves the payment clause and changes 30 to 45. Another changes 30 to 60 and corrects a price in a table. A comment asks whether the term means calendar days.
+
+1. The owner imports each returned file on its own branch, starting from `sent`. DocGit retains both originals and asks for the base if it cannot establish one.
+2. The columns show the price correction with its row and column heading. The visual view shows where the clause went. Tracked changes isolate the changed numbers.
 3. The owner accepts the price and the move. DocGit surfaces the conflicting terms together with the original 30. It never silently chooses the most recent file.
-4. The owner writes “45 calendar days”, resolves the comment and saves the result. The history records both sources and the custom decision.
-5. The owner exports a clean DOCX and a French comparison report. The recipient sees the approved text without internal notes. The owner can still open the sent version and inspect the discussion.
+4. The owner writes “45 calendar days”, resolves the comment and commits the merge. The history records both sources and the custom decision.
+5. The owner exports a clean DOCX and a French comparison report. The recipient sees the approved text without internal notes. The owner can still open `sent` and inspect the discussion.
 
-This scenario is the V1 release test. Repeat it with a deleted anchor, an ambiguous duplicate clause and a restart halfway through review.
+Both scenarios are V1 release tests. Repeat this one with a deleted anchor, an ambiguous duplicate clause and a restart halfway through review.
 
 ## 3. The writing experience
 
 ### Workspace
 
-Open directly into the last workspace or a short welcome screen with **New**, **Open**, **Compare two files** and **Try a sample**. No account or project setup is required to start writing. An ordinary file can be edited directly. On first use of durable history, offer a local project, explain its location and retain the original file.
+Open directly into the last workspace or a short welcome screen with **New**, **Open**, **Compare two files** and **Try a sample**. No account or project setup is required to start writing. An ordinary file can be edited directly. On first use of durable history, offer a local project, explain its location and retain the original file. Section 7 defines what Save does in each case.
 
 | Surface | Default behavior |
 |---|---|
-| Document window | Centered readable column, generous margins, system typography for controls, document fonts for content, compact title bar with draft name and save state |
+| Document window | Centered readable column, generous margins, system typography for controls, document fonts for content, compact title bar with branch name and state |
 | Toolbar | Styles, common emphasis, insert, comment and review. Put infrequent commands in menus and a searchable command palette |
-| Left sidebar | Hidden on first write. Switch between outline, drafts and version history |
+| Left sidebar | Hidden on first write. Switch between outline, branches and history |
 | Right inspector | Opens for a selected comment, change or formatting detail. Closing it restores the writing width and caret |
-| Review workspace | Names both versions and direction, shows filters and remaining decisions, and offers a single view switcher |
+| Comparison | Names the branches or commits compared, shows filters and the points still open, and offers a single view switcher |
 | Focus mode | Hides sidebars and nonessential controls. Escape restores the prior layout |
 
 Use platform conventions for menus, shortcuts, window management, file dialogs, spelling and undo. On macOS, support the system menu bar, standard title-bar controls, light and dark appearances and reduced motion. Windows and Linux use their own conventions. Avoid persistent dashboards, a full ribbon and a visible revision graph during ordinary writing.
@@ -70,46 +99,138 @@ Use platform conventions for menus, shortcuts, window management, file dialogs, 
 - **Reading.** Continuous view for writing and paginated preview for print. Expose paper size, orientation and margins in page settings. Identify missing fonts and substituted fonts before layout-sensitive export.
 - **Recovery.** Distinguish saving, saved locally, unsaved and failed states in text. A failed write keeps the buffer open and offers retry or Save As. Detect external changes before overwriting and offer compare, reload with recovery copy, or save separately.
 
-**Acceptance.** A first-time writer can open a file, change a heading, fix a table value, comment and save without opening history. Switching drafts or views preserves selection, scroll position and undo history per draft during the session.
+### Interface direction
 
-## 4. Revision model
+Four clickable studies in [docs/mockups](mockups/index.html) run the negotiation scenario in English and French, in light and dark. Each is a complete package with the same six views: writing, tracked changes, columns, a visual comparison, the room screen and history.
 
-### User-visible concepts
-
-| Concept | Meaning | Required behavior |
+| Direction | Organising idea | Visual comparison |
 |---|---|---|
-| Project | Local record of one document and its alternatives | Contains source originals, assets, drafts, saved versions, discussions and review decisions. Can be backed up and reopened on another supported desktop |
-| Draft | An independent editable working copy, analogous to a Git worktree | Starts from any saved version. Has its own unsaved state, recovery data and current version. Two drafts can be open side by side |
-| Saved version | Named, immutable checkpoint | Records parent or parents, author label, timestamp, summary and document state. Can be compared or used as a new starting point |
-| Suggestion | Proposed edit awaiting a decision | Can be inspected, accepted or rejected separately from unrelated edits |
-| Review | A set of decisions about a particular pair of versions | Pins inputs, filters, decisions and discussion so a session can be resumed |
-| Merge | A new saved result combining drafts | Preserves source versions, common base when known, decisions and ancestry |
+| A. Folio | A document window with a sidebar, close to what people know | **Flow.** Bands run from each position into the compromise. Moves cross |
+| B. Lens | Only the page, with floating glass controls | **Lens.** A sheet of glass slides over the text and shows another version in the same place |
+| C. Tracks | An editing suite. The whole text runs left to right, one track per party | **Score.** The versions of a clause are set word under word above the tracks |
+| D. Positions | The negotiation comes before the page | **Positions.** Numbers sit on a line, to scale, with the previous session’s position shown. Wording is a plain choice, with no scale |
 
-Git supplies the mental model. V1 requires no command line, installed Git, public repository or Git-compatible on-disk format.
+The choice is open (decision D1). The visual views are not exclusive, and a mix is possible.
 
-### History and safety rules
+**Liquid Glass.** Follow [Apple’s guidance](https://developer.apple.com/design/human-interface-guidelines/materials): glass belongs to the controls that float above the document, never to the document itself, and glass is not stacked on glass. Respect the system setting for how clear or tinted glass is, and the Reduce Transparency and Increase Contrast settings. Browsers can only approximate the material, so the web prototype sets layout and behavior, and the Mac app sets the final look.
 
-1. **Autosave and intentional history are separate.** Persist recovery data within two seconds of idle time and at least every ten seconds during continuous edits on healthy storage. A named version is created explicitly or at a meaningful boundary such as an import or merge. Avoid one timeline entry per keystroke.
-2. **History works with suggestion mode off.** Direct edits still appear when comparing versions. Suggestion mode adds pending decisions and authorship. Show Original, Markup and Proposed views with an explicit indication of which content will be exported.
-3. **Branch without disturbing work.** Creating a draft from a dirty working copy offers the current content or its last saved version. Opening the same draft twice must synchronize edits or make the second window read-only.
-4. **Restore safely.** Restoring creates a new version after preserving current work. Archiving a draft removes it from the active list while keeping reachable history and comments. Permanent deletion requires explicit scope and confirmation.
-5. **Keep attribution honest.** Local display names and imported author fields are descriptive, unverified metadata. Distinguish the person who imported a file from the author of its contents. Show “Unknown” when evidence is missing.
-6. **Keep projects portable.** Provide a documented backup and restore path including embedded assets. Validate integrity on open. Before a storage upgrade, preserve a recoverable copy. A newer unsupported project opens safely or produces a clear compatibility message.
+### Working in a session
 
-### Combining drafts
+- **Prepare.** Import returned files as branches. Show what each party changed since its own last file, not only since the proposal.
+- **Draft.** Text typed during a session is tracked against the last commit even when nobody turns tracking on. A session panel lists what was settled, edited and parked, and what remains open.
+- **Settle in two steps.** Choosing or writing a wording makes it *proposed*. **Record agreement** makes it *provisionally agreed*, with an optional reason or condition. A point can also be parked, with what it is waiting for. Everything short of agreement stays in square brackets.
+- **Never infer consent.** Two parties asking for the same number is a match, not an agreement. A party that changed nothing has proposed no change, and may still object. DocGit says exactly that, and only a person records an agreement.
+- **Keep what was agreed.** An agreement stores the exact words accepted and the commit they came from. When the party later sends something else, the agreement stands, the difference is shown, and a person decides whether to reopen the point. Reopening keeps the earlier record.
+- **Show the room.** The room screen is a separate window for a second display. It shows one clause in large type, its status and the positions chosen for display. It is a published copy: the operator prepares in private, sees a preview, and nothing changes in the room until they choose **Show this to the room**. Private notes and file names are never part of it. Showing a wording does not record an agreement.
+- **Close.** Commit the session with a message. Open points are part of the commit.
+- **Circulate.** Export a clean text, a bracketed text, a column table or a report for each session.
 
-Compare each side to its common ancestor. Stage independent edits for inspection and show a result preview before applying. For unrelated files, offer a two-way comparison and manual selection. Never infer a common ancestor solely from filenames or timestamps.
+A slip in front of a room cannot be taken back. A setting to remember, such as a pause button, is not enough: private is the default. Test the room screen for leaks as strictly as clean exports.
+
+**Acceptance.** A first-time writer can open a file, change a heading, fix a table value, comment and save without opening history. Switching branches or views preserves selection, scroll position and undo history per branch during the session.
+
+### At home on the Mac
+
+The Mac app should feel like it shipped with the system. Each item below replaces something people do by hand today.
+
+| macOS feature | Use in DocGit |
+|---|---|
+| Menu bar and shortcuts | Every command is in a menu, including **Branch** and **Session**. Save is ⌘S, Commit is ⌘↩ |
+| Windows and tabs | One window per project, tabs or side-by-side windows for two branches, full screen, restored on relaunch |
+| Second display | The room screen opens on the projector by itself and never mirrors the operator’s window |
+| Notifications | A folder the user chooses can be watched. A new file from a party gives a notification that opens the import sheet |
+| Finder and Quick Look | Project files have an icon and a preview of the current text with its open points |
+| Share menu and drag and drop | Send an export from the title bar. Drop a returned file on a branch to import it |
+| Spotlight and Shortcuts | Off by default, because index entries could expose confidential text. After V1 |
+
+Menus, windows and the second display belong to the Mac preview. The others may follow by V1.
+
+## 4. Changes and saving follow Git
+
+### What the user sees
+
+DocGit uses Git’s words where they carry the idea, and explains each one in place at first use.
+
+| Concept | In DocGit | Example |
+|---|---|---|
+| Project | The repository: one document with all its branches, commits, imported files, discussions and settings | The River Marel agreement |
+| Working copy | The text as it stands now on a branch. Saved continuously, not yet committed | Session 3 while it is running |
+| Commit | A permanent, complete snapshot with author, date, message and parents. Created on purpose | “Session 2” |
+| Branch | A named line of commits. Each party’s position is one, and so is any alternative someone wants to try | `council`, `assembly`, `chair-idea` |
+| Merge | A commit with more than one parent, combining branches against their common ancestor | “Open the negotiation” |
+| Open point | A difference that has not been settled. It is stored in the commit with all its alternatives | [30] [45] [60] days |
+| Tag | A fixed name for a commit | `proposal`, `session-2` |
+| Change | One difference found by comparing two commits. Computed, never typed by a person | 30 → 45 |
+| Decision | What was chosen for a point: the exact words, their source, whether they are proposed or agreed, who recorded it, when, and the reason or condition | “45 calendar days”, agreed in session 3 if the reserve stays open |
+| Suggestion | An edit a person proposes inside the text, awaiting a decision | A tracked insertion |
+
+### Rules
+
+1. **Saving and committing are separate.** The working copy is written within two seconds of a pause and at least every ten seconds during typing. **Save** makes sure it is written. **Commit** adds it to history. Nothing ever depends on the user remembering to commit.
+2. **Choose what goes into a commit.** By default a commit takes every change. The user can leave some out, clause by clause, as with Git’s staging area. The list, the count of open points and the commit are built from the same candidate snapshot, so the preview is always what is saved. Private attempts that were not chosen never enter a commit.
+3. **Each branch keeps its own working copy.** Switching branches never loses, mixes or blocks uncommitted work. Two branches can be open side by side, like Git worktrees. A second window on the same branch follows the first or is read-only.
+4. **An imported file is a commit.** It goes on the party’s branch, with the original bytes, the declared author and the person who imported it. The base is the commit the party received. Import changes only that branch. Taking the new positions into the compromise is a merge, recorded as one (see Merging).
+5. **Commits never change.** Restoring an old state or undoing a merge adds a new commit. V1 offers no rebase, no forced update and no editing of past commits. The one exception is a deliberate, permanent removal of sensitive text (section 10).
+6. **Take one change from another branch** without merging the rest, as with cherry-pick. Its origin is kept.
+7. **Ask any sentence where it comes from.** Select words to see the commit, party and session that introduced them, who recorded the agreement, the reason, and the alternatives at the time, as with blame. Show only commits the current text descends from. List the same clause on other branches separately, marked as not part of this text.
+8. **A branch starts from the whole commit.** It takes the positions, decisions, parked points and discussion as they were then, not as they are today.
+9. **Recover from mistakes.** Every movement of a branch is logged, so a deleted branch or a wrong restore can be undone for at least 90 days.
+10. **Keep attribution honest.** Names are descriptive, not verified. Distinguish the author of a text from the person who committed it. Show “Unknown” when evidence is missing.
+
+### How it is stored
+
+The project database follows Git’s object model, because it already solves the hard parts: identical content is stored once, history cannot be altered unnoticed, and a branch costs almost nothing.
+
+- **Objects are named by the hash of their content.** A *blob* holds a block of the document, an image or an original file. A *tree* lists the blocks of a section or of the document, with stable block identities and their order. A *commit* names one tree, its parents, author, committer, date and message.
+- **Unchanged parts are shared.** Changing one clause in a 400-page text writes a new block, the trees above it and a commit. Everything else is reused.
+- **Branches and tags are pointers.** They live in a small table of references with a log of every movement.
+- **The working copy and the selection for the next commit** are stored beside the objects and written often.
+- **Similar objects are packed** as differences from time to time. Objects that nothing refers to are removed only after the recovery period.
+- **Reading checks the hash,** so damage is detected and reported.
+
+DocGit departs from Git in three places, on purpose:
+
+| Git | DocGit | Why |
+|---|---|---|
+| Compares lines of text | Compares sections, paragraphs, table cells, words and formatting | A line has no meaning in a formatted document |
+| A conflict blocks the commit | A conflict becomes an open point and is committed with its alternatives | A session must be able to close with points unresolved |
+| Treats a move as a deletion and an insertion | Gives each block a stable identity | Articles are moved and renumbered all the time |
+
+Comments, private notes and decisions are versioned in the same way, in trees of their own. A decision names the objects it chose by hash, never just “the Council’s text”. Private notes stay out of every export and out of the room screen.
+
+Use Git’s own encoding for blobs, trees and commits if prototypes show no serious cost, so a project can be exported to an ordinary Git repository without loss. Decision D5 covers the container. Working with remote repositories stays outside V1.
+
+- **Stay safe in synced folders.** People will put projects in iCloud Drive, OneDrive, Dropbox or a network share. Allow one writer at a time and detect a copy changed elsewhere. When a sync conflict creates a second copy, treat it as another branch, open both for comparison and never merge silently.
+- **Keep projects portable.** Provide a documented backup and restore path including embedded assets. Before a storage upgrade, preserve a recoverable copy. A newer unsupported project opens safely or produces a clear compatibility message.
+
+### Merging
+
+Compare each branch to the common ancestor found in the commit graph. Show every difference as a point, with a preview of the result. A merge can take in more than one branch at once.
+
+Three ways of using a party’s text are recorded differently, and shown differently in the history:
+
+| Action | Recorded as |
+|---|---|
+| Take a new mandate into the compromise, whatever is then accepted or refused | A merge commit, with the mandate as a second parent |
+| Take one change and leave the rest for later | An ordinary commit, with a link to the source commit. The mandate stays listed as not taken in |
+| Write a new wording inspired by a proposal | An ordinary commit. The proposals visible at the time are listed as context, not as the source |
+
+Independent changes can be accepted together after a preview of the exact scope. For unrelated files, offer a two-way comparison and manual selection. Never infer a common ancestor solely from filenames or timestamps.
+
+A returned file rarely says which version it came from. DocGit may suggest a base by comparing its content with recorded exports. Show why it was suggested and let the owner confirm or choose another version. Do not add a hidden identifier to exported files for this purpose.
 
 | Situation | Expected outcome |
 |---|---|
 | Identical edit on both sides | Include once, retain both origins |
 | Changes to distinct paragraphs or independent cells | Propose both, allow either to be excluded |
-| Different replacements of the same words | Show base, both alternatives and editable result |
+| Different replacements of the same words | Record an open point with the base and every alternative. Offer an editable result |
 | Delete versus edit, or removed row versus changed cell | Require a decision with the deleted context visible |
+| Two parties rewrite overlapping words in different places or number | Group the changes that touch, and show each party’s full wording for that passage. Never pair them by order of appearance |
+| One side deletes, the other keeps | Show “no text” as an alternative of its own |
 | Move plus edit | Apply the edit at the new location only if identity is unambiguous. Otherwise request review |
-| Target draft changed during review | Keep decisions against pinned inputs, flag stale results and require revalidation before applying |
+| Target branch changed during review | Keep decisions against pinned inputs, flag stale results and require revalidation before applying |
 
-A merge can be paused or cancelled without modifying either source. Block completion while conflicts remain unresolved. Commit the result atomically. After interruption, recover either the prior state or the complete merge. Undoing a completed merge creates a new version.
+A merge can be committed with open points and continued in later commits. When a new mandate is taken in, points still open get its alternatives. Agreed points keep their exact words, and a person decides whether to reopen them. A clean export is refused while points are open, and a bracketed export is offered instead. Commits are atomic: after an interruption, recover either the prior state or the complete commit. Undoing a merge creates a new commit.
 
 ## 5. Precise comments and review
 
@@ -117,14 +238,24 @@ Anchor a thread to a caret, text range, paragraph, image, table cell or specific
 
 - Inserting text before a selection moves the anchor with the selection. Text inserted exactly outside either boundary stays outside. A uniquely identified moved paragraph carries its threads.
 - If the subject is partly deleted, retain the surviving range and expose the original quote. If it disappears or matches several passages, put the thread in **Needs placement**, with a link to the original and a manual reattach action.
-- A draft inherits the discussion visible at its starting point. Later replies and resolutions stay scoped to that draft until explicitly brought across. Merging preserves thread identity and flags divergent resolutions.
+- A branch inherits the discussion visible at its starting point. Later replies and resolutions stay on that branch until they are merged. Merging preserves thread identity and flags divergent resolutions.
 - Accepting an edit does not resolve its discussion. Rejecting a suggestion retains the decision and original context in project history. Internal notes are excluded from shared output by default.
 
 **Acceptance.** Place a comment on the second occurrence of an identical phrase, move its section, edit the first occurrence and reopen the project. The comment follows the intended text or explicitly requests placement. Silent reassignment fails the test.
 
 ## 6. Comparison is the primary review tool
 
-Start from two arbitrary files, any two saved versions, a draft and its last export, or two drafts with a common base. Capture unsaved inputs as stable snapshots. Always label **From** and **To**. Swapping them reverses the interpretation of insertions and deletions and starts a separate decision set.
+Start from two arbitrary files, any two commits, a branch and its last export, or two branches. Capture unsaved inputs as stable snapshots. Always label **From** and **To**. Swapping them reverses the interpretation of insertions and deletions and starts a separate decision set.
+
+### Three forms of comparison
+
+Every release offers all three, on the same set of changes and with the same selection.
+
+1. **Tracked changes.** The convention people know. Insertions underlined, deletions struck, one color and one shape per party, moves linked at both ends. A clause changed by two parties shows both in place.
+2. **Columns.** The four-column table used in EU trilogues, generated from the branches: proposal, one column per position, compromise. [Council documents](https://data.consilium.europa.eu/doc/document/ST-8538-2025-INIT/EN/pdf) show the convention. Each row is a clause with a number that never changes, even when articles move. Cells mark the differences from the proposal, and an unchanged cell says so instead of repeating the text. Rows can be limited to points not agreed, to one article or to positions that changed. An empty cell reads “as proposed” or “no change proposed”, never “no objection”. The last column is editable. Columns can be added, hidden and reordered. Export to DOCX in landscape is required, because delegations will ask for it.
+3. **Visual.** Shows what the other two hide: where text moved, where proposals pile up, how far apart the parties are and whether they are converging. The four mockups each propose one.
+
+Everything can also be compared over time: any commit with any other, a party’s position with its previous one, or today’s text with the last session.
 
 ### One set of changes, several views
 
@@ -144,22 +275,34 @@ The overview must be useful even for Markdown without pages. Page comparison use
 - Preserve meaningful numbers, signs, punctuation, accents, case and whitespace by default. Allow filters for formatting, whitespace, comments, author, section, change type and decision status. Show hidden counts and a one-action reset.
 - Identify structural changes such as heading level, list nesting, link destination, image replacement and table shape. For a changed cell show the nearest row label, column heading and coordinates. Never rely on a page number alone.
 - Keep the selected change, open discussion, decisions and filters when switching views. Provide previous, next, accept, reject, defer and undo by keyboard. A filtered bulk action previews its exact scope and excludes unresolved conflicts.
-- Comparing is read-only until the user chooses **Create reviewed draft**. Start from the From version and apply selected changes from To. Preview dependencies, such as a cell edit requiring a new row. Preserve both inputs.
+- Comparing is read-only until the user chooses **New branch from this review**. Start from the From version and apply selected changes from To. Preview dependencies, such as a cell edit requiring a new row. Preserve both inputs.
 - Export a self-contained HTML report with version labels, direction, summary, before/after details and optional discussion. Show active exclusions and distinguish a filtered report from a complete one. Offer print/PDF. Warn that the report may reveal deleted text.
 
 **Acceptance.** A fixture containing one moved section, one edited amount, one formatting change and one inserted row yields consistent logical changes across views. With formatting hidden, accepting all visible changes leaves formatting untouched. Equal inputs produce zero changes. Applying all supported changes to the source reproduces the destination’s supported content and structure.
 
 ## 7. Files and interoperability
 
-The project retains richer history than exchange files. **Save** persists the current working document or project. **Save version** adds a checkpoint. **Export** produces a separate deliverable and records which version and options created it. Explain these distinctions at first use.
+The project retains richer history than exchange files. A window shows either an ordinary file or a project, and its title bar says which.
+
+| Action | Editing an ordinary file | Working in a project |
+|---|---|---|
+| Save | Writes to that file after the same loss check as an export | Writes to the project. The original file is never touched |
+| Autosave | Keeps recovery data only. The file changes when the user saves | Keeps the working copy durable |
+| Comment | Stored as a native comment in DOCX and ODT. Markdown and TXT cannot hold one, so offer a project | Stored in the project |
+| Commit, new branch, merge | Offers to create a project first | Available |
+| Export | Writes a separate file | Writes a separate file and records the version and options used |
+
+Creating a project copies the file into it. After that, changes reach the file only through Export. Say so when the project is created, and offer **Export to the original location** so the user does not have to find it again.
 
 | V1 format | Read, edit and write commitment | Boundary |
 |---|---|---|
-| Word DOCX | Core styled text, lists, tables, links, inline images, footnotes, page breaks, basic comments and tracked text insertions/deletions | Complex fields, embedded objects, floating layout, nested revisions and advanced section settings require preservation checks |
+| Word DOCX | Core styled text, lists, tables, links, inline images, footnotes, page breaks, basic comments and tracked text insertions/deletions | Complex fields, embedded objects, floating layout, nested revisions, tracked moves, tracked formatting and advanced section settings require preservation checks |
 | LibreOffice Writer ODT | Same core editing subset, basic annotations and tracked text insertions/deletions | Validate independently in Writer. Flag unsupported styles, frames and revision constructs |
 | Markdown MD | UTF-8, headings, paragraphs, emphasis, links, images, lists, quotes, fenced code and pipe tables. Offer source and rendered editing | Preserve untouched source where feasible, including front matter and line endings. Flag rich formatting that cannot be represented. Keep review history in the project |
 | Plain text TXT | UTF-8 text import and export | Confirm formatting loss |
 | PDF and HTML | Desktop print/PDF and comparison reports | No PDF editing or general HTML authoring |
+
+**Moves in tracked exports.** V1 writes tracked insertions and deletions only. A section that DocGit shows as moved therefore leaves as a deletion and an insertion. State this in the export summary. On import, show a tracked move as a move when both ends are present, otherwise as a deletion and an insertion.
 
 “LibreOffice formats” initially covers Writer’s ODT. Evaluate flat XML FODT and template OTT after the core round-trip tests pass. Legacy DOC, RTF and macro-enabled files are separate scope decisions.
 
@@ -175,50 +318,66 @@ The project retains richer history than exchange files. **Save** persists the cu
 
 ## 8. English, French and accessibility
 
-English and French are release requirements for every public surface from the first preview, including the demo, sample projects, onboarding, menus, errors, recovery, help, download instructions and generated report labels.
+English and French are release requirements for every public surface from the web prototype on, including sample projects, onboarding, menus, errors, recovery, help, download instructions and generated report labels.
 
 - Start with the system language when supported, otherwise English. Offer a persistent language selector. Change interface language without closing a document or losing review state.
 - Keep interface, proofing and report languages independent. Never translate user text, historical version names, comments or reviewer identities automatically. Store dates and numbers independently of display locale. Do not reinterpret a literal price in a table.
 - Localize complete messages, plural forms, dates, numeric counts, typography and accessibility labels. Support accented input, dead keys, nonbreaking spaces and shortcuts on AZERTY and QWERTY. Provide menu alternatives for every shortcut.
+- Meet WCAG 2.2 level AA for the interface, the web prototype and the HTML report. Record exceptions.
 - Test full keyboard operation, logical focus return, screen-reader announcements for old and new wording, high contrast, 200% zoom and reduced motion. Pair color with symbols and text. Provide a navigable list equivalent to every visual comparison.
 
 | English | Français |
 |---|---|
-| Draft | Brouillon |
-| Save version | Enregistrer une version |
-| Compare versions | Comparer les versions |
+| Branch | Branche |
+| Commit (noun), commit (verb) | Commit, valider |
+| Merge | Fusionner |
+| Working copy | Copie de travail |
+| Open point | Point ouvert |
+| Proposed | Proposé |
+| Parked | Réservé |
+| Provisionally agreed | Accord provisoire |
+| Record agreement | Acter l’accord |
+| Columns | Colonnes |
 | Track changes | Suivi des modifications |
-| Accept change | Accepter la modification |
+| Compromise | Compromis |
+| Show this to the room | Projeter en salle |
 | Needs placement | À repositionner |
-| Merge drafts | Fusionner les brouillons |
 
 **Gate.** Run the same import, branch, comment, compare, merge, recover and export scenarios in both languages. Require complete message coverage and human review of French terminology. No clipped primary actions or untranslated fallback strings in a supported locale.
 
 ## 9. Platforms and distribution
 
-### Desktop
+### Step 1: web prototype
 
-The first preview targets macOS on Apple silicon. Confirm Intel demand and supported OS versions before public packaging. V1 includes Windows and Linux with the same project format, comparison semantics and offline capabilities. Publish a tested OS and architecture matrix for each release.
+The first usable build is a web app deployed on Vercel. It is the quickest way to put the comparison views and the session workflow in front of people, on any computer, with nothing to install.
 
-**Early macOS builds are unnotarized.** Plan for direct downloads from the project’s GitHub Releases without a paid Apple Developer account, Developer ID distribution or Mac App Store dependency. Label each preview before download, include version, architecture, minimum OS, checksum, limitations and bilingual first-launch guidance. Explain what the checksum verifies and its limits.
+- It is a static site. Documents are opened, compared and stored in the browser and are not uploaded. Vercel serves the app, not the documents.
+- Projects persist in the browser’s own storage, using the same object model as the desktop app. Browsers may clear that storage, so say so, ask for persistent storage and offer **Download project** at every commit.
+- Test with synthetic or public texts only until the storage and export tests pass. Say this in the prototype.
+- Test current Safari, Firefox and Chromium. Publish file size limits and check them before processing.
+- Include a bilingual sample negotiation that opens in one click, with a reset.
 
-Test the actual downloaded artifact on a clean Mac with default security settings. Record the observed Gatekeeper behavior. Link to Apple’s guidance in [English](https://support.apple.com/en-us/102445) and [French](https://support.apple.com/fr-fr/102445). Never instruct users to disable system protections or override malware warnings. Offer the web demo when installation is blocked. Use manual preview updates and preserve projects across upgrades. Reassess signing and notarization when an account becomes available.
+A hosted account, cloud storage and live collaboration are outside this prototype. It remains available afterwards as the public demo.
 
-### Browser demo
+### Step 2: macOS
 
-Open a bilingual sample in one click. Let visitors create a draft, edit a passage, add a comment, compare versions, make decisions and download a result. Offer local file import for supported formats within published limits. Process documents locally by default. Clearly mark session-only state and warn before leaving with unsaved work. Provide reset and download actions.
+The Mac app follows once the web prototype has settled the workflow. It adds what a browser cannot do well: real Liquid Glass, native menus and shortcuts, a second window on a projector, files opened from the Finder and dependable local storage. It opens projects downloaded from the web prototype.
 
-A hosted account, cloud persistence and desktop-scale files are outside the demo. Demonstrate the same revision logic on shared fixtures. Test current Safari, Firefox and Chromium-based browsers. If a browser cannot handle a file, explain the limit before processing and preserve the original.
+Start with Apple silicon. Early builds are direct downloads from GitHub Releases, ad hoc signed and not notarized. The download page and the release notes give first-launch instructions in both languages: try to open the app, then choose **Open Anyway** in System Settings, Privacy & Security, with a link to Apple’s guidance in [English](https://support.apple.com/en-us/102445) and [French](https://support.apple.com/fr-fr/102445). List version, architecture, minimum OS, checksum and known limits. Reassess notarization when an Apple Developer account is available.
+
+### Step 3: Windows and Linux
+
+V1 includes both, with the same project format, comparison results and offline use. They follow their own platform’s look. Publish a tested OS and architecture matrix for each release.
 
 ## 10. Performance, reliability and technical direction
 
-Favor a shared Rust core for document structure, history, anchoring, comparison and merge, compiled to WebAssembly for the web where practical. Validate the choice with actual multilingual files. Defer the desktop shell, UI stack, storage engine and conversion libraries until prototypes demonstrate native interaction quality, reliable file handling and acceptable memory use.
+Favor a shared Rust core for document structure, history, anchoring, comparison and merge, compiled to WebAssembly for the web where practical. Validate the choice with actual multilingual files. The web prototype needs the web build first, so start there. Defer the desktop shell until after it. The shell decision weighs reuse of the web interface against real Liquid Glass: a web view can sit on native glass, but controls drawn inside the page only imitate it. Compare a web view shell with a native Swift interface over the same core.
 
-Keep expensive parsing, comparison and pagination away from typing. Render visible content first, reuse unchanged data across drafts and load history on demand. A long comparison must be cancellable without losing a review. Bound memory growth from decoded images and old snapshots.
+Keep expensive parsing, comparison and pagination away from typing. Render visible content first, reuse unchanged data across branches and load history on demand. A long comparison must be cancellable without losing a review. Bound memory growth from decoded images and old snapshots.
 
 ### Proposed performance budgets
 
-Use a release build on an 8 GB Apple silicon Mac as the initial reference. Define equivalent Windows and Linux reference machines before their previews. Measure 30 runs per operation and report the 95th percentile. Include all application helper processes in memory measurements and record the measurement method per OS.
+Use a release build on an 8 GB Apple silicon Mac as the initial reference. Define equivalent Windows and Linux reference machines before their first builds. Measure 30 runs per operation and report the 95th percentile. Include all application helper processes in memory measurements and record the measurement method per OS.
 
 | Measure | Initial target |
 |---|---|
@@ -226,21 +385,22 @@ Use a release build on an 8 GB Apple silicon Mac as the initial reference. Defin
 | Open standard document to first editable page | ≤ 2 s |
 | Keystroke to visible text during background comparison | ≤ 50 ms |
 | Compare two standard versions with 200 dispersed edits | ≤ 2 s for complete navigable results |
-| Switch between already open drafts | ≤ 200 ms |
+| Switch between branches already open | ≤ 200 ms |
 | Desktop memory after settling | ≤ 150 MB blank, ≤ 300 MB standard document, ≤ 500 MB standard comparison |
 | Large comparison | Progress within 500 ms, cancellation acknowledged within 250 ms, complete within 15 s |
-| Browser demo after assets load | Sample editable within 2 s, standard comparison within 5 s on the reference Mac |
+| Web prototype after assets load | Sample editable within 2 s, standard comparison within 5 s on the reference Mac |
 
-**Standard fixture.** 30,000 words, 100 sections, 20 tables, 10 inline images totaling 5 megapixels, 100 comments and 50 saved versions. **Large fixture.** 150,000 words, 100 tables, 1,000 comments, 500 versions and 2,000 edits. Pin identical inputs and fonts across benchmark runs. Test text-heavy and image-heavy variants separately.
+**Standard fixture.** 30,000 words, 100 sections, 20 tables, 10 inline images totaling 5 megapixels, 100 comments and 50 commits. **Large fixture.** 150,000 words, 100 tables, 1,000 comments, 500 commits, six positions and 2,000 edits. Pin identical inputs and fonts across benchmark runs. Test text-heavy and image-heavy variants separately.
 
-Treat budgets as hypotheses until measured. Track peak memory, settled memory and growth after 20 open/compare/close cycles. Investigate sustained growth even when a single run meets budget.
+Treat budgets as hypotheses until measured. The memory targets are the least certain: an app that uses the system web view pays for its helper processes before a document opens. Measure an empty shell first and reset the targets if they cannot be met. Track peak memory, settled memory and growth after 20 open/compare/close cycles. Investigate sustained growth even when a single run meets budget.
 
 ### Privacy and failure handling
 
 - Desktop editing, history, comparison and merging work offline. No document text, filenames, comments or paths in analytics or crash reports by default. No automatic document upload.
 - Treat files as untrusted. Bound decompression and resource use, block active content and external resource loading by default, and keep exported reports free of executable document content.
 - Exercise interrupted writes, full disks, corrupted projects, missing assets and forced termination. Recover the most recent durable state and clearly identify anything that could not be restored.
-- Explain that history may retain deleted or sensitive material. Provide a clean copy workflow and a way to inspect what will leave the project.
+- Projects are not encrypted by DocGit in V1. Say so in the help and point to the operating system’s disk encryption. Any update check is optional and sends no document or project information.
+- Explain that history may retain deleted or sensitive material. Provide a clean copy workflow and a way to inspect what will leave the project. A person must also be able to remove a text from history for good. This is one operation, all or nothing. It covers commits, working copies, original files, packed objects, the reference log, recovery copies and search indexes. Every later commit gets a new identity, so branches, tags and decisions that point to them are rewritten too, and a table of old and new identities is kept without the removed text. Show what will change first. Keep a visible record that something was removed, and say that exported files, backups and copies elsewhere are not affected.
 
 ## 11. Optional AI after V1
 
@@ -252,20 +412,25 @@ Support separately enabled local models and remote APIs. Before remote use, show
 
 | Milestone | Required outcome | Exit test |
 |---|---|---|
-| Feasibility | Validate format fidelity, stable anchors, Rust/WASM comparison parity, macOS distribution and memory assumptions | Publish an internal fixture scorecard, measured budgets and explicit unsupported cases |
-| First preview | Bilingual unnotarized Mac build and browser sample. Basic editing for MD, DOCX and ODT, local drafts, saved versions, comments, inline and table comparison, selective application and clean export within a declared subset | A tester completes a two-draft review, recovers after restart on desktop and exports a readable copy. Browser visitors can finish the sample without installation |
-| Review beta | Add side-by-side, visual overview, page comparison, three-way merge, tracked exchange, portable projects and Windows/Linux previews | Reference scenario passes in both languages. Ambiguous changes and orphaned comments are surfaced |
-| V1 | Complete desktop scope, accessible review, format matrix, performance checks and documented browser limits | All release gates pass on declared platforms. Publish known limitations in both languages |
-| Later | Additional Writer formats, larger web workspaces, optional AI and possible collaboration | Prioritize using observed review failures and demand |
+| Feasibility | Validate storage on Git’s object model, stable block identities, comparison quality on real public texts, DOCX fidelity and speed in the browser. Test the leading directions with six positions and 200 points, then choose one | Publish a fixture scorecard, measured budgets and unsupported cases. Five people, including a secretary, a chair and a delegate, complete the session task on a clickable mockup without coaching |
+| Web prototype | Deployed on Vercel, bilingual. Writing, branches, commits, merge with open points, the three forms of comparison, room screen. DOCX and Markdown import, DOCX and column table export within a declared subset | A tester who drafts for a living runs a mock session with two delegations, commits with open points, and resumes the next day |
+| Mac preview | The same scope as a Mac app, with native glass, second display and local projects | The same session runs offline on a projector. Projects move from the web prototype without loss |
+| Review beta | ODT, comments and tracked exchange, up to six positions, reports, portable projects, Windows and Linux previews | Both scenarios pass in both languages |
+| V1 | Complete desktop scope, accessible review, format matrix and performance checks | All release gates pass on declared platforms. Publish known limitations in both languages |
+| Later | Shared projects and live collaboration, exchange with Git repositories, additional formats, optional AI | Prioritize using observed review failures and demand |
 
 ### How success will be measured
 
-Use moderated tests with at least five English-speaking and five French-speaking participants per round, including people who have never used Git. Use consented test sessions and synthetic documents. Production telemetry is unnecessary for these measures.
+Use moderated tests with at least five English-speaking and five French-speaking participants per round, including people who have never used Git. Use consented test sessions and synthetic documents. Production telemetry is unnecessary for these measures. Five people per language will reveal common failures. They cannot prove a success rate, so read the thresholds below as release checks and not as statistics.
 
-- At least four of five participants in each language independently create an alternative draft, compare it and recover the original.
+- In the first round on the web prototype, participants prepare and run the same mock session once in DocGit and once with their usual tool. Compare missed changes, time and confidence. Recruit people who draft or negotiate texts professionally.
+- At least four of five participants in each language import two positions, settle a conflict, commit and find the earlier wording again.
+- Given a clause, at least four of five can say who asked for each alternative and what changed since the previous session, within 30 seconds.
+- Count wrong decisions as well as time: a point recorded as agreed that was not, or a party’s position misreported.
+- During a mock session, an operator puts a new wording on the room screen within 20 seconds, with nothing private shown.
 - At least four of five in each language find a changed amount in a 30,000-word document within 60 seconds and identify its prior value.
 - Every participant can tell which version will be exported and whether internal comments are included before confirming.
-- Automated fixtures show zero silent anchor misplacements, zero lost saved versions after interruption and zero undisclosed content loss.
+- Automated fixtures show zero silent anchor misplacements, zero lost commits after interruption and zero undisclosed content loss.
 - Reviewers can account for every seeded substantive edit, including changed numbers, moved clauses and deleted rows. Record missed changes separately from extra or incorrectly grouped changes.
 
 ### Decisions to revisit before V1
@@ -273,9 +438,59 @@ Use moderated tests with at least five English-speaking and five French-speaking
 | Decision | Starting assumption | Evidence needed |
 |---|---|---|
 | Format priority | DOCX and ODT get the same core fidelity commitment | Representative files from intended users and independent round-trip results |
-| History storage | Portable local project with explicit exports | Restore tests, project size over time and user understanding of Save versus Export |
-| Visual comparison | Structural overview first, rendered page comparison second | Observe whether reviewers find relocations and layout defects faster in each view |
-| Platform coverage | Apple silicon first, then Windows and Linux | Tester hardware, installation outcomes and measured performance |
-| Browser scope | Ephemeral local demo with downloadable results | Whether users repeatedly need durable projects or full desktop workflows |
+| History storage | Portable local project with explicit exports | Restore tests, project size over time, and whether people can tell Save, Commit and Export apart |
+| Visual comparison | The view chosen in D1 first, rendered page comparison second | Whether people find moves, open points and layout defects faster in each view |
+| Platform coverage | Web prototype, then Apple silicon, then Windows and Linux | Tester hardware, installation outcomes and measured performance |
+| Web version after the Mac app | Stays as the public demo, with downloadable projects | Whether people keep using it for real work |
 
 **Definition of done.** A writer can return from several conflicting files to one explainable final document, inspect any decision in context, reopen the project offline and share a clean result in the recipient’s format. The same workflow is understandable in English and French without learning Git.
+
+## 13. Decisions needed from the owner
+
+None of these is settled. The “until decided” column says what the documents assume meanwhile. D1 and D2 should be answered before phase 01 of the [implementation plan](IMPLEMENTATION_PLAN.md).
+
+| ID | Question | Recommendation | Until decided |
+|---|---|---|---|
+| D1 | Which interface direction, or which mix? | See the note on the [mockup page](mockups/index.html) | No visual design starts |
+| D2 | Do users see the words *branch* and *commit*? | Yes. They are precise, short and close to the French usage. Explain them in place, and test this in the first session with people who do not know Git | The mockups use them |
+| D3 | How many positions must one comparison hold? | Two in the prototype, six by V1. More than four columns need a wider table or a column picker | Two, then six |
+| D4 | Must V1 include page comparison? It needs a page layout engine that behaves alike on three systems | Release V1 without it if it is the last item open. Keep print and PDF | V1 includes it |
+| D5 | Is a project one file or a folder, and does it use Git’s exact encoding? | One file, holding objects in Git’s encoding | Storage prototypes test both |
+| D6 | Native Swift interface or a web view on the Mac? | Decide after the web prototype, with one screen built both ways | Mac shell work waits |
+
+## 14. Requirements by release
+
+Use these IDs in issues, tests and release checklists. The section text defines the requirement. “Part” means a declared subset.
+
+| ID | Requirement | Section | Web | Mac | Beta | V1 |
+|---|---|---|---|---|---|---|
+| R01 | Branches, commits, tags and history | 4 | Yes | Yes | Yes | Yes |
+| R02 | Content-addressed storage with integrity checks | 4 | Yes | Yes | Yes | Yes |
+| R03 | Merge with open points kept across commits | 4 | Yes | Yes | Yes | Yes |
+| R04 | Working copy, autosave and recovery | 3, 4 | Part | Yes | Yes | Yes |
+| R05 | Choose changes for a commit, take one change from a branch | 4 | No | Part | Yes | Yes |
+| R06 | Origin of any sentence | 4 | Part | Yes | Yes | Yes |
+| R07 | Tracked changes view | 6 | Yes | Yes | Yes | Yes |
+| R08 | Columns view | 6 | Yes | Yes | Yes | Yes |
+| R09 | Visual view | 6 | Yes | Yes | Yes | Yes |
+| R10 | What moved since a session | 3, 6 | Yes | Yes | Yes | Yes |
+| R11 | Session panel, and points proposed, parked or agreed with a reason | 3 | Yes | Yes | Yes | Yes |
+| R12 | Room screen that shows only published wording | 3 | Yes | Yes | Yes | Yes |
+| R13 | Up to six positions (D3) | 2, 6 | No | No | Yes | Yes |
+| R14 | Essential editing checklist | 3 | Part | Part | Yes | Yes |
+| R15 | Edit and save an ordinary file safely | 3, 7 | No | Yes | Yes | Yes |
+| R16 | Anchored comments and Needs placement | 5 | No | Part | Yes | Yes |
+| R17 | Markdown exchange | 7 | Part | Part | Yes | Yes |
+| R18 | DOCX exchange, reading tracked insertions and deletions | 7 | Part | Part | Yes | Yes |
+| R19 | ODT exchange | 7 | No | No | Yes | Yes |
+| R20 | Export of clean, bracketed and column texts | 3, 6, 7 | Part | Yes | Yes | Yes |
+| R21 | Suggestions inside the text | 4 | No | No | Yes | Yes |
+| R22 | Page comparison (D4) | 6 | No | No | Part | Yes |
+| R23 | English and French throughout | 8 | Yes | Yes | Yes | Yes |
+| R24 | Keyboard, screen reader and WCAG 2.2 AA | 8 | Part | Part | Part | Yes |
+| R25 | macOS on Apple silicon, with native integration | 3, 9 | No | Yes | Yes | Yes |
+| R26 | Windows and Linux | 9 | No | No | Part | Yes |
+| R27 | Portable projects, backup and safe synced folders | 4 | Part | Yes | Yes | Yes |
+| R28 | Performance budgets | 10 | Part | Part | Part | Yes |
+| R29 | Local processing and hostile file handling | 10 | Yes | Yes | Yes | Yes |
+| R30 | Permanent removal of a text from history | 10 | No | No | Yes | Yes |

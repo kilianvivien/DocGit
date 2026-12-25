@@ -1,183 +1,273 @@
-# DocGit core implementation plan
+# DocGit implementation plan
 
-**Scope** — [PRD 0.1](PRD.md) through desktop V1 and the browser demo
-**Status** — Proposed delivery sequence. No implementation phase has started.
+**Scope:** [PRD 0.3](PRD.md), from the web prototype to desktop V1  
+**Status:** Proposed sequence. No phase has started.
 
-The first useful build should let a writer open a short document, create an alternative, change one sentence, compare the two and recover both after restarting. Build that path before expanding the toolbar or tackling pagination. The hardest product promise is that the writer can trust the history, even after edits, external file exchanges and interrupted merges.
+The hardest promise in the PRD is that nothing is flattened: every position, session and decision stays separate and can be found again. So the plan builds the history first and the toolbar later. The first useful build lets someone import two positions, settle some points, commit with the others still open, close the browser and carry on the next day.
 
 ## Delivery map
 
-Each numbered phase ends with a demonstrable result. The order below works for one team. The dependency column shows where work can overlap. A release requires all earlier release gates, including the work on parallel paths.
+Each phase ends with something that can be shown and tested. The order suits one team. The “Requires” column shows what can overlap.
 
 | Phase | Deliverable | Requires | Milestone |
 |---|---|---|---|
-| 00 | Reference documents, expected outcomes and engineering decisions | PRD | Feasibility |
-| 01 | Bilingual app shells and build pipeline | 00 | Internal |
-| 02 | Durable two-draft editing and comparison | 01 | Internal |
-| 03 | Structured editor and precise discussions | 02 | Internal |
-| 04 | DOCX, ODT and Markdown preview exchange | 03 | Internal |
-| 05 | Selective review and recovery | 03, then 04 for file tests | Internal |
-| 06 | Installable Mac build and browser sample | 04, 05 | **First preview** |
-| 07 | Tracked editing and full file exchange | 06 | Internal |
-| 08 | Three-way merge and decision history | 06, then 07 for tracked inputs | Internal |
-| 09 | Side-by-side review, visual maps and reports | 06, then 08 for conflict navigation | Internal |
-| 10 | Pagination, print and page comparison | 07, 09 | Internal |
-| 11 | Portable projects and desktop platform qualification | Start after 02, finish after 07–10 | **Review beta** |
-| 12 | Reliability, performance and release qualification | 11 | **Core V1** |
+| 00 | Risks tested, interface direction chosen | PRD | **Feasibility** |
+| 01 | Bilingual web shell, deployed on Vercel | 00 | Internal |
+| 02 | Git model: objects, branches, commits, recovery | 01 | Internal |
+| 03 | Structured editor with stable block identities | 02 | Internal |
+| 04 | DOCX and Markdown in, DOCX out | 03 | Internal |
+| 05 | Three forms of comparison | 03 | Internal |
+| 06 | Merge with open points, sessions, room screen | 05 | Internal |
+| 07 | Web prototype release | 04, 06 | **Web prototype** |
+| 08 | Mac app | 07 | **Mac preview** |
+| 09 | Comments, suggestions, full exchange with ODT | 07 | Internal |
+| 10 | Six positions, reports, full history tools | 07 | Internal |
+| 11 | Windows, Linux, portable projects | 08, 09, 10 | **Review beta** |
+| 12 | Print, PDF and page comparison | 09 | Internal |
+| 13 | Qualification and release | 11, 12 | **V1** |
 
-Phases 07–09 can proceed together once the change and review contracts are stable. Prototype layout in 00 and test all desktop targets from 01. Waiting until the beta to discover a platform or font limitation would put the entire release at risk. Estimate calendar dates after 00 using measured prototype results and available staffing.
+Estimate dates after 00, from measured results and the people available.
+
+**Decisions this plan waits for.** The phases follow the “until decided” column in [PRD section 13](PRD.md#13-decisions-needed-from-the-owner). D1 (interface) and D2 (words shown to users) are needed before 01. D5 (project container) is settled by the tests in 00. D6 (Mac shell) is settled at the start of 08.
+
+**Put it in front of drafters early.** Run short sessions with three to five people who draft or negotiate texts for a living: on the mockups in 00, on plain text at the end of 02, and on a full mock negotiation at the end of 06. Ask what they expect each action to do before they do it.
 
 ## Engineering boundaries
 
-Use these as the starting design for phase 00. Record the selected stack and any deviations in short architecture decision records before depending on them.
+These are starting points for phase 00. Record the choices and any change in short decision records.
 
-| Component | Responsibility and boundary |
+| Component | Responsibility |
 |---|---|
-| Rust document core | Own the structured document, stable identities, selections, transactions and validation. Accept commands and return affected regions, selection mappings and undo information |
-| History and review | Own the version graph, draft heads, anchors, suggestions, comparisons, decisions and merge plans. Operate on immutable inputs without UI or filesystem dependencies |
-| Format adapters | Read and write exchange files through the document model. Return explicit capability and fidelity diagnostics. Retain source-specific data outside the editable tree |
-| Storage | Provide atomic project operations, recovery, migration and backup. Start by evaluating SQLite with shared immutable document blocks and assets on desktop. Use an in-memory implementation for the demo |
-| Editor and layout | Translate input into core transactions, render visible content, map coordinates to document positions and provide accessibility semantics. Isolate pagination from editing |
-| Platform hosts | Evaluate Tauri with a shared TypeScript UI on desktop and a browser build using Rust/WASM in a worker. Hosts own dialogs, permissions, native integration and cancellation |
+| Object store | Blobs, trees, commits, tags and references. Knows nothing about documents. Checks hashes on read, logs reference movements, packs and cleans up |
+| Document core | The structured text, block identities, edits, validation. Converts to and from objects |
+| Comparison and merge | Common ancestor, matching, points, alternatives, decisions. Works only on immutable inputs, with no interface or file access |
+| Format adapters | Read and write exchange files through the document core. Report what they could not represent |
+| Editor and views | Turn input into edits, show the three comparisons and the room screen, provide accessibility |
+| Hosts | Browser first, then Mac, then Windows and Linux. Own storage location, dialogs, windows and system integration |
 
-**Critical design decision.** Choose one authority for edits. If an editor framework maintains a local projection, tag transactions with the document generation, reconcile acknowledgments and rebuild from the core on mismatch. Never derive version history by scraping rendered HTML. Benchmark the cost of crossing the host boundary per edit before committing to this design.
+The first three are the shared core. The candidate is Rust, compiled to WebAssembly and run in a worker in the browser, then natively on desktop.
 
-**Persistent relationships.** A project owns assets and sources. A draft points to a saved version plus recoverable working changes. A version points to immutable content and zero, one or two parents. A review names ordered input snapshots, an optional base, the comparison options and engine version, and a set of decisions. Comments retain their source version and quote. Exports record their source snapshot and options. Distinguish imported author labels from the local operator.
+### The object store
 
-## Phase 00 — Retire the highest risks
+Follow Git’s model and, unless tests show a serious cost, its exact encoding.
 
-1. **Build the test corpus.** Author English and French examples in Word, Writer and Markdown. Include the PRD payment-term scenario, duplicate paragraphs, accented text, merged cells, nested lists, moved headings, image replacements, footnotes, existing revisions, unsupported objects and missing fonts. Keep original files immutable. Record expected edits, anchors, warnings and clean output independently of the implementation.
-2. **Probe editing.** In a narrow prototype, type with dead keys and composition, edit a table, undo, paste rich text and move a paragraph while a comparison runs. Measure caret latency, native selection behavior, accessibility and idle memory on the reference Mac and in Safari.
-3. **Probe fidelity and layout.** Round-trip one difficult DOCX and ODT, inspect package contents and reopen in Word and Writer. Render a multipage bilingual sample twice with pinned fonts. Identify where unchanged markup can survive and which edits invalidate it.
-4. **Probe scale and portability.** Generate both PRD benchmark fixtures. Compare the same edits in native Rust and WASM. Measure draft creation, storage growth across versions, cancellation, peak memory and first editable page. Try a downloaded unnotarized Mac artifact on a clean machine.
-5. **Decide.** Record the shell, input framework, canonical text coordinate system, storage and migration strategy, format libraries, pagination approach, supported OS candidates and dependency licenses. Document rejected options and reproducible measurements.
+| Question for 00 | Candidates |
+|---|---|
+| Implementation | gitoxide, libgit2, or a small store of our own that writes Git’s object format |
+| Container | SQLite file holding objects and references, or a folder like a bare Git repository |
+| Browser storage | SQLite over the origin private file system, or IndexedDB |
+| Hash | SHA-256 or SHA-1. SHA-256 is stronger. Check first which Git tools and hosts can read such a repository |
 
-**Exit gate.** Produce a scorecard per prototype, a preview format matrix and a named mitigation for each failed budget. Repeat a failed input, data preservation or installation experiment with a revised approach before committing to that dependency.
+Two rules hold for every option. A commit becomes visible only when its reference moves, in one atomic step. And a project exported to an ordinary Git repository passes `git fsck` and shows the same commits, branches and parents in `git log --graph`. That check runs in CI and is the cheapest proof that the model is right.
 
-## Phase 01 — Make every build bilingual and testable
+### Open points in a commit
 
-1. Establish the Rust workspace, desktop host, browser host, shared UI, language catalogs, fixtures and test harness. Pin toolchains and document local build, test and package commands.
-2. Run formatting, static checks, unit tests, native desktop builds, WASM builds and language-key checks in CI. Separate quick change checks from scheduled corpus and performance runs.
-3. Build the welcome window, sample picker, document window, command routing, theme tokens, focus return and keyboard navigation. Provide localized loading, failure and retry states.
-4. Use the OS locale with English fallback. Persist the interface choice independently of document and report language. Include pluralization, accessible names and a test for French text expansion.
+Git cannot commit a conflict. DocGit must. Store an open point as a block of its own that holds the base, each alternative with the commit it came from, and its state (open, parked, provisionally agreed). [Jujutsu](https://docs.jj-vcs.dev/latest/conflicts/) stores conflicts in commits in a similar way and is worth studying. A point must survive an edit next to it, a move of its clause and a new version of one position.
 
-**Exit gate.** Launch the same sample on macOS, Windows, Linux and a browser. Switch language in place, invoke a command by keyboard and recover from an injected load error. CI rejects a missing translation or a native/WASM fixture mismatch.
+### Who owns an edit
 
-## Phase 02 — Prove the entire revision loop on plain text
+Choose one authority for edits. Three candidates deserve a prototype:
 
-1. Define paragraphs, text runs, stable block IDs and versioned positions. Implement insert, delete, split, join and move as transactions. Test Unicode boundaries and conversion to host selection offsets.
-2. Implement New, Open TXT, Save, Save As and explicit conversion to a project. Retain original bytes. Detect a changed source before replacement. Offer comparison, reload with recovery or a separate save.
-3. Persist draft heads, immutable checkpoints and working changes. Add save indicators, retry, per-draft undo/redo and autosave within two idle seconds or ten seconds of continuous typing. Simulate failed writes.
-4. Add create, switch, rename, archive and restore. Offer the current or last saved content when branching from a dirty draft. Keep a second window on the same draft read-only initially.
-5. Compare two snapshots with a minimal paragraph and word diff. Render read-only inline changes and open the old version without moving the active draft head.
-
-**Exit gate.** Change “30 days” to “45 days” in one draft. Switch windows, force termination, reopen and inspect both drafts. Restore the original as a new checkpoint. Assert the earlier version still exists, undo stays scoped to its draft and a failed save never damages the source.
-
-## Phase 03 — Build structured editing and anchored discussion
-
-1. Extend the schema to styles, marks, headings, lists, quotes, code, links, tables, inline images, footnotes and page breaks. Define invariants for valid nesting, asset references and footnote pairs. Specify identity behavior on copy, split, join, deletion and move.
-2. Deliver the preview editor with styles, emphasis, links, lists, headings, simple table editing, find, paste, outline navigation and section moves. Add the compact toolbar, command palette, hidden sidebars, focus mode and independent view state per draft.
-3. Map anchors through transactions with explicit boundary affinity. Support caret, range, block, image and cell targets. Store version, original quote and nearby context. Keep partial deletions inspectable and route uncertain matches to **Needs placement**.
-4. Add reply, resolve, reopen, manual reattachment, author/status filters and next/previous thread. Snapshot discussion state at the branch point and retain subsequent changes per draft.
-
-**Exit gate.** Run the PRD duplicate-phrase test, including inserts just outside both boundaries, a split, a move, partial deletion and total deletion. Reopen after each case. Assert exact placement or explicit uncertainty and verify that resolving a thread in one draft leaves its sibling unchanged.
-
-## Phase 04 — Open and return real documents safely
-
-1. Define an adapter contract for import, capability inspection, edit invalidation, export preflight and write. Classify each feature as editable, safely preserved, approximated or at risk. Keep the original file available for recovery.
-2. Implement UTF-8 Markdown first. Preserve line endings, front matter and untouched source spans. Add source and rendered modes with selection mapping. Warn before unsupported rich formatting is lost.
-3. Implement separate DOCX and ODT adapters against the preview matrix. Start with paragraphs, headings, emphasis, lists, links and simple tables. For unsupported tracked or embedded content, provide a safe read-only path when preservation is uncertain.
-4. Bound package expansion, XML parsing and image decoding. Prevent external resource loads and execution of embedded content. Write to a temporary destination, validate output and replace only after success.
-5. Export a clean copy of supported content. Inspect package parts and relationships for comments, deleted material and internal metadata. Block a clean claim when content cannot be verified.
-
-**Exit gate.** For each preview format, open, edit one sentence and one supported structural element, export, then reopen in its originating editor. Verify expected content and warnings. Cancel a lossy conversion and interrupt a write. Both leave the prior file byte-for-byte intact.
-
-## Phase 05 — Make comparison actionable
-
-1. Pin files, versions and dirty drafts as ordered snapshots. Match by identity within a project and by structure and context across unrelated files. Represent insertions, deletions, replacements, formatting, moves and cell edits with stable change IDs within the review.
-2. Refine differences from blocks to words to characters. Preserve punctuation, accents, numbers and whitespace by default. Link moved and edited blocks. Surface ambiguous matches without inventing provenance.
-3. Build inline markup and the change table on the same result. Support change comments, synchronized selection, context expansion, filter counts, direction labels and keyboard navigation.
-4. Create a reviewed draft from the source snapshot. Implement accept, reject, defer, undo, dependency previews and scoped bulk actions. Persist decisions and filters. Swapping direction creates a separate review.
-5. Invalidate outdated background results and check the target generation before applying decisions. Keep both inputs immutable.
-
-**Exit gate.** Equal inputs produce no changes. Applying all supported changes reproduces the destination. Rejecting all preserves the source. Hidden formatting stays untouched during a filtered bulk action. Restart mid-review and confirm that the selected change and every decision survive.
-
-## Phase 06 — Ship the first preview
-
-1. Package an Apple silicon build as an unnotarized direct download. Prepare bilingual release notes, minimum OS, architecture, checksum, limitations, manual upgrade instructions and links to Apple’s first-launch guidance. Test the downloaded artifact with default protections and provide the demo when installation is blocked.
-2. Bundle a bilingual sample with two drafts in the browser. Enable edit, comment, compare, decide, download and reset. Run processing locally in a worker. Preflight format and size limits, mark temporary state and warn before leaving with unsaved edits.
-3. Test the sample in Safari, Firefox and Chromium. Compare serialized outcomes with desktop fixtures. Check that no document data leaves the device and that reset clears session state.
-4. Run a first usability round in both languages. Log failed tasks against the phase that owns the behavior. Publish the exact supported file subset and known limitations with the build.
-
-**First preview gate.** A tester unfamiliar with Git completes the full two-draft review independently in both hosts, downloads a readable result and recovers the Mac project after restart. A fresh Mac installation and an upgrade from an earlier test build preserve existing projects.
-
-## Phase 07 — Complete authoring and tracked exchange
-
-1. Finish the [V1 editing checklist](PRD.md#essential-editing-in-v1), including remaining typography and paragraph controls, rich and plain paste, replace options, word count, zoom, spelling, accessible images, table operations, page breaks and linked footnotes. Test every command with undo and redo.
-2. Add pending suggestions as explicit records with author, scope and status. Implement Original, Markup and Proposed views. Keep direct edits visible in version comparisons. Keep discussion resolution independent of suggestion acceptance.
-3. Extend DOCX and ODT independently to the V1 matrix. Import and export basic comments and tracked text insertions/deletions. Preserve known author metadata and distinguish imported suggestions from newly detected edits. Label unknown authors.
-4. Add clean and review export options, an explicit choice for pending suggestions, selected shared comments, a preflight summary and an export record. Confirm TXT formatting loss and Markdown limitations.
-
-**Exit gate.** Exchange a tracked document with both Word and Writer in each language. Accept one change externally, add another, reimport and verify that no suggestion is counted twice. Inspect the clean package for deleted text and private review material. Record application versions and unsupported constructs.
-
-## Phase 08 — Merge independent reviews
-
-1. Resolve the common ancestor from recorded ancestry. Allow the owner to identify the sent version for returned files. When the base is absent or ambiguous, offer explicit selection or a two-way review.
-2. Compare each side to the base. Deduplicate identical changes while retaining origins. Stage independent edits. Detect overlapping replacements, delete/edit, row removal versus cell edit and ambiguous move/edit conflicts.
-3. Show base, both alternatives and an editable result. Allow selecting either side, retaining the original or writing replacement text. Reconcile discussion identity and divergent resolutions separately.
-4. Persist the plan, pause, cancel and resume. Revalidate changed targets, block unresolved conflicts and atomically save a two-parent version with decision provenance. Undo through a new version.
-
-**Exit gate.** Run the [payment-term scenario](PRD.md#reference-acceptance-scenario). Keep the price correction and move, resolve 30/45/60 as “45 calendar days” and inspect both sources. Repeat with a stale target, deleted anchor and duplicated clause. Interrupt each persistence boundary and verify either the complete merge or the prior state.
-
-## Phase 09 — Explain changes visually
-
-1. Add aligned side-by-side blocks with gaps, linked section scrolling and independent navigation. Keep the active change visible when switching views.
-2. Build section maps with proportional heights, change density, selected move connectors and drill-down. Provide an equivalent keyboard-navigable list. Make Markdown useful here without pagination.
-3. Share selection, decisions, filters and conflict navigation across inline, table, side-by-side and map views. Include cell coordinates, headings and row context.
-4. Produce a self-contained, script-free HTML report with direction, versions, exclusions, counts, before/after content and optional selected discussion. Escape document content. Warn that deleted text may be exposed. Allow a French report from an English workspace and vice versa.
-
-**Exit gate.** Locate the same moved clause and price change in every view. Verify stable IDs, counts, selection and decisions. Open the report offline, test hostile markup as inert text and confirm filtered reports identify their omissions.
-
-## Phase 10 — Render and compare pages
-
-1. Add paper size, orientation, margins and font substitution diagnostics. Lay out lists, tables, footnotes, images and explicit breaks. Cache unaffected pages and invalidate from the earliest changed layout dependency.
-2. Reuse pagination for preview, desktop print and PDF. Support printing comparison reports. Test page boundaries, long cells, oversized images, accented glyphs and unavailable fonts.
-3. Pair pages by corresponding content, show unmatched pages and provide thumbnails, a draggable divider or overlay, highlighted regions and links to semantic changes. Label layout-only differences separately.
-
-**Exit gate.** Change margins without changing text. Page comparison shows reflow and offers no text acceptance action. Insert a paragraph near the start of a long document and verify that later page shifts do not create spurious edits. Compare printed and PDF output with approved fixtures under pinned fonts.
-
-## Phase 11 — Qualify desktop releases and portable projects
-
-1. Starting in 02, test storage against old project fixtures. By beta, support backup, integrity checks, asset restoration, pre-migration copies and safe rejection of unknown newer schemas. Explain retained history and require explicit scope confirmation for permanent deletion.
-2. Move projects across macOS, Windows and Linux in both directions. Exercise Unicode filenames, path differences, removable storage, file locking, external changes and missing assets.
-3. Finalize the supported OS and architecture matrix. Package each target. Test install, update, uninstall without losing user data, file associations, native dialogs, menu commands, shortcuts, clipboard, spelling and offline startup.
-4. Test keyboard-only and screen-reader review on each desktop target. Verify focus restoration, 200% zoom, contrast, reduced motion, AZERTY and QWERTY. Have a French speaker review each user-facing surface.
-
-**Review beta gate.** Complete the reference scenario in both languages on each supported desktop platform. Reopen the result on another platform and verify content, history, discussion and decisions. Publish the tested matrix and remaining fidelity limitations with the beta.
-
-## Phase 12 — Qualify and release core V1
-
-1. **Integrity.** Run every supported round trip and lossy conversion case. Inject disk-full, corrupt package, interrupted write, forced termination, unavailable asset and unsupported schema failures. Require zero lost saved versions, silent anchor misplacements or undisclosed content losses.
-2. **Performance.** Run the [PRD budgets](PRD.md#proposed-performance-budgets) on release builds with pinned fixtures and fonts. Record 30 runs per operation, p95 latency, helper-process memory, peak usage and growth over 20 cycles. Include background comparison while typing, cancellation and browser startup. Fix misses or document an explicit product decision revising a target before sign-off.
-3. **Privacy.** Verify offline editing, no implicit uploads, no private paths or content in diagnostics, bounded malformed input handling and no residual review data in clean exports. Inspect browser network traffic during local processing.
-4. **Usability.** Recruit at least five participants per language, including non-Git users. In each group require at least four to branch, compare and restore independently and at least four to find the previous amount within 60 seconds. Everyone must correctly predict export version and comment inclusion. Investigate every missed substantive edit.
-5. **Release rehearsal.** Freeze a candidate, record its revision, rerun the gates on packaged artifacts and rehearse upgrade and recovery. Prepare bilingual help, release notes, checksums, format and platform matrices, demo limits and known issues. Keep the earlier compatible installer and pre-upgrade backup available.
-6. **Release and verify.** Publish qualified desktop artifacts and the matching demo. Download them fresh, complete the reference workflow and verify report and clean export. Withdraw affected builds if release checks reveal data loss or privacy defects. Restore from a compatible backup before any downgrade that cannot read the newer schema.
-
-**Core V1 gate.** All PRD commitments have recorded evidence. No unresolved data-integrity, privacy or workflow blocker remains. A reviewer can explain every decision in the final document and recover any earlier version offline.
-
-## Working rules and traceability
-
-For each phase, split numbered items into reviewable tasks. Attach the relevant fixture, expected result and affected platforms to each task. Keep tests with the behavior they protect. A phase closes only after its gate is demonstrated on a recorded build. Track failures by fixture, OS, locale, expected outcome and observed result.
-
-| PRD area | Primary phases | Evidence to retain |
+| Candidate | Attraction | Main risk |
 |---|---|---|
-| Product and user scenario (§§1–2) | 02, 06, 08, 12 | Recorded walkthrough and usability results |
-| Writing and revision (§§3–5) | 02, 03, 07, 08 | Transaction, recovery, anchor and merge fixtures |
-| Comparison (§6) | 05, 09, 10 | Expected changes, navigation tests and rendered examples |
-| Interoperability (§7) | 00, 04, 07, 10 | Per-format matrix and independent reopen results |
-| Languages and distribution (§§8–9) | 01, 06, 11, 12 | Catalog checks, human review and installation records |
-| Performance and safety (§10) | 00, 02, 04, 12 | Benchmark trends and fault-injection results |
-| Milestones and validation (§12) | 06, 11, 12 | Release checklists and sign-off |
+| Shared core as WebAssembly beside the editor, in the browser and on desktop | One engine, no slow boundary while typing | Memory and speed on the large fixture |
+| Editor framework owns the live text, core receives its edits | Mature input, selection and undo | Two document models to keep equal |
+| Core in the desktop host, called for each edit | Native speed | Each keystroke waits for an asynchronous answer. Not possible in the web prototype |
 
-**After core V1.** Keep AI (§11), cloud synchronization, real-time collaboration, Git remotes, additional Writer formats and durable browser workspaces outside this delivery plan. Revisit them using evidence from real reviews.
+Test the first two. ProseMirror is a useful reference for the second: it [maps positions through edits and reports deleted ones](https://prosemirror.net/docs/ref/), which comments and open points need. Never rebuild history by reading rendered HTML.
+
+### The negotiation record
+
+Agree on this schema before writing a format adapter or a view, because all of them depend on it.
+
+- **Point:** a passage, its base, and each alternative with its source commit. “No text” is an alternative.
+- **Decision:** the exact words chosen, by hash, with their source, state (proposed or agreed), author, time, and reason or condition. A new decision replaces an old one without deleting it.
+- **Park:** who asked, and what it waits for.
+- **Suggestion:** a tracked edit read from a file or proposed in the text, never counted as accepted.
+- **Published view:** the copy the room sees, built from a list of allowed fields.
+
+The first mockups stored “the Council’s text” instead of the words themselves. A new mandate then changed an agreement silently. Keep that case, and the others in phase 00 step 3, as permanent tests.
+
+## Phase 00: Test the highest risks
+
+Work in this order and stop to replan when an answer is no. Give each prototype a time limit before starting it.
+
+1. **Is the comparison good on real texts?** Take two public drafts of one agreement or law, in English and in French. Compare the result with the changes a person lists by hand. Count missed, false and badly grouped changes.
+2. **Can the store hold it?** Write the River Marel project and the large fixture as Git-encoded objects. Measure commit time, branch switch, size after 500 commits, and loading in Safari. Run `git fsck` on the export. Then remove one text for good and prove it is gone from commits, packs, logs, originals and recovery copies, with branches, tags and decisions still valid.
+3. **Can open points live in commits?** Model the 30/45/60 point through three sessions, one move and one revised mandate. Required results: an agreed wording survives a new mandate, a branch made from session 1 shows the positions of session 1, a partial commit matches its preview, and two parties rewriting overlapping words lose nothing.
+4. **Can people type?** Test dead keys, composition, tables, undo and paste while a comparison runs. Measure delay in Safari, Firefox and Chromium.
+5. **Can one difficult DOCX survive?** Open, edit a sentence, export and reopen it in Word. List every loss.
+6. **Which interface?** Run the session task on the [four mockups](mockups/index.html) with a secretary, a chair, a delegate and two other drafters, in English and French, without coaching. Then draw the two leading directions with a 100-page text, six positions and 200 points, in a narrow window, at 200% zoom, and in empty and failed states. Test the column table on paper too. Record D1 and D2 only after that.
+7. **Build the corpus.** Write English and French examples in Word, Writer and Markdown: both PRD scenarios, duplicate clauses, merged cells, nested lists, moved articles, footnotes, existing tracked changes, unsupported objects. Use synthetic or public texts only. Record expected results by hand, separately from the code.
+
+**Gate.** A scorecard for each question, the declared DOCX subset, answers to D1, D2 and D5, and a named fallback for each failure.
+
+## Phase 01: A bilingual web shell
+
+1. Set up the workspace, the WebAssembly build, the web app, language catalogs, fixtures and tests. Pin tool versions and document the commands.
+2. Deploy to Vercel as a static site, with a preview for each change. Set a strict content security policy that blocks connections to other hosts. No analytics.
+3. Build the window layout chosen in D1: navigation, view switcher, sheets, menus, light and dark, keyboard and focus.
+4. Run formatting, static checks, unit tests, a missing-translation check and browser tests in CI.
+
+**Gate.** The deployed page opens in Safari, Firefox and Chromium. Language switches in place. Everything on it works from the keyboard. CI fails on a missing translation.
+
+## Phase 02: The Git model
+
+1. Build the object store with hash checks, references, a reference log and an in-memory version for tests.
+2. Add working copies, one for each branch, written within two seconds of a pause. Switching branches neither loses nor mixes them.
+3. Add commit, branch, tag, rename, delete and restore. A restore is a new commit.
+4. Add the history graph, reading an old commit, and a comparison of any two commits as plain paragraphs and words.
+5. Keep projects in browser storage. Ask for persistent storage, show how much is used, and add **Download project** and **Open project**.
+6. Stop two tabs from writing to one project. Simulate a full disk, a closed tab in mid-write and a damaged object.
+
+**Gate.** Change 30 to 45 on one branch, kill the tab, reopen, and find both branches and the uncommitted text. Delete a branch and get it back. Corrupt one object and see it reported. Export passes `git fsck`. People outside the project can say what a commit and a branch are after using them once.
+
+## Phase 03: The structured editor
+
+1. Extend the text to headings, numbered articles, lists, tables, emphasis, links and footnotes. Define what happens to a block’s identity on split, join, copy, move and delete.
+2. Build the prototype editor: named styles, simple tables, find, paste, outline, moving an article. Undo stays with its branch.
+3. Track text typed since the last commit without asking the user to turn anything on.
+4. Provide reading order, headings and changes to screen readers.
+
+**Gate.** Move an edited article, commit, and see one move with one edit inside it. The comparison of the commits before and after gives exactly the edits made.
+
+## Phase 04: Files in and out
+
+1. Define the adapter contract: read, list what cannot be represented, check before export, write.
+2. Read DOCX and Markdown in the declared subset. Keep the original bytes as a blob in the import commit. Read tracked insertions and deletions in a DOCX as a separate state, never as accepted text.
+3. Import onto a branch. Suggest the base from recorded exports, show why, and let the user change it.
+4. Write a clean DOCX. The bracketed text and the column table follow in phase 06.
+5. Limit unpacked size, XML depth and image size. Load nothing from outside. Test hostile files.
+6. Inspect clean exports for private notes, alternatives, authors and deleted text.
+
+**Gate.** Each export opens in Word and Writer with the expected content. Every loss is announced before writing. Tracked edits in a received file are never read as accepted text. No private note is found in any exported package.
+
+## Phase 05: Three forms of comparison
+
+1. Match blocks by identity inside a project, by content and context otherwise. Then compare words and characters. Give each change a stable number for the session.
+2. Build tracked changes, columns and the visual view chosen in D1, on one set of changes and one selection.
+3. In the columns, let people choose, hide and reorder columns, limit rows to open points, and write in the last one.
+4. Compare over time: this session with the last one, and a party’s position with its previous one.
+5. Add next, previous and choose by keyboard, and a list equivalent to the visual view.
+
+**Gate.** All three views agree on the number, the place and the state of changes for every fixture. Equal inputs give no change. Applying every change to the first text gives the second.
+
+## Phase 06: Merge and sessions
+
+1. Find the common ancestor in the commit graph. Combine one or more branches. Merge what is independent, deduplicate what is identical and keep both origins.
+2. Turn every real conflict into an open point. Propose one position, the original or a new wording. Record agreement as a separate step, with a reason or condition. Park it or reopen it.
+3. When a new mandate is taken in, update the alternatives of open points and record a merge. Agreed points keep their words and show the difference.
+4. Build the session panel and the commit sheet. The preview and the commit come from one candidate snapshot.
+5. Build the room screen as a separate window that receives published copies only. The operator prepares, previews, then shows. It never reads the working copy.
+6. Write the bracketed DOCX and the column table as a landscape DOCX. They need points, so they come here and not in phase 04.
+7. Add origin for a clause, limited to the commits the text descends from, with other branches listed apart.
+
+**Gate.** Run the [reference scenario](PRD.md#reference-scenario-a-negotiation-over-three-sessions) through three sessions, with a DOCX in place of the Assembly’s ODT until phase 09, with the withdrawn concession, the wrong base and the power cut. Search everything sent to the room window for the private notes and unfinished wording. There must be none.
+
+## Phase 07: Release the web prototype
+
+1. Add the bilingual sample negotiation with a reset, help for each Git word at first use, and the notice to use synthetic or public texts only.
+2. Check the supported browsers, size limits, storage loss and recovery from a downloaded project. Confirm in the network log that no document data leaves the browser.
+3. Run the first full round with drafters in both languages. Each person prepares and runs a mock session in DocGit and with their usual tool.
+4. Publish the supported formats and the known limits.
+
+**Web prototype gate.** A professional drafter runs a session with two delegations, commits with open points and resumes the next day. If DocGit does not reduce missed changes or preparation work compared with the usual tool, pause and revisit the product.
+
+## Phase 08: The Mac app
+
+1. Build one screen, the columns view, twice: in a web view on native glass, and in SwiftUI or AppKit over the same core. Compare look, typing, accessibility, memory and effort. Record D6.
+2. Build the native window: Liquid Glass in the toolbar and sidebar only, menu bar, shortcuts, tabs, full screen, restored windows. Follow Reduce Transparency, Increase Contrast and Reduce Motion.
+3. Open the room screen on the second display. Test plugging and unplugging it in mid-session.
+4. Store projects as files. Handle a project in a synced folder, a second writer and a sync conflict. Open and save an ordinary DOCX or Markdown file without a project.
+5. Watch a folder chosen by the user and offer to import what arrives.
+6. Package for Apple silicon, ad hoc signed. Write first-launch instructions in both languages and try them on a clean Mac.
+
+**Mac preview gate.** The phase 06 scenario runs offline, on a projector. A project from the web prototype opens with the same commits and hashes. The app meets the budgets measured in 00 or the budget is revised with a reason.
+
+## Phase 09: Comments, suggestions and full exchange
+
+1. Anchor comments to a caret, range, block, cell or change. Send uncertain cases to **Needs placement**. Version discussions with the branch and keep private notes apart.
+2. Add suggestions inside the text, with author and state.
+3. Complete the [editing checklist](PRD.md#essential-editing-in-v1).
+4. Extend DOCX to the V1 table and add ODT as its own adapter. Exchange comments, and tracked insertions and deletions. Run the reference scenario again with its original ODT file.
+
+**Gate.** The PRD duplicate-phrase test passes with splits, moves and deletions. A tracked document goes to Word and Writer and back in both languages, and no suggestion is counted twice.
+
+## Phase 10: Larger negotiations
+
+1. Compare and merge up to six positions. Test the chosen interface with six parties and 200 open points.
+2. Choose what goes into a commit, and take one change from another branch.
+3. Add HTML reports for a session and for a comparison, in either language, with no scripts and a warning about deleted text.
+4. Pack old objects, clean up after the recovery period, and offer the permanent removal tested in phase 00, with a clear account of which commits change.
+
+**Gate.** A six-party fixture gives the same result whatever order the branches are merged in. A removed text cannot be found in the project file, its packs or its backups made afterwards.
+
+## Phase 11: Windows, Linux and portable projects
+
+1. Package Windows and Linux with the same core and each platform’s conventions. Build all three systems in CI from 08 on, so surprises come early.
+2. Move projects between systems in both directions. Test file names, locks, removable disks and missing assets.
+3. Test backup, restore, upgrades from every earlier project version, and refusal of a newer one.
+4. Test keyboard and screen reader use on each system, on AZERTY and QWERTY. Have a French speaker review every surface.
+
+**Review beta gate.** Both PRD scenarios pass in both languages on each platform, and the finished project opens on another with the same hashes.
+
+## Phase 12: Pages
+
+1. Add page settings, print and PDF, with lists, tables, footnotes and missing fonts.
+2. Compare pages: thumbnails, paired pages, overlay. Label a layout change as such and offer no text decision for it.
+
+**Gate.** Changing margins shows reflow and no text change. Print and PDF match the approved fixtures with pinned fonts. If page comparison is the last item open, apply D4 and release without it.
+
+## Phase 13: Qualify and release V1
+
+1. **Integrity.** Run every round trip, merge and failure case. Zero lost commits, silent misplacements or undisclosed losses.
+2. **Performance.** Measure the [PRD budgets](PRD.md#proposed-performance-budgets) on release builds.
+3. **Privacy.** Verify offline work, network silence, logs, clean exports and the room screen.
+4. **People.** Run the [PRD usability checks](PRD.md#how-success-will-be-measured) in both languages.
+5. **Rehearsal.** Freeze a candidate, install it fresh, upgrade an old project, restore a backup. Prepare bilingual help, notes, checksums and known limits.
+6. **Release.** Download the published files, run both scenarios again, and withdraw the build if data loss or a privacy defect appears.
+
+**V1 gate.** Every requirement in [PRD section 14](PRD.md#14-requirements-by-release) has recorded evidence.
+
+## Risks to watch
+
+Review at every gate. Each row names the result that triggers the fallback.
+
+| Risk | Phase | Trigger | Fallback |
+|---|---|---|---|
+| Comparison is wrong or unreadable on real texts | 00, 05 | A person finds a substantive change DocGit missed | Fix matching before building more views |
+| Open points become fragile over many commits | 00, 06 | One alternative lost or attached to the wrong clause | Stop. Simplify to one point per block |
+| Git’s encoding is too slow or large in the browser | 00 | A commit on the large fixture takes over 500 ms | Keep the model, change the encoding, and convert on export |
+| Git words put people off | 00, 02 | Two of five cannot say what a commit is after using it | Change the words shown, keep the model (D2) |
+| Browser storage is cleared | 02, 07 | A tester loses a project | Make **Download project** part of every commit, or bring the Mac app forward |
+| Something private reaches the room screen | 06, 08 | One case | Stop the release |
+| An agreement changes or appears without a person recording it | 00, 06 | One case | Stop the release |
+| DOCX loses content people notice | 00, 04 | An unexplained loss after two approaches | Keep the original package and change only the edited parts. Narrow the subset |
+| Typing lags | 00, 03 | Over 50 ms at the 95th percentile, or a lost accent | Change edit authority |
+| The interface breaks with many parties | 00, 10 | People lose their place with six positions | Column picker, or the tracks of direction C |
+| Glass hurts reading | 08 | Contrast fails in any system setting | More opaque controls |
+| Page layout consumes the schedule | 12 | Fixtures still disagree when 11 is done | Accept D4 |
+| People prefer the tool they have | 07 | No fewer missed changes and no time saved | Pause and revisit the product |
+
+## Working rules
+
+Split each phase into reviewable tasks. Name the PRD requirement, the fixture and the expected result in each. Keep tests with the behavior they protect. Close a phase only after its gate is shown on a recorded build.
+
+| PRD requirements | Phases |
+|---|---|
+| R01, R02, R04 history, storage and recovery | 02, 08, 11 |
+| R03, R11, R12 merge, sessions and room | 06, 08 |
+| R05, R06 partial commits and origin | 06, 10 |
+| R07–R10 comparison | 05 |
+| R13 six positions | 10 |
+| R14, R16, R21 editing, comments, suggestions | 03, 09 |
+| R15 ordinary files | 08 |
+| R17–R20 exchange and exports | 04, 06, 09 |
+| R22 pages | 12 |
+| R23, R24 languages and accessibility | 01, then every phase |
+| R25, R26 platforms | 08, 11 |
+| R27 portable projects | 02, 08, 11 |
+| R28, R29 performance and safety | 00, 04, 13 |
+| R30 permanent removal | 00, 10 |
+
+**After V1.** AI, live collaboration, hosted projects, Git remotes and more formats stay outside this plan. Decide on them from what people run into.

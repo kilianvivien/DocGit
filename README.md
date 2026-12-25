@@ -1,42 +1,44 @@
 # DocGit
 
-A quiet document editor for complicated revisions.
+A document editor for texts that several parties negotiate.
 
-[Français](#français) · [Product requirements](docs/PRD.md) · [Implementation plan](docs/IMPLEMENTATION_PLAN.md)
+[Français](#français) · [Product requirements](docs/PRD.md) · [Implementation plan](docs/IMPLEMENTATION_PLAN.md) · [Interface mockups](docs/mockups/index.html)
 
-**Status — Planning.** This repository contains the product specification and delivery plan. There is no installable app or live demo yet.
+**Status: planning.** This repository contains the product specification, the delivery plan and four clickable mockups. There is no app yet. To try the mockups, download the repository and open `docs/mockups/index.html` in a browser.
 
-## One document, several possible endings
+## Why
 
-You send a proposal to two reviewers. One moves a clause and changes the payment term from 30 to 45 days. The other proposes 60 days and corrects a price in a table.
+Two delegations return the same draft agreement. One asks for payment within 45 days, the other within 60. The proposal said 30. In a word processor, accepting one change erases the other. Three sessions later, nobody can say who asked for what, or why the text reads as it does.
 
-DocGit is designed to let you keep the move and the price correction, see all three payment terms together, and write the final wording yourself. Later, you can reopen the exact version you sent and see why the wording changed.
+DocGit is designed to keep all of it: each party’s text, each session, each decision and its reason. It borrows this from Git, the system programmers use to work on the same code without losing anything. You won’t need Git or a command line.
 
-## Planned workflow
+## What is planned
 
-1. **Write** in a focused editor for Word documents (.docx), Markdown (.md) and LibreOffice Writer documents (.odt).
-2. **Create a draft** from any saved version. Explore alternatives side by side without overwriting the original.
-3. **Review** inline, side by side, in a change table, on a section map or page by page. Attach comments to specific words, cells or changes.
-4. **Merge** the edits you want, resolve conflicts and export a clean document or a comparison report. Keep the decision history in your local project.
+- **Branches.** Each party’s position is a branch. So is any idea you want to try.
+- **Commits.** End a session with a commit, even with points still open. They stay in the text, in square brackets, with every alternative.
+- **Three ways to compare.** Tracked changes, a table with one column per position, and a visual view.
+- **Drafting in the room.** Show one clause on the projector. The room sees only what you choose to show.
+- **Ordinary files.** Exchange Word (.docx), LibreOffice Writer (.odt) and Markdown (.md) files with people who don’t use DocGit.
 
-DocGit borrows branching and merging from Git. You won’t need Git or a command line to use it.
-
-The first preview targets **Apple silicon Macs and a browser demo**, with English and French from day one. Early Mac builds will be unnotarized. Windows and Linux are planned for V1. The technical plan explores a shared Rust engine and WebAssembly for the browser.
+The first version will be a web prototype that keeps documents in your browser. A Mac app follows, then Windows and Linux. All of them in English and French.
 
 ## Français
 
-**DocGit est en phase de conception.** Le dépôt contient le [cahier des charges](docs/PRD.md) et le [plan de développement](docs/IMPLEMENTATION_PLAN.md), tous deux en anglais. Aucune application ni démo publique n’est encore disponible.
+**État : conception.** Ce dépôt contient le [cahier des charges](docs/PRD.md) et le [plan de développement](docs/IMPLEMENTATION_PLAN.md), en anglais, ainsi que quatre [maquettes cliquables](docs/mockups/index.html) dont l’interface existe en français. L’application n’existe pas encore. Pour essayer les maquettes, téléchargez le dépôt et ouvrez `docs/mockups/index.html` dans un navigateur.
 
-DocGit est un éditeur de documents pensé pour les textes qui passent entre plusieurs mains. Imaginez que deux personnes relisent un devis. L’une déplace une clause et propose un délai de paiement de 45 jours au lieu de 30. L’autre propose 60 jours et corrige un prix dans un tableau.
+DocGit est un éditeur de documents pour les textes négociés à plusieurs.
 
-Avec DocGit, vous pourrez conserver le déplacement et le prix corrigé, comparer les trois délais et rédiger la clause définitive. Vous pourrez ensuite retrouver la version envoyée et les commentaires qui expliquent votre décision.
+Deux délégations renvoient le même projet d’accord. L’une demande un paiement sous 45 jours, l’autre sous 60. La proposition en prévoyait 30. Dans un traitement de texte, accepter une modification efface l’autre. Trois séances plus tard, personne ne sait plus qui a demandé quoi, ni pourquoi le texte est rédigé ainsi.
 
-- Rédigez vos documents Word (.docx), Markdown (.md) et LibreOffice Writer (.odt).
-- Créez plusieurs brouillons à partir d’une même version, sans avoir à connaître Git.
-- Comparez les modifications dans le texte, côte à côte, dans un tableau, sur une carte des sections ou page par page.
-- Fusionnez les modifications retenues et exportez un document sans annotations ou un rapport comparatif. L’historique reste dans votre projet local.
+DocGit est conçu pour tout garder : le texte de chaque partie, chaque séance, chaque décision et sa raison. Il s’inspire de Git, l’outil avec lequel les développeurs travaillent à plusieurs sur un même code sans rien perdre. Aucune connaissance de Git ne sera nécessaire.
 
-La première préversion est prévue sur Mac avec puce Apple, avec une démo dans le navigateur. Les deux seront disponibles en français et en anglais. Les premières versions pour Mac ne seront pas notariées par Apple. Windows et Linux sont prévus pour la V1.
+- **Branches.** La position de chaque partie est une branche. Une idée à essayer aussi.
+- **Commits.** Terminez la séance par un commit, même s’il reste des points ouverts. Ils restent dans le texte, entre crochets, avec toutes les variantes.
+- **Trois façons de comparer.** Le suivi des modifications, un tableau avec une colonne par position et une vue visuelle.
+- **Rédiger en séance.** Projetez une seule clause. La salle ne voit que ce que vous décidez de montrer.
+- **Fichiers courants.** Échangez des fichiers Word (.docx), LibreOffice Writer (.odt) et Markdown (.md) avec ceux qui n’utilisent pas DocGit.
+
+La première version sera un prototype web qui conserve les documents dans votre navigateur. Une application Mac suivra, puis Windows et Linux, toutes en français et en anglais.
 
 ## License / Licence
 
