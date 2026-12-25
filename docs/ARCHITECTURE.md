@@ -259,7 +259,7 @@ Limits on unzipped size, XML depth and image size apply before parsing. External
 
 ## 11. What is proven and what is not
 
-Two scripts in [docs/experiments](experiments) can be run again with Python and Git.
+The [experiments](experiments) can be rerun following the [development guide](DEVELOPMENT.md).
 
 | Claim | Status |
 |---|---|
@@ -271,7 +271,7 @@ Two scripts in [docs/experiments](experiments) can be run again with Python and 
 | Git’s merge base can be ambiguous here | **Tested** with Git: two ancestors for a late file |
 | The starting version can be found from content | **Partly.** 400 random files: 288 found, 112 ties, no wrong answer. Real documents will be harder |
 | Block matching on real texts, in English and French | Not tested. The highest remaining risk |
-| Word and Writer keep text stable through a save | Not tested |
+| Word and Writer keep text stable through a save | **Partly.** Writer preserved the checked text in 20 synthetic DOCX files and five edited copies. Word remains untested |
 | Rust and SQLite in a browser worker, size and speed | Not tested |
 | ProseMirror with 6,000 blocks and accents | Not tested |
 

@@ -10,6 +10,8 @@ npm test
 npm start
 ```
 
+GitHub Actions uses Chrome preinstalled on the Ubuntu 24.04 runner. To choose another installed Chromium executable locally, set `DOCGIT_BROWSER` to its absolute path.
+
 Open the local server on port 4173. Run `npm run build` after source changes. The server serves only `dist/`. The standalone browser tests use port 4174. The build checks both language catalogs with TypeScript and fails on missing keys. The test command also checks formatting, Clippy, native tests and Chromium behavior.
 
 Choose a sample, then switch between Original, Changes and Returned. Switching languages preserves the document. Settings controls the color scheme. The comparison follows the returned order. Use Original to see all original blocks, including unresolved duplicates. Changes lists unmatched original lines separately so a rewrite is never silently treated as a confirmed deletion.
@@ -36,6 +38,18 @@ Run `python3 fixtures/generate.py` to recreate [eight fictional text files](../f
 
 `npm test` checks that the files are current and runs the same pairs through native Rust and the browser. The browser test fills the text boxes with file contents. This exercises the plain-text workflow only.
 
+## DOCX round-trip experiment
+
+The [generator](experiments/docx_cases.py) creates ten synthetic cases in English and French. The [probe](experiments/docx_roundtrip.py) checks 20 originals and five copies with a single payment deadline edited from 30 to 45 days. It only operates on synthetic fixtures. The web app still accepts plain text only.
+
+- `npm test` runs the [offline regression tests](experiments/test_docx_roundtrip.py) with Python's standard library. They cover missing output, active header changes, ambiguous edits, text loss and read-back of the edited packages.
+- `python3 -B docs/experiments/docx_roundtrip.py --writer` requires LibreOffice Writer. It creates a temporary profile, resaves all 25 DOCX files into a fresh directory, checks them and discards the temporary files.
+- For a Word run, use `python3 -B docs/experiments/docx_roundtrip.py --generate target/word-inputs` after building. The output folder must be new. Open and save each file as a DOCX in Microsoft Word into a separate empty directory named `target/word-outputs`, retaining filenames. Run `python3 -B docs/experiments/docx_roundtrip.py --check target/word-outputs`. The checker rebuilds the expected corpus in a temporary directory. It cannot certify which editor produced the copies.
+
+The probe compares paragraph boundaries and text, including tabs, line breaks, significant spaces, table cell text, active headers, footnotes and both readings of simple tracked replacements. Writer generated extra first-page and even-page headers during testing. The checker reads section and document flags to decide which headers are active. It ignores run splits and generated relationship IDs.
+
+The edit experiment only changes one unique text node in the generated XML. It checks all uncompressed package parts before opening the copy in Writer. After the office save it checks the text projections above. This does not verify visual layout, formatting, list numbering, bookmark targets or general DOCX editing. No Microsoft Word run has been verified.
+
 ## Phase 00 evidence
 
 The [four synthetic pairs](../fixtures/drafts.json) have [handwritten expectations](../fixtures/expected.json). Each entry maps a returned block to its zero-based original index, a review request or an addition. Native and browser tests share these expectations. Native randomized checks reconstruct both strings from the comparison.
@@ -44,7 +58,8 @@ The [four synthetic pairs](../fixtures/drafts.json) have [handwritten expectatio
 |---|---|---|
 | 1. Matching | Generated pairs, moved articles, duplicate review and undo | Four public draft pairs and independently annotated matches |
 | 2. Word comparison | [Twelve bilingual examples](../fixtures/words.json) with exact change boundaries in native Rust and Chromium, plus randomized reconstruction | Drafter review of grouping and missed changes |
-| 3–4. Office files | Untested | Define the DOCX subset and run both round-trip studies |
+| 3. Office save | LibreOfficeDev 26.8.0.0.alpha0 preserved the checked text in 20 synthetic DOCX files | Microsoft Word, additional editor versions and production reader |
+| 4. Targeted edits | Five generated copies passed package checks and Writer text checks | Microsoft Word, layout and complex real-world file preservation |
 | 5. Browser core | Rust comparison runs in a Chromium worker | SQLite, large fixture, browser matrix and timings |
 | 6–8. Typing, usability and removal | Untested | Editor benchmark, moderated sessions and removal experiment |
 
