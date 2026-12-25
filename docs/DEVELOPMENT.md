@@ -18,7 +18,13 @@ Choose **Start from Word or Markdown** and pick a `.docx`, `.md` or `.markdown` 
 
 To try a round trip, open [terms.md](../fixtures/documents/terms.md). Choose **Export Word copy…** in the ⋯ menu and download the file. Import it again to see the receipt and an empty change list. Commit edits before exporting, or open a past version in Tracks to export that version.
 
-**Import a returned document**, in the sidebar, opens a review. Dropping the file on the window does the same. The review shows the version the file started from and why, the changes, and what the file holds that is not read. Choose another version if DocGit is wrong. The commit button stays off while no version is chosen. When a passage cannot be matched with certainty, **Which passage was it?** links it to an original or confirms that it is new. **Commit to** puts the document on the branch of its source. The branch on screen does not change. **Undo import**, in the ⋯ menu, takes it back. In **Tracks**, a received document is compared with the version it started from, and **Save a copy** returns the original file.
+**Import documents**, in the sidebar, opens a review. Dropping the file on the window does the same. The review shows the version the file started from and why, the changes, and what the file holds that is not read. Choose another version if DocGit is wrong. The commit button stays off while no version is chosen. When a passage cannot be matched with certainty, **Which passage was it?** links it to an original or confirms that it is new. **Commit to** puts the document on the branch of its source. The branch on screen does not change. **Undo import**, in the ⋯ menu, takes it back. In **Tracks**, a received document is compared with the version it started from, and **Save a copy** returns the original file.
+
+Select or drop several Word or Markdown files into an open project to review them in any order. Closing the list clears the waiting files. Cancelling a review discards that review. The waiting list stays in memory.
+
+Choose **Separate contribution** for an independent chapter. Check the target version. Choose the beginning, a section end or **Leave out** for each passage. Commit creates a new branch with two commits in one transaction. The first preserves the original and the second places the selected blocks in source order. The current branch stays as it was.
+
+The two arrows beside DocGit undo and redo project actions. Hover or focus to identify the action. The ⋯ menu provides the same commands. Repeated clicks go back or forward in order. A new history action clears redo. Undoing a commit keeps edits on the page. Undoing an import removes its effect in one step. The editor’s own undo applies to typing.
 
 A change made only of spaces or tabs of one kind has a visible label. The characters themselves are kept.
 
@@ -41,7 +47,11 @@ Exécutez les commandes ci-dessus à la racine du dépôt. Ouvrez le serveur loc
 
 Pour essayer un aller-retour, ouvrez [terms.md](../fixtures/documents/terms.md). Dans le menu ⋯, choisissez **Exporter une copie Word…**. Réimportez le fichier téléchargé pour vérifier que DocGit le reconnaît et ne signale aucun changement. Validez vos modifications avant l’export ou ouvrez une ancienne version dans Pistes pour exporter celle-ci.
 
-**Importer un document renvoyé**, dans le volet latéral, ouvre une vérification. Vous pouvez aussi déposer le fichier sur la fenêtre. Elle indique la version de départ et la raison de ce choix, les changements, et ce que le fichier contient sans que DocGit le lise. Choisissez une autre version si nécessaire. Quand un passage n’est pas reconnu avec certitude, **Quel passage était-ce ?** permet de le relier à l’original ou de confirmer qu’il est nouveau. **Valider sur** place le document sur la branche de sa source. La branche affichée ne change pas. **Annuler l’import**, dans le menu ⋯, revient en arrière. Dans **Pistes**, **Enregistrer une copie** rend le fichier d’origine.
+**Importer des documents**, dans le volet latéral, ouvre une vérification. Vous pouvez aussi déposer le fichier sur la fenêtre. Elle indique la version de départ et la raison de ce choix, les changements, et ce que le fichier contient sans que DocGit le lise. Choisissez une autre version si nécessaire. Quand un passage n’est pas reconnu avec certitude, **Quel passage était-ce ?** permet de le relier à l’original ou de confirmer qu’il est nouveau. **Valider sur** place le document sur la branche de sa source. La branche affichée ne change pas. **Annuler l’import**, dans le menu ⋯, revient en arrière. Dans **Pistes**, **Enregistrer une copie** rend le fichier d’origine.
+
+Sélectionnez ou déposez plusieurs fichiers Word ou Markdown dans un projet ouvert. Vous pouvez les examiner dans l’ordre souhaité. Fermer la liste retire les fichiers en attente. Pour un chapitre indépendant, choisissez **Contribution distincte** et vérifiez la version de destination. Placez chaque passage au début ou en fin de section, ou choisissez **Écarter**. La validation crée une branche avec deux commits, le document reçu puis le texte assemblé. La branche active reste intacte.
+
+Les flèches à côté de DocGit et le menu ⋯ permettent d’annuler et de rétablir les actions du projet dans l’ordre. Une nouvelle action sur l’historique efface la liste des actions à rétablir. Annuler un commit conserve le texte sur la page. Une annulation suffit pour revenir sur un import entier. L’éditeur garde sa propre commande d’annulation pour la saisie.
 
 Une étiquette signale les changements portant uniquement sur des espaces de même type ou des tabulations. Les caractères sont conservés.
 
@@ -87,7 +97,8 @@ The project records generated copies under `refs/docgit/exports`, independently 
 - **Only the text of a returned copy is compared.** Its passages take the style they had in the starting version. Changes to formatting, tables and footnotes are not listed, and the review says so.
 - **Projects imported before the editor existed** hold plain paragraphs. Their original file is still inside. Start a new project from it to get the structure.
 - **An automatic match cannot be corrected yet** in the review. Only doubtful and new passages can.
-- Separate contributions, series of versions, several files at once and reuse of original Word XML on export are not built.
+- [Separate contributions](../src/contribution.rs) use words unique to one heading to suggest a section. A matched heading guides the following paragraphs. Identical visible text is flagged and initially omitted. The comparison ignores styling and footnotes, so check such passages before committing. Each table moves as a whole. A section ends at the next heading, regardless of level.
+- Chronological version series and reuse of original Word XML on export are still planned.
 
 `cargo test --test documents` covers reading, hostile files, the starting version, identities, answers and undo. It also cuts a file at every byte and changes every byte in turn. [`fixtures/import.json`](../fixtures/import.json) lists requests and answers that memory, native SQLite and the browser must all give. `tests/documents.spec.js` covers the review itself.
 

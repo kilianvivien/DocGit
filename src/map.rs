@@ -60,7 +60,8 @@ fn made_on<B: Backend>(store: &Store<B>) -> Result<HashMap<Id, String>> {
                 let back = || {
                     let same = |g: &(String, Id, usize)| g.0 == *name && g.1 == *after;
                     let i = gone.iter().rposition(same)?;
-                    (operation.kind == "undo").then(|| gone.remove(i).2)
+                    (operation.kind == "undo" || operation.kind.starts_with("redo:"))
+                        .then(|| gone.remove(i).2)
                 };
                 let branch = renamed.or_else(back).unwrap_or_else(|| {
                     names.push(String::new());

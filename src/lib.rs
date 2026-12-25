@@ -1,4 +1,5 @@
 //! The core of DocGit: the same results in the browser and on the desktop.
+mod contribution;
 pub mod document;
 pub mod formats;
 pub mod map;

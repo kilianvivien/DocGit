@@ -214,3 +214,51 @@ fn undoing_a_restore_keeps_what_was_typed_since() {
         ("One\nTwo, changed", &false.into())
     );
 }
+
+#[test]
+fn redo_survives_reopen_and_never_discards_typing() {
+    let mut p = project("First");
+    let first = p.run(&json!({"do":"state"}))["history"][0]["id"].clone();
+    let run = |p: &mut Project<Memory>, action: Value| {
+        let result = p.run(&request(action.clone()));
+        assert!(result["error"].is_null(), "{action}: {result}");
+        result
+    };
+    write(&mut p, "main", "Second");
+    run(&mut p, json!({"do":"prepare"}));
+    run(&mut p, json!({"do":"commit","message":"Second"}));
+    run(&mut p, json!({"do":"restore","commit":first}));
+    run(&mut p, json!({"do":"branch","name":"draft"}));
+    run(
+        &mut p,
+        json!({"do":"rename","branch":"draft","name":"team"}),
+    );
+    run(
+        &mut p,
+        json!({"do":"tag","commit":first,"branch":"team","name":"sent"}),
+    );
+    run(&mut p, json!({"do":"untag","name":"sent"}));
+    write(&mut p, "team", "Uncommitted");
+    run(&mut p, json!({"do":"delete","branch":"team"}));
+    for action in [
+        "delete", "untag", "tag", "rename", "branch", "restore", "commit",
+    ] {
+        let result = run(&mut p, json!({"do":"undo"}));
+        assert_eq!(result["redo"]["kind"], action);
+    }
+    let mut p = Project::open(p.into_store().into_backend()).unwrap();
+    for action in [
+        "commit", "restore", "branch", "rename", "tag", "untag", "delete",
+    ] {
+        let result = run(&mut p, json!({"do":"redo"}));
+        assert_eq!(result["undo"]["kind"], action);
+    }
+    run(&mut p, json!({"do":"undo"}));
+    assert_eq!(
+        text(&run(&mut p, json!({"do":"state","branch":"team"}))),
+        "Uncommitted"
+    );
+    run(&mut p, json!({"do":"tag","commit":first,"name":"new"}));
+    assert_eq!(p.run(&request(json!({"do":"redo"})))["error"], "undo");
+    assert!(p.store().verify().unwrap().is_empty());
+}

@@ -132,7 +132,8 @@ document.addEventListener("pointerdown", (event) => {
 // On a small screen the sidebar covers the page, so it leaves after a choice.
 el("sidebar").addEventListener("click", (event) => {
   const chosen = (event.target as HTMLElement).closest("button");
-  if (chosen && narrow.matches && !chosen.closest(".heading")) slide(false);
+  if (chosen && narrow.matches && !chosen.closest(".heading, #historyActions"))
+    slide(false);
 });
 setLanguage(copy === fr);
 render();

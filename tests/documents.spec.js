@@ -137,7 +137,7 @@ test("a returned document is reviewed, committed on its branch and undone", asyn
   await expect(sheet).toBeHidden();
 
   await page.locator("#more").click();
-  await page.getByRole("button", { name: "Undo import" }).click();
+  await page.getByRole("button", { name: "Undo import", exact: true }).click();
   await expect(page.locator("#branchList button")).toHaveText(["main"]);
   await expectText(page, text);
   // Nothing went anywhere.
@@ -340,4 +340,79 @@ test("Word export prompts for a commit before sharing edits", async ({
   await expect(page.locator("#askTitle")).toHaveText("Commit to main");
   await page.keyboard.press("Escape");
   await expect(page.locator("#writing .text")).toContainText("Extra");
+});
+
+test("queue, place a chapter, undo and redo both commits after reopening", async ({
+  page,
+}) => {
+  const md = (name, body) => ({
+    name,
+    mimeType: "text/markdown",
+    buffer: Buffer.from(body),
+  });
+  await start(
+    page,
+    md("plan.md", "# Energy\n\nExisting\n\n# Transport\n\nTrains"),
+  );
+  await receive(page, [
+    md("chapter.md", "# Energy\n\nExisting\n\nSolar panels"),
+    md("other.md", "More text"),
+  ]);
+  await page.getByRole("button", { name: "Review chapter.md" }).click();
+  await page.locator("#importKind").selectOption("chapter");
+  const places = page.locator("#incomingList select");
+  await expect(places).toHaveCount(3);
+  await expect(places.first()).toHaveValue("omit");
+  await expect(places.last()).toHaveValue("2");
+  await places.last().selectOption("omit");
+  await expect(page.locator("#incomingOk")).toBeDisabled();
+  await places.last().selectOption("2");
+  await page.locator("#source").fill("Energy");
+  await page.locator("#incomingOk").click();
+  await expect(page.locator("#queue")).toBeVisible();
+  await expect(page.locator("#queueList")).toContainText("other.md");
+  await page.locator("#queueClose").click();
+  await expect(page.locator("#changed")).toContainText("Solar panels");
+  await expect(page.locator("#branchList button")).toHaveCount(2);
+  await page.locator("#quickUndo").click();
+  await expect(page.locator("#branchList button")).toHaveCount(1);
+  await page.reload();
+  await page.locator("#projectList button").click();
+  await expect(page.locator("#quickRedo")).toHaveAttribute(
+    "title",
+    /Redo import/,
+  );
+  await page.locator("#quickRedo").click();
+  await expect(page.locator("#branchList button")).toHaveCount(2);
+  await page
+    .locator("#branchList button")
+    .filter({ hasText: "energy" })
+    .click();
+  await expectText(page, "Energy\nExisting\nSolar panels\nTransport\nTrains");
+});
+
+test("the French queue allows skipping a bad file and cancelling a contribution", async ({
+  page,
+}) => {
+  await start(page, path("terms.md"));
+  await useFrench(page);
+  await receive(page, [
+    { ...stored, buffer: Buffer.from("bad") },
+    {
+      name: "texte.md",
+      mimeType: "text/markdown",
+      buffer: Buffer.from("Texte indépendant."),
+    },
+  ]);
+  await page.getByRole("button", { name: "Examiner a.docx" }).click();
+  await expect(page.locator("#queueFeedback")).toContainText("Word");
+  await page.getByRole("button", { name: "Examiner texte.md" }).click();
+  await page
+    .locator("#importKind")
+    .selectOption({ label: "Contribution distincte" });
+  await expect(page.locator("#incomingList select")).toHaveValue("");
+  await expect(page.locator("#incomingOk")).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#branchList button")).toHaveCount(1);
+  await expect(page.locator("#quickUndo")).toBeDisabled();
 });

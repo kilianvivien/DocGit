@@ -30,7 +30,40 @@ const en = {
     "Projects are saved in this browser and never leave this computer unless you download them.",
   startNew: "Write a new text",
   startDocument: "Start from Word or Markdown",
-  importDocument: "Import a returned document",
+  importDocument: "Import documents",
+  queueTitle: "Documents to review",
+  queueInfo:
+    "Pick a file to review. Commit each one separately. Closing this list clears the waiting files.",
+  reviewFile: "Review",
+  removeFile: "Remove",
+  kindLabel: "Kind of document",
+  returned: "Returned copy",
+  chapter: "Separate contribution",
+  base: "Place in this version",
+  placeHint:
+    "Choose a place for each passage. Commit saves the original and the assembled text as two commits on a new branch. One undo reverses both.",
+  receivedMessage: "As received",
+  placements: "Place passages",
+  omit: "Leave out",
+  duplicate: "Already in the text",
+  beginning: "Beginning",
+  end: "End of document",
+  afterChapter: "End of section",
+  choosePlace: "Choose a place",
+  previous: "Previous",
+  next: "Next",
+  redo: "Redo",
+  redoActions: {
+    commit: "Redo commit",
+    branch: "Redo new branch",
+    delete: "Redo branch deletion",
+    rename: "Redo renaming",
+    tag: "Redo tag",
+    untag: "Redo tag removal",
+    restore: "Redo restore",
+    import: "Redo import",
+  } as Record<string, string>,
+  projectHistory: "Project history",
   undoImport: "Undo import",
   fromDocument: "From Word or Markdown…",
   incomingTitle: "A returned copy of your document",
@@ -256,7 +289,40 @@ const fr: typeof en = {
     "Les projets sont enregistrés dans ce navigateur. Ils ne quittent cet ordinateur que si vous les téléchargez.",
   startNew: "Écrire un nouveau texte",
   startDocument: "Partir d’un fichier Word ou Markdown",
-  importDocument: "Importer un document renvoyé",
+  importDocument: "Importer des documents",
+  queueTitle: "Documents à examiner",
+  queueInfo:
+    "Choisissez un fichier à examiner. Validez chaque fichier séparément. Fermer cette liste retire les fichiers en attente.",
+  reviewFile: "Examiner",
+  removeFile: "Retirer",
+  kindLabel: "Type de document",
+  returned: "Copie renvoyée",
+  chapter: "Contribution distincte",
+  base: "Insérer dans cette version",
+  placeHint:
+    "Choisissez où placer chaque passage. La validation crée deux commits sur une nouvelle branche, le fichier reçu puis le texte assemblé. Une seule annulation retire les deux.",
+  receivedMessage: "Tel que reçu",
+  placements: "Placer les passages",
+  omit: "Écarter",
+  duplicate: "Déjà dans le texte",
+  beginning: "Début",
+  end: "Fin du document",
+  afterChapter: "Fin de section",
+  choosePlace: "Choisir un emplacement",
+  previous: "Précédent",
+  next: "Suivant",
+  redo: "Rétablir",
+  redoActions: {
+    commit: "Rétablir le commit",
+    branch: "Rétablir la création de branche",
+    delete: "Rétablir la suppression",
+    rename: "Rétablir le changement de nom",
+    tag: "Rétablir l’étiquette",
+    untag: "Rétablir le retrait",
+    restore: "Rétablir la restauration",
+    import: "Rétablir l’import",
+  } as Record<string, string>,
+  projectHistory: "Historique du projet",
   undoImport: "Annuler l’import",
   fromDocument: "À partir de Word ou Markdown…",
   incomingTitle: "Une copie renvoyée de votre document",
@@ -481,6 +547,7 @@ type State = {
   /** What was written since the last commit. */
   changes: Change[];
   uncommitted: boolean;
+  redo?: { kind: string; name: string };
   undo: { kind: string; name: string } | null;
   readonly: boolean;
 };
@@ -502,6 +569,20 @@ type Incoming = Omit<Described, "doc"> & {
   sources: { branch: string; source: string }[];
   /** For a returned line, the original it continues, or null for a new passage. */
   answers: Map<number, number | null>;
+  outline?: {
+    chapters: [number, string][];
+    end: number;
+    rows: {
+      text: string;
+      heading: boolean;
+      duplicate: boolean;
+      slot: number | null;
+    }[];
+    choices: (number | null | undefined)[];
+    page: number;
+  };
+  originalFrom?: string | null;
+  originalReason?: string;
   review?: {
     changes: Found[];
     left: { line: number; text: string }[];
@@ -703,7 +784,12 @@ async function change(request: object, who?: string, stay = false) {
   });
   if (reply.error) return reply.error as string;
   const { do: what } = request as { do: string };
-  if (what === "rename" || (what === "undo" && state!.undo?.kind === "rename"))
+  if (
+    what === "rename" ||
+    ((what === "undo" || what === "redo") &&
+      state![what]?.kind === "rename" &&
+      branch !== reply.branch)
+  )
     editor.rename(keyFor(branch), keyFor(reply.branch));
   show(reply);
   reading = undefined;
@@ -962,15 +1048,72 @@ let first = false;
 /** Choose a document that starts a project, or one that comes back to the project shown. */
 function chooseDocument(starts: boolean) {
   first = starts;
+  documentPicker.multiple = !starts;
   documentPicker.click();
 }
 el("startDocument").onclick = () => chooseDocument(true);
 el("importDocument").onclick = () => chooseDocument(false);
 documentPicker.onchange = async () => {
-  const chosen = documentPicker.files?.[0];
-  if (chosen)
-    await (first || !shown || !state ? startFrom(chosen) : receive(chosen));
+  const files = Array.from(documentPicker.files ?? []);
   documentPicker.value = "";
+  if (files.length) await openDocuments(files, first || !shown || !state);
+};
+// Waiting files stay in memory. Only the chosen one goes to the worker.
+const queue = el<HTMLDialogElement>("queue");
+let pending: File[] = [];
+async function openDocuments(files: File[], starts: boolean) {
+  if (starts) return startFrom(files[0]);
+  if (files.length === 1) return receive(files[0]);
+  pending = files;
+  showQueue();
+}
+function showQueue(feedback = "") {
+  if (!pending.length) {
+    queue.close();
+    return;
+  }
+  set(el("queueTitle"), copy.queueTitle + " (" + pending.length + ")");
+  set(el("queueInfo"), copy.queueInfo);
+  set(el("queueClose"), copy.close);
+  set(el("queueFeedback"), feedback);
+  el("queueList").replaceChildren(
+    ...pending.map((doc, index) => {
+      const row = document.createElement("div");
+      const name = document.createElement("span");
+      name.textContent = doc.name;
+      const button = (label: string) => {
+        const b = document.createElement("button");
+        b.textContent = label;
+        b.className = "plain";
+        b.setAttribute("aria-label", label + " " + doc.name);
+        return b;
+      };
+      const review = button(copy.reviewFile);
+      const remove = button(copy.removeFile);
+      review.onclick = async () => {
+        if (working) return;
+        queue.close();
+        pending.splice(index, 1);
+        await receive(doc);
+        if (!sheet.open) showQueue(doc.name + " · " + (notice?.() ?? ""));
+      };
+      remove.onclick = () => {
+        pending.splice(index, 1);
+        showQueue();
+        el("queueList").querySelector("button")?.focus();
+      };
+      row.append(name, review, remove);
+      return row;
+    }),
+  );
+  if (!queue.open) queue.showModal();
+}
+queue.oncancel = () => {
+  pending = [];
+};
+el("queueClose").onclick = () => {
+  pending = [];
+  queue.close();
 };
 /** The largest document the core reads. Checked first, to leave the memory alone. */
 const LARGEST = 20 * 2 ** 20;
@@ -1064,6 +1207,7 @@ async function receive(chosen: File) {
     found = { ...reply, name: chosen.name, answers: new Map() };
   });
   if (!found) return;
+  el<HTMLSelectElement>("importKind").value = "return";
   incoming = found;
   if (found.tracked && found.reason === "same") found.reason = "marked";
   el<HTMLInputElement>("source").value = "";
@@ -1093,11 +1237,145 @@ async function receive(chosen: File) {
 let named = false;
 const onto = () => el<HTMLSelectElement>("onto").value.slice(1) || null;
 
+const chapter = () => el<HTMLSelectElement>("importKind").value === "chapter";
+el("importKind").onchange = () => {
+  if (!incoming) return;
+  if (chapter()) {
+    incoming.originalFrom = incoming.from;
+    incoming.originalReason = incoming.reason;
+    const line = map!.lines.find((l) => l.live && l.name === state!.branch)!;
+    incoming.from = map!.stations[line.head!].id;
+    el<HTMLSelectElement>("onto").value = "";
+  } else {
+    incoming.from = incoming.originalFrom ?? null;
+    incoming.reason = incoming.originalReason!;
+  }
+  el<HTMLSelectElement>("started").value = incoming.from ?? "";
+  incoming.answers.clear();
+  el("incomingList").replaceChildren();
+  reviewIncoming();
+};
+function canCommit() {
+  if (!chapter()) return !!incoming?.review;
+  const choices = incoming?.outline?.choices;
+  return (
+    !!choices &&
+    !choices.includes(undefined) &&
+    choices.some((slot) => typeof slot === "number")
+  );
+}
+const pageSize = 10;
+function renderPlacements() {
+  const outline = incoming?.outline;
+  el("incomingList").hidden = !outline;
+  el("marked").hidden = el("openHint").hidden = true;
+  if (!outline) return;
+  const { rows, choices, chapters, end, page } = outline;
+  const start = page * pageSize;
+  const refresh = () => {
+    const missing = choices.filter((v) => v === undefined).length;
+    const placed = choices.filter((v) => typeof v === "number").length;
+    set(
+      el("incomingChanges"),
+      copy.placements +
+        " (" +
+        placed +
+        "/" +
+        rows.length +
+        ")" +
+        (missing ? " · " + copy.questions + ": " + missing : ""),
+    );
+    el<HTMLButtonElement>("incomingOk").disabled = !canCommit();
+  };
+  refresh();
+  el("pageActions").hidden = rows.length <= pageSize;
+  set(el("pageNumber"), page + 1 + " / " + Math.ceil(rows.length / pageSize));
+  for (const previous of [true, false]) {
+    const button = el<HTMLButtonElement>(
+      previous ? "previousPage" : "nextPage",
+    );
+    button.disabled = previous ? page === 0 : start + pageSize >= rows.length;
+    button.textContent = previous ? copy.previous : copy.next;
+    button.onclick = () => {
+      outline.page += previous ? -1 : 1;
+      renderPlacements();
+      el("incomingList").scrollTop = 0;
+      el("incomingList").querySelector("select")?.focus();
+    };
+  }
+  el("incomingList").replaceChildren(
+    ...rows.slice(start, start + pageSize).map((row, offset) => {
+      const at = start + offset;
+      const block = document.createElement("div");
+      const text = document.createElement("p");
+      text.textContent = at + 1 + " · " + row.text;
+      if (row.heading) text.style.fontWeight = "bold";
+      block.append(text);
+      if (row.duplicate) {
+        const note = document.createElement("small");
+        note.textContent = copy.duplicate;
+        block.append(note);
+      }
+      const select = document.createElement("select");
+      select.setAttribute("aria-label", copy.placements + " " + (at + 1));
+      select.add(new Option(copy.choosePlace, ""));
+      select.add(new Option(copy.omit, "omit"));
+      select.add(new Option(copy.beginning, "0"));
+      for (const [slot, title] of chapters)
+        select.add(
+          new Option(
+            copy.afterChapter + " " + slot + " · " + title.slice(0, 100),
+            String(slot),
+          ),
+        );
+      if (!chapters.length) select.add(new Option(copy.end, String(end)));
+      const value = choices[at];
+      select.value =
+        value === undefined ? "" : value === null ? "omit" : String(value);
+      select.onchange = () => {
+        choices[at] =
+          select.value === ""
+            ? undefined
+            : select.value === "omit"
+              ? null
+              : Number(select.value);
+        refresh();
+      };
+      block.append(select);
+      return block;
+    }),
+  );
+}
 /** Compare again after each answer. Only the latest comparison counts. */
 async function reviewIncoming() {
   const sheetNow = incoming!;
   sheetNow.review = undefined;
+  sheetNow.outline = undefined;
   const turn = ++reviews;
+  renderIncoming();
+  if (chapter()) {
+    if (!sheetNow.from) return;
+    const reply = await send("run", {
+      file,
+      request: { do: "outline", from: sheetNow.from },
+    });
+    if (turn !== reviews || incoming !== sheetNow) return;
+    el("incomingFeedback").textContent = reply.error
+      ? errorText(reply.error)
+      : "";
+    if (!reply.error) {
+      sheetNow.outline = {
+        ...reply,
+        page: 0,
+        choices: reply.rows.map(
+          (row: { duplicate: boolean; slot: number | null }) =>
+            row.duplicate ? null : (row.slot ?? undefined),
+        ),
+      };
+    }
+    renderIncoming();
+    return;
+  }
   if (sheetNow.from) {
     const request = {
       ...stamp(),
@@ -1120,11 +1398,17 @@ async function reviewIncoming() {
 function renderIncoming() {
   if (!incoming) return;
   const { review, reason, tracked, name } = incoming;
-  set(el("incomingTitle"), copy.incomingTitle);
+  const separate = chapter();
+  set(el("incomingTitle"), separate ? copy.chapter : copy.incomingTitle);
+  set(el("kindLabel"), copy.kindLabel);
+  const kind = el<HTMLSelectElement>("importKind");
+  kind.options[0].textContent = copy.returned;
+  kind.options[1].textContent = copy.chapter;
+  el("pageActions").hidden = true;
   set(el("asItIs"), copy.asItIs);
   set(el("incomingFile"), name);
   for (const [id, text] of [
-    ["startedLabel", copy.started],
+    ["startedLabel", separate ? copy.base : copy.started],
     ["sourceLabel", copy.sourceLabel],
     ["ontoLabel", copy.ontoLabel],
     ["newNameLabel", copy.branchName],
@@ -1134,23 +1418,26 @@ function renderIncoming() {
     ["incomingCancel", copy.cancel],
   ])
     set(el(id), text);
-  set(el("reason"), copy.reasons[reason] ?? "");
-  el("ontoPart").hidden = !incoming.sources.length;
+  set(el("reason"), separate ? copy.placeHint : (copy.reasons[reason] ?? ""));
+  el("ontoPart").hidden = separate || !incoming.sources.length;
   const target = onto();
   el("newNamePart").hidden = !!target;
   el<HTMLInputElement>("newName").disabled = !!target;
   const branch = target ?? el<HTMLInputElement>("newName").value;
   set(el("incomingOk"), `${copy.commitTo} ${branch || "…"}`);
-  el<HTMLButtonElement>("incomingOk").disabled = !review;
+  el<HTMLButtonElement>("incomingOk").disabled = !canCommit();
   set(el("stays"), `${copy.notChanged} ${state!.branch}`);
   el("content").replaceChildren(
-    ...about(incoming).map((text) => {
-      const item = document.createElement("li");
-      item.textContent = text;
-      return item;
-    }),
+    ...about(separate ? { ...incoming, doc: [] } : incoming, name).map(
+      (text) => {
+        const item = document.createElement("li");
+        item.textContent = text;
+        return item;
+      },
+    ),
   );
 
+  if (separate) return renderPlacements();
   // While it is compared again, the last result stays, so that nothing jumps.
   const waits = !review && !!incoming.from;
   if (waits && el("incomingList").firstChild) return;
@@ -1248,13 +1535,17 @@ el("newName").oninput = () => {
 };
 sheet.querySelector("form")!.onsubmit = async (event) => {
   event.preventDefault();
-  if (!incoming?.review || working) return;
+  if (!incoming || !canCommit() || working) return;
+  const reviewed = incoming;
   const field = (id: string) => el<HTMLInputElement>(id).value;
   const who = field("importer");
   const error = await act(async () => {
     const request = {
       ...stamp(who),
-      do: "import",
+      do: chapter() ? "contribute" : "import",
+      from: reviewed.from,
+      placements: reviewed.outline?.choices,
+      receivedMessage: copy.receivedMessage + " · " + reviewed.name,
       branch: state!.branch,
       source: field("source"),
       onto: onto() ?? field("newName"),
@@ -1283,6 +1574,7 @@ sheet.onclose = () => {
   el("incomingList").replaceChildren();
   send("run", { file, request: { do: "forget" } });
   if (view === "tracks") reveal();
+  if (pending.length) showQueue();
 };
 
 // A dropped file must never replace the page.
@@ -1293,7 +1585,11 @@ addEventListener("drop", async (event) => {
   if (!chosen || status !== "ready" || document.querySelector("dialog[open]"))
     return;
   if (/\.docgit$/i.test(chosen.name)) await openProject(chosen);
-  else await (shown && state ? receive(chosen) : startFrom(chosen));
+  else
+    await openDocuments(
+      Array.from(event.dataTransfer!.files),
+      !shown || !state,
+    );
 });
 el("commit").onclick = async () => {
   let changes: Change[] = [];
@@ -1515,6 +1811,16 @@ el("undo").onclick = () =>
     if (undone?.kind === "delete")
       return change({ do: "state", branch: undone.name });
   });
+el("redo").onclick = () =>
+  act(async () => {
+    const action = state?.redo;
+    const error = await change({ do: "redo" });
+    if (error) return error;
+    if (action?.kind === "branch")
+      return change({ do: "state", branch: action.name });
+  });
+el("quickUndo").onclick = () => el("undo").click();
+el("quickRedo").onclick = () => el("redo").click();
 el("download").onclick = () =>
   act(async () => {
     const reply = await send("export", { file });
@@ -1746,7 +2052,7 @@ function render() {
   for (const key of buttons) el<HTMLButtonElement>(key).disabled = !editable;
   el<HTMLButtonElement>("download").disabled = !ready;
   el<HTMLButtonElement>("deleteProject").disabled = !ready;
-  el<HTMLButtonElement>("undo").disabled = !editable || !state?.undo;
+
   if ((state?.branches.length ?? 0) < 2)
     el<HTMLButtonElement>("deleteBranch").disabled = true;
   const undo: Record<string, string> = {
@@ -1760,6 +2066,19 @@ function render() {
     import: copy.undoImport,
   };
   set(el("undo"), undo[state?.undo?.kind ?? ""] ?? copy.undo);
+  set(el("redo"), copy.redoActions[state?.redo?.kind ?? ""] ?? copy.redo);
+  el("historyActions").hidden = !shown || !state;
+  for (const key of ["undo", "redo"] as const) {
+    const action = state?.[key];
+    const menu = el<HTMLButtonElement>(key);
+    const quick = el<HTMLButtonElement>(
+      key === "undo" ? "quickUndo" : "quickRedo",
+    );
+    quick.disabled = menu.disabled = !editable || !action;
+    const label = menu.textContent + (action ? " · " + action.name : "");
+    menu.title = quick.title = label;
+    quick.setAttribute("aria-label", copy.projectHistory + " · " + label);
+  }
   // The text on screen is an old one, so there is nothing here to commit.
   if (reading) el<HTMLButtonElement>("commit").disabled = true;
   const writes = !!state && !reading;

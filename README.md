@@ -6,6 +6,8 @@ A document editor for texts that several parties negotiate or write together.
 
 **Early prototype.** [Run it locally](docs/DEVELOPMENT.md) to start a project from Word (.docx) or Markdown (.md), then import the copies that come back. DocGit finds the version each one started from, lists what its author changed, including changes they did not mark, and commits it on its own branch with the original file. Projects have branches, commits and a railway map of the history. They are saved in your browser and downloadable as one file. The editor has headings, numbered articles, lists, tables, footnotes, links and emphasis, and keeps them when a Word document starts a project. For returned copies only the text is compared so far. You can export a committed version as a new Word file. The original layout and images stay in the source file. Markdown export and merging are still planned. The [interactive mockup](docs/mockups/index.html) illustrates the wider product plan.
 
+**Assembling a document.** Choose **Import documents** to review several files in any order. Choose **Separate contribution** for a chapter written independently. Review where each passage belongs before committing. The arrows beside DocGit undo and redo project actions, even after reopening a project.
+
 ## Why
 
 Two delegations return the same draft agreement. One asks for payment within 45 days, the other within 60. The proposal said 30. In a word processor, accepting one change erases the other. Three sessions later, nobody can say who asked for what, or why the text reads as it does.
@@ -31,6 +33,8 @@ The first version will be a web prototype that keeps documents in your browser. 
 **Premier prototype.** [Lancez-le en local](docs/DEVELOPMENT.md) pour créer un projet à partir d’un fichier Word (.docx) ou Markdown (.md), puis importer les copies qui vous reviennent. DocGit retrouve la version de départ de chacune, liste ce que son auteur a changé, y compris ce qu’il n’a pas signalé, et la valide sur sa propre branche avec le fichier d’origine. Un projet a des branches, des commits et un historique en plan de métro. Il est enregistré dans votre navigateur et téléchargeable en un seul fichier. L’éditeur gère les titres, les articles numérotés, les listes, les tableaux, les notes, les liens et les mises en valeur, et les conserve quand un document Word ouvre un projet. Pour les copies renvoyées, seul le texte est comparé pour l’instant. Vous pouvez exporter une version validée dans un nouveau fichier Word. Les images et la mise en page d’origine restent dans le fichier source. L’export Markdown et la fusion restent à développer. La [maquette interactive](docs/mockups/index.html) illustre le projet complet.
 
 DocGit est un éditeur de documents pour les textes négociés ou écrits à plusieurs.
+
+**Assembler un document.** Choisissez **Importer des documents** pour examiner plusieurs fichiers dans l’ordre souhaité. Pour un chapitre rédigé séparément, choisissez **Contribution distincte**. Vérifiez la place de chaque passage avant de valider. Les flèches à côté de DocGit permettent d’annuler et de rétablir les actions du projet, même après sa réouverture.
 
 Deux délégations renvoient le même projet d’accord. L’une demande un paiement sous 45 jours, l’autre sous 60. La proposition en prévoyait 30. Dans un traitement de texte, accepter une modification efface l’autre. Trois séances plus tard, personne ne sait plus qui a demandé quoi, ni pourquoi le texte est rédigé ainsi.
 

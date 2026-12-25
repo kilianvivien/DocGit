@@ -301,6 +301,36 @@ pub struct Candidate {
 }
 
 impl Candidate {
+    /// Stage an intermediate commit inside this import. Its objects become durable
+    /// only when the final branch move succeeds, with one operation for undo.
+    pub(crate) fn precede(
+        &mut self,
+        first: Candidate,
+        author: &Signature,
+        committer: &Signature,
+        message: &str,
+    ) -> Result<()> {
+        if self.head.is_some()
+            || first.head.is_some()
+            || first.taken != self.taken
+            || message.contains('\0')
+        {
+            return Err(Error::InvalidName("contribution".into()));
+        }
+        let commit = Commit {
+            tree: first.tree,
+            parents: first.taken,
+            author: author.clone(),
+            committer: committer.clone(),
+            message: message.to_owned(),
+        };
+        let (id, packed) = pack(Kind::Commit, &commit.write());
+        self.objects.extend(first.objects);
+        self.objects.insert(id, packed);
+        self.taken = vec![id];
+        Ok(())
+    }
+
     pub fn tree(&self) -> Id {
         self.tree
     }
@@ -941,12 +971,20 @@ impl<B: Backend> Store<B> {
     /// Refused when a reference has moved again since. No text is lost: undoing a commit
     /// returns its changes to the working copy, and text typed since a restore stays as it is.
     pub fn undo(&mut self, operation: i64, who: &Signature) -> Result<i64> {
+        self.reverse(operation, who, None)
+    }
+
+    pub(crate) fn redo(&mut self, operation: i64, who: &Signature, original: &str) -> Result<i64> {
+        self.reverse(operation, who, Some(original))
+    }
+
+    fn reverse(&mut self, operation: i64, who: &Signature, redo: Option<&str>) -> Result<i64> {
         who.check()?;
         self.change(|b| {
             let done = (b.operations()?.into_iter())
                 .find(|o| o.id == operation)
                 .ok_or(Error::CannotUndo(operation))?;
-            let kind = match done.kind.as_str() {
+            let kind = match done.kind.strip_prefix("redo:").unwrap_or(&done.kind) {
                 "start" => return Err(Error::CannotUndo(operation)),
                 "commit" => "uncommit",
                 "uncommit" => "commit",
@@ -959,7 +997,8 @@ impl<B: Backend> Store<B> {
                     after: m.before,
                 })
                 .collect();
-            let new = record(b, kind, who, &moves)?;
+            let label = redo.map(|original| format!("redo:{original}"));
+            let new = record(b, label.as_deref().unwrap_or(kind), who, &moves)?;
             let heads: Vec<_> = (moves.iter())
                 .filter_map(|m| Some((m.name.strip_prefix(HEADS)?, m.before, m.after)))
                 .collect();

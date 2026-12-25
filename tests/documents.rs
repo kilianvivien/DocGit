@@ -835,3 +835,57 @@ fn receipts_distinguish_tracked_edits_and_ask_on_ties() {
     assert!(back["from"].is_null());
     assert!(p.store().verify().unwrap().is_empty());
 }
+
+#[test]
+fn separate_chapter_is_atomic_and_reversible() {
+    let source = b"# Energy\n\nAlready here\n\n# Transport\n\nRail";
+    let first = request(json!({"title":"Plan","file":"plan.md","message":"Start"}));
+    let mut p = Project::from_document(Memory::default(), &first, source).unwrap();
+    let from = head(&p, "main");
+    let file = b"# Energy\n\nAlready here\n\n**Solar** panels\n\nWind";
+    p.run_with(&json!({"do":"receive","file":"energy.md"}), file);
+    let review = p.run(&json!({"do":"outline","from":from}));
+    assert_eq!(review["rows"][0]["duplicate"], true);
+    assert_eq!(review["rows"][1]["duplicate"], true);
+    assert_eq!(review["rows"][2]["slot"], 2);
+    let mut submit = request(
+        json!({"do":"contribute","from":from,"onto":"energy","source":"Energy","message":"Placed","receivedMessage":"Original"}),
+    );
+    for invalid in [
+        json!([null]),
+        json!([null, null, 1, 2]),
+        json!([null, null, null, null]),
+    ] {
+        submit["placements"] = invalid;
+        assert!(p.run(&submit)["error"].is_string());
+        assert_eq!(p.store().branches().unwrap().len(), 1);
+    }
+    submit["placements"] = json!([null, null, 2, 2]);
+    submit["onto"] = json!("bad name");
+    assert_eq!(p.run(&submit)["error"], "name");
+    assert_eq!(p.store().operations().unwrap().len(), 1);
+    submit["onto"] = json!("energy");
+    let result = p.run(&submit);
+    assert_eq!(result["branch"], "main", "{result}");
+    let assembled = p.run(&json!({"do":"state","branch":"energy"}));
+    assert_eq!(
+        common::text(&assembled),
+        "Energy\nAlready here\nSolar panels\nWind\nTransport\nRail"
+    );
+    assert_eq!(assembled["history"].as_array().unwrap().len(), 3);
+    let raw = &assembled["history"][1]["id"];
+    assert_eq!(p.original(&json!({"commit":raw})).unwrap(), file);
+    let received = p.run(&json!({"do":"read","commit":raw}));
+    assert_eq!(assembled["doc"][2], received["doc"][2]);
+    assert_eq!(p.store().operations().unwrap().len(), 2);
+    assert_eq!(
+        p.run(&request(json!({"do":"undo"})))["branches"],
+        json!(["main"])
+    );
+    let mut reopened = Project::open(p.into_store().into_backend()).unwrap();
+    let back = reopened.run(&request(json!({"do":"redo"})));
+    assert_eq!(back["branches"], json!(["energy", "main"]));
+    assert_eq!(head(&reopened, "energy"), result["imported"]);
+    assert_eq!(head(&reopened, "main"), from);
+    assert!(reopened.store().verify().unwrap().is_empty());
+}

@@ -302,10 +302,17 @@ impl<B: Backend> Project<B> {
                 let from = commit(&request["commit"])?;
                 self.store.restore(&branch, from, &who(request)?)?;
             }
-            "undo" => {
-                let last = self.last()?.ok_or(Error::CannotUndo(0))?;
-                self.store.undo(last.id, &who(request)?)?;
-                // The branch on screen gets its old name back.
+            action @ ("undo" | "redo") => {
+                let (undo, redo) = self.actions()?;
+                let last = if action == "undo" {
+                    let last = undo.ok_or(Error::CannotUndo(0))?;
+                    self.store.undo(last.id, &who(request)?)?;
+                    last
+                } else {
+                    let last = redo.ok_or(Error::CannotUndo(0))?;
+                    self.store.redo(last.id, &who(request)?, &last.kind)?;
+                    last
+                };
                 let head = format!("refs/heads/{branch}");
                 if last.kind == "rename" && last.moves.iter().any(|m| m.name == head) {
                     branch = short(&last).to_owned();
@@ -336,15 +343,24 @@ impl<B: Backend> Project<B> {
                 self.received = Some(new);
                 return Ok(answer);
             }
+            "outline" => {
+                let base = Document::read(&self.store.files(commit(&request["from"])?)?)?;
+                let new = self
+                    .received
+                    .as_mut()
+                    .ok_or_else(|| Error::Unknown("file".into()))?;
+                new.candidate = None;
+                return Ok(crate::contribution::outline(&base, &new.word.blocks));
+            }
             "review" => return self.review(request),
             "forget" => {
                 self.received = None;
                 return Ok(json!({}));
             }
-            "import" => {
+            action @ ("import" | "contribute") => {
                 let missing = || Error::Moved(branch.clone());
                 let new = self.received.as_ref().ok_or_else(missing)?;
-                let next = new.candidate.as_ref().ok_or_else(missing)?;
+
                 let who = who(request)?;
                 let mut author = who.clone();
                 author.name = text(request, "source")?.trim().to_owned();
@@ -352,9 +368,35 @@ impl<B: Backend> Project<B> {
                 if message.is_empty() {
                     return Err(Error::InvalidName("message".into()));
                 }
-                let message = format!("{message}\n\n{IMPORT}\n");
                 let name = text(request, "onto")?;
-                let id = (self.store).import(next, name, &author, &who, &message)?;
+                let id = if action == "contribute" {
+                    let from = commit(&request["from"])?;
+                    let base = Document::read(&self.store.files(from)?)?;
+                    let mut ids = Ids::new(text(request, "seed")?)?;
+                    let raw = Document::found(&base.title, &new.word.blocks, &mut ids);
+                    let placed =
+                        crate::contribution::placed(base, &raw, &request["placements"], LIMIT)?;
+                    let mut files = raw.files();
+                    new.keep(&mut files,json!({"from":from.to_string(),"reason":"contribution","placements":request["placements"]}));
+                    let first = self.store.arrival(None, from, &files)?;
+                    let mut next = self.store.arrival(None, from, &placed.files())?;
+                    let received = text(request, "receivedMessage")?.trim();
+                    if received.is_empty() {
+                        return Err(Error::InvalidName("message".into()));
+                    }
+                    next.precede(first, &author, &who, &format!("{received}\n\n{IMPORT}\n"))?;
+                    self.store.import(
+                        &next,
+                        name,
+                        &author,
+                        &who,
+                        &format!("{message}\n\nDocGit-Kind: placement\n"),
+                    )?
+                } else {
+                    let next = new.candidate.as_ref().ok_or_else(missing)?;
+                    let message = format!("{message}\n\n{IMPORT}\n");
+                    self.store.import(next, name, &author, &who, &message)?
+                };
                 self.received = None;
                 let mut state = self.state(&branch)?;
                 state["imported"] = json!(id.to_string());
@@ -561,10 +603,12 @@ impl<B: Backend> Project<B> {
         ready
     }
 
-    /// The last action that has not been undone yet.
-    fn last(&self) -> Result<Option<Operation>> {
-        let mut done = Vec::new();
-        for operation in self.store.operations()? {
+    /// Replay the durable operation log. The inverse operation has its own ID:
+    /// it is the one that holds a parked working copy after undoing branch creation.
+    fn actions(&self) -> Result<(Option<Operation>, Option<Operation>)> {
+        let mut done: Vec<Operation> = Vec::new();
+        let mut undone: Vec<Operation> = Vec::new();
+        for mut operation in self.store.operations()? {
             // A rename has two moves, and undoing it stores them in the other order.
             let reversed: BTreeSet<_> = (operation.moves.iter())
                 .map(|m| (&m.name, m.after, m.before))
@@ -575,12 +619,19 @@ impl<B: Backend> Project<B> {
                     moves.collect::<BTreeSet<_>>() == reversed
                 });
             if undoes {
-                done.pop();
+                operation.kind = done.pop().unwrap().kind;
+                undone.push(operation);
             } else {
+                if let Some(kind) = operation.kind.strip_prefix("redo:") {
+                    operation.kind = kind.to_owned();
+                    undone.pop();
+                } else {
+                    undone.clear();
+                }
                 done.push(operation);
             }
         }
-        Ok(done.pop().filter(|o| o.kind != "start"))
+        Ok((done.pop().filter(|o| o.kind != "start"), undone.pop()))
     }
 
     fn state(&self, wanted: &str) -> Result<Value> {
@@ -601,15 +652,16 @@ impl<B: Backend> Project<B> {
                 })
             })
             .collect();
-        let undo = self.last()?.map(|last| {
+        let (undo, redo) = self.actions()?;
+        let describe = |last: Operation| {
             let tag = last.moves.iter().any(|m| m.name.starts_with("refs/tags/"));
             let kind = match last.kind.as_str() {
                 "delete" if tag => "untag",
                 kind => kind,
             };
             json!({"kind": kind, "name": short(&last)})
-        });
-        Ok(json!({
+        };
+        let mut state = json!({
             "title": now.title,
             "branch": branch,
             "branches": branches.keys().collect::<Vec<_>>(),
@@ -617,9 +669,13 @@ impl<B: Backend> Project<B> {
             "changes": self.typed(branch, &now)?,
             "uncommitted": !self.store.working(branch)?.is_empty(),
             "history": history,
-            "undo": undo,
+            "undo": undo.map(describe),
             "readonly": !self.store.backend().writable(),
-        }))
+        });
+        if let Some(redo) = redo {
+            state["redo"] = describe(redo);
+        }
+        Ok(state)
     }
 
     /// One side of a comparison: a commit, the working copy of a branch, or nothing at all.
@@ -671,6 +727,18 @@ impl<B: Backend> Project<B> {
                     "tags": tags.get(&s.id).cloned().unwrap_or_default(),
                     "parents": s.commit.parents.iter().map(Id::to_string).collect::<Vec<_>>(),
                 });
+                // Compare the assembled chapter with the outline, not the standalone file.
+                if s.commit
+                    .message
+                    .trim_end()
+                    .ends_with("DocGit-Kind: placement")
+                    && let Some(parent) = s.commit.parents.first()
+                    && let Ok(previous) = self.store.commit_at(*parent)
+                    && let Ok(Some(raw)) = self.record(*parent, &previous)
+                    && raw["reason"] == "contribution"
+                {
+                    station["from"] = raw["from"].clone();
+                }
                 if let Some(record) = record {
                     station["file"] = record["file"].clone();
                     station["from"] = record["from"].clone();

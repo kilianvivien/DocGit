@@ -99,7 +99,21 @@
         </svg>
       </button>
       <aside id="sidebar">
-        <strong>DocGit</strong>
+        <div id="brand">
+          <strong>DocGit</strong>
+          <div id="historyActions" hidden>
+            <button id="quickUndo" class="round">
+              <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
+                <path d="M7 3 2 8l5 5M3 8h7q6 0 6 7" />
+              </svg>
+            </button>
+            <button id="quickRedo" class="round">
+              <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
+                <path d="M11 3l5 5-5 5M15 8H8q-6 0-6 7" />
+              </svg>
+            </button>
+          </div>
+        </div>
         <h3 id="projects"></h3>
         <p id="projectsNote" aria-live="polite" hidden></p>
         <div id="projectList"></div>
@@ -189,7 +203,7 @@
                   <button id="renameBranch"></button>
                   <button id="deleteBranch"></button>
                   <hr />
-                  <button id="undo"></button>
+                  <button id="undo"></button><button id="redo"></button>
                   <hr />
                   <button id="exportWord"></button>
                   <button id="download"></button>
@@ -353,10 +367,23 @@
       <p id="storage"></p>
       <form method="dialog"><button id="done"></button></form>
     </dialog>
+    <dialog id="queue" aria-labelledby="queueTitle">
+      <h2 id="queueTitle"></h2>
+      <p id="queueInfo"></p>
+      <div id="queueList"></div>
+      <p role="alert" id="queueFeedback"></p>
+      <button class="plain" id="queueClose"></button>
+    </dialog>
     <dialog id="incoming" aria-labelledby="incomingTitle">
       <h2 id="incomingTitle"></h2>
       <p><b id="incomingFile"></b> <span id="asItIs"></span></p>
       <form autocomplete="off">
+        <label
+          ><span id="kindLabel"></span
+          ><select id="importKind">
+            <option value="return"></option>
+            <option value="chapter"></option></select
+        ></label>
         <label
           ><span id="startedLabel"></span
           ><select id="started" aria-describedby="reason" required></select>
@@ -378,6 +405,11 @@
         <p id="marked"></p>
         <p id="openHint"></p>
         <div id="incomingList"></div>
+        <div id="pageActions" hidden>
+          <button type="button" class="plain" id="previousPage"></button
+          ><span id="pageNumber"></span
+          ><button type="button" class="plain" id="nextPage"></button>
+        </div>
         <h3 id="contentTitle"></h3>
         <ul id="content"></ul>
         <div class="inputs">

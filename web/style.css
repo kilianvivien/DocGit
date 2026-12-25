@@ -1368,3 +1368,36 @@ dialog textarea,
     animation: none !important;
   }
 }
+
+#brand,
+#historyActions,
+#queueList > div,
+#pageActions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+#brand {
+  padding-right: 42px;
+  justify-content: space-between;
+}
+#queueList {
+  margin-block: 14px;
+  max-height: 50vh;
+  overflow: auto;
+}
+#queueList > div {
+  padding-block: 10px;
+  border-bottom: 1px solid var(--line);
+}
+#queueList span {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+#queueInfo {
+  color: var(--dim);
+}
+#pageActions {
+  margin-top: 12px;
+  justify-content: center;
+}
