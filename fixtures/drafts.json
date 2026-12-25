@@ -1,0 +1,26 @@
+[
+  {
+    "lang": "en",
+    "title": "River Marel agreement",
+    "before": ["Article 1 · Monitoring", "Each Party shall publish its measurements within 30 working days.", "Article 2 · Contributions", "The annual contribution is €1,145,000."],
+    "after": ["Article 1 · Contributions", "The annual contribution is €1,150,000.", "Article 2 · Monitoring", "Each Party shall publish its measurements within 45 working days."]
+  },
+  {
+    "lang": "fr",
+    "title": "Accord sur la Marel",
+    "before": ["Article 1 · Suivi", "L’agence publie les résultats sous trente jours.", "Article 2 · Financement", "Le budget annuel est de 1 145 000 €."],
+    "after": ["Article 1 · Financement", "Le budget annuel est de 1 150 000 €.", "Article 2 · Suivi", "L’agence publie les résultats sous quinze jours."]
+  },
+  {
+    "lang": "en",
+    "title": "Reporting protocol",
+    "before": ["The report is public.", "The report is public.", "The agency publishes quarterly reports."],
+    "after": ["The report is public.", "The agency publishes quarterly reports, including annexes.", "Signatures"]
+  },
+  {
+    "lang": "fr",
+    "title": "Protocole de suivi",
+    "before": ["Le rapport est public.", "Le rapport est public.", "Chaque partie désigne un représentant."],
+    "after": ["Le rapport est public.", "Chaque partie désigne un représentant, sans délai.", "Signatures"]
+  }
+]

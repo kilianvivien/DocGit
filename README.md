@@ -4,7 +4,7 @@ A document editor for texts that several parties negotiate or write together.
 
 [Français](#français) · [Product requirements](docs/PRD.md) · [Architecture](docs/ARCHITECTURE.md) · [Implementation plan](docs/IMPLEMENTATION_PLAN.md) · [Interface mockup](docs/mockups/index.html)
 
-**Status: planning.** This repository contains the product specification, the technical design, the delivery plan and a clickable mockup of the interface. There is no app yet. To try the mockup, download the repository and open `docs/mockups/index.html` in a browser.
+**Early prototype.** [Run the local comparison](docs/DEVELOPMENT.md) to review four synthetic drafts in English and French. The [interactive mockup](docs/mockups/index.html) illustrates the wider product plan. Editing, file import and saved history are still planned.
 
 ## Why
 
@@ -28,7 +28,7 @@ The first version will be a web prototype that keeps documents in your browser. 
 
 ## Français
 
-**État : conception.** Ce dépôt contient le [cahier des charges](docs/PRD.md) et le [plan de développement](docs/IMPLEMENTATION_PLAN.md), en anglais, ainsi que l’[architecture technique](docs/ARCHITECTURE.md), également en anglais. Une [maquette cliquable](docs/mockups/index.html) montre l’interface en français. L’application n’existe pas encore. Pour essayer la maquette, téléchargez le dépôt et ouvrez `docs/mockups/index.html` dans un navigateur.
+**Premier prototype.** [Lancez la comparaison en local](docs/DEVELOPMENT.md) pour examiner quatre exemples fictifs en français et en anglais. La [maquette interactive](docs/mockups/index.html) illustre le projet complet. La rédaction, l’import de fichiers et l’historique restent à développer.
 
 DocGit est un éditeur de documents pour les textes négociés ou écrits à plusieurs.
 

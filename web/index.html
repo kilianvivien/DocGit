@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'"
+    />
+    <title>DocGit</title>
+    <link rel="stylesheet" href="style.css" />
+    <script type="module" src="app.js"></script>
+  </head>
+  <body>
+    <header>
+      <button id="toggle" aria-controls="sidebar" aria-expanded="true">
+        <svg
+          width="20"
+          height="20"
+          viewBox="0 0 20 20"
+          fill="none"
+          stroke="currentColor"
+          aria-hidden="true"
+        >
+          <rect x="1" y="3" width="18" height="14" rx="3" />
+          <path d="M7 3v14" />
+        </svg>
+      </button>
+      <strong>DocGit</strong>
+      <nav>
+        <button id="before"></button>
+        <button id="changes"></button>
+        <button id="after"></button>
+      </nav>
+      <button id="language"></button>
+      <button id="settings"></button>
+    </header>
+    <div class="workspace">
+      <aside id="sidebar">
+        <h2 id="examples"></h2>
+        <div id="list"></div>
+      </aside>
+      <main>
+        <p id="status" role="status"></p>
+        <article></article>
+      </main>
+    </div>
+    <dialog aria-labelledby="heading">
+      <h2 id="heading"></h2>
+      <button id="dark"></button>
+      <form method="dialog"><button id="done"></button></form>
+    </dialog>
+  </body>
+</html>
