@@ -1,7 +1,7 @@
 # DocGit implementation plan
 
 **Scope:** [PRD 0.4](PRD.md), from the web prototype to desktop V1. Technical choices are in the [architecture](ARCHITECTURE.md)  
-**Status:** Phase 00 experiments, the Phase 01 window and the Phase 02 history, with its browser storage and map, have started. All three gates remain open. See [development and evidence](DEVELOPMENT.md).
+**Status:** Phase 00 experiments, the Phase 01 window, the Phase 02 history, with its browser storage and map, and the Phase 04 import of returned Word documents, on plain text, have started. All four gates remain open. See [development and evidence](DEVELOPMENT.md).
 
 The hardest promise in the PRD is that nothing is flattened: every position, session and decision stays separate and can be found again. So the plan builds the history first, then import, and the toolbar later. The first useful build lets someone import two returned files, settle some points, commit with the others still open, close the browser and carry on the next day.
 

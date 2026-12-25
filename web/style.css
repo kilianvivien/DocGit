@@ -134,8 +134,6 @@ small {
   box-shadow: 0 1px 3px #0003;
 }
 .prime,
-#compare,
-#apply,
 #askOk {
   display: inline-flex;
   align-items: center;
@@ -151,8 +149,6 @@ small {
 }
 .plain,
 #done,
-#cancel,
-#discard,
 #askCancel {
   display: inline-flex;
   align-items: center;
@@ -261,15 +257,11 @@ small {
   line-height: 32px;
   padding-left: 9px;
 }
-#sidebar h3,
-#sidebar summary {
+#sidebar h3 {
   font-size: 12.5px;
   font-weight: 600;
   color: var(--dim);
   margin: 15px 9px 3px;
-}
-#sidebar summary {
-  cursor: pointer;
 }
 #projectsNote {
   margin: 4px 9px 8px;
@@ -295,12 +287,10 @@ small {
 #sidebar .row .ic {
   color: var(--dim);
 }
-.row[aria-current="true"],
-.row[aria-pressed="true"] {
+.row[aria-current="true"] {
   font-weight: 600;
 }
-#sidebar .row[aria-current="true"],
-#sidebar .row[aria-pressed="true"] {
+#sidebar .row[aria-current="true"] {
   background: light-dark(#0000001a, #ffffff24);
 }
 .pinned {
@@ -309,6 +299,9 @@ small {
   bottom: 0;
   padding: 14px 0 12px;
   background: var(--side);
+}
+.pinned button + button {
+  margin-top: 8px;
 }
 .pinned button {
   display: flex;
@@ -454,17 +447,10 @@ main > .seg {
   background: none;
   field-sizing: content;
 }
-#old,
-#comparison article {
+#old {
   white-space: pre-wrap;
 }
 #old p {
-  min-height: 1.55em;
-}
-#comparison article p {
-  margin-bottom: 7px;
-}
-#comparison article p:empty {
   min-height: 1.55em;
 }
 #start > div {
@@ -481,31 +467,7 @@ main > .seg {
 }
 #start button {
   height: 36px;
-  margin-right: 6px;
-}
-#status {
-  text-align: center;
-  color: var(--dim);
-  margin-bottom: 12px;
-}
-#reviewMatches {
-  display: flex;
-  margin: 0 auto 14px;
-}
-#unmatched {
-  width: min(660px, 100%);
-  margin: 20px auto 0;
-  padding: 18px 24px;
-  background: var(--paper);
-  border-left: 3px solid var(--accent);
-}
-#unmatched h2 {
-  font-size: 15px;
-}
-#unmatched li {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  min-height: 1.5em;
+  margin: 0 6px 8px 0;
 }
 ins,
 del {
@@ -524,15 +486,12 @@ del {
 del + ins {
   margin-left: 0.2em;
 }
-article small,
+#incomingList small,
 #changed small,
 #askPreview small {
   display: block;
   font: 600 13px/1.6 var(--ui);
   color: light-dark(#8f4a00, #ffbd77);
-}
-article small.resolved {
-  color: var(--blue);
 }
 .spacing {
   font-size: 0;
@@ -598,11 +557,6 @@ dialog textarea,
 #askPreview {
   font: 16px/1.5 var(--serif);
 }
-#editor {
-  width: min(900px, calc(100% - 24px));
-}
-#privacy,
-#reviewHint,
 #askHint,
 #storage {
   color: var(--dim);
@@ -613,8 +567,7 @@ dialog textarea,
   grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
   gap: 0 16px;
 }
-#feedback,
-#reviewFeedback,
+#incomingFeedback,
 #askFeedback {
   min-height: 1.42em;
   margin: 8px 0;
@@ -635,31 +588,67 @@ dialog textarea,
 #askPreview p + p {
   border-top: 1px solid var(--line);
 }
-#reviewDialog {
-  width: min(600px, calc(100% - 24px));
+#incoming {
+  scrollbar-color: var(--dim) transparent;
+  width: min(760px, calc(100% - 24px));
 }
-#decisions {
+#incoming form,
+#incoming .inputs label {
   text-align: left;
-  overflow-y: auto;
-  max-height: 46vh;
-  padding: 4px;
 }
-#decisions label + label,
-#decisions > span + label {
+#incoming h3 {
+  font-size: 15px;
+  margin: 22px 0 4px;
+}
+#incoming p,
+#content {
+  color: var(--dim);
+}
+#content {
+  margin: 0;
+  padding-left: 20px;
+}
+#incomingFile {
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+#incomingList {
+  max-height: 44vh;
+  overflow: auto;
+  margin-top: 8px;
+  border-radius: 12px;
+  background: var(--paper);
+  box-shadow: 0 0 0 1px var(--line);
+}
+#incomingList > div {
+  padding: 8px 14px;
+}
+#incomingList > div + div {
   border-top: 1px solid var(--line);
-  padding-top: 14px;
 }
-#decisions span {
-  display: block;
-  font: 17px/1.5 var(--serif);
+#incomingList p {
+  color: inherit;
+  font: 16px/1.5 var(--serif);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  margin: 6px 0 10px;
 }
-#decisions > span {
-  padding: 10px;
-  border-radius: 6px;
-  background: var(--fill);
+#incoming .do {
+  position: sticky;
+  bottom: -20px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 -24px -20px;
+  padding: 12px 24px;
+  background: var(--win);
+  border-top: 1px solid var(--line);
+}
+#stays {
+  flex: 1;
+  color: var(--dim);
+}
+#askHint {
+  white-space: pre-line;
 }
 
 /* Tracks: a railway map, details below */
@@ -847,6 +836,10 @@ dialog textarea,
 }
 #facts dt {
   color: var(--dim);
+}
+#facts .save {
+  margin-left: 6px;
+  text-decoration: underline;
 }
 #facts .untag {
   margin-left: 6px;

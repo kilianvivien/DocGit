@@ -32,7 +32,7 @@ impl Ids {
         })
     }
 
-    fn next(&mut self) -> String {
+    pub fn next(&mut self) -> String {
         self.count += 1;
         let hash = Sha256::digest(format!("{} {}", self.seed, self.count));
         hash[..8].iter().map(|b| format!("{b:02x}")).collect()
@@ -58,6 +58,15 @@ impl Text {
             blocks: (text.split('\n'))
                 .map(|line| (ids.next(), line.to_owned()))
                 .collect(),
+        }
+    }
+
+    /// The same document with other content.
+    pub fn with(&self, blocks: Vec<(String, String)>) -> Self {
+        Self {
+            title: self.title.clone(),
+            section: self.section.clone(),
+            blocks,
         }
     }
 

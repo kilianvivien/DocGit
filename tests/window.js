@@ -5,8 +5,11 @@ export async function useFrench(page) {
   await page.locator("#french").click();
   await page.keyboard.press("Escape");
 }
-export async function openTexts(page) {
-  await page.goto("/");
-  await page.locator("#compareTexts").click();
-  await page.locator("#list button").first().click();
+/** Choose a file with a button that opens the system's dialog. */
+export async function choose(page, button, files) {
+  const [chooser] = await Promise.all([
+    page.waitForEvent("filechooser"),
+    button.click(),
+  ]);
+  await chooser.setFiles(files);
 }

@@ -15,6 +15,9 @@ export type Station = {
   time: number;
   tags: string[];
   parents: string[];
+  /** The name of the document this commit brought, and the commit it started from. */
+  file?: string;
+  from?: string | null;
 };
 type Link = { from: number; to: number; start: boolean; track: number };
 export type History = { lines: Line[]; stations: Station[]; links: Link[] };

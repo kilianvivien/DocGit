@@ -1,6 +1,6 @@
 //! SQLite in the browser is a separate module. The worker passes statements between the two.
 use crate::{
-    project::{Project, code},
+    project::{Project, code, inspect},
     store::{Database, Error, Result, Sql, Value},
 };
 use serde_json::json;
@@ -92,7 +92,7 @@ impl Sql for Host {
 
 thread_local! {
     static INPUT: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
-    static ANSWER: RefCell<String> = const { RefCell::new(String::new()) };
+    static ANSWER: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
     static OPEN: RefCell<Option<Project<Database<Host>>>> = const { RefCell::new(None) };
 }
 
@@ -104,22 +104,37 @@ pub extern "C" fn project_input(length: usize) -> *mut u8 {
     })
 }
 
-/// Answer the JSON request in the input. The worker opens the database first.
+/// Answer the JSON request in the input. A file can follow it after a zero byte, which JSON never
+/// contains. The answer has the same form. The worker opens the database first.
 #[unsafe(no_mangle)]
 pub extern "C" fn project_run() -> *const u8 {
     let input = INPUT.take();
-    let answer = match serde_json::from_slice(&input) {
+    let end = input.iter().position(|b| *b == 0).unwrap_or(input.len());
+    let file = input.get(end + 1..).unwrap_or_default();
+    let mut attached = None;
+    let answer = match serde_json::from_slice(&input[..end]) {
         Err(_) => json!({"error": "storage"}),
         Ok(request) => OPEN.with_borrow_mut(|open| {
             let request: serde_json::Value = request;
             let next = match request["do"].as_str() {
-                Some("create") => {
-                    Database::start(Host).and_then(|db| Project::create(db, &request))
-                }
+                Some("inspect") => return inspect(&request, file),
+                Some("create") => Database::start(Host).and_then(|db| match file {
+                    [] => Project::create(db, &request),
+                    file => Project::from_document(db, &request, file),
+                }),
                 Some("open") => Database::attach(Host).and_then(Project::open),
-                _ => {
+                kind => {
                     return match open {
-                        Some(project) => project.run(&request),
+                        Some(project) if kind == Some("original") => {
+                            match project.original(&request) {
+                                Ok(file) => {
+                                    attached = Some(file);
+                                    json!({})
+                                }
+                                Err(error) => json!({"error": code(&error)}),
+                            }
+                        }
+                        Some(project) => project.run_with(&request, file),
                         None => json!({"error": "unknown"}),
                     };
                 }
@@ -134,12 +149,16 @@ pub extern "C" fn project_run() -> *const u8 {
         }),
     };
     ANSWER.with_borrow_mut(|out| {
-        *out = answer.to_string();
+        *out = answer.to_string().into_bytes();
+        if let Some(file) = attached {
+            out.push(0);
+            out.extend(file);
+        }
         out.as_ptr()
     })
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn project_answer() -> usize {
-    ANSWER.with_borrow(String::len)
+    ANSWER.with_borrow(Vec::len)
 }

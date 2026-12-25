@@ -12,8 +12,9 @@ pub use sql::{APPLICATION, Database, Sql, VERSION, Value};
 #[cfg(not(target_arch = "wasm32"))]
 pub use sqlite::Sqlite;
 
+use crate::formats;
 use object::{Entry, identify, pack, read_tree, unpack, write_tree};
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, hash_map};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Error {
@@ -37,6 +38,8 @@ pub enum Error {
     /// A valid project with content this version cannot edit yet.
     Unsupported,
     TooLarge,
+    /// A received file that cannot be read as a document.
+    Document(formats::Error),
     Storage(String),
 }
 
@@ -54,6 +57,8 @@ pub type Edit = Option<Vec<u8>>;
 /// Edits by path.
 pub type Edits = BTreeMap<String, Edit>;
 pub type Files = BTreeMap<String, Vec<u8>>;
+/// Folders already read, by their ID. Paths start at the folder.
+pub type Folders = HashMap<Id, Files>;
 
 /// One reference moving from one commit to another.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -128,11 +133,48 @@ impl<'a, B: Backend> Draft<'a, B> {
 
     fn files(&self, tree: Id, prefix: &str, out: &mut Files) -> Result<()> {
         for e in self.tree(tree)? {
+            if prefix.is_empty() && e.name == ONCE {
+                continue;
+            }
             let path = format!("{prefix}{}", e.name);
             if e.folder {
                 self.files(e.id, &(path + "/"), out)?;
             } else {
                 out.insert(path, self.get(e.id, Kind::Blob)?);
+            }
+        }
+        Ok(())
+    }
+
+    fn files_among(
+        &self,
+        tree: Id,
+        prefix: &str,
+        known: &mut Folders,
+        out: &mut Files,
+    ) -> Result<()> {
+        for e in self.tree(tree)? {
+            let path = format!("{prefix}{}", e.name);
+            if prefix.is_empty() && e.name == ONCE {
+                continue;
+            } else if !e.folder {
+                out.insert(path, self.get(e.id, Kind::Blob)?);
+            } else if prefix.is_empty() {
+                self.files_among(e.id, &(path + "/"), known, out)?;
+            } else {
+                let files = match known.entry(e.id) {
+                    hash_map::Entry::Occupied(entry) => entry.into_mut(),
+                    hash_map::Entry::Vacant(entry) => {
+                        let mut files = Files::new();
+                        self.files(e.id, "/", &mut files)?;
+                        entry.insert(files)
+                    }
+                };
+                out.extend(
+                    files
+                        .iter()
+                        .map(|(end, data)| (path.clone() + end, data.clone())),
+                );
             }
         }
         Ok(())
@@ -199,6 +241,17 @@ impl<'a, B: Backend> Draft<'a, B> {
         Ok(Some(self.put(Kind::Tree, &body)))
     }
 
+    /// The same tree without what belongs to one commit only.
+    fn lasting(&mut self, tree: Id) -> Result<Id> {
+        let mut entries = self.tree(tree)?;
+        let all = entries.len();
+        entries.retain(|e| e.name != ONCE);
+        match entries.len() == all {
+            true => Ok(tree),
+            false => Ok(self.put(Kind::Tree, &write_tree(entries))),
+        }
+    }
+
     /// Paths whose content differs, with the content on each side.
     fn changes(
         &self,
@@ -239,7 +292,8 @@ impl<'a, B: Backend> Draft<'a, B> {
 #[derive(Clone, Debug)]
 pub struct Candidate {
     branch: String,
-    head: Id,
+    /// Where the branch was. A new branch has none.
+    head: Option<Id>,
     tree: Id,
     /// Commits taken in, as extra parents.
     taken: Vec<Id>,
@@ -260,6 +314,9 @@ pub struct Store<B> {
 }
 
 const HEADS: &str = "refs/heads/";
+/// Files in this folder belong to the commit that brought them, such as a received document.
+/// They are not part of the text: no working copy has them and no later commit repeats them.
+pub const ONCE: &str = "import";
 const TAGS: &str = "refs/tags/";
 
 fn head_name(branch: &str) -> String {
@@ -361,6 +418,9 @@ fn follow(b: &mut impl Backend, branch: &str, from: Id, to: Id, keep: bool) -> R
         let mut changes = BTreeMap::new();
         draft.changes(Some(old), Some(new), "", &mut changes)?;
         for (path, (before, after)) in changes {
+            if path.split('/').next() == Some(ONCE) {
+                continue;
+            }
             match working.get(&path) {
                 Some(edit) => {
                     let id = edit.as_ref().map(|data| identify(Kind::Blob, data));
@@ -478,11 +538,28 @@ impl<B: Backend> Store<B> {
         read_commit(&self.backend, id)
     }
 
-    /// Every file of a commit, checked against its hash.
+    /// One file of a commit, checked against its hash.
+    pub fn file(&self, commit: Id, path: &str) -> Result<Option<Vec<u8>>> {
+        let draft = Draft::new(&self.backend);
+        let found = draft.find(self.commit_at(commit)?.tree, path)?;
+        found.map(|id| draft.get(id, Kind::Blob)).transpose()
+    }
+
+    /// Every file of the text of a commit, checked against its hash.
     pub fn files(&self, commit: Id) -> Result<Files> {
         let mut files = Files::new();
         let tree = self.commit_at(commit)?.tree;
         Draft::new(&self.backend).files(tree, "", &mut files)?;
+        Ok(files)
+    }
+
+    /// The same as `files`, for many commits in a row. They share most of their folders, so
+    /// `known` keeps those already read.
+    pub fn files_among(&self, commit: Id, known: &mut Folders) -> Result<Files> {
+        let mut files = Files::new();
+        let draft = Draft::new(&self.backend);
+        let tree = self.commit_at(commit)?.tree;
+        draft.files_among(tree, "", known, &mut files)?;
         Ok(files)
     }
 
@@ -577,13 +654,44 @@ impl<B: Backend> Store<B> {
         let working = self.backend.working(branch)?;
         let edits: Vec<_> = working.iter().map(|(p, e)| (p.as_str(), e)).collect();
         let mut draft = Draft::new(&self.backend);
-        let tree = read_commit(&self.backend, from)?.tree;
+        let mut tree = read_commit(&self.backend, from)?.tree;
+        // Without an edit there is nothing to commit, even after a received document.
+        if !edits.is_empty() || !taken.is_empty() {
+            tree = draft.lasting(tree)?;
+        }
         let tree = (draft.edit(Some(tree), &edits)?).ok_or(Error::NothingToCommit)?;
         Ok(Candidate {
             branch: branch.to_owned(),
-            head: from,
+            head: Some(from),
             tree,
             taken: taken.to_vec(),
+            objects: draft.new,
+        })
+    }
+
+    /// Build a commit that holds exactly these files, for a branch or, without one, for a new
+    /// branch. `from` is the version they started from. Writes nothing.
+    pub fn arrival(&self, branch: Option<&str>, from: Id, files: &Files) -> Result<Candidate> {
+        for path in files.keys() {
+            check_path(path)?;
+        }
+        let head = branch.map(|b| head(&self.backend, b)).transpose()?;
+        let known = match head {
+            Some(head) => self.history(&[head])?.iter().any(|(id, _)| *id == from),
+            None => false,
+        };
+        self.commit_at(from)?;
+        let edits: Edits = (files.iter())
+            .map(|(path, data)| (path.clone(), Some(data.clone())))
+            .collect();
+        let edits: Vec<_> = edits.iter().map(|(p, e)| (p.as_str(), e)).collect();
+        let mut draft = Draft::new(&self.backend);
+        let tree = draft.edit(None, &edits)?.ok_or(Error::NothingToCommit)?;
+        Ok(Candidate {
+            branch: branch.unwrap_or_default().to_owned(),
+            head,
+            tree,
+            taken: if known { Vec::new() } else { vec![from] },
             objects: draft.new,
         })
     }
@@ -607,16 +715,50 @@ impl<B: Backend> Store<B> {
         committer: &Signature,
         message: &str,
     ) -> Result<Id> {
+        let before = candidate.head.ok_or(Error::NothingToCommit)?;
+        if self.commit_at(before)?.tree == candidate.tree && candidate.taken.is_empty() {
+            return Err(Error::NothingToCommit);
+        }
+        self.add("commit", candidate, author, committer, message)
+    }
+
+    /// Commit a received document. Only its branch changes, and `undo` takes all of it back.
+    pub fn import(
+        &mut self,
+        candidate: &Candidate,
+        branch: &str,
+        author: &Signature,
+        committer: &Signature,
+        message: &str,
+    ) -> Result<Id> {
+        if candidate.head.is_some() && !self.backend.working(&candidate.branch)?.is_empty() {
+            return Err(Error::Uncommitted(candidate.branch.clone()));
+        }
+        let mut candidate = candidate.clone();
+        if candidate.head.is_none() {
+            candidate.branch = branch.to_owned();
+            if self.branches()?.contains_key(branch) {
+                return Err(Error::Exists(branch.to_owned()));
+            }
+        }
+        self.add("import", &candidate, author, committer, message)
+    }
+
+    fn add(
+        &mut self,
+        kind: &str,
+        candidate: &Candidate,
+        author: &Signature,
+        committer: &Signature,
+        message: &str,
+    ) -> Result<Id> {
         author.check()?;
         committer.check()?;
         if message.contains('\0') {
             return Err(Error::InvalidName(message.to_owned()));
         }
         let before = candidate.head;
-        if self.commit_at(before)?.tree == candidate.tree && candidate.taken.is_empty() {
-            return Err(Error::NothingToCommit);
-        }
-        let mut parents = vec![before];
+        let mut parents = Vec::from_iter(before);
         for id in &candidate.taken {
             if !parents.contains(id) {
                 parents.push(*id);
@@ -637,11 +779,14 @@ impl<B: Backend> Store<B> {
             b.add_object(id, &packed)?;
             let step = Move {
                 name: head_name(&candidate.branch),
-                before: Some(before),
+                before,
                 after: Some(id),
             };
-            record(b, "commit", committer, &[step])?;
-            follow(b, &candidate.branch, before, id, true)?;
+            record(b, kind, committer, &[step])?;
+            // A received text replaces the one before. A commit leaves the page as it is.
+            if let Some(before) = before.filter(|_| kind == "commit") {
+                follow(b, &candidate.branch, before, id, true)?;
+            }
             Ok(id)
         })
     }
@@ -654,17 +799,22 @@ impl<B: Backend> Store<B> {
             if !b.working(branch)?.is_empty() {
                 return Err(Error::Uncommitted(branch.to_owned()));
             }
-            let old = read_commit(b, from)?;
-            if old.tree == read_commit(b, before)?.tree {
+            let mut draft = Draft::new(&*b);
+            let tree = draft.lasting(read_commit(b, from)?.tree)?;
+            if tree == draft.lasting(read_commit(b, before)?.tree)? {
                 return Err(Error::NothingToCommit);
             }
+            let objects = draft.new;
             let commit = Commit {
-                tree: old.tree,
+                tree,
                 parents: vec![before],
                 author: who.clone(),
                 committer: who.clone(),
                 message: format!("Restore {from}\n\nDocGit-Kind: restore\n"),
             };
+            for (id, object) in &objects {
+                b.add_object(*id, object)?;
+            }
             let (id, packed) = pack(Kind::Commit, &commit.write());
             b.add_object(id, &packed)?;
             let step = Move {

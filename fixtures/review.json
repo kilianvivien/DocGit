@@ -1,7 +1,7 @@
 {
   "before": ["Le délai est de trente jours.", "Le délai est de trente jours.", "Signatures"],
   "after": ["Le délai est de quinze jours.", "Le délai est de vingt jours.", "Signatures"],
-  "choices": [2, 255, 0],
+  "answers": [[0, 1], [1, null]],
   "removed": "trente",
   "inserted": "quinze"
 }

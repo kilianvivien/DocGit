@@ -45,9 +45,6 @@
       <symbol id="i-into" viewBox="0 0 18 18">
         <path d="M9 2v9M5.500 7.500L9 11l3.500-3.500M3 12v3h12v-3" />
       </symbol>
-      <symbol id="i-compare" viewBox="0 0 18 18">
-        <path d="M3 4h12M3 9h5M11 9h4M3 14h9" />
-      </symbol>
       <symbol id="i-plus" viewBox="0 0 18 18">
         <path d="M9 3v12M3 9h12" />
       </symbol>
@@ -80,29 +77,20 @@
           <h3 id="workingBranches"></h3>
           <div id="branchList"></div>
         </div>
-        <details id="texts">
-          <summary id="compareTexts"></summary>
-          <button id="paste" class="row" disabled>
-            <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
-              <use href="#i-compare" /></svg
-            ><span></span>
-          </button>
-          <button id="personal" class="row" hidden>
-            <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
-              <use href="#i-page" /></svg
-            ><span></span>
-          </button>
-          <h3 id="examples"></h3>
-          <div id="list"></div>
-        </details>
         <div class="pinned">
-          <button id="openProject" class="" disabled>
+          <button id="importDocument" hidden>
             <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
               <use href="#i-into" /></svg
             ><span></span>
           </button>
+          <button id="openProject" class="" disabled>
+            <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
+              <use href="#i-page" /></svg
+            ><span></span>
+          </button>
         </div>
         <input id="picker" type="file" accept=".docgit" hidden />
+        <input id="documentPicker" type="file" accept=".docx" hidden />
       </aside>
       <main>
         <nav id="projectViews" class="seg glass" hidden>
@@ -116,11 +104,6 @@
               <use href="#i-tracks" /></svg
             ><span></span>
           </button>
-        </nav>
-        <nav id="views" class="seg glass" hidden>
-          <button id="before"></button>
-          <button id="changes"></button>
-          <button id="after"></button>
         </nav>
         <div id="bar">
           <details id="branchMenu" class="drop" hidden>
@@ -174,7 +157,8 @@
           <div>
             <h1 id="welcome"></h1>
             <p id="welcomeText"></p>
-            <button id="startNew" class="prime" disabled></button>
+            <button id="startDocument" class="prime" disabled></button>
+            <button id="startNew" class="plain" disabled></button>
             <button id="startOpen" class="plain" disabled></button>
           </div>
         </div>
@@ -223,15 +207,6 @@
             </div>
           </div>
         </section>
-        <div id="comparison" class="scroll" hidden>
-          <p id="status" role="status"></p>
-          <button id="reviewMatches" class="plain" hidden></button>
-          <article class="paper"></article>
-          <section id="unmatched" hidden>
-            <h2 id="omissions"></h2>
-            <ol></ol>
-          </section>
-        </div>
       </main>
     </div>
     <dialog id="preferences" aria-labelledby="heading">
@@ -251,34 +226,46 @@
       <p id="storage"></p>
       <form method="dialog"><button id="done"></button></form>
     </dialog>
-    <dialog id="editor" aria-labelledby="pasteTitle">
-      <h2 id="pasteTitle"></h2>
-      <p id="privacy"></p>
+    <dialog id="incoming" aria-labelledby="incomingTitle">
+      <h2 id="incomingTitle"></h2>
+      <p><b id="incomingFile"></b> <span id="asItIs"></span></p>
       <form autocomplete="off">
+        <label
+          ><span id="startedLabel"></span
+          ><select id="started" aria-describedby="reason" required></select>
+        </label>
+        <p id="reason" aria-live="polite"></p>
         <div class="inputs">
           <label
-            ><span id="source"></span
-            ><textarea rows="10" spellcheck="false" autofocus></textarea>
+            ><span id="sourceLabel"></span><input id="source" required />
           </label>
-          <label
-            ><span id="returned"></span
-            ><textarea rows="10" spellcheck="false"></textarea>
+          <label id="ontoPart"
+            ><span id="ontoLabel"></span
+            ><select id="onto"></select>
+          </label>
+          <label id="newNamePart"
+            ><span id="newNameLabel"></span><input id="newName" required />
           </label>
         </div>
-        <p id="feedback" role="status"></p>
-        <button id="cancel" type="button"></button>
-        <button id="compare"></button>
-      </form>
-    </dialog>
-    <dialog id="reviewDialog" aria-labelledby="reviewTitle">
-      <h2 id="reviewTitle"></h2>
-      <p id="reviewHint"></p>
-      <form autocomplete="off">
-        <div id="decisions"></div>
-        <div class="actions">
-          <p role="status" id="reviewFeedback"></p>
-          <button type="button" id="discard"></button>
-          <button id="apply"></button>
+        <h3 id="incomingChanges" aria-live="polite"></h3>
+        <p id="marked"></p>
+        <p id="openHint"></p>
+        <div id="incomingList"></div>
+        <h3 id="contentTitle"></h3>
+        <ul id="content"></ul>
+        <div class="inputs">
+          <label
+            ><span id="messageLabel"></span><input id="message" required />
+          </label>
+          <label
+            ><span id="whoLabel"></span><input id="importer" required />
+          </label>
+        </div>
+        <p id="incomingFeedback" role="alert"></p>
+        <div class="do">
+          <span id="stays"></span>
+          <button type="button" id="incomingCancel" class="plain"></button>
+          <button id="incomingOk" class="prime"></button>
         </div>
       </form>
     </dialog>

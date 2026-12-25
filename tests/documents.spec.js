@@ -1,0 +1,283 @@
+import { test, expect } from "@playwright/test";
+import { readFileSync } from "node:fs";
+import { choose, useFrench } from "./window.js";
+
+const path = (name) =>
+  new URL(`../fixtures/documents/${name}`, import.meta.url).pathname;
+const original = path("fr-library-original.docx");
+const returned = path("fr-library-returned.docx");
+const steps = JSON.parse(
+  readFileSync(new URL("../fixtures/import.json", import.meta.url)),
+);
+const words = JSON.parse(
+  readFileSync(new URL("../fixtures/words.json", import.meta.url)),
+);
+const stored = { name: "a.docx", mimeType: "" };
+
+async function start(page, file = original) {
+  await page.goto("/");
+  await choose(page, page.locator("#startDocument"), file);
+  await page.getByLabel("Your name").fill("Chair");
+  await page.locator("#askOk").click();
+  await expect(page.locator("#ask")).toBeHidden();
+}
+const receive = (page, file) =>
+  choose(page, page.locator("#importDocument"), file);
+
+test("the browser imports documents like the desktop", async ({ page }) => {
+  const files = {};
+  for (const [{ file }] of steps)
+    if (file) files[file] = readFileSync(path(file)).toString("base64");
+  await page.goto("/style.css");
+  const answers = await page.evaluate(
+    async ({ steps, files }) => {
+      const worker = new Worker("/projects-worker.js", { type: "module" });
+      await new Promise((done) => (worker.onmessage = done));
+      const send = (message) =>
+        new Promise((done) => {
+          worker.onmessage = ({ data }) => done(data.reply);
+          worker.postMessage(message);
+        });
+      const answers = [];
+      let file;
+      for (const [request] of steps) {
+        const encoded = files[request.file];
+        const bytes =
+          encoded &&
+          Uint8Array.from(atob(encoded), (c) => c.charCodeAt(0)).buffer;
+        const known = { create: 1, inspect: 1 }[request.do];
+        const action = known ? request.do : "run";
+        const reply = await send({ action, file, request, bytes });
+        if (action === "create") {
+          file = reply.file;
+          delete reply.file;
+        }
+        answers.push(reply);
+      }
+      return answers;
+    },
+    { steps, files },
+  );
+  expect(answers).toEqual(steps.map((step) => step[1]));
+});
+
+test("a returned document is reviewed, committed on its branch and undone", async ({
+  page,
+}, info) => {
+  const requests = [];
+  page.on("request", (r) => requests.push([r.method(), r.url()]));
+  await start(page);
+  await expect(page.locator("#projectTitle")).toHaveText("fr-library-original");
+  const text = await page.locator("#writing").inputValue();
+  expect(text).toContain("trente jours");
+  expect(requests.every(([method]) => method === "GET")).toBe(true);
+  const before = requests.length;
+
+  await receive(page, returned);
+  const sheet = page.locator("#incoming");
+  await expect(sheet).toBeVisible();
+  await expect(page.locator("#reason")).toContainText("most passages");
+  await expect(page.locator("#started option")).toHaveCount(1);
+  const rows = page.locator("#incomingList > div");
+  await expect(rows).toHaveCount(8);
+  const row = (text) => rows.filter({ hasText: text });
+  await expect(row("durée de prêt").locator("del")).toHaveText("trente");
+  await expect(row("durée de prêt").locator("ins")).toHaveText("quinze");
+  // One edit was tracked and the other was not.
+  await expect(row("durée de prêt")).not.toContainText("Not marked");
+  await expect(row("dotation")).toContainText("Not marked");
+
+  // The doubtful passage can be linked to its original, or not, and changed again.
+  const question = page.getByLabel("Which passage was it?");
+  await expect(page.locator("#openHint")).toContainText("identify: 1");
+  await question.focus();
+  await question.selectOption({
+    label: "8 · Les cartes papier restent valables.",
+  });
+  await expect(rows).toHaveCount(7);
+  await expect(page.locator("#openHint")).toBeHidden();
+  await expect(question).toBeFocused();
+  await question.selectOption({ label: "Not answered" });
+  await expect(rows).toHaveCount(8);
+  await question.selectOption({ label: "A new passage" });
+  await expect(page.locator("#openHint")).toBeHidden();
+
+  const name = page.getByLabel("Branch name");
+  await page.getByLabel("Received from").fill("Médiathèque de Valdor");
+  await expect(name).toHaveValue("médiathèque-de-valdor");
+  await name.fill("main");
+  await page.locator("#incomingOk").click();
+  await expect(page.locator("#incomingFeedback")).toContainText("already used");
+  await name.fill("library");
+  await page.getByRole("button", { name: "Commit to library" }).click();
+  await expect(sheet).toBeHidden();
+
+  // The map shows it, against the version its author had.
+  await expect(page.locator("#lines")).toHaveText("mainlibrary");
+  await expect(page.locator("#stationTitle")).toHaveText("fr-library-returned");
+  await expect(page.locator("#facts")).toContainText("Médiathèque de Valdor");
+  await expect(page.locator("#changed del").nth(2)).toHaveText("trente");
+  const [file] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: /^Save a copy of/ }).click(),
+  ]);
+  expect(file.suggestedFilename()).toBe("fr-library-returned.docx");
+  await file.saveAs(info.outputPath("copy.docx"));
+  expect(readFileSync(info.outputPath("copy.docx"))).toEqual(
+    readFileSync(returned),
+  );
+  await page.locator("#write").click();
+  await expect(page.locator("#writing")).toHaveValue(text);
+  await expect(page.locator("#saved")).toHaveText("Saved, all committed");
+
+  await receive(page, returned);
+  await expect(page.locator("#notice")).toContainText(
+    "already in the history: fr-library-returned",
+  );
+  await expect(sheet).toBeHidden();
+
+  await page.locator("#more").click();
+  await page.getByRole("button", { name: "Undo import" }).click();
+  await expect(page.locator("#branchList button")).toHaveText(["main"]);
+  await expect(page.locator("#writing")).toHaveValue(text);
+  // Nothing went anywhere.
+  expect(requests.slice(before)).toEqual([]);
+});
+
+test("the version is asked for when nothing points to one", async ({
+  page,
+}) => {
+  await start(page);
+  await page.locator("#writing").fill("Something else");
+  await page.locator("#commit").click();
+  await page.getByLabel("What changed?").fill("Rewritten");
+  await page.locator("#askOk").click();
+  await expect(page.locator("#ask")).toBeHidden();
+  await receive(page, path("en-mixed.docx"));
+  await expect(page.locator("#reason")).toContainText("No version is close");
+  await expect(page.locator("#incomingOk")).toBeDisabled();
+  await expect(page.locator("#started")).toBeFocused();
+  // What is not read is said.
+  await expect(page.locator("#content")).toContainText("Footnotes");
+  await expect(page.locator("#content")).toContainText("Images");
+  const first = page.locator("#started option", { hasText: "First version" });
+  await page
+    .locator("#started")
+    .selectOption(await first.getAttribute("value"));
+  await expect(page.locator("#reason")).toContainText("You chose");
+  await expect(page.locator("#incomingOk")).toBeEnabled();
+  await expect(page.locator("#incomingList ins").first()).toBeVisible();
+  // Leaving writes nothing.
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#incoming")).toBeHidden();
+  await expect(page.locator("#importDocument")).toBeFocused();
+  await expect(page.locator("#branchList button")).toHaveText(["main"]);
+  await expect(page.locator("#undo")).toHaveText("Undo commit");
+});
+
+test("a second document goes to the same source, in French", async ({
+  page,
+}) => {
+  await start(page, path("en-ferry-original.docx"));
+  await useFrench(page);
+  await receive(page, path("en-ferry-returned.docx"));
+  await page.getByLabel("Reçu de").fill("Operator");
+  await expect(page.locator("#marked")).toContainText("pas de modifications");
+  await page.getByRole("button", { name: "Valider sur operator" }).click();
+  await expect(page.locator("#incoming")).toBeHidden();
+  await receive(page, path("en-ferry-writer.docx"));
+  await expect(page.locator("#reason")).toContainText("exactement");
+  await expect(page.locator("#incomingChanges")).toHaveText(
+    "Aucun changement dans le texte.",
+  );
+  await page.locator("#onto").selectOption("operator");
+  await expect(page.getByLabel("Reçu de")).toHaveValue("Operator");
+  await expect(page.locator("#newName")).toBeHidden();
+  await page.getByRole("button", { name: "Valider sur operator" }).click();
+  await expect(page.locator("#incoming")).toBeHidden();
+  await expect(page.locator("#lines")).toHaveText("mainoperator");
+  await expect(page.locator("#stations button")).toHaveCount(4);
+  await expect(page.locator("#changed")).toHaveText(
+    "Aucun changement dans le texte.",
+  );
+});
+
+test("a dropped file is received, and a wrong one is refused", async ({
+  page,
+}) => {
+  const drop = (name, bytes) =>
+    page.evaluate(
+      ({ name, bytes }) => {
+        const dataTransfer = new DataTransfer();
+        dataTransfer.items.add(new File([new Uint8Array(bytes)], name));
+        const options = { dataTransfer, bubbles: true, cancelable: true };
+        document.body.dispatchEvent(new DragEvent("drop", options));
+      },
+      { name, bytes: [...bytes] },
+    );
+  await page.goto("/");
+  await expect(page.locator("#startDocument")).toBeEnabled();
+  await drop("notes.docx", Buffer.from("Hello"));
+  await expect(page.locator("#projectsNote")).toContainText("not a Word");
+  await drop("draft.docx", readFileSync(original));
+  await expect(page.locator("#askPreview")).toContainText("trente jours");
+  await page.getByLabel("Your name").fill("Chair");
+  await page.locator("#askOk").click();
+  await expect(page.locator("#ask")).toBeHidden();
+  for (const [bytes, message] of [
+    [Buffer.from("Hello"), "not a Word document"],
+    [Buffer.from([0xd0, 0xcf, 0x11, 0xe0]), "password"],
+    [readFileSync(returned).subarray(0, 500), "damaged"],
+    [Buffer.alloc(20 * 2 ** 20 + 1), "20 MB"],
+  ]) {
+    await receive(page, { ...stored, buffer: bytes });
+    await expect(page.locator("#notice")).toContainText(message);
+    await expect(page.locator("#incoming")).toBeHidden();
+  }
+  await drop("back.docx", readFileSync(returned));
+  await expect(page.locator("#incoming")).toBeVisible();
+});
+
+test("the browser shows the exact bilingual word groups, spaces included", async ({
+  page,
+}) => {
+  const lines = (skip) =>
+    words
+      .map(({ runs }) =>
+        runs
+          .filter(([kind]) => kind !== skip)
+          .map(([, value]) => value)
+          .join(""),
+      )
+      .join("\n");
+  await page.goto("/");
+  await page.locator("#newProject").click();
+  await page.getByLabel("Title").fill("Words");
+  await page.getByLabel("Your name").fill("Chair");
+  await page.getByLabel("Text", { exact: true }).fill(lines("ins"));
+  await page.locator("#askOk").click();
+  await expect(page.locator("#ask")).toBeHidden();
+  await page.locator("#writing").fill(lines("del"));
+  await page.locator("#commit").click();
+  const changed = words.filter(({ runs }) =>
+    runs.some(([kind]) => kind !== "same"),
+  );
+  const rows = page.locator("#askPreview p");
+  await expect(rows).toHaveCount(changed.length);
+  for (const [i, example] of changed.entries()) {
+    const runs = await rows
+      .nth(i)
+      .evaluate((p) =>
+        Array.from(p.children, (part) => [
+          part.localName === "span" ? "same" : part.localName,
+          part.textContent,
+        ]),
+      );
+    expect.soft(runs, example.case).toEqual(example.runs);
+  }
+  // A change of space would be invisible without its name.
+  const space = page.locator("#askPreview ins[aria-label]").first();
+  expect(
+    await space.evaluate((e) => getComputedStyle(e, "::before").content),
+  ).toContain("space");
+});

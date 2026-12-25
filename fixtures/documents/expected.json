@@ -7,5 +7,18 @@
     "fr-library": [["trente", "quinze"], ["1 145 000", "1 150 000"]],
     "en-gardens": [["two", "three"], ["25", "20"]],
     "fr-market": [["treize", "quatorze"], ["3,50", "4,20"]]
+  },
+  "mixed": {
+    "accepted": [
+      "Ferry schedule", "Boats leave at noon.", "Tickets are sold on board.",
+      "Dogs travel free of charge.", "First line", "second line", "Pier\tNorth",
+      "Adult", "12", "Child", "6", "See the note", "Numbered", "Not on the page", "1 May", "", ""
+    ],
+    "rejected": [
+      "Ferry schedule", "Boats leave at noon.", "Dogs travel ", "free of charge.",
+      "The bar is closed.", "First line", "second line", "Pier\tNorth",
+      "Adult", "12", "See the note", "Numbered", "Not on the page", "1 May", "", ""
+    ],
+    "found": ["fields", "hidden", "images", "notes", "numbering", "tables"]
   }
 }

@@ -110,14 +110,21 @@ function close() {
   core = new WebAssembly.Instance(module, imports).exports as Core;
 }
 
-function call(request: object): Answer {
+/** A file goes after its request, and comes after its answer, behind a zero byte. */
+function call(request: object, file?: ArrayBuffer): Answer {
   const input = encode.encode(JSON.stringify(request));
+  const length = input.length + (file ? 1 + file.byteLength : 0);
   // The address must be known before the memory is looked at, because it can grow.
-  const into = core.project_input(input.length);
+  const into = core.project_input(length);
   memory(into, input.length).set(input);
+  if (file)
+    memory(into + input.length + 1, file.byteLength).set(new Uint8Array(file));
   const out = core.project_run();
-  const text = memory(out, core.project_answer()).slice();
-  return JSON.parse(decode.decode(text));
+  const answer = memory(out, core.project_answer()).slice();
+  const end = answer.indexOf(0);
+  if (end < 0) return JSON.parse(decode.decode(answer));
+  const bytes = answer.slice(end + 1);
+  return { ...JSON.parse(decode.decode(answer.subarray(0, end))), bytes };
 }
 
 function connect(file: string, mode: "c" | "w") {
@@ -178,11 +185,14 @@ const actions: Record<string, (message: any) => Answer | Promise<Answer>> = {
     }
     return { projects };
   },
-  async create({ request }) {
+  inspect({ request, bytes }) {
+    return call({ ...request, do: "inspect" }, bytes);
+  },
+  async create({ request, bytes }) {
     const file = await newFile();
     try {
       connect(file, "c");
-      const state = call({ ...request, do: "create" });
+      const state = call({ ...request, do: "create" }, bytes);
       if (state.error) discard(file);
       return { ...state, file };
     } catch (error) {
@@ -223,9 +233,9 @@ const actions: Record<string, (message: any) => Answer | Promise<Answer>> = {
     // Between two requests no transaction is open, so the file is complete.
     return { bytes: pool.exportFile(file) };
   },
-  run({ file, request }) {
+  run({ file, request, bytes }) {
     const found = use(file);
-    return found.error ? found : call(request);
+    return found.error ? found : call(request, bytes);
   },
 };
 

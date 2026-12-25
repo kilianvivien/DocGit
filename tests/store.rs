@@ -133,6 +133,7 @@ fn act<B: Backend>(s: &mut Store<B>, dice: &mut Random, step: i64) -> Result<()>
             let id = s.commit(&next, &who("Council", step), &me, "Session\n\nTexte.\n")?;
             assert_eq!(s.commit_at(id)?.tree, next.tree(), "I4");
             assert_eq!(s.files(id)?, preview, "I4");
+            assert_eq!(s.files_among(id, &mut Default::default())?, preview);
             assert_eq!(s.current(&branch)?, preview, "the text does not move");
             assert!(s.working(&branch)?.is_empty());
         }

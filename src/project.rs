@@ -1,20 +1,86 @@
 //! What the screens can ask of a project. Requests and answers are JSON, the same everywhere.
 use crate::{
-    compare, map,
+    compare,
+    formats::{self, docx, docx::Word},
+    map,
     plain::{Ids, Text},
-    store::{Backend, Candidate, Error, Id, Operation, Result, Signature, Store},
+    received::{self, Answers, Share},
+    store::{Backend, Candidate, Commit, Error, Files, Folders, Id, ONCE, Operation, Result},
+    store::{Signature, Store},
 };
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use similar::{Algorithm, DiffOp, capture_diff_slices};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// 2 MB of text is far above the largest document in the PRD.
 const LIMIT: usize = 2 << 20;
 
+/// Marks the commits that brought a document.
+const IMPORT: &str = "DocGit-Kind: import";
+
 pub struct Project<B> {
     store: Store<B>,
     /// The preview on screen. Only this can be committed.
     candidate: Option<Candidate>,
+    /// The document under review. Nothing of it is written before its commit.
+    received: Option<Received>,
+}
+
+struct Received {
+    name: String,
+    file: Vec<u8>,
+    word: Word,
+    /// Exactly what the review shows.
+    candidate: Option<Candidate>,
+}
+
+/// The document, and the files its commit keeps beside the text.
+fn received(request: &Value, file: &[u8]) -> Result<Received> {
+    let name = text(request, "file")?;
+    if name.is_empty() || name.len() > 400 || name.contains(char::is_control) {
+        return Err(Error::InvalidName(name.to_owned()));
+    }
+    let word = docx::read(file).map_err(Error::Document)?;
+    let long = |lines: &[String]| lines.iter().map(|l| l.len() + 1).sum::<usize>() > LIMIT;
+    if long(&word.lines) || word.rejected.as_deref().is_some_and(long) {
+        return Err(Error::TooLarge);
+    }
+    Ok(Received {
+        name: name.to_owned(),
+        file: file.to_vec(),
+        word,
+        candidate: None,
+    })
+}
+
+fn hash(file: &[u8]) -> String {
+    let hash = Sha256::digest(file);
+    hash.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+impl Received {
+    /// The original, byte for byte, and what is known about it.
+    fn keep(&self, files: &mut Files, mut record: Value) {
+        record["file"] = json!(self.name);
+        record["sha256"] = json!(hash(&self.file));
+        record["found"] = json!(self.word.found);
+        record["tracked"] = json!(self.word.rejected.is_some());
+        record["reader"] = json!(1);
+        files.insert(format!("{ONCE}/original.docx"), self.file.clone());
+        files.insert(
+            format!("{ONCE}/record.json"),
+            format!("{record}\n").into_bytes(),
+        );
+    }
+}
+
+/// What is under review, without a project. The first document starts one.
+pub fn inspect(request: &Value, file: &[u8]) -> Value {
+    match received(request, file) {
+        Ok(new) => received::describe(&new.word),
+        Err(error) => json!({"error": code(&error)}),
+    }
 }
 
 /// A short name for each error, translated by the interface.
@@ -33,12 +99,24 @@ pub fn code(error: &Error) -> &'static str {
         Error::NotAProject => "project",
         Error::Unsupported => "unsupported",
         Error::TooLarge => "limit",
+        Error::Document(formats::Error::NotADocument) => "document",
+        Error::Document(formats::Error::Protected) => "protected",
+        Error::Document(formats::Error::Unreadable) => "broken",
+        Error::Document(formats::Error::TooLarge) => "file",
         Error::Storage(_) => "storage",
     }
 }
 
 fn text<'a>(request: &'a Value, key: &str) -> Result<&'a str> {
     (request[key].as_str()).ok_or_else(|| Error::InvalidName(key.to_owned()))
+}
+
+fn title(request: &Value) -> Result<&str> {
+    let title = text(request, "title")?.trim();
+    match title.is_empty() || title.len() > 400 || title.contains(char::is_control) {
+        true => Err(Error::InvalidName(title.to_owned())),
+        false => Ok(title),
+    }
 }
 
 fn commit(id: &Value) -> Result<Id> {
@@ -75,24 +153,33 @@ fn who(request: &Value) -> Result<Signature> {
 
 impl<B: Backend> Project<B> {
     pub fn create(backend: B, request: &Value) -> Result<Self> {
-        let title = text(request, "title")?.trim();
-        if title.is_empty() || title.len() > 400 || title.contains(char::is_control) {
-            return Err(Error::InvalidName(title.to_owned()));
-        }
+        let title = title(request)?;
         let mut ids = Ids::new(text(request, "seed")?)?;
         let first = Text::new(title, body(request)?, &mut ids);
-        let message = text(request, "message")?;
-        let store = Store::create(backend, &first.files(), &who(request)?, message)?;
-        Ok(Self {
-            store,
-            candidate: None,
-        })
+        Self::start(backend, &first.files(), request, text(request, "message")?)
+    }
+
+    /// Start a project with a document, which is kept in the first commit.
+    pub fn from_document(backend: B, request: &Value, file: &[u8]) -> Result<Self> {
+        let new = received(request, file)?;
+        let mut ids = Ids::new(text(request, "seed")?)?;
+        let first = Text::new(title(request)?, &new.word.lines.join("\n"), &mut ids);
+        let mut files = first.files();
+        new.keep(&mut files, json!({}));
+        let message = format!("{}\n\n{IMPORT}\n", text(request, "message")?.trim());
+        Self::start(backend, &files, request, &message)
+    }
+
+    fn start(backend: B, files: &Files, request: &Value, message: &str) -> Result<Self> {
+        let store = Store::create(backend, files, &who(request)?, message)?;
+        Self::open(store.into_backend())
     }
 
     pub fn open(backend: B) -> Result<Self> {
         Ok(Self {
             store: Store::open(backend)?,
             candidate: None,
+            received: None,
         })
     }
 
@@ -106,11 +193,23 @@ impl<B: Backend> Project<B> {
 
     /// Answer one request. A refused request changes nothing.
     pub fn run(&mut self, request: &Value) -> Value {
-        self.answer(request)
+        self.run_with(request, &[])
+    }
+
+    /// Some requests come with a file.
+    pub fn run_with(&mut self, request: &Value, file: &[u8]) -> Value {
+        self.answer(request, file)
             .unwrap_or_else(|error| json!({"error": code(&error)}))
     }
 
-    fn answer(&mut self, request: &Value) -> Result<Value> {
+    /// The document that a commit brought, exactly as it was received.
+    pub fn original(&self, request: &Value) -> Result<Vec<u8>> {
+        let path = format!("{ONCE}/original.docx");
+        (self.store.file(commit(&request["commit"])?, &path)?)
+            .ok_or_else(|| Error::Unknown("original".into()))
+    }
+
+    fn answer(&mut self, request: &Value, file: &[u8]) -> Result<Value> {
         // A preview is valid for one step only.
         let candidate = self.candidate.take();
         let mut branch = request["branch"].as_str().unwrap_or("main").to_owned();
@@ -187,6 +286,44 @@ impl<B: Backend> Project<B> {
                 let to = self.side(&request["to"])?.ok_or(Error::Unsupported)?;
                 return Ok(json!({"changes": differences(from.as_ref(), &to)}));
             }
+            "receive" => {
+                self.received = None;
+                let new = received(request, file)?;
+                let mut answer = received::describe(&new.word);
+                if let Some(id) = self.known(&hash(file))? {
+                    return Ok(json!({"already": id.to_string()}));
+                }
+                let (from, reason) = self.origin(&branch, &new.word)?;
+                answer["from"] = json!(from.map(|id| id.to_string()));
+                answer["reason"] = json!(reason);
+                answer["sources"] = json!(self.sources()?);
+                self.received = Some(new);
+                return Ok(answer);
+            }
+            "review" => return self.review(request),
+            "forget" => {
+                self.received = None;
+                return Ok(json!({}));
+            }
+            "import" => {
+                let missing = || Error::Moved(branch.clone());
+                let new = self.received.as_ref().ok_or_else(missing)?;
+                let next = new.candidate.as_ref().ok_or_else(missing)?;
+                let who = who(request)?;
+                let mut author = who.clone();
+                author.name = text(request, "source")?.trim().to_owned();
+                let message = text(request, "message")?.trim();
+                if message.is_empty() {
+                    return Err(Error::InvalidName("message".into()));
+                }
+                let message = format!("{message}\n\n{IMPORT}\n");
+                let name = text(request, "onto")?;
+                let id = (self.store).import(next, name, &author, &who, &message)?;
+                self.received = None;
+                let mut state = self.state(&branch)?;
+                state["imported"] = json!(id.to_string());
+                return Ok(state);
+            }
             "verify" => return Ok(json!({"damaged": self.store.verify()?.len()})),
             other => return Err(Error::Unknown(other.to_owned())),
         }
@@ -196,6 +333,137 @@ impl<B: Backend> Project<B> {
     fn head(&self, branch: &str) -> Result<Id> {
         (self.store.branches()?.get(branch).copied())
             .ok_or_else(|| Error::Unknown(branch.to_owned()))
+    }
+
+    /// The record of the document that a commit brought.
+    fn record(&self, id: Id, commit: &Commit) -> Result<Option<Value>> {
+        if !commit.message.trim_end().ends_with(IMPORT) {
+            return Ok(None);
+        }
+        let record = self.store.file(id, &format!("{ONCE}/record.json"))?;
+        Ok(record.and_then(|bytes| serde_json::from_slice(&bytes).ok()))
+    }
+
+    /// Every commit that a branch or a tag leads to, the latest first.
+    fn all(&self) -> Result<Vec<(Id, Commit)>> {
+        let (heads, tags) = (self.store.branches()?, self.store.tags()?);
+        let roots: Vec<_> = heads.values().chain(tags.values()).copied().collect();
+        self.store.history(&roots)
+    }
+
+    /// The commit that already brought this very file.
+    fn known(&self, hash: &str) -> Result<Option<Id>> {
+        for (id, commit) in self.all()? {
+            let record = self.record(id, &commit)?;
+            if record.is_some_and(|r| r["sha256"] == *hash) {
+                return Ok(Some(id));
+            }
+        }
+        Ok(None)
+    }
+
+    /// Branches that already received a document, with the name of its author.
+    fn sources(&self) -> Result<Vec<Value>> {
+        let mut found = Vec::new();
+        for (name, head) in self.store.branches()? {
+            let mut next = Some(head);
+            while let Some(id) = next {
+                let commit = self.store.commit_at(id)?;
+                next = commit.parents.first().copied();
+                // The first commit starts the project. It is not a returned document.
+                if next.is_some() && self.record(id, &commit)?.is_some() {
+                    found.push(json!({"branch": name, "source": commit.author.name}));
+                    break;
+                }
+            }
+        }
+        Ok(found)
+    }
+
+    /// The version a document started from, when the evidence points to one only.
+    fn origin(&self, branch: &str, word: &Word) -> Result<(Option<Id>, &'static str)> {
+        let sent: Vec<_> = (word.rejected.as_ref().unwrap_or(&word.lines).iter())
+            .map(String::as_str)
+            .collect();
+        // Among commits with the same text, the branch on screen comes first.
+        let mut order = self.store.history(&[self.head(branch)?])?;
+        let near: BTreeSet<_> = order.iter().map(|c| c.0).collect();
+        order.extend(self.all()?.into_iter().filter(|c| !near.contains(&c.0)));
+        let mut seen = BTreeSet::new();
+        let mut folders = Folders::new();
+        let mut best: Option<(Share, Id, String)> = None;
+        let mut tie = false;
+        for (id, commit) in order {
+            if !seen.insert(commit.tree) {
+                continue;
+            }
+            // A damaged version cannot be compared. The others still can.
+            let files = self.store.files_among(id, &mut folders);
+            let text = match files.and_then(|files| Text::read(&files)) {
+                Ok(text) => text,
+                Err(Error::Storage(error)) => return Err(Error::Storage(error)),
+                Err(_) => continue,
+            };
+            let lines: Vec<_> = text.blocks.iter().map(|b| b.1.as_str()).collect();
+            if lines == sent {
+                return Ok((Some(id), "same"));
+            }
+            let share = Share::new(&lines, &sent);
+            let whole = text.text();
+            match &best {
+                Some((most, ..)) if share < *most => {}
+                Some((most, _, other)) if share == *most => tie |= *other != whole,
+                _ => (best, tie) = (Some((share, id, whole)), false),
+            }
+        }
+        Ok(match best {
+            Some((share, ..)) if !share.enough() => (None, "far"),
+            Some(_) if tie => (None, "tie"),
+            Some((_, id, _)) => (Some(id), "close"),
+            None => (None, "far"),
+        })
+    }
+
+    /// Compare the received document with the version it started from, and prepare its commit.
+    fn review(&mut self, request: &Value) -> Result<Value> {
+        let from = commit(&request["from"])?;
+        let onto = request["onto"].as_str();
+        let mut answers = Answers::new();
+        for answer in request["answers"].as_array().into_iter().flatten() {
+            let number = |v: &Value| v.as_u64().and_then(|n| usize::try_from(n).ok());
+            let line = number(&answer[0]).ok_or_else(|| Error::Unknown("line".into()))?;
+            answers.insert(line, number(&answer[1]));
+        }
+        let mut ids = Ids::new(text(request, "seed")?)?;
+        let start = Text::read(&self.store.files(from)?)?;
+        let last = onto.map(|b| Text::read(&self.store.files(self.head(b)?)?));
+        let last = last.transpose()?;
+        let mut new = (self.received.take()).ok_or_else(|| Error::Unknown("file".into()))?;
+        new.candidate = None;
+        let found = received::review(&new.word, &start, last.as_ref(), &answers, &mut ids)
+            .ok_or_else(|| Error::Unknown("line".into()));
+        let ready = found.and_then(|found| {
+            let answered: Vec<_> = answers.iter().map(|(i, j)| json!([i, j])).collect();
+            let mut files = found.text.files();
+            new.keep(
+                &mut files,
+                json!({
+                    "from": from.to_string(),
+                    "reason": request["reason"].as_str().unwrap_or("chosen"),
+                    "answers": answered,
+                    "unanswered": found.open,
+                    "unmarked": found.unmarked,
+                }),
+            );
+            let next = self.store.arrival(onto, from, &files)?;
+            Ok((found, next))
+        });
+        let ready = ready.map(|(found, next)| {
+            new.candidate = Some(next);
+            json!({"changes": found.changes, "left": found.left, "open": found.open})
+        });
+        self.received = Some(new);
+        ready
     }
 
     /// The last action that has not been undone yet.
@@ -295,7 +563,9 @@ impl<B: Backend> Project<B> {
         }
         let stations: Vec<_> = (map.stations.iter())
             .map(|s| {
-                json!({
+                // A damaged record hides the name of the file, not the history.
+                let record = self.record(s.id, &s.commit).ok().flatten();
+                let mut station = json!({
                     "id": s.id.to_string(),
                     "line": s.line,
                     "message": s.commit.message.trim_end(),
@@ -304,7 +574,12 @@ impl<B: Backend> Project<B> {
                     "time": s.commit.committer.time,
                     "tags": tags.get(&s.id).cloned().unwrap_or_default(),
                     "parents": s.commit.parents.iter().map(Id::to_string).collect::<Vec<_>>(),
-                })
+                });
+                if let Some(record) = record {
+                    station["file"] = record["file"].clone();
+                    station["from"] = record["from"].clone();
+                }
+                station
             })
             .collect();
         let links: Vec<_> = (map.links.iter())
@@ -326,7 +601,19 @@ impl<B: Backend> Project<B> {
 }
 
 /// Each changed line, as words kept, removed and added.
+pub(crate) struct Change {
+    pub id: String,
+    pub moved: bool,
+    pub runs: Vec<(&'static str, String)>,
+}
+
 fn differences(old: Option<&Text>, new: &Text) -> Vec<Value> {
+    (changes(old, new).into_iter())
+        .map(|c| json!({"moved": c.moved, "runs": c.runs}))
+        .collect()
+}
+
+pub(crate) fn changes(old: Option<&Text>, new: &Text) -> Vec<Change> {
     let old = old.map_or(&[][..], |old| &old.blocks);
     let (from, to): (Vec<_>, Vec<_>) = (
         old.iter().map(|b| &b.0).collect(),
@@ -345,17 +632,22 @@ fn differences(old: Option<&Text>, new: &Text) -> Vec<Value> {
         let moved = was.is_some() && !placed.contains(id);
         let runs = match was {
             Some(was) if was == line => match moved {
-                true => json!([["same", line]]),
+                true => vec![("same", line.clone())],
                 false => continue,
             },
-            Some(was) => json!(compare(was, line)),
-            None => json!([["ins", line]]),
+            Some(was) => compare(was, line),
+            None => vec![("ins", line.clone())],
         };
-        changes.push(json!({"moved": moved, "runs": runs}));
+        let id = id.clone();
+        changes.push(Change { id, moved, runs });
     }
     for (id, line) in old {
         if before.contains_key(id) {
-            changes.push(json!({"moved": false, "runs": [["del", line]]}));
+            changes.push(Change {
+                id: id.clone(),
+                moved: false,
+                runs: vec![("del", line.clone())],
+            });
         }
     }
     changes

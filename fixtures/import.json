@@ -1,0 +1,42 @@
+[
+  [
+    {"do":"create","file":"fr-library-original.docx","message":"Première version","offset":60,"seed":"0000000000000000000000000000000000000000000000000000000000000001","time":1790000060,"title":"Bibliothèques","who":"Présidente"},
+    {"branch":"main","branches":["main"],"history":[{"id":"5ad65757bdc55a656089e1ccc93914264b8ea19fd0f859472ac7caf31b6b67b3","message":"Première version\n\nDocGit-Kind: import","time":1790000060,"who":"Présidente"}],"readonly":false,"text":"Convention des bibliothèques de Valdor\nArticle 1 · Prêts\nLa durée de prêt est fixée à trente jours.\nArticle 2 · Budget\nLa dotation annuelle est plafonnée à 1 145 000 euros.\nArticle 3 · Accueil\nChaque site organise une permanence le samedi.\nLes cartes papier restent valables.\n","title":"Bibliothèques","uncommitted":false,"undo":null}
+  ],
+  [
+    {"do":"inspect","file":"en-mixed.docx"},
+    {"found":["fields","hidden","images","notes","numbering","tables"],"text":"Ferry schedule\nBoats leave at noon.\nTickets are sold on board.\nDogs travel free of charge.\nFirst line\nsecond line\nPier\tNorth\nAdult\n12\nChild\n6\nSee the note\nNumbered\nNot on the page\n1 May\n\n","tracked":true}
+  ],
+  [
+    {"branch":"main","do":"receive","file":"fr-library-returned.docx"},
+    {"found":[],"from":"5ad65757bdc55a656089e1ccc93914264b8ea19fd0f859472ac7caf31b6b67b3","reason":"close","sources":[],"text":"Convention des bibliothèques de Valdor\nArticle 1 · Accueil\nChaque site organise une permanence le samedi.\nArticle 2 · Prêts\nLa durée de prêt est fixée à quinze jours.\nArticle 3 · Budget\nLa dotation annuelle est plafonnée à 1 150 000 euros.\nLes ateliers sont gratuits.\n","tracked":true}
+  ],
+  [
+    {"answers":[],"do":"review","from":"5ad65757bdc55a656089e1ccc93914264b8ea19fd0f859472ac7caf31b6b67b3","offset":60,"onto":null,"seed":"0000000000000000000000000000000000000000000000000000000000000002","time":1790000120,"who":"Présidente"},
+    {"changes":[{"line":1,"moved":true,"runs":[["same","Article "],["del","3"],["ins","1"],["same"," · Accueil"]],"unmarked":true},{"line":2,"moved":true,"runs":[["same","Chaque site organise une permanence le samedi."]],"unmarked":true},{"line":3,"moved":false,"runs":[["same","Article "],["del","1"],["ins","2"],["same"," · Prêts"]],"unmarked":true},{"line":4,"moved":false,"runs":[["same","La durée de prêt est fixée à "],["del","trente"],["ins","quinze"],["same"," jours."]]},{"line":5,"moved":false,"runs":[["same","Article "],["del","2"],["ins","3"],["same"," · Budget"]],"unmarked":true},{"line":6,"moved":false,"runs":[["same","La dotation annuelle est plafonnée à "],["del","1 145 000"],["ins","1 150 000"],["same"," euros."]],"unmarked":true},{"ask":true,"line":7,"moved":false,"runs":[["ins","Les ateliers sont gratuits."]],"unmarked":true},{"moved":false,"runs":[["del","Les cartes papier restent valables."]],"unmarked":true}],"left":[{"line":7,"text":"Les cartes papier restent valables."}],"open":1}
+  ],
+  [
+    {"answers":[[7,null]],"do":"review","from":"5ad65757bdc55a656089e1ccc93914264b8ea19fd0f859472ac7caf31b6b67b3","offset":60,"onto":null,"reason":"close","seed":"0000000000000000000000000000000000000000000000000000000000000003","time":1790000180,"who":"Présidente"},
+    {"changes":[{"line":1,"moved":true,"runs":[["same","Article "],["del","3"],["ins","1"],["same"," · Accueil"]],"unmarked":true},{"line":2,"moved":true,"runs":[["same","Chaque site organise une permanence le samedi."]],"unmarked":true},{"line":3,"moved":false,"runs":[["same","Article "],["del","1"],["ins","2"],["same"," · Prêts"]],"unmarked":true},{"line":4,"moved":false,"runs":[["same","La durée de prêt est fixée à "],["del","trente"],["ins","quinze"],["same"," jours."]]},{"line":5,"moved":false,"runs":[["same","Article "],["del","2"],["ins","3"],["same"," · Budget"]],"unmarked":true},{"line":6,"moved":false,"runs":[["same","La dotation annuelle est plafonnée à "],["del","1 145 000"],["ins","1 150 000"],["same"," euros."]],"unmarked":true},{"answer":-1,"line":7,"moved":false,"new":true,"runs":[["ins","Les ateliers sont gratuits."]],"unmarked":true},{"moved":false,"runs":[["del","Les cartes papier restent valables."]],"unmarked":true}],"left":[{"line":7,"text":"Les cartes papier restent valables."}],"open":0}
+  ],
+  [
+    {"branch":"main","do":"import","message":"Retour de la médiathèque","offset":60,"onto":"médiathèque","seed":"0000000000000000000000000000000000000000000000000000000000000004","source":"Médiathèque","time":1790000240,"who":"Présidente"},
+    {"branch":"main","branches":["main","médiathèque"],"history":[{"id":"5ad65757bdc55a656089e1ccc93914264b8ea19fd0f859472ac7caf31b6b67b3","message":"Première version\n\nDocGit-Kind: import","time":1790000060,"who":"Présidente"}],"imported":"7e89cfc1960465a39eaaffc61a53669247ca111cf1d0383f0db7d37779158bc2","readonly":false,"text":"Convention des bibliothèques de Valdor\nArticle 1 · Prêts\nLa durée de prêt est fixée à trente jours.\nArticle 2 · Budget\nLa dotation annuelle est plafonnée à 1 145 000 euros.\nArticle 3 · Accueil\nChaque site organise une permanence le samedi.\nLes cartes papier restent valables.\n","title":"Bibliothèques","uncommitted":false,"undo":{"kind":"import","name":"médiathèque"}}
+  ],
+  [
+    {"branch":"main","do":"receive","file":"fr-library-returned.docx"},
+    {"already":"7e89cfc1960465a39eaaffc61a53669247ca111cf1d0383f0db7d37779158bc2"}
+  ],
+  [
+    {"do":"map"},
+    {"lines":[{"head":0,"live":true,"name":"main","uncommitted":false},{"head":1,"live":true,"name":"médiathèque","uncommitted":false}],"links":[{"from":0,"start":true,"to":1,"track":0}],"stations":[{"author":"Présidente","file":"fr-library-original.docx","from":null,"id":"5ad65757bdc55a656089e1ccc93914264b8ea19fd0f859472ac7caf31b6b67b3","line":0,"message":"Première version\n\nDocGit-Kind: import","parents":[],"tags":[],"time":1790000060,"who":"Présidente"},{"author":"Médiathèque","file":"fr-library-returned.docx","from":"5ad65757bdc55a656089e1ccc93914264b8ea19fd0f859472ac7caf31b6b67b3","id":"7e89cfc1960465a39eaaffc61a53669247ca111cf1d0383f0db7d37779158bc2","line":1,"message":"Retour de la médiathèque\n\nDocGit-Kind: import","parents":["5ad65757bdc55a656089e1ccc93914264b8ea19fd0f859472ac7caf31b6b67b3"],"tags":[],"time":1790000240,"who":"Présidente"}]}
+  ],
+  [
+    {"branch":"main","do":"undo","offset":60,"seed":"0000000000000000000000000000000000000000000000000000000000000005","time":1790000300,"who":"Présidente"},
+    {"branch":"main","branches":["main"],"history":[{"id":"5ad65757bdc55a656089e1ccc93914264b8ea19fd0f859472ac7caf31b6b67b3","message":"Première version\n\nDocGit-Kind: import","time":1790000060,"who":"Présidente"}],"readonly":false,"text":"Convention des bibliothèques de Valdor\nArticle 1 · Prêts\nLa durée de prêt est fixée à trente jours.\nArticle 2 · Budget\nLa dotation annuelle est plafonnée à 1 145 000 euros.\nArticle 3 · Accueil\nChaque site organise une permanence le samedi.\nLes cartes papier restent valables.\n","title":"Bibliothèques","uncommitted":false,"undo":null}
+  ],
+  [
+    {"branch":"main","do":"receive","file":"expected.json"},
+    {"error":"document"}
+  ]
+]

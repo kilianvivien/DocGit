@@ -11,7 +11,7 @@ const en = {
   openProject: "Open project",
   busy: "Projects are open in another DocGit tab. Close it to use them here.",
   unavailable:
-    "This browser cannot store projects here. Private windows often prevent it. Comparisons still work.",
+    "This browser cannot store projects here. Private windows often prevent it. Reload the page to try again.",
   loading: "Loading projects…",
   unreadable: "Unreadable project",
   branch: "Branch",
@@ -19,7 +19,70 @@ const en = {
   welcome: "Keep every version of your text",
   welcomeText:
     "Projects are saved in this browser and never leave this computer unless you download them.",
-  startNew: "New project",
+  startNew: "Write a new text",
+  startDocument: "Start from a Word document",
+  importDocument: "Import a returned document",
+  undoImport: "Undo import",
+  fromDocument: "From a Word document…",
+  incomingTitle: "A returned copy of your document",
+  asItIs: "The original file is kept as it is.",
+  started: "Started from",
+  chooseVersion: "Choose a version",
+  sourceLabel: "Received from",
+  ontoLabel: "Commit to",
+  newBranchOption: "A new branch",
+  reasons: {
+    same: "Its text is exactly this version.",
+    marked:
+      "With its tracked changes rejected, its text is exactly this version.",
+    close: "This version has the most passages in common with the file.",
+    tie: "Several versions match equally well. Choose the one its author had.",
+    far: "No version is close enough to tell. Choose the one its author had.",
+    chosen: "You chose this version.",
+  } as Record<string, string>,
+  isTracked: "The file has tracked changes.",
+  allMarked: "Every change below is one of them.",
+  someSilent: "Changes that are not among them carry a note.",
+  notTracked:
+    "The file has no tracked changes. The changes below come from comparing the texts.",
+  unmarked: "Not marked as a change in the file",
+  questions: "Passages to identify",
+  questionsHint:
+    "Without an answer, they are committed as new passages, and the original wording as deleted.",
+  whichOne: "Which passage was it?",
+  noAnswer: "Not answered",
+  newPassage: "A new passage",
+  blank: "Blank line",
+  content: "What is in the file",
+  onlyText:
+    "Only the text is read and compared. Formatting stays in the original file.",
+  accepted: "The project starts with its tracked changes accepted.",
+  found: {
+    tables: "Tables: each paragraph of a cell becomes a line.",
+    images: "Images are not shown or compared.",
+    notes: "Footnotes and endnotes are not read. Check them in the file.",
+    comments: "Comments are not read.",
+    headers: "Headers and footers are not read.",
+    boxes: "Text boxes are not read. Check them in the file.",
+    equations: "Equations are not read. Check them in the file.",
+    fields:
+      "Dates and references are read as the file last showed them. A word processor may have updated them by itself.",
+    numbering: "Automatic numbers are not part of the text.",
+    hidden: "Hidden text is shown here like any other text.",
+    symbols: "Some symbols cannot be shown. They appear as \ufffd.",
+    objects: "Embedded objects and files are not read.",
+    format: "Tracked formatting changes are not listed.",
+  } as Record<string, string>,
+  importDone: "Document committed. This branch did not change:",
+  notChanged: "This branch does not change:",
+  alreadyHere: "This file is already in the history:",
+  original: "Original file",
+  saveOriginal: "Save a copy of",
+  save: "Save a copy",
+  space: "Space",
+  nbsp: "Nonbreaking space",
+  narrow: "Narrow nonbreaking space",
+  tab: "Tab",
   startOpen: "Open project",
   readOnly: "Read only.",
   branchOld: "New branch from here",
@@ -130,6 +193,12 @@ const en = {
     unsupported:
       "This version cannot show the content of this project. You can download it.",
     limit: "The text is too long. The limit is 2 MB.",
+    document: "This file is not a Word document (.docx).",
+    protected:
+      "This document is protected by a password or uses the old .doc format. In Word, save it as .docx without a password.",
+    broken:
+      "This document is damaged or cannot be read safely. Open it in Word and save it again.",
+    file: "This file is too large. The limit is 20 MB.",
     storage:
       "The browser could not store or read the project. It may be out of space. Copy your text before leaving.",
   } as Record<string, string>,
@@ -140,7 +209,7 @@ const fr: typeof en = {
   openProject: "Ouvrir un projet",
   busy: "Vos projets sont ouverts dans un autre onglet DocGit. Fermez-le pour les utiliser ici.",
   unavailable:
-    "Ce navigateur ne peut pas enregistrer de projets ici. C’est souvent le cas en navigation privée. Les comparaisons restent possibles.",
+    "Ce navigateur ne peut pas enregistrer de projets ici. C’est souvent le cas en navigation privée. Rechargez la page pour réessayer.",
   loading: "Chargement des projets…",
   unreadable: "Projet illisible",
   branch: "Branche",
@@ -148,7 +217,74 @@ const fr: typeof en = {
   welcome: "Gardez chaque version de votre texte",
   welcomeText:
     "Les projets sont enregistrés dans ce navigateur. Ils ne quittent cet ordinateur que si vous les téléchargez.",
-  startNew: "Nouveau projet",
+  startNew: "Écrire un nouveau texte",
+  startDocument: "Partir d’un document Word",
+  importDocument: "Importer un document renvoyé",
+  undoImport: "Annuler l’import",
+  fromDocument: "À partir d’un document Word…",
+  incomingTitle: "Une copie renvoyée de votre document",
+  asItIs: "Le fichier d’origine est conservé tel quel.",
+  started: "Version de départ",
+  chooseVersion: "Choisir une version",
+  sourceLabel: "Reçu de",
+  ontoLabel: "Valider sur",
+  newBranchOption: "Une nouvelle branche",
+  reasons: {
+    same: "Son texte est exactement celui de cette version.",
+    marked:
+      "Une fois ses modifications suivies refusées, son texte est exactement celui de cette version.",
+    close:
+      "C’est la version qui a le plus de passages en commun avec le fichier.",
+    tie: "Plusieurs versions correspondent aussi bien. Choisissez celle que l’auteur avait reçue.",
+    far: "Aucune version n’est assez proche pour conclure. Choisissez celle que l’auteur avait reçue.",
+    chosen: "Vous avez choisi cette version.",
+  },
+  isTracked: "Le fichier contient des modifications suivies.",
+  allMarked: "Tous les changements ci-dessous en font partie.",
+  someSilent: "Les changements qui n’en font pas partie sont signalés.",
+  notTracked:
+    "Le fichier ne contient pas de modifications suivies. Les changements ci-dessous viennent de la comparaison des textes.",
+  unmarked: "Non signalé comme modification dans le fichier",
+  questions: "Passages à identifier",
+  questionsHint:
+    "Sans réponse, ils sont validés comme nouveaux passages, et le texte d’origine comme supprimé.",
+  whichOne: "Quel passage était-ce\u00a0?",
+  noAnswer: "Sans réponse",
+  newPassage: "Un nouveau passage",
+  blank: "Ligne vide",
+  content: "Contenu du fichier",
+  onlyText:
+    "Seul le texte est lu et comparé. La mise en forme reste dans le fichier d’origine.",
+  accepted: "Le projet commence avec ses modifications suivies acceptées.",
+  found: {
+    tables:
+      "Tableaux\u00a0: chaque paragraphe d’une cellule devient une ligne.",
+    images: "Les images ne sont ni affichées ni comparées.",
+    notes:
+      "Les notes de bas de page et de fin ne sont pas lues. Vérifiez-les dans le fichier.",
+    comments: "Les commentaires ne sont pas lus.",
+    headers: "Les en-têtes et pieds de page ne sont pas lus.",
+    boxes: "Les zones de texte ne sont pas lues. Vérifiez-les dans le fichier.",
+    equations: "Les équations ne sont pas lues. Vérifiez-les dans le fichier.",
+    fields:
+      "Les dates et les renvois sont lus tels que le fichier les affichait. Un traitement de texte peut les avoir mis à jour de lui-même.",
+    numbering: "Les numéros automatiques ne font pas partie du texte.",
+    hidden: "Le texte masqué est affiché ici comme le reste.",
+    symbols:
+      "Certains symboles ne peuvent pas être affichés. Ils apparaissent sous la forme \ufffd.",
+    objects: "Les objets et fichiers incorporés ne sont pas lus.",
+    format: "Les modifications de mise en forme suivies ne sont pas listées.",
+  },
+  importDone: "Document validé. Cette branche n’a pas changé :",
+  notChanged: "Cette branche ne change pas\u00a0:",
+  alreadyHere: "Ce fichier est déjà dans l’historique\u00a0:",
+  original: "Fichier d’origine",
+  saveOriginal: "Enregistrer une copie de",
+  save: "Enregistrer une copie",
+  space: "Espace",
+  nbsp: "Espace insécable",
+  narrow: "Espace fine insécable",
+  tab: "Tabulation",
   startOpen: "Ouvrir un projet",
   readOnly: "Lecture seule.",
   branchOld: "Nouvelle branche d’ici",
@@ -169,7 +305,7 @@ const fr: typeof en = {
   renameBranch: "Renommer la branche",
   rename: "Renommer",
   deleteProject: "Supprimer le projet",
-  deleteThis: "Supprimer ce projet ?",
+  deleteThis: "Supprimer ce projet\u00a0?",
   deleteHint:
     "Le texte, toutes les branches et tout l’historique seront effacés de ce navigateur. Cette action est définitive. Téléchargez d’abord le projet pour en garder une copie.",
   remove: "Supprimer",
@@ -232,7 +368,7 @@ const fr: typeof en = {
   text: "Texte",
   name: "Votre nom",
   nameHint: "Votre nom est inscrit dans chaque commit.",
-  message: "Qu’est-ce qui change ?",
+  message: "Qu’est-ce qui change\u00a0?",
   first: "Première version",
   branchName: "Nom de la branche",
   branchHint:
@@ -261,6 +397,12 @@ const fr: typeof en = {
     unsupported:
       "Cette version ne peut pas afficher le contenu de ce projet. Vous pouvez le télécharger.",
     limit: "Le texte est trop long. La limite est de 2 Mo.",
+    document: "Ce fichier n’est pas un document Word (.docx).",
+    protected:
+      "Ce document est protégé par un mot de passe ou utilise l’ancien format .doc. Dans Word, enregistrez-le en .docx sans mot de passe.",
+    broken:
+      "Ce document est endommagé ou ne peut pas être lu sans risque. Ouvrez-le dans Word et enregistrez-le de nouveau.",
+    file: "Ce fichier est trop volumineux. La limite est de 20 Mo.",
     storage:
       "Le navigateur n’a pas pu enregistrer ou lire le projet. L’espace est peut-être insuffisant. Copiez votre texte avant de quitter la page.",
   },
@@ -276,6 +418,30 @@ type State = {
   readonly: boolean;
 };
 type Change = { moved: boolean; runs: ["same" | "ins" | "del", string][] };
+/** A change found in a received document. Lines count from zero. */
+type Found = Change & {
+  line?: number;
+  /** Not one of the tracked changes. */
+  unmarked?: boolean;
+  /** Nobody knows yet which passage this was. */
+  ask?: boolean;
+  new?: boolean;
+  answer?: number;
+};
+type Described = { text: string; tracked: boolean; found: string[] };
+type Incoming = Described & {
+  name: string;
+  from: string | null;
+  reason: string;
+  sources: { branch: string; source: string }[];
+  /** For a returned line, the original it continues, or null for a new passage. */
+  answers: Map<number, number | null>;
+  review?: {
+    changes: Found[];
+    left: { line: number; text: string }[];
+    open: number;
+  };
+};
 type Entry = { file: string; title?: string; error?: string };
 type Field = { key: string; label: string; value?: string; rows?: number };
 
@@ -284,6 +450,8 @@ const el = <T extends HTMLElement = HTMLElement>(id: string) =>
 const writing = el<HTMLTextAreaElement>("writing");
 const ask = el<HTMLDialogElement>("ask");
 const picker = el<HTMLInputElement>("picker");
+const documentPicker = el<HTMLInputElement>("documentPicker");
+const sheet = el<HTMLDialogElement>("incoming");
 const buttons = [
   "commit",
   "newBranch",
@@ -307,7 +475,8 @@ let working = false;
 let stored = "";
 let saveError = "";
 let notice: (() => string) | undefined;
-let onShow = () => {};
+let incoming: Incoming | undefined;
+let reviews = 0;
 let view: "write" | "tracks" = "write";
 /** An old commit on the page, in place of the text being written. */
 let reading:
@@ -465,9 +634,11 @@ const stops = () => [
 function select(key: string) {
   selected = key;
   const line = map!.lines.find((line) => "=" + line.name === key && line.live);
+  const at = map!.stations.find((station) => station.id === key);
+  // A received document is compared with what its author had in front of them.
   const parent = line
     ? map!.stations[line.head!].id
-    : map!.stations.find((station) => station.id === key)?.parents[0];
+    : (at?.from ?? at?.parents[0]);
   compare(parent ?? "", key);
 }
 
@@ -509,7 +680,6 @@ async function open(entry: Entry) {
     if (file !== entry.file) forget();
     file = entry.file;
     shown = true;
-    onShow();
     if (!reply.error) {
       show(reply);
       return view === "tracks" ? loadMap() : undefined;
@@ -533,17 +703,37 @@ async function added(reply: any) {
   file = reply.file;
   show(reply);
   shown = true;
-  onShow();
   await refresh();
   // Only the page can ask, and some browsers ask the person.
   await navigator.storage?.persist?.().catch(() => false);
+}
+
+/** The name of a change made of spaces only, which nobody could see otherwise. */
+function describeSpace(value: string) {
+  const first = value[0];
+  if (!first || first.repeat(value.length) !== value) return;
+  const name = {
+    " ": copy.space,
+    "\u00a0": copy.nbsp,
+    "\u202f": copy.narrow,
+    "\t": copy.tab,
+  }[first];
+  if (name) return value.length === 1 ? name : `${name} × ${value.length}`;
 }
 
 function line(change: Change) {
   const block = document.createElement("p");
   for (const [kind, value] of change.runs) {
     const part = document.createElement(kind === "same" ? "span" : kind);
+    // The characters stay as they are, so that a copy is exact.
     part.textContent = value;
+    const space = kind === "same" ? undefined : describeSpace(value);
+    if (space) {
+      part.setAttribute("aria-label", space);
+      part.className = "spacing";
+    } else if (kind !== "same" && !value) {
+      part.textContent = copy.blank;
+    }
     block.append(part);
   }
   if (change.moved) {
@@ -623,6 +813,13 @@ el("newProject").onclick = () =>
         { key: "who", label: copy.name, value: remembered() },
         { key: "text", label: copy.text, rows: 8 },
       ],
+      extra: {
+        label: copy.fromDocument,
+        run: () => {
+          ask.close();
+          chooseDocument(true);
+        },
+      },
     },
     ({ title, who, text }) =>
       act(async () => {
@@ -637,12 +834,13 @@ el("openProject").onclick = el("startOpen").onclick = () => picker.click();
 el("startNew").onclick = () => el("newProject").click();
 picker.onchange = async () => {
   const chosen = picker.files?.[0];
+  if (chosen) await openProject(chosen);
   // Choosing the same file again must still count as a change.
-  const read = chosen?.arrayBuffer();
-  if (!chosen || !read) return;
+  picker.value = "";
+};
+async function openProject(chosen: File) {
   await act(async () => {
-    const bytes = await read.catch(() => undefined);
-    picker.value = "";
+    const bytes = await chosen.arrayBuffer().catch(() => undefined);
     if (!bytes) return "storage";
     const reply = await send("import", { bytes }, [bytes]);
     if (reply.error) return reply.error;
@@ -652,7 +850,334 @@ picker.onchange = async () => {
         `${copy.damagedCommits}: ${reply.damaged}. ${copy.damagedHint}`;
   });
   // The message is shown next to the project, or in the sidebar without one.
+}
+
+// ---- Word documents ----
+
+let first = false;
+/** Choose a document that starts a project, or one that comes back to the project shown. */
+function chooseDocument(starts: boolean) {
+  first = starts;
+  documentPicker.click();
+}
+el("startDocument").onclick = () => chooseDocument(true);
+el("importDocument").onclick = () => chooseDocument(false);
+documentPicker.onchange = async () => {
+  const chosen = documentPicker.files?.[0];
+  if (chosen)
+    await (first || !shown || !state ? startFrom(chosen) : receive(chosen));
+  documentPicker.value = "";
 };
+/** The largest document the core reads. Checked first, to leave the memory alone. */
+const LARGEST = 20 * 2 ** 20;
+async function bytesOf(chosen: File) {
+  if (chosen.size > LARGEST) return "file";
+  return chosen.arrayBuffer().catch(() => "storage");
+}
+const bare = (name: string) => name.replace(/\.[^.]*$/, "") || name;
+const about = (document: Described) => [
+  copy.onlyText,
+  ...document.found.map((kind) => copy.found[kind] ?? kind),
+];
+
+async function startFrom(chosen: File) {
+  let described: Described | undefined;
+  let bytes: ArrayBuffer | string = "";
+  const request = { file: chosen.name };
+  await act(async () => {
+    bytes = await bytesOf(chosen);
+    if (typeof bytes === "string") return bytes;
+    const reply = await send("inspect", { request, bytes });
+    if (reply.error) return reply.error;
+    described = reply;
+  });
+  if (!described) return;
+  const lines = described.text.split("\n");
+  const shown = lines.slice(0, 60).map((text) => {
+    const block = document.createElement("p");
+    block.textContent = text;
+    return block;
+  });
+  if (lines.length > shown.length) shown.push(new Text("…") as never);
+  dialog(
+    {
+      title: copy.newProject,
+      preview: shown,
+      hint: [
+        copy.asItIs,
+        ...(described.tracked ? [`${copy.isTracked} ${copy.accepted}`] : []),
+        ...about(described),
+      ].join("\n"),
+      ok: copy.create,
+      fields: [
+        { key: "title", label: copy.title, value: bare(chosen.name) },
+        { key: "who", label: copy.name, value: remembered() },
+      ],
+    },
+    ({ title, who }) =>
+      act(async () => {
+        const full = { ...request, ...stamp(who), title, message: copy.first };
+        const reply = await send("create", { request: full, bytes });
+        if (reply.error) return reply.error;
+        remember(who);
+        await added(reply);
+      }),
+  );
+}
+
+async function receive(chosen: File) {
+  let found: Incoming | undefined;
+  await act(async () => {
+    const bytes = await bytesOf(chosen);
+    if (typeof bytes === "string") return bytes;
+    // The list of versions has the same names as the map.
+    const error = await loadMap();
+    if (error) return error;
+    const request = {
+      do: "receive",
+      branch: state!.branch,
+      file: chosen.name,
+    };
+    const reply = await send("run", { file, request, bytes }, [bytes]);
+    if (reply.error) return reply.error;
+    if (reply.already) {
+      const known = map!.stations.find((s) => s.id === reply.already)!;
+      const name = subject(known);
+      notice = () => `${copy.alreadyHere} ${name}`;
+      return;
+    }
+    found = { ...reply, name: chosen.name, answers: new Map() };
+  });
+  if (!found) return;
+  incoming = found;
+  if (found.tracked && found.reason === "same") found.reason = "marked";
+  el<HTMLInputElement>("source").value = "";
+  el<HTMLInputElement>("newName").value = "";
+  el<HTMLInputElement>("message").value = bare(found.name);
+  el<HTMLInputElement>("importer").value = remembered();
+  el("onto").replaceChildren(
+    new Option(copy.newBranchOption, ""),
+    ...found.sources.map(({ branch }) => new Option(branch, "=" + branch)),
+  );
+  named = false;
+  el("incomingFeedback").textContent = "";
+  const versions = names(false);
+  const started = el<HTMLSelectElement>("started");
+  started.replaceChildren(
+    ...(found.from ? [] : [new Option(copy.chooseVersion, "")]),
+    ...[...versions].map(([value, text]) => new Option(text, value)),
+  );
+  started.value = found.from ?? "";
+  renderIncoming();
+  sheet.showModal();
+  el(found.from ? "source" : "started").focus();
+  await reviewIncoming();
+}
+
+/** The person has given the new branch a name of its own. */
+let named = false;
+const onto = () => el<HTMLSelectElement>("onto").value.slice(1) || null;
+
+/** Compare again after each answer. Only the latest comparison counts. */
+async function reviewIncoming() {
+  const sheetNow = incoming!;
+  sheetNow.review = undefined;
+  const turn = ++reviews;
+  if (sheetNow.from) {
+    const request = {
+      ...stamp(),
+      do: "review",
+      from: sheetNow.from,
+      reason: sheetNow.reason,
+      onto: onto(),
+      answers: [...sheetNow.answers],
+    };
+    const reply = await send("run", { file, request });
+    if (turn !== reviews || incoming !== sheetNow) return;
+    el("incomingFeedback").textContent = reply.error
+      ? errorText(reply.error)
+      : "";
+    if (!reply.error) sheetNow.review = reply;
+  }
+  renderIncoming();
+}
+
+function renderIncoming() {
+  if (!incoming) return;
+  const { review, reason, tracked, name } = incoming;
+  set(el("incomingTitle"), copy.incomingTitle);
+  set(el("asItIs"), copy.asItIs);
+  set(el("incomingFile"), name);
+  for (const [id, text] of [
+    ["startedLabel", copy.started],
+    ["sourceLabel", copy.sourceLabel],
+    ["ontoLabel", copy.ontoLabel],
+    ["newNameLabel", copy.branchName],
+    ["messageLabel", copy.message],
+    ["whoLabel", copy.name],
+    ["contentTitle", copy.content],
+    ["incomingCancel", copy.cancel],
+  ])
+    set(el(id), text);
+  set(el("reason"), copy.reasons[reason] ?? "");
+  el("ontoPart").hidden = !incoming.sources.length;
+  const target = onto();
+  el("newNamePart").hidden = !!target;
+  el<HTMLInputElement>("newName").disabled = !!target;
+  const branch = target ?? el<HTMLInputElement>("newName").value;
+  set(el("incomingOk"), `${copy.commitTo} ${branch || "…"}`);
+  el<HTMLButtonElement>("incomingOk").disabled = !review;
+  set(el("stays"), `${copy.notChanged} ${state!.branch}`);
+  el("content").replaceChildren(
+    ...about(incoming).map((text) => {
+      const item = document.createElement("li");
+      item.textContent = text;
+      return item;
+    }),
+  );
+
+  // While it is compared again, the last result stays, so that nothing jumps.
+  const waits = !review && !!incoming.from;
+  if (waits && el("incomingList").firstChild) return;
+  const changes = review?.changes ?? [];
+  el("incomingList").hidden = el("marked").hidden = !changes.length;
+  const found = `${copy.differences} (${changes.length})`;
+  set(el("incomingChanges"), !review ? "" : changes.length ? found : copy.same);
+  const silent = changes.some((change) => change.unmarked);
+  set(
+    el("marked"),
+    tracked
+      ? `${copy.isTracked} ${silent ? copy.someSilent : copy.allMarked}`
+      : copy.notTracked,
+  );
+  el("openHint").hidden = !review?.open;
+  set(
+    el("openHint"),
+    `${copy.questions}: ${review?.open ?? 0}. ${copy.questionsHint}`,
+  );
+  const used = (document.activeElement as HTMLElement | null)?.dataset.line;
+  el("incomingList").replaceChildren(...changes.map(incomingChange));
+  if (used)
+    sheet.querySelector<HTMLElement>(`select[data-line="${used}"]`)?.focus();
+}
+
+function incomingChange(change: Found) {
+  const { answers, review } = incoming!;
+  const row = document.createElement("div");
+  row.append(line(change));
+  if (change.unmarked) {
+    const note = document.createElement("small");
+    note.textContent = copy.unmarked;
+    row.append(note);
+  }
+  const at = change.line;
+  const answered = change.answer !== undefined;
+  const asks = change.ask || answered || (change.new && review!.left.length);
+  if (at === undefined || !asks) return row;
+  const label = document.createElement("label");
+  const text = document.createElement("span");
+  text.textContent = copy.whichOne;
+  const choice = document.createElement("select");
+  choice.dataset.line = String(at);
+  if (change.ask || answered) choice.add(new Option(copy.noAnswer, ""));
+  choice.add(new Option(copy.newPassage, "-1"));
+  const originals = [...review!.left];
+  if (answered && change.answer! >= 0) {
+    // The original of this passage is its kept and removed words.
+    const was = change.runs.filter(([kind]) => kind !== "ins");
+    const text = was.map(([, words]) => words).join("");
+    originals.push({ line: change.answer!, text });
+  }
+  for (const { line, text } of originals.sort((a, b) => a.line - b.line))
+    choice.add(new Option(`${line + 1} · ${text.slice(0, 100)}`, String(line)));
+  choice.value = answered ? String(change.answer) : change.ask ? "" : "-1";
+  choice.onchange = () => {
+    if (choice.value === "") answers.delete(at);
+    else answers.set(at, Number(choice.value) < 0 ? null : +choice.value);
+    reviewIncoming();
+  };
+  label.append(text, choice);
+  row.append(label);
+  return row;
+}
+
+el("started").onchange = () => {
+  const { value } = el<HTMLSelectElement>("started");
+  if (!incoming) return;
+  incoming.from = value || null;
+  incoming.reason = "chosen";
+  // Answers were about the passages of the other version.
+  incoming.answers.clear();
+  reviewIncoming();
+};
+el("onto").onchange = () => {
+  const known = incoming?.sources.find(({ branch }) => branch === onto());
+  if (known) el<HTMLInputElement>("source").value = known.source;
+  reviewIncoming();
+};
+el("source").oninput = () => {
+  const { value } = el<HTMLInputElement>("source");
+  if (!named)
+    el<HTMLInputElement>("newName").value = value
+      .trim()
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}]+/gu, "-")
+      .replace(/^-+|-+$/g, "");
+  renderIncoming();
+};
+el("newName").oninput = () => {
+  named = !!el<HTMLInputElement>("newName").value;
+  renderIncoming();
+};
+sheet.querySelector("form")!.onsubmit = async (event) => {
+  event.preventDefault();
+  if (!incoming?.review || working) return;
+  const field = (id: string) => el<HTMLInputElement>(id).value;
+  const who = field("importer");
+  const error = await act(async () => {
+    const request = {
+      ...stamp(who),
+      do: "import",
+      branch: state!.branch,
+      source: field("source"),
+      onto: onto() ?? field("newName"),
+      message: field("message"),
+    };
+    const reply = await send("run", { file, request });
+    if (reply.error) return reply.error;
+    remember(who);
+    show(reply);
+    reading = undefined;
+    view = "tracks";
+    const failed = await loadMap();
+    if (failed) return failed;
+    select(reply.imported);
+    const { branch } = state!;
+    notice = () => `${copy.importDone} ${branch}`;
+  });
+  if (error) el("incomingFeedback").textContent = errorText(error);
+  else sheet.close();
+};
+el("incomingCancel").onclick = () => sheet.close();
+sheet.onclose = () => {
+  // Leave nothing of the document behind, here or in the core.
+  incoming = undefined;
+  reviews++;
+  el("incomingList").replaceChildren();
+  send("run", { file, request: { do: "forget" } });
+  if (view === "tracks") reveal();
+};
+
+// A dropped file must never replace the page.
+addEventListener("dragover", (event) => event.preventDefault());
+addEventListener("drop", async (event) => {
+  event.preventDefault();
+  const chosen = event.dataTransfer?.files[0];
+  if (!chosen || status !== "ready" || document.querySelector("dialog[open]"))
+    return;
+  if (/\.docgit$/i.test(chosen.name)) await openProject(chosen);
+  else await (shown && state ? receive(chosen) : startFrom(chosen));
+});
 el("commit").onclick = async () => {
   let changes: Change[] = [];
   const error = await act(async () => {
@@ -705,11 +1230,12 @@ el("showTracks").onclick = async () => {
     view = "tracks";
     reading = undefined;
   });
-  if (view === "tracks")
-    document
-      .querySelector("#stations [aria-pressed=true]")
-      ?.scrollIntoView({ block: "nearest", inline: "center" });
+  if (view === "tracks") reveal();
 };
+const reveal = () =>
+  document
+    .querySelector("#stations [aria-pressed=true]")
+    ?.scrollIntoView({ block: "nearest", inline: "center" });
 /** The first line of a message. A restored commit names the one it came from. */
 function subject(commit: { message: string }): string {
   const first = commit.message.split("\n", 1)[0];
@@ -850,9 +1376,8 @@ el("deleteProject").onclick = () => {
       forget();
       file = state = undefined;
       writing.value = stored = saveError = "";
-      hideProject();
+      shown = false;
       notice = () => copy.projectDeleted;
-      el("start").hidden = false;
       await refresh();
     },
   );
@@ -876,14 +1401,25 @@ el("download").onclick = () =>
   act(async () => {
     const reply = await send("export", { file });
     if (reply.error) return reply.error;
-    const link = document.createElement("a");
-    const type = "application/vnd.sqlite3";
-    link.href = URL.createObjectURL(new Blob([reply.bytes], { type }));
     const title = state?.title ?? "DocGit";
-    link.download =
-      title.replace(/[\\/:*?"<>|\p{Cc}]+/gu, "-").slice(0, 80) + ".docgit";
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+    offer(reply.bytes, title, ".docgit", "application/vnd.sqlite3");
+  });
+/** Give a file to the browser's own download. */
+function offer(bytes: BlobPart, name: string, end: string, type: string) {
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([bytes], { type }));
+  link.download = name.replace(/[\\/:*?"<>|\p{Cc}]+/gu, "-").slice(0, 80) + end;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+}
+const original = (commit: string, name: string) =>
+  act(async () => {
+    const request = { do: "original", commit };
+    const reply = await send("run", { file, request });
+    if (reply.error) return reply.error;
+    const type =
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+    offer(reply.bytes, bare(name), ".docx", type);
   });
 /** One row for each branch, in the sidebar and in the menu that replaces it. */
 function branchRows(list: HTMLElement) {
@@ -951,7 +1487,9 @@ function render() {
     "welcome",
     "welcomeText",
     "startNew",
+    "startDocument",
     "startOpen",
+    "importDocument",
     "branchOld",
     "back",
     "newBranch",
@@ -976,6 +1514,8 @@ function render() {
   el<HTMLButtonElement>("openProject").disabled = !ready;
   el<HTMLButtonElement>("startNew").disabled = !ready;
   el<HTMLButtonElement>("startOpen").disabled = !ready;
+  el<HTMLButtonElement>("startDocument").disabled = !ready;
+  el("start").hidden = shown;
   const about = {
     ready: "",
     loading: copy.loading,
@@ -998,6 +1538,7 @@ function render() {
   });
 
   el("project").hidden = !shown || view !== "write";
+  el("importDocument").hidden = !shown || !state || state.readonly;
   el("branchPart").hidden = el("branchMenu").hidden = !shown || !state;
   el("projectActions").hidden = el("commit").hidden = !shown;
   branchRows(el("branchList"));
@@ -1019,6 +1560,7 @@ function render() {
     tag: copy.undoTag,
     untag: copy.undoUntag,
     restore: copy.undoRestore,
+    import: copy.undoImport,
   };
   set(el("undo"), undo[state?.undo?.kind ?? ""] ?? copy.undo);
   // The text on screen is an old one, so there is nothing here to commit.
@@ -1069,6 +1611,24 @@ function render() {
   el("showTracks").setAttribute("aria-pressed", String(view === "tracks"));
   el("tracks").hidden = !shown || !state || view !== "tracks";
   if (shown && state && map && view === "tracks") renderTracks(editable);
+}
+
+/** Every version by a name that tells it apart, the latest first. */
+function names(copies: boolean) {
+  const { stations, lines } = map!;
+  const moment = new Intl.DateTimeFormat(copy === en ? "en" : "fr", {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+  const names = new Map<string, string>();
+  for (const line of lines.filter((line) => copies && line.live))
+    names.set("=" + line.name, `${copy.workingCopy} · ${line.name}`);
+  for (const station of [...stations].reverse())
+    names.set(
+      station.id,
+      `${subject(station)} · ${lines[station.line].name} · ${moment.format(station.time * 1000)}`,
+    );
+  return names;
 }
 
 function renderTracks(editable: boolean) {
@@ -1140,6 +1700,8 @@ function renderTracks(editable: boolean) {
       facts.push([copy.committer, station.who]);
     facts.push([copy.date, moment.format(station.time * 1000)]);
     for (const tag of station.tags) facts.push([copy.tags, tag]);
+    if (station.file) facts.push([copy.original, station.file]);
+    if (station.from) facts.push([copy.started, title(station.from)]);
     facts.push(
       ["Commit", station.id.slice(0, 10)],
       [
@@ -1165,6 +1727,15 @@ function renderTracks(editable: boolean) {
           button.onclick = () => untag(value);
           text.append(button);
         }
+        if (name === copy.original) {
+          const button = document.createElement("button");
+          button.className = "save";
+          button.textContent = copy.save;
+          button.setAttribute("aria-label", `${copy.saveOriginal} ${value}`);
+          const commit = selected;
+          button.onclick = () => original(commit, value);
+          text.append(button);
+        }
         return name && name !== facts[i - 1]?.[0] ? [term, text] : [text];
       }),
     );
@@ -1172,17 +1743,12 @@ function renderTracks(editable: boolean) {
 
   set(el("fromLabel"), copy.from);
   set(el("toLabel"), copy.to);
-  const names = new Map<string, string>();
-  for (const line of lines.filter((line) => line.live))
-    names.set("=" + line.name, `${copy.workingCopy} · ${line.name}`);
-  for (const station of [...stations].reverse())
-    names.set(
-      station.id,
-      `${subject(station)} · ${lines[station.line].name} · ${moment.format(station.time * 1000)}`,
-    );
+  const versions = names(true);
   for (const key of ["from", "to"] as const) {
     const choice = el<HTMLSelectElement>(key);
-    const options = [...names].map(([value, text]) => new Option(text, value));
+    const options = [...versions].map(
+      ([value, text]) => new Option(text, value),
+    );
     if (key === "from") options.push(new Option(copy.nothing, ""));
     choice.replaceChildren(...options);
     choice.value = sides[key];
@@ -1218,15 +1784,7 @@ export function setLanguage(french: boolean) {
   render();
 }
 
-/** Something else takes the page. Text still waiting is saved as usual. */
-export function hideProject() {
-  shown = false;
-  notice = undefined;
-  render();
-}
-
-export function startProjects(whenShown: () => void) {
-  onShow = whenShown;
+export function startProjects() {
   try {
     worker = new Worker("projects-worker.js", { type: "module" });
     worker.onerror = lost;

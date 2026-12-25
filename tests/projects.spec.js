@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { inflateSync } from "node:zlib";
-import { useFrench } from "./window.js";
+import { choose, useFrench } from "./window.js";
 
 const steps = JSON.parse(
   readFileSync(new URL("../fixtures/project.json", import.meta.url)),
@@ -65,13 +65,8 @@ async function download(page, path) {
   await file.saveAs(path);
   return file.suggestedFilename();
 }
-async function openFile(page, path) {
-  const [chooser] = await Promise.all([
-    page.waitForEvent("filechooser"),
-    page.locator("#openProject").click(),
-  ]);
-  await chooser.setFiles(path);
-}
+const openFile = (page, path) =>
+  choose(page, page.locator("#openProject"), path);
 
 /** A page with nothing but a way to talk to the projects worker. */
 async function bare(page) {
@@ -283,7 +278,6 @@ test("one tab writes and the next takes over", async ({ page, context }) => {
   await expect(second.locator("#projectsNote")).toContainText("another DocGit");
   await expect(second.locator("#newProject")).toBeDisabled();
   await expect(second.locator("#projectList button")).toHaveCount(0);
-  await expect(second.locator("#paste")).toBeEnabled();
   await page.locator("#writing").fill(longer);
   await saved(page);
   await page.close();
@@ -459,15 +453,6 @@ test("a project works in French with the keyboard", async ({ page }) => {
   await page.keyboard.press("Enter");
   await expect(page.locator("#askFeedback")).toContainText("espace");
   await page.keyboard.press("Escape");
-  // A sample hides the project without losing it.
-  await page.locator("#compareTexts").click();
-  await page.locator("#list button").first().click();
-  await expect(page.locator("#project")).toBeHidden();
-  await page
-    .locator("#projectList")
-    .getByRole("button", { name: "Traversée" })
-    .click();
-  await expect(page.locator("#writing")).toHaveValue("Délai de 45 jours.");
   await more(page, "Réglages");
   await expect(page.locator("#storage")).toContainText("Mo");
 });

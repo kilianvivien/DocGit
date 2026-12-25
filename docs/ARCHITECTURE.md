@@ -1,6 +1,6 @@
 # DocGit architecture
 
-**Status:** technical decisions for the web prototype and the Mac app, 25 December 2026. The [history store](DEVELOPMENT.md#history-store), its browser storage, the history map and block matching exist as a first version. The rest is not built.
+**Status:** technical decisions for the web prototype and the Mac app, 25 December 2026. The [history store](DEVELOPMENT.md#history-store), its browser storage, the history map, block matching and the [import of returned Word documents](DEVELOPMENT.md#word-documents) exist as a first version. The rest is not built.
 The [PRD](PRD.md) says what DocGit does. This document says how. The [implementation plan](IMPLEMENTATION_PLAN.md) says in what order.
 
 Each choice below is made, not listed as an option. [Section 11](#11-what-is-proven-and-what-is-not) separates what has been tested from what a prototype must still prove.
@@ -188,7 +188,7 @@ For a separate contribution, headings and content suggest a chapter for each pas
 
 ### The record
 
-`import/record.json` keeps the file name, its hash, the declared source and date, who imported it, the starting version and the reason for it, the reader’s version, the matches a person made, the unmarked changes, and everything that could not be read. The original file sits beside it, byte for byte.
+`import/record.json` keeps the file name, its hash, the declared source and date, who imported it, the starting version and the reason for it, the reader’s version, the matches a person made, the unmarked changes, and everything that could not be read. The original file sits beside it, byte for byte. Both belong to the import commit only: the working copy does not show them, and the next commit and a restore leave them out.
 
 ## 6. Taking in, merging and picking
 

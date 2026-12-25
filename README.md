@@ -4,7 +4,7 @@ A document editor for texts that several parties negotiate or write together.
 
 [Français](#français) · [Product requirements](docs/PRD.md) · [Architecture](docs/ARCHITECTURE.md) · [Implementation plan](docs/IMPLEMENTATION_PLAN.md) · [Interface mockup](docs/mockups/index.html)
 
-**Early prototype.** [Run the local comparison](docs/DEVELOPMENT.md) to compare two pasted texts or review four synthetic examples in English and French. Review uncertain matches by original line number. Compared texts stay in the tab until reload. You can also write a plain-text project with branches, commits and a railway map of the history, saved in your browser and downloadable as one file. The [interactive mockup](docs/mockups/index.html) illustrates the wider product plan. Formatted editing, Word and Markdown import, and merging are still planned.
+**Early prototype.** [Run it locally](docs/DEVELOPMENT.md) to start a project from a Word document (.docx), then import the copies that come back. DocGit finds the version each one started from, lists what its author changed, including changes they did not mark, and commits it on its own branch with the original file. Projects have branches, commits and a railway map of the history. They are saved in your browser and downloadable as one file. Only the text of a document is read so far. Formatted editing, Word export, Markdown and merging are still planned. The [interactive mockup](docs/mockups/index.html) illustrates the wider product plan.
 
 ## Why
 
@@ -28,7 +28,7 @@ The first version will be a web prototype that keeps documents in your browser. 
 
 ## Français
 
-**Premier prototype.** [Lancez la comparaison en local](docs/DEVELOPMENT.md) pour comparer deux textes collés ou examiner quatre exemples fictifs en français et en anglais. Vérifiez les correspondances incertaines à l’aide des numéros de ligne. Les textes comparés restent dans l’onglet jusqu’au rechargement. Vous pouvez aussi rédiger un projet en texte brut, avec des branches, des commits et un historique en plan de métro, enregistré dans votre navigateur et téléchargeable en un seul fichier. La [maquette interactive](docs/mockups/index.html) illustre le projet complet. La mise en forme, l’import Word et Markdown et la fusion restent à développer.
+**Premier prototype.** [Lancez-le en local](docs/DEVELOPMENT.md) pour créer un projet à partir d’un document Word (.docx), puis importer les copies qui vous reviennent. DocGit retrouve la version de départ de chacune, liste ce que son auteur a changé, y compris ce qu’il n’a pas signalé, et la valide sur sa propre branche avec le fichier d’origine. Un projet a des branches, des commits et un historique en plan de métro. Il est enregistré dans votre navigateur et téléchargeable en un seul fichier. Pour l’instant, seul le texte des documents est lu. La mise en forme, l’export Word, Markdown et la fusion restent à développer. La [maquette interactive](docs/mockups/index.html) illustre le projet complet.
 
 DocGit est un éditeur de documents pour les textes négociés ou écrits à plusieurs.
 

@@ -1,4 +1,4 @@
-# Local comparison prototype
+# Local prototype
 
 Use Git, Python 3.9+, Node 24.22.3 and rustup. The [toolchain file](../rust-toolchain.toml) selects Rust 1.90.0, Clippy, rustfmt and the WebAssembly target. From the repository root run
 
@@ -14,27 +14,23 @@ GitHub Actions uses Chrome preinstalled on the Ubuntu 24.04 runner. To choose an
 
 Open the local server on port 4173. Run `npm run build` after source changes. The server serves only `dist/`. The standalone browser tests use port 4174. The build checks both language catalogs with TypeScript and fails on missing keys. The test command also checks formatting, Clippy, native tests and Chromium behavior.
 
-Open **Compare two texts** in the sidebar and choose a sample, then switch between Original, Changes and Returned. Switching languages preserves the document. **Settings**, in the ⋯ menu, holds the language, the color scheme and the storage used. The comparison follows the returned order. Use Original to see all original blocks, including unresolved duplicates. Changes lists unmatched original lines separately so a rewrite is never silently treated as a confirmed deletion.
+Choose **Start from a Word document** and pick a `.docx` file. Its text becomes the first commit, with the file beside it. To try it without a document of your own, use the [fictional ones](../fixtures/documents): start from `en-ferry-original.docx`, then import `en-ferry-returned.docx`.
 
-Under **Compare two texts**, choose **Compare texts** to paste two short plain texts. Each line is a block. Each side supports up to 80 lines, 512 Unicode scalar values per line and 8 KiB of UTF-8. Oversized input is rejected intact. A dedicated worker runs the Rust comparison locally. Choose **My comparison** to return from a sample or **Compare texts** to revise the inputs. A successful comparison replaces the previous one. Reloading clears it. Importing Word or Markdown files is still planned.
+**Import a returned document**, in the sidebar, opens a review. Dropping the file on the window does the same. The review shows the version the file started from and why, the changes, and what the file holds that is not read. Choose another version if DocGit is wrong. The commit button stays off while no version is chosen. When a passage cannot be matched with certainty, **Which passage was it?** links it to an original or confirms that it is new. **Commit to** puts the document on the branch of its source. The branch on screen does not change. **Undo import**, in the ⋯ menu, takes it back. In **Tracks**, a received document is compared with the version it started from, and **Save a copy** returns the original file.
 
-In **Changes**, use **Review matches** to link an uncertain line or addition to an available original line. Check the original line number when two clauses are identical. **New line** confirms an addition. **Automatic** restores the initial result. Choose **Apply matches** to update the comparison or press Escape to cancel. A line can be linked only once. The choices last until reload or replacement of the comparison.
+A change made only of spaces or tabs of one kind has a visible label. The characters themselves are kept.
 
-In **Changes**, adjacent word replacements can appear as a single phrase. An edit consisting only of ordinary spaces, nonbreaking spaces, narrow nonbreaking spaces or tabs of one kind has a visible label. **Original** and **Returned** preserve the actual characters.
-
-Choose **New project** to write a plain text that is saved in this browser. Each line is a block. The text is saved 0.8 s after a pause and every 8 s during typing. **Commit** shows the changes before adding them to the history. The ⋯ menu holds branches, undo, downloads and project deletion. **Tracks** shows the history as a railway map. Choose a station to see its changes, read it, compare it with any other version, tag it, restore it, or start a branch from it. Hide the sidebar to write on a plain page. **Download project** gives a `.docgit` file, and **Open project** adds a copy of one. Browsers may clear their storage, so keep a downloaded copy. Settings shows how much is used.
+Choose **New project** to write a plain text instead. Projects are saved in this browser. Each line is a block. The text is saved 0.8 s after a pause and every 8 s during typing. **Commit** shows the changes before adding them to the history. The ⋯ menu holds branches, undo, downloads and project deletion. **Tracks** shows the history as a railway map. Choose a station to see its changes, read it, compare it with any other version, tag it, restore it, or start a branch from it. Hide the sidebar to write on a plain page. **Download project** gives a `.docgit` file, and **Open project** adds a copy of one. Browsers may clear their storage, so keep a downloaded copy. Settings shows how much is used.
 
 ## Essai en français
 
-Exécutez les commandes ci-dessus à la racine du dépôt. Ouvrez le serveur local sur le port 4173. Si nécessaire, choisissez **Français** dans **Réglages** (menu ⋯). Ouvrez **Comparer deux textes** dans le volet latéral et sélectionnez un exemple, puis **Original**, **Modifications** ou **Retour**. Le changement de langue conserve le texte du document. Les exemples sont en lecture seule. Consultez **Original** pour retrouver les passages dont la correspondance est incertaine.
+Exécutez les commandes ci-dessus à la racine du dépôt. Ouvrez le serveur local sur le port 4173. Si nécessaire, choisissez **Français** dans **Réglages** (menu ⋯). Choisissez **Partir d’un document Word**, puis un fichier `.docx`. Son texte devient le premier commit, accompagné du fichier. Pour un essai, prenez les [documents fictifs](../fixtures/documents) : partez de `fr-library-original.docx`, puis importez `fr-library-returned.docx`.
 
-Sous **Comparer deux textes**, choisissez **Comparer des textes**. Collez deux textes bruts de 80 lignes au maximum, dans la limite de 512 caractères par ligne et de 8 Kio par texte. La comparaison se fait localement. Les lignes originales sans correspondance figurent sous le texte reçu. **Ma comparaison** permet de revenir au résultat. Une nouvelle comparaison le remplace et le rechargement de la page l’efface.
+**Importer un document renvoyé**, dans le volet latéral, ouvre une vérification. Vous pouvez aussi déposer le fichier sur la fenêtre. Elle indique la version de départ et la raison de ce choix, les changements, et ce que le fichier contient sans que DocGit le lise. Choisissez une autre version si nécessaire. Quand un passage n’est pas reconnu avec certitude, **Quel passage était-ce ?** permet de le relier à l’original ou de confirmer qu’il est nouveau. **Valider sur** place le document sur la branche de sa source. La branche affichée ne change pas. **Annuler l’import**, dans le menu ⋯, revient en arrière. Dans **Pistes**, **Enregistrer une copie** rend le fichier d’origine.
 
-Dans **Modifications**, choisissez **Vérifier les correspondances**. Pour chaque ligne incertaine ou ajoutée, sélectionnez une ligne originale disponible ou **Nouvelle ligne**. Le numéro permet de distinguer deux passages identiques. **Automatique** rétablit le résultat initial. Choisissez **Appliquer** pour actualiser la comparaison ou appuyez sur Échap pour annuler.
+Une étiquette signale les changements portant uniquement sur des espaces de même type ou des tabulations. Les caractères sont conservés.
 
-Dans **Modifications**, les mots remplacés peuvent être regroupés en une expression. Une étiquette signale les changements portant uniquement sur des espaces de même type ou des tabulations. **Original** et **Retour** conservent les caractères du texte.
-
-Choisissez **Nouveau projet** pour écrire un texte brut enregistré dans ce navigateur. **Valider** affiche les changements avant de les ajouter à l’historique. Le menu ⋯ permet de créer, de renommer ou de supprimer une branche, d’annuler la dernière action et de supprimer le projet. **Pistes** montre l’historique en plan de métro. Choisissez une station pour voir ses changements, la relire, la comparer à une autre version, l’étiqueter, la restaurer ou créer une branche à partir d’elle. Masquez le volet latéral pour écrire sur une page nue. **Télécharger le projet** produit un fichier `.docgit`, et **Ouvrir un projet** en ajoute une copie. Le navigateur peut effacer ses données : gardez une copie téléchargée.
+Choisissez **Nouveau projet** pour écrire plutôt un texte brut. Les projets sont enregistrés dans ce navigateur. **Valider** affiche les changements avant de les ajouter à l’historique. Le menu ⋯ permet de créer, de renommer ou de supprimer une branche, d’annuler la dernière action et de supprimer le projet. **Pistes** montre l’historique en plan de métro. Choisissez une station pour voir ses changements, la relire, la comparer à une autre version, l’étiqueter, la restaurer ou créer une branche à partir d’elle. Masquez le volet latéral pour écrire sur une page nue. **Télécharger le projet** produit un fichier `.docgit`, et **Ouvrir un projet** en ajoute une copie. Le navigateur peut effacer ses données : gardez une copie téléchargée.
 
 ## Deploying on Vercel
 
@@ -47,15 +43,39 @@ The site is static: Vercel serves the files of `dist/`, and documents stay in th
 
 The script was run in an empty home folder on Linux. No deployment on Vercel has been made yet.
 
-## Reproducing fictional comparisons
+## Word documents
 
-Run `python3 fixtures/generate.py` to recreate [eight fictional text files](../fixtures/documents). The ferry, garden, library and market drafts cover reordered articles, edited numbers and words, omitted clauses and additions. The [expected results](../fixtures/documents/expected.json) are maintained separately. Indexes are zero-based and include the final empty line. The French library example leaves one weak match for review. The test confirms the addition manually. A [separate duplicate example](../fixtures/review.json) uses one-based original line numbers, 0 for automatic and 255 for a confirmed addition.
+[`src/formats`](../src/formats/docx.rs) reads a `.docx`, and [`src/received.rs`](../src/received.rs) compares it with the version it started from. This is the first part of [Phase 04](IMPLEMENTATION_PLAN.md#phase-04-import-and-export), built on the temporary plain-text model.
 
-`npm test` checks that the files are current and runs the same pairs through native Rust and the browser. The browser test fills the text boxes with file contents. This exercises the plain-text workflow only.
+| What | How |
+|---|---|
+| Text | Each paragraph is a line, in table cells too. A line break inside a paragraph starts another line |
+| Tracked changes | Insertions, deletions, moves, joined and split paragraphs, table rows and cells. The file is read twice, with them accepted and rejected |
+| Not read, and said so | Formatting, images, footnotes, comments, headers, text boxes, equations, embedded objects, automatic numbers |
+| Refused | Passwords, the old `.doc` format, damaged packages, repeated part names, document types and entities, more than 20 MB, a text above 32 MB of XML or 2 MB of text |
+
+- **The original file** is kept byte for byte in `import/`, with a record of its hash, its starting version and the reason for it, the answers given and the unmarked changes. It belongs to its own commit: later commits do not repeat it.
+- **The starting version** is the one whose text is exactly that of the file with its tracked changes rejected. Otherwise it is the one that shares the most lines, apart from their numbers. When two versions tie, or none shares half, the person chooses. Export receipts will make this surer.
+- **Unmarked changes** are flagged when the file has tracked changes. A file without any says so once.
+- **A second file from a source** follows the first on its branch. A passage that source had already added keeps its identity.
+- The same file is not imported twice. An import changes one branch, and undo takes all of it back.
+- **A field can change by itself.** LibreOffice Writer updates a date when it saves. DocGit then reports a change its author did not make. The review says that dates and references may have been updated.
+- **An automatic match cannot be corrected yet** in the review. Only doubtful and new passages can.
+- Separate contributions, series of versions, several files at once and Word export are not built.
+
+`cargo test --test documents` covers reading, hostile files, the starting version, identities, answers and undo. It also cuts a file at every byte and changes every byte in turn. [`fixtures/import.json`](../fixtures/import.json) lists requests and answers that memory, native SQLite and the browser must all give. `tests/documents.spec.js` covers the review itself.
+
+Writer 24.2 opened and saved the nine fictional documents and the 25 of the experiment below. DocGit then read the same text in both forms from 33 of them. The other one holds a date, which Writer updated. One of the saved files is [a fixture](../fixtures/documents/en-ferry-writer.docx). **No file saved by Microsoft Word has been tested.**
+
+In Chromium on the Linux cloud machine, a project with 21 versions of 6,000 paragraphs received a file with 200 edits and a moved part in 0.6 s, compared it in 0.5 s and committed it in 0.4 s. This was a single measurement.
+
+### Fictional documents
+
+Run `python3 fixtures/generate.py` to recreate the [fictional Word documents](../fixtures/documents), except the one saved by Writer. The ferry, garden, library and market agreements cover reordered articles, edited numbers and words, omitted clauses and additions. In the French library, one edit is tracked and another is not. `en-mixed.docx` holds one of each thing that is read in its own way. The [expected results](../fixtures/documents/expected.json) are written by hand. Indexes are zero-based and include the final empty line. A [separate duplicate example](../fixtures/review.json) has answers as pairs: a returned line, and its original or `null` for a new passage. `npm test` checks that the files are current.
 
 ## DOCX round-trip experiment
 
-The [generator](experiments/docx_cases.py) creates ten synthetic cases in English and French. The [probe](experiments/docx_roundtrip.py) checks 20 originals and five copies with a single payment deadline edited from 30 to 45 days. It only operates on synthetic fixtures. The web app still accepts plain text only.
+The [generator](experiments/docx_cases.py) creates ten synthetic cases in English and French. The [probe](experiments/docx_roundtrip.py) checks 20 originals and five copies with a single payment deadline edited from 30 to 45 days. It only operates on synthetic fixtures.
 
 - `npm test` runs the [offline regression tests](experiments/test_docx_roundtrip.py) with Python's standard library. They cover missing output, active header changes, ambiguous edits, text loss and read-back of the edited packages.
 - `python3 -B docs/experiments/docx_roundtrip.py --writer` requires LibreOffice Writer. It creates a temporary profile, resaves all 25 DOCX files into a fresh directory, checks them and discards the temporary files.
@@ -108,7 +128,7 @@ The app cannot merge yet, so the drawing of merges was only checked by eye, on a
 
 ## The window
 
-The page follows the [mockup](mockups/final.html): sidebar, view switcher, paper page, sheets, menus, and a bare page when the sidebar is hidden. Changes, Columns, the lens, the room view, received texts, the outline and document import are left out until they work. Only Chromium has been tested.
+The page follows the [mockup](mockups/final.html): sidebar, view switcher, paper page, sheets, menus, and a bare page when the sidebar is hidden. Changes, Columns, the lens, the room view, received texts and the outline are left out until they work. Only Chromium has been tested.
 
 The ⋯ menu renames and deletes branches, and deletes the project. Tracks tags a commit or restores it, after showing what would change. Undo reverses each of these except deleting a project, which erases it from the browser at once. The sheet offers a download first.
 
@@ -134,7 +154,7 @@ Both runs produced a 9,461,760-byte database. This experiment uses synthetic tex
 
 ## Matching published agreements
 
-`cargo test --test public` compares five published revisions of licence agreements, three in English and two in French. The [sources and annotations](../fixtures/public/README.md) are in the repository. The matches were written from reading the texts, before the matcher ran on them. The texts are longer than the web prototype accepts, so this check is native only.
+`cargo test --test public` compares five published revisions of licence agreements, three in English and two in French. The [sources and annotations](../fixtures/public/README.md) are in the repository. The matches were written from reading the texts, before the matcher ran on them. This check is native only.
 
 | Agreement | Blocks | Questions | Wrong and not flagged |
 |---|---:|---:|---:|
@@ -178,7 +198,7 @@ This is a model in Python. The Rust store and the browser’s file storage must 
 
 ## Phase 00 evidence
 
-The [four synthetic pairs](../fixtures/drafts.json) have [handwritten expectations](../fixtures/expected.json). Each entry maps a returned block to its zero-based original index, a review request or an addition. Native and browser tests share these expectations. Native randomized checks reconstruct both strings from the comparison.
+The [four synthetic pairs](../fixtures/drafts.json) have [handwritten expectations](../fixtures/expected.json). Each entry maps a returned block to its zero-based original index, a review request or an addition. Native tests use these expectations. Randomized checks reconstruct both strings from the comparison.
 
 | Question | Current evidence | Still needed |
 |---|---|---|
@@ -193,6 +213,6 @@ The [four synthetic pairs](../fixtures/drafts.json) have [handwritten expectatio
 
 The [word comparison](../src/words.rs) starts from Unicode word boundaries. It recognizes common French elisions, numbered references and signed decimal amounts. It joins adjacent prose replacements across a single space or a short connector such as “of” or “du”. An unchanged comma, a substantive word or a numeric replacement keeps the edits separate. The handwritten examples check the exact visible changes, including spacing. They do not measure how often a professional drafter would prefer a different grouping.
 
-The [experimental matcher](../src/matching.rs) follows the [architecture](ARCHITECTURE.md#matching-blocks). It pairs identical blocks, then blocks that clearly resemble one original (0.70, with a margin of 0.10), then blocks between neighbours that are already paired (0.50, or 0.40 when only one candidate remains). Position alone never decides. A block counts as new only when its neighbours stood side by side, nothing left resembles it, and it was not cut from one of them. The thresholds are provisional. Moves are not marked yet, and the time taken grows with the square of the number of blocks, so the large fixture needs further work.
+The [experimental matcher](../src/matching.rs) follows the [architecture](ARCHITECTURE.md#matching-blocks). It pairs identical blocks, tells twins apart by a neighbour already paired, then pairs blocks that clearly resemble one original (0.70, with a margin of 0.10), then blocks between neighbours that are already paired (0.50, or 0.40 when only one candidate remains). Position alone never decides. A block counts as new only when its neighbours stood side by side, nothing left resembles it, and it was not cut from one of them. The thresholds are provisional. Moves are not marked yet, and the time taken grows with the square of the number of blocks, so the large fixture needs further work.
 
 The [phase gates](IMPLEMENTATION_PLAN.md) remain open, including D2 terminology and deployment. The existing Python models can be checked independently with `python3 docs/experiments/points_model.py` and `python3 docs/experiments/storage_layout.py`.

@@ -26,7 +26,7 @@ const MARGIN: f32 = 0.1;
 
 /// Drop article numbers and bullets for candidate selection only.
 /// The original strings are always the ones shown and compared.
-fn key(text: &str) -> &str {
+pub(crate) fn key(text: &str) -> &str {
     let mut rest = text.trim_start();
     if let Some(after) = rest
         .strip_prefix("Article ")
@@ -233,6 +233,29 @@ pub fn pair(before: &[&str], after: &[&str]) -> Vec<Match> {
         if let ([j], [i]) = (&originals[..], &returned[..]) {
             to[*i] = Some(*j);
             used[*j] = true;
+        }
+    }
+    // Identical twins are told apart by a neighbour that is already paired.
+    for i in 1..after.len() {
+        let next = to[i - 1].map(|j| j + 1);
+        if let Some(j) = next.filter(|&j| j < before.len())
+            && to[i].is_none()
+            && !used[j]
+            && before[j] == after[i]
+        {
+            to[i] = Some(j);
+            used[j] = true;
+        }
+    }
+    for i in (1..after.len()).rev() {
+        let previous = to[i].and_then(|j| j.checked_sub(1));
+        if let Some(j) = previous
+            && to[i - 1].is_none()
+            && !used[j]
+            && before[j] == after[i - 1]
+        {
+            to[i - 1] = Some(j);
+            used[j] = true;
         }
     }
     let scores = Scores::new(before, after, &to, &used);
