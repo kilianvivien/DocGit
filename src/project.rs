@@ -1,6 +1,6 @@
 //! What the screens can ask of a project. Requests and answers are JSON, the same everywhere.
 use crate::{
-    compare,
+    compare, map,
     plain::{Ids, Text},
     store::{Backend, Candidate, Error, Id, Result, Signature, Store},
 };
@@ -39,6 +39,10 @@ pub fn code(error: &Error) -> &'static str {
 
 fn text<'a>(request: &'a Value, key: &str) -> Result<&'a str> {
     (request[key].as_str()).ok_or_else(|| Error::InvalidName(key.to_owned()))
+}
+
+fn commit(id: &Value) -> Result<Id> {
+    (id.as_str().and_then(Id::parse)).ok_or_else(|| Error::Unknown("commit".into()))
 }
 
 fn body(request: &Value) -> Result<&str> {
@@ -131,7 +135,10 @@ impl<B: Backend> Project<B> {
             }
             "branch" => {
                 let name = text(request, "name")?;
-                let head = self.head(&branch)?;
+                let head = match request["at"].is_null() {
+                    true => self.head(&branch)?,
+                    false => commit(&request["at"])?,
+                };
                 self.store.branch(name, head, &who(request)?)?;
                 branch = name.to_owned();
             }
@@ -141,10 +148,14 @@ impl<B: Backend> Project<B> {
                 self.store.undo(id, &who(request)?)?;
             }
             "read" => {
-                let id = text(request, "commit")?;
-                let id = Id::parse(id).ok_or_else(|| Error::Unknown(id.to_owned()))?;
-                let old = Text::read(&self.store.files(id)?)?;
+                let old = Text::read(&self.store.files(commit(&request["commit"])?)?)?;
                 return Ok(json!({"text": old.text()}));
+            }
+            "map" => return self.map(),
+            "compare" => {
+                let from = self.side(&request["from"])?;
+                let to = self.side(&request["to"])?.ok_or(Error::Unsupported)?;
+                return Ok(json!({"changes": differences(from.as_ref(), &to)}));
             }
             "verify" => return Ok(json!({"damaged": self.store.verify()?.len()})),
             other => return Err(Error::Unknown(other.to_owned())),
@@ -214,43 +225,105 @@ impl<B: Backend> Project<B> {
         }))
     }
 
-    /// Each changed line, as words kept, removed and added. Read from the candidate itself.
+    /// One side of a comparison: a commit, the working copy of a branch, or nothing at all.
+    fn side(&self, side: &Value) -> Result<Option<Text>> {
+        let files = match (&side["branch"], side) {
+            (_, Value::Null) => return Ok(None),
+            (Value::String(branch), _) => {
+                self.head(branch)?;
+                self.store.current(branch)?
+            }
+            _ => self.store.files(commit(&side["commit"])?)?,
+        };
+        Text::read(&files).map(Some)
+    }
+
+    fn map(&self) -> Result<Value> {
+        let map = map::map(&self.store)?;
+        let mut tags: BTreeMap<Id, Vec<String>> = BTreeMap::new();
+        for (name, id) in self.store.tags()? {
+            tags.entry(id).or_default().push(name);
+        }
+        let heads = self.store.branches()?;
+        let mut lines = Vec::new();
+        for line in &map.lines {
+            let mut head = None;
+            let mut uncommitted = false;
+            if line.live {
+                head = map.stations.iter().position(|s| s.id == heads[&line.name]);
+                uncommitted = !self.store.working(&line.name)?.is_empty();
+            }
+            lines.push(json!({
+                "name": line.name,
+                "live": line.live,
+                "head": head,
+                "uncommitted": uncommitted,
+            }));
+        }
+        let stations: Vec<_> = (map.stations.iter())
+            .map(|s| {
+                json!({
+                    "id": s.id.to_string(),
+                    "line": s.line,
+                    "message": s.commit.message.trim_end(),
+                    "author": s.commit.author.name,
+                    "who": s.commit.committer.name,
+                    "time": s.commit.committer.time,
+                    "tags": tags.get(&s.id).cloned().unwrap_or_default(),
+                    "parents": s.commit.parents.iter().map(Id::to_string).collect::<Vec<_>>(),
+                })
+            })
+            .collect();
+        let links: Vec<_> = (map.links.iter())
+            .map(|l| json!({"from": l.from, "to": l.to, "start": l.start, "track": l.track}))
+            .collect();
+        Ok(json!({"lines": lines, "stations": stations, "links": links}))
+    }
+
+    /// What the commit would change. Read from the candidate itself.
     fn changes(&self, branch: &str, next: &Candidate) -> Result<Vec<Value>> {
         let old = Text::read(&self.store.files(self.head(branch)?)?)?;
         let new = Text::read(&self.store.preview(next)?)?;
-        let (from, to): (Vec<_>, Vec<_>) = (
-            old.blocks.iter().map(|b| &b.0).collect(),
-            new.blocks.iter().map(|b| &b.0).collect(),
-        );
-        let mut placed: BTreeSet<&String> = BTreeSet::new();
-        for op in capture_diff_slices(Algorithm::Myers, &from, &to) {
-            if matches!(op, DiffOp::Equal { .. }) {
-                placed.extend(to[op.new_range()].iter().copied());
-            }
-        }
-        let mut before: BTreeMap<_, _> = old.blocks.iter().map(|b| (&b.0, &b.1)).collect();
-        let mut changes = Vec::new();
-        for (id, line) in &new.blocks {
-            let was = before.remove(id);
-            let moved = was.is_some() && !placed.contains(id);
-            let runs = match was {
-                Some(was) if was == line => match moved {
-                    true => json!([["same", line]]),
-                    false => continue,
-                },
-                Some(was) => json!(compare(was, line)),
-                None => json!([["ins", line]]),
-            };
-            changes.push(json!({"moved": moved, "runs": runs}));
-        }
-        for (id, line) in &old.blocks {
-            if before.contains_key(id) {
-                changes.push(json!({"moved": false, "runs": [["del", line]]}));
-            }
-        }
+        let changes = differences(Some(&old), &new);
         match changes.is_empty() {
             true => Err(Error::NothingToCommit),
             false => Ok(changes),
         }
     }
+}
+
+/// Each changed line, as words kept, removed and added.
+fn differences(old: Option<&Text>, new: &Text) -> Vec<Value> {
+    let old = old.map_or(&[][..], |old| &old.blocks);
+    let (from, to): (Vec<_>, Vec<_>) = (
+        old.iter().map(|b| &b.0).collect(),
+        new.blocks.iter().map(|b| &b.0).collect(),
+    );
+    let mut placed: BTreeSet<&String> = BTreeSet::new();
+    for op in capture_diff_slices(Algorithm::Myers, &from, &to) {
+        if matches!(op, DiffOp::Equal { .. }) {
+            placed.extend(to[op.new_range()].iter().copied());
+        }
+    }
+    let mut before: BTreeMap<_, _> = old.iter().map(|b| (&b.0, &b.1)).collect();
+    let mut changes = Vec::new();
+    for (id, line) in &new.blocks {
+        let was = before.remove(id);
+        let moved = was.is_some() && !placed.contains(id);
+        let runs = match was {
+            Some(was) if was == line => match moved {
+                true => json!([["same", line]]),
+                false => continue,
+            },
+            Some(was) => json!(compare(was, line)),
+            None => json!([["ins", line]]),
+        };
+        changes.push(json!({"moved": moved, "runs": runs}));
+    }
+    for (id, line) in old {
+        if before.contains_key(id) {
+            changes.push(json!({"moved": false, "runs": [["del", line]]}));
+        }
+    }
+    changes
 }

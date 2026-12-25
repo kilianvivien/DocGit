@@ -1,6 +1,7 @@
 //! Feasibility experiment for short, synthetic drafts.
 use serde_json::{Value, json};
 
+pub mod map;
 mod matching;
 mod plain;
 pub mod project;
