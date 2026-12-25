@@ -272,7 +272,7 @@ The [experiments](experiments) can be rerun following the [development guide](DE
 | The starting version can be found from content | **Partly.** 400 random files: 288 found, 112 ties, no wrong answer. Real documents will be harder |
 | Block matching on real texts, in English and French | Not tested. The highest remaining risk |
 | Word and Writer keep text stable through a save | **Partly.** Writer preserved the checked text in 20 synthetic DOCX files and five edited copies. Word remains untested |
-| Rust and SQLite in a browser worker, size and speed | Not tested |
+| Rust and SQLite in a browser worker, size and speed | **Partly.** [Storage benchmark](DEVELOPMENT.md#browser-storage-benchmark) passed the initial budgets in Chromium and Firefox on Linux. Safari remains untested |
 | ProseMirror with 6,000 blocks and accents | Not tested |
 
 A failure in one of the last four rows changes the plan. [Phase 00](IMPLEMENTATION_PLAN.md#phase-00-prove-the-remaining-risks) names the test and the fallback for each.

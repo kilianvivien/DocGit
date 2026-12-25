@@ -50,6 +50,24 @@ The probe compares paragraph boundaries and text, including tabs, line breaks, s
 
 The edit experiment only changes one unique text node in the generated XML. It checks all uncompressed package parts before opening the copy in Writer. After the office save it checks the text projections above. This does not verify visual layout, formatting, list numbering, bookmark targets or general DOCX editing. No Microsoft Word run has been verified.
 
+## Browser storage benchmark
+
+Run `npm run bench:storage` for Chromium or `npm run bench:storage -- firefox` for Firefox. The runner uses Playwright browsers by default and detects Debian Chromium. Set `DOCGIT_BROWSER` for another Chromium executable or `DOCGIT_FIREFOX` for stock Firefox. The optional `webkit` argument runs Playwright WebKit. Safari still needs independent validation on macOS. The benchmark requires Git with SHA-256 support, the pinned toolchains and a browser with OPFS synchronous access handles.
+
+The [Rust workload](../examples/storage.rs) builds a deterministic 150,000-word document in 6,000 blocks. A metadata blob represents 100 four-cell tables, 1,000 comments and six positions. The initial snapshot is followed by 500 commits of four dispersed edits each. Rust builds Git objects, compresses them with zlib and updates trees grouped by block ID prefix. A [Git check](../bench/check-git.js) exports the same workload to a temporary bare repository, runs `git fsck --strict` and verifies the commit count and final ID.
+
+The [worker](../bench/worker.js) uses SQLite 3.55.0 and its OPFS access handle pool. It writes each revision, reference and log entry in one transaction with full synchronization. A forced rollback, SQLite integrity check, revision count and final hash guard against incomplete runs. Every reopen uses a fresh worker, verifies the hashes of all objects reachable from the current tree, loads metadata and counts the words. The database lives in a random directory in a disposable profile.
+
+The [runner](../bench/run.js) reports nearest-rank p95 for 500 commits, excluding the initial load, and 30 reopens. Reopen timings include worker creation, module loading with browser caching, one read transaction with a 16 MiB cache allowance, decompression, verification and close. They exclude editor layout and paint. The download estimate sums the uncompressed app assets and each fetched benchmark asset once. A budget miss or correctness failure exits nonzero. Timing checks run separately from `npm test` to avoid treating shared CI hardware as a reference machine.
+
+| Linux cloud run, four CPU quota | Commit p95 | Reopen p95 | Combined assets |
+|---|---:|---:|---:|
+| Chromium 156 | 9.2 ms | 462.4 ms | 2,140,871 bytes |
+| Firefox ESR 153 | 33 ms | 602 ms | 2,140,871 bytes |
+| Phase 00 budget | < 200 ms | ≤ 2,000 ms | < 5,000,000 bytes |
+
+Both runs produced a 9,461,760-byte database. This experiment uses synthetic text, simplified metadata and a single branch. Production storage, crash recovery, the image-heavy variant and the reference Mac remain unverified.
+
 ## Phase 00 evidence
 
 The [four synthetic pairs](../fixtures/drafts.json) have [handwritten expectations](../fixtures/expected.json). Each entry maps a returned block to its zero-based original index, a review request or an addition. Native and browser tests share these expectations. Native randomized checks reconstruct both strings from the comparison.
@@ -60,7 +78,7 @@ The [four synthetic pairs](../fixtures/drafts.json) have [handwritten expectatio
 | 2. Word comparison | [Twelve bilingual examples](../fixtures/words.json) with exact change boundaries in native Rust and Chromium, plus randomized reconstruction | Drafter review of grouping and missed changes |
 | 3. Office save | LibreOfficeDev 26.8.0.0.alpha0 preserved the checked text in 20 synthetic DOCX files | Microsoft Word, additional editor versions and production reader |
 | 4. Targeted edits | Five generated copies passed package checks and Writer text checks | Microsoft Word, layout and complex real-world file preservation |
-| 5. Browser core | Rust comparison runs in a Chromium worker | SQLite, large fixture, browser matrix and timings |
+| 5. Browser core | Rust and SQLite passed the large storage benchmark in Chromium and Firefox | Safari and reference hardware |
 | 6–8. Typing, usability and removal | Untested | Editor benchmark, moderated sessions and removal experiment |
 
 The [word comparison](../src/words.rs) starts from Unicode word boundaries. It recognizes common French elisions, numbered references and signed decimal amounts. It joins adjacent prose replacements across a single space or a short connector such as “of” or “du”. An unchanged comma, a substantive word or a numeric replacement keeps the edits separate. The handwritten examples check the exact visible changes, including spacing. They do not measure how often a professional drafter would prefer a different grouping.
