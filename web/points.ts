@@ -1,15 +1,15 @@
-// The same sheet handles working branches and sources. Only a reviewed tree can be saved.
+// The pane beside the text, and the full-width views that compare. Only a reviewed tree can be saved.
 import { show, type Block, type Change } from "./editor.js";
 import { native, tell } from "./native.js";
 
 const english = {
   title: "Points",
-  close: "Close",
   empty: "No points on this branch.",
   sources: "Add positions from other branches",
   take: "Take in positions",
   merge: "Merge branches",
   hint: "Take in keeps every position for review. Merge applies the edits that do not compete.",
+  region: "Points and lens",
   detail: "Add a reason or condition",
   filter: "Filter",
   noBranches:
@@ -43,7 +43,6 @@ const english = {
   result: "Resulting document",
   selected: "Selected",
   current: "Current wording",
-  commit: "Commit",
   added: "Addition",
   openCount: "Unresolved",
   states: {
@@ -62,12 +61,12 @@ const english = {
 };
 const french: typeof english = {
   title: "Points",
-  close: "Fermer",
   empty: "Aucun point sur cette branche.",
   sources: "Ajouter les positions d’autres branches",
   take: "Intégrer les positions",
   merge: "Fusionner les branches",
   hint: "Intégrer garde chaque position à examiner. Fusionner applique les modifications qui ne se contredisent pas.",
+  region: "Points et loupe",
   detail: "Ajouter un motif ou une condition",
   filter: "Filtrer",
   noBranches:
@@ -102,7 +101,6 @@ const french: typeof english = {
   result: "Document obtenu",
   selected: "Sélection",
   current: "Texte actuel",
-  commit: "Commit",
   added: "Ajout",
   openCount: "À régler",
   states: {
@@ -157,16 +155,24 @@ type Panel = {
   clauses: { id: string; text: string }[];
 };
 type Preview = { token: string; points: Point[]; doc: Block[] };
+export type View = "points" | "lens" | "columns" | "changes" | "session";
+export const paneViews: View[] = ["points", "lens"];
+export const wideViews: View[] = ["columns", "changes", "session"];
 type Host = {
   french: boolean;
   branch: string;
-  branches: string[];
+  /** Tells this branch of this project from all others. */
+  place: string;
   author: string;
-  locked: boolean;
-  startLens?: string;
-  startView?: "points" | "columns" | "changes" | "session";
-  workingDoc: Block[];
-  edits: HTMLElement[];
+  /** These follow the project, so they are asked for each time. */
+  branches: () => string[];
+  locked: () => boolean;
+  edits: () => HTMLElement[];
+  /** The articles of the page, as they are now. */
+  outline: () => { id: string; text: string }[];
+  /** Bring a passage of the page into view, and mark it. */
+  reveal: (block: string | null, scroll?: boolean) => void;
+  leave: () => void;
   changeLine: (change: Change) => HTMLElement;
   columns: (sources: string[], keys: string[], head: string) => Promise<void>;
   run: (request: object) => Promise<any>;
@@ -218,15 +224,21 @@ function tools(...items: HTMLElement[]) {
   return bar;
 }
 let room: Window | null = null;
-export function openPoints(host: Host) {
+/** What was written for a point and not yet proposed. It outlasts edits of the text beside it. */
+type Draft = {
+  selected: string[];
+  custom: string;
+  reason: string;
+  condition: string;
+};
+const drafts = new Map<string, Draft>();
+
+export type Points = ReturnType<typeof createPoints>;
+export function createPoints(root: HTMLElement, host: Host) {
   const t = host.french ? french : english;
-  const modal = document.querySelector<HTMLDialogElement>("#points")!;
   const body = node("div");
   const alert = node("p", "", "pointError");
   alert.setAttribute("role", "alert");
-  const title = node("h2", t.title + " · " + host.branch);
-  title.id = "pointsTitle";
-  const close = button(t.close, () => modal.close());
   const author = field(t.author, host.author);
   // Rarely changed, so folded while it is filled in.
   const signature = node("details", "", "fold");
@@ -242,15 +254,23 @@ export function openPoints(host: Host) {
   let release: (() => void) | undefined;
   let busy = false;
   let panel: Panel;
-  modal.replaceChildren(tools(title, close), alert, body);
-  modal.oncancel = (e) => {
-    if (busy) e.preventDefault();
+  root.setAttribute("aria-label", t.region);
+  root.replaceChildren(alert, body);
+  /** What the project looked like when it was last read, and what it looks like now. */
+  let loaded = "",
+    wanted = "",
+    closed = false;
+  /** Leaves the review of a change, back to the points. */
+  let goBack: (() => void) | undefined;
+  root.onkeydown = (event) => {
+    if (event.key !== "Escape" || busy) return;
+    event.preventDefault();
+    if (goBack) goBack();
+    else host.leave();
   };
-  modal.showModal();
   async function run(task: () => Promise<void>) {
-    if (busy) return;
+    if (busy || closed) return;
     busy = true;
-    close.disabled = true;
     body.inert = true;
     alert.textContent = "";
     try {
@@ -260,14 +280,16 @@ export function openPoints(host: Host) {
     } finally {
       busy = false;
       body.inert = false;
-      close.disabled = false;
+      // The project changed while this was at work.
+      if (!closed && loaded !== wanted) queueMicrotask(() => run(reload));
     }
   }
   function reset() {
     release?.();
     release = undefined;
+    goBack = undefined;
     body.replaceChildren();
-    modal.scrollTop = 0;
+    root.scrollTop = 0;
     alert.textContent = "";
   }
   function wording(value: Choice, facet: string) {
@@ -314,6 +336,8 @@ export function openPoints(host: Host) {
       const d = point.decision;
       const state = d?.state ?? "open";
       const card = node("details");
+      // One open point at a time keeps the pane short.
+      if (interactive) card.name = "point";
       const summary = node("summary");
       summary.append(
         node("span", t.states[state], "pointState"),
@@ -373,10 +397,22 @@ export function openPoints(host: Host) {
       }
       if (d) record(d);
       if (interactive) {
-        const selected: string[] = [];
-        const custom = field(t.custom),
-          reason = field(t.reason, d?.reason),
-          condition = field(t.condition, d?.condition);
+        const id = host.place + "\n" + point.key;
+        const draft = drafts.get(id);
+        const selected: string[] = (draft?.selected ?? []).filter(
+          (name) => !name || point.options.some((o) => o.source === name),
+        );
+        const custom = field(t.custom, draft?.custom),
+          reason = field(t.reason, draft?.reason ?? d?.reason),
+          condition = field(t.condition, draft?.condition ?? d?.condition);
+        const remember = () =>
+          drafts.set(id, {
+            selected: [...selected],
+            custom: custom.input.value,
+            reason: reason.input.value,
+            condition: condition.input.value,
+          });
+        reason.input.oninput = condition.input.oninput = remember;
         const act = (mode: string, label: string) =>
           preview(
             {
@@ -421,12 +457,14 @@ export function openPoints(host: Host) {
                   selected.push(name);
                 }
                 refresh();
+                remember();
               }),
             );
           }
           custom.input.oninput = () => {
             selected.length = 0;
             refresh();
+            remember();
           };
           refresh();
           if (facet === "text") card.append(node("p", t.choose, "pointHint"));
@@ -460,7 +498,10 @@ export function openPoints(host: Host) {
     }
     return box;
   }
-  function preview(request: object, message: string) {
+  function preview(
+    request: { mode: string; key?: string; [other: string]: unknown },
+    message: string,
+  ) {
     if (!author.input.value.trim()) signature.open = true;
     if (!author.input.reportValidity()) return;
     run(async () => {
@@ -471,14 +512,14 @@ export function openPoints(host: Host) {
         ...request,
       });
       const previous = Array.from(body.childNodes);
-      const scroll = modal.scrollTop;
+      const scroll = root.scrollTop;
       body.replaceChildren(
         node("h3", t.preview),
         node("p", message),
         list(result.points, false),
         node("h3", t.result),
       );
-      modal.scrollTop = 0;
+      root.scrollTop = 0;
       const doc = node("div", "", "pointDocument");
       release = show(doc, result.doc);
       const subject = field(t.message, message);
@@ -493,23 +534,19 @@ export function openPoints(host: Host) {
               subject.input.value,
               author.input.value,
             );
+            if (request.key) drafts.delete(host.place + "\n" + request.key);
+            opened = "";
             await reload();
           });
         },
         true,
       );
-      body.append(
-        doc,
-        subject.label,
-        tools(
-          button(t.back, () => {
-            reset();
-            body.append(...previous);
-            modal.scrollTop = scroll;
-          }),
-          commit,
-        ),
-      );
+      goBack = () => {
+        reset();
+        body.append(...previous);
+        root.scrollTop = scroll;
+      };
+      body.append(doc, subject.label, tools(button(t.back, goBack), commit));
     });
   }
   function origins() {
@@ -569,12 +606,14 @@ export function openPoints(host: Host) {
     lens: tr("Lens", "Loupe"),
     session: tr("Session", "Session"),
   };
-  let view: keyof typeof tabs = host.startLens
-    ? "lens"
-    : (host.startView ?? "points");
+  let view: View = "points";
   let selected = "",
+    /** The point whose card is open. */
+    opened = "",
     filter = "",
-    article = host.startLens ?? "",
+    article = "",
+    /** The article under the lens. Without one, it is the article of the selected point. */
+    lensAt = "",
     source = "";
   let order: string[] = [];
   const hidden = new Set<string>();
@@ -626,7 +665,14 @@ export function openPoints(host: Host) {
     s.onchange = () => change(s.value);
     return s;
   }
+  /** The passage of the page that a point is about. An addition stands after another one. */
+  function blockOf(p: Point) {
+    const id = p.key.split(".")[0];
+    if (!id.startsWith("add-")) return id;
+    return p.options[0]?.value.anchor || p.decision?.value.anchor || null;
+  }
   function pick(p: Point) {
+    if (selected !== p.key) lensAt = "";
     selected = p.key;
     for (const row of desk.querySelectorAll<HTMLElement>("[data-point]"))
       row.classList.toggle("chosen", row.dataset.point === selected);
@@ -897,10 +943,14 @@ export function openPoints(host: Host) {
   }
   function lens(p: Point | undefined) {
     if (!visible().length && order.length) desk.append(filters());
-    const groups = articles(host.workingDoc);
+    const groups = host
+      .outline()
+      .map(({ id, text }) => ({ id, title: text || t.first }));
+    if (panel.doc[0] && panel.doc[0].kind !== "heading")
+      groups.unshift({ id: "start", title: t.first });
     const at = Math.max(
       0,
-      groups.findIndex((g) => g.id === (article || (p && section(p)))),
+      groups.findIndex((g) => g.id === (lensAt || (p && section(p)))),
     );
     if (!visible().includes(source)) source = visible()[0];
     if (!source || !groups.length) {
@@ -909,9 +959,10 @@ export function openPoints(host: Host) {
     }
     const target = groups[at];
     const step = (delta: number) => {
-      article = groups[at + delta].id;
-      selected = active()[0]?.key ?? "";
+      lensAt = groups[at + delta].id;
+      selected = active().find((p) => section(p) === lensAt)?.key ?? selected;
       paint();
+      if (lensAt !== "start") host.reveal(lensAt);
     };
     const back = iconButton(
         "left",
@@ -923,22 +974,20 @@ export function openPoints(host: Host) {
       );
     back.disabled = at === 0;
     next.disabled = at === groups.length - 1;
-    const page = node("div", "", "paper lensPage");
+    const page = node("div", "", "lensPage");
+    const place = tools(back, node("strong", target.title), next);
+    place.classList.add("lensPlace");
     desk.append(
-      tools(
-        choices(
-          tr("Source", "Source"),
-          visible().map((s) => [s, s]),
-          source,
-          (v) => {
-            source = v;
-            paint();
-          },
-        ),
-        back,
-        node("strong", target.title),
-        next,
+      choices(
+        tr("Source", "Source"),
+        visible().map((s) => [s, s]),
+        source,
+        (v) => {
+          source = v;
+          paint();
+        },
       ),
+      place,
       page,
     );
     const version = panel.sources[source];
@@ -961,16 +1010,7 @@ export function openPoints(host: Host) {
         );
         return;
       }
-      const groups = articles(host.workingDoc);
-      const blocks = groups.flatMap((g) =>
-        g.id === id ? replacement.blocks : g.blocks,
-      );
-      const start = blocks.indexOf(replacement.blocks[0]);
-      lensDestroy = show(page, blocks);
-      const lines = page.querySelector(".text")!.children;
-      for (let i = start; i < start + replacement.blocks.length; i++)
-        lines[i]?.classList.add("throughLens");
-      lines[start]?.scrollIntoView({ block: "nearest" });
+      lensDestroy = show(page, replacement.blocks);
     } catch (e) {
       if (page.isConnected) alert.textContent = String(e);
     }
@@ -981,17 +1021,21 @@ export function openPoints(host: Host) {
     const switcher = node("div", "", "pair");
     nav.replaceChildren(switcher);
     desk.replaceChildren();
-    modal.classList.toggle("wide", view !== "points");
-    for (const name of Object.keys(tabs) as (keyof typeof tabs)[]) {
+    root.classList.toggle("full", wideViews.includes(view));
+    for (const name of wideViews.includes(view) ? wideViews : paneViews) {
       const b = button(tabs[name], () => {
         view = name;
         paint();
+        [...nav.querySelectorAll("button")]
+          .find((one) => one.textContent === tabs[name])
+          ?.focus();
       });
       b.setAttribute("aria-pressed", String(name === view));
       switcher.append(b);
     }
     intake.hidden = view !== "points" || !intake.childElementCount;
     historyBox.hidden = view !== "points";
+    signature.hidden = view === "lens";
     const visibleNames = JSON.stringify(visible());
     cards.forEach((card, i) => {
       const p = panel.points[i];
@@ -1026,9 +1070,13 @@ export function openPoints(host: Host) {
     // The lens goes from article to article instead.
     if (current && view !== "lens") {
       const step = (delta: number) => {
-        selected = points[pos + delta].key;
+        const target = points[pos + delta];
+        selected = target.key;
+        lensAt = "";
+        if (view === "points") open(target);
         paint();
         desk.querySelector(".chosen")?.scrollIntoView({ block: "nearest" });
+        host.reveal(blockOf(target));
       };
       const prev = iconButton(
           "up",
@@ -1055,18 +1103,19 @@ export function openPoints(host: Host) {
         return count ? [node("span", name + " · " + count)] : [];
       });
       desk.append(tools(...stats));
-      if (host.edits.length)
+      const edits = host.edits();
+      if (edits.length)
         desk.append(
           node(
             "h3",
             tr("Uncommitted edits", "Modifications non validées") +
               " · " +
-              host.edits.length,
+              edits.length,
           ),
-          ...host.edits,
+          ...edits,
         );
       desk.append(compareTime());
-      if (!host.locked) {
+      if (!host.locked()) {
         const agreed = panel.points.filter(settled).length;
         const message = tr(
           "Session · " +
@@ -1099,7 +1148,19 @@ export function openPoints(host: Host) {
       for (const name of [t.original, ...names, tr("Compromise", "Compromis")])
         header.append(node("th", name));
       const body = table.createTBody();
+      const titles = new Map(articles(panel.doc).map((g) => [g.id, g.title]));
+      const several = new Set(points.map(section)).size > 1;
+      let last = "";
       for (const p of points) {
+        if (several && section(p) !== last) {
+          last = section(p);
+          const head = node("th", titles.get(last) ?? t.first);
+          head.colSpan = names.length + 2;
+          head.scope = "colgroup";
+          const group = body.insertRow();
+          group.className = "articleRow";
+          group.append(head);
+        }
         const row = body.insertRow();
         row.dataset.point = p.key;
         row.onclick = () => pick(p);
@@ -1165,14 +1226,26 @@ export function openPoints(host: Host) {
       desk.append(list);
     }
     if (!points.length)
-      desk.append(node("p", host.branches.length > 1 ? t.empty : t.noBranches));
+      desk.append(
+        node("p", host.branches().length > 1 ? t.empty : t.noBranches),
+      );
     if (current) pick(current);
   }
+  /** Open the card of a point, and close the others. */
+  function open(p: Point) {
+    opened = p.key;
+    cards.forEach((card, i) => {
+      (card as HTMLDetailsElement).open = panel.points[i] === p;
+    });
+  }
   async function reload() {
-    panel = await host.run({ do: "points" });
-    host.workingDoc = host.locked
-      ? (await host.run({ do: "state" })).doc
-      : panel.doc;
+    const now = wanted;
+    const locked = host.locked();
+    const scroll = goBack ? 0 : root.scrollTop;
+    const next = await host.run({ do: "points" });
+    if (closed) return;
+    panel = next;
+    loaded = now;
     locations = new Map();
     for (const g of articles(panel.doc))
       for (const b of g.blocks) {
@@ -1183,10 +1256,10 @@ export function openPoints(host: Host) {
     disposers.forEach((f) => f());
     disposers = [];
     intake.replaceChildren();
-    if (host.locked) body.append(node("p", t.uncommitted, "pointWarning"));
+    if (locked) body.append(node("p", t.uncommitted, "pointWarning"));
     else {
       author.input.required = true;
-      const names = host.branches.filter((name) => name !== host.branch);
+      const names = host.branches().filter((name) => name !== host.branch);
       if (names.length) {
         intake.append(node("summary", t.sources));
         const selected = new Set<string>();
@@ -1217,7 +1290,7 @@ export function openPoints(host: Host) {
       (s) => Object.hasOwn(panel.sources, s),
     );
     cards = Array.from(
-      list(panel.points, !host.locked).querySelectorAll<HTMLElement>(
+      list(panel.points, !locked).querySelectorAll<HTMLElement>(
         ":scope > details",
       ),
     );
@@ -1226,21 +1299,69 @@ export function openPoints(host: Host) {
       card.append(node("div", "", "presentation"));
       card.append(node("small", "№ " + p.number));
       card.addEventListener("focusin", () => pick(p));
+      // Opening a point shows its place on the page. The click comes before the card opens.
+      const summary = card.querySelector("summary")!;
+      summary.addEventListener("click", () => {
+        const opens = !(card as HTMLDetailsElement).open;
+        opened = opens ? p.key : "";
+        if (!opens) return;
+        pick(p);
+        host.reveal(blockOf(p));
+      });
+      if (p.key === opened) (card as HTMLDetailsElement).open = true;
     });
     historyBox = origins();
     body.append(nav, desk, intake, historyBox);
-    if (!host.locked) {
+    if (!locked) {
       signature.open = !author.input.value.trim();
       author.input.dispatchEvent(new Event("input"));
       body.append(signature);
     }
     paint();
+    root.scrollTop = scroll;
   }
-  modal.onclose = () => {
-    lensDestroy?.();
-    release?.();
-    disposers.forEach((f) => f());
-    modal.replaceChildren();
+  return {
+    /** Show one of the views. */
+    show(next: View, at?: string) {
+      if (at) lensAt = at;
+      if (view === next && !at) return;
+      view = next;
+      if (panel && !goBack) paint();
+      else root.classList.toggle("full", wideViews.includes(view));
+    },
+    get view() {
+      return view;
+    },
+    /** The project is now in this state. Read it again if that is a new one. */
+    refresh(state: string) {
+      wanted = state;
+      if (loaded !== wanted) run(reload);
+    },
+    /** The caret of the page went to this passage, in this article. */
+    follow(block: string, heading: string) {
+      if (!panel || goBack || busy) return;
+      if (view === "lens") {
+        if (heading === lensAt) return;
+        lensAt = heading;
+        selected = active().find((p) => section(p) === lensAt)?.key ?? selected;
+        paint();
+      } else if (view === "points") {
+        const here = active().filter((p) => blockOf(p) === block);
+        const target = here.find((p) => p.key === selected) ?? here[0];
+        if (!target || target.key === opened) return;
+        pick(target);
+        open(target);
+        host.reveal(block, false);
+        desk.querySelector(".chosen")?.scrollIntoView({ block: "nearest" });
+      }
+    },
+    close() {
+      closed = true;
+      lensDestroy?.();
+      release?.();
+      disposers.forEach((f) => f());
+      root.onkeydown = null;
+      root.replaceChildren();
+    },
   };
-  run(reload);
 }

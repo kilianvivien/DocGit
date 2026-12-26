@@ -194,7 +194,7 @@ Steps 1 to 3 are done and wait for the owner. Branches, projects and stations ha
 
 The first Mac trial also found that dialogs went under the toolbar, that the window could not be moved, and that **Import documents** and **From Word or Markdown** opened nothing. The fixes wait for a second trial.
 
-An [inspector beside the text](decisions/0003-inspector.md) for Points and the lens is proposed. It would replace the Points dialog.
+An [inspector beside the text](decisions/0003-inspector.md) now holds Points and the lens, in place of the Points dialog. **Compare** holds the columns, the changes and the session. It waits for a trial on a real Mac.
 
 ### Word copy with tracked changes
 

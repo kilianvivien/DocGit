@@ -53,11 +53,26 @@ final class SelfTest {
         window.command("toggle")
         await wait("the sidebar returns") { window.state["sidebar"] as? Bool == true }
 
+        window.command("openPoints")
+        await wait("the pane opens") { window.isPressed("openPoints") }
+        await pause(1)
+        await picture("pane", window)
+        let pane = try? await window.page.evaluateJavaScript(
+            "document.querySelector('#points').getBoundingClientRect().top")
+        check("the pane begins below the toolbar", pane as? Double == Double(window.toolbarHeight))
         window.command("points:columns")
-        await wait("points open") { window.state["modal"] as? Bool == true }
+        await wait("the columns open") { window.isPressed("showCompare") }
         await pause(1)
         await picture("columns-web", window)
         memory("columns in the page")
+        window.command("write")
+        await wait("the text returns, with the pane") { window.isPressed("openPoints") }
+        window.command("openPoints")
+        await wait("the pane hides") { !window.isPressed("openPoints") }
+
+        window.command("guide")
+        await wait("a dialog opens") { window.state["modal"] as? Bool == true }
+        await pause(0.5)
         let dialog = try? await window.page.evaluateJavaScript(
             "document.querySelector('dialog[open]').getBoundingClientRect().top")
         print("measure: the dialog begins at \(dialog ?? "?")")
@@ -67,7 +82,7 @@ final class SelfTest {
         app.windows.forEach { $0.window?.makeKeyAndOrderFront(nil) }
         _ = try? await window.page.evaluateJavaScript(
             "document.querySelector('dialog[open]').close()")
-        await wait("points close") { window.can("openPoints") }
+        await wait("the dialog closes") { window.can("openPoints") }
 
         for (name, several) in [
             ("importDocument", true), ("startDocument", false), ("askExtra", false),

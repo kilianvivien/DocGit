@@ -10,8 +10,8 @@ struct Words {
     var paragraph, heading1, heading2, heading3, article, bullet, number, quote: String
     var table, newTable, row, column, headerRow, dropRow, dropColumn, dropTable: String
     var branch, newBranch, renameBranch, deleteBranch, commit, undoStep, redoStep: String
-    var session, points, changes, columns, record, closeRoom: String
-    var view, write, tracks, sidebar, formatting, fullScreen, nativeColumns: String
+    var session, changes, columns, record, closeRoom: String
+    var view, write, tracks, compare, pane, sidebar, formatting, fullScreen, nativeColumns: String
     var window, minimize, zoom, bringAll, help, guide, examples: String
     var room, views, arrived, arrivedText, closeAnyway, closeText, cancel: String
     var cannotStart, cannotStartText, starting, noPoints, tryTyping, trialNote: String
@@ -42,9 +42,10 @@ struct Words {
         branch: "Branch", newBranch: "New Branch…", renameBranch: "Rename Branch…",
         deleteBranch: "Delete Branch", commit: "Commit…", undoStep: "Undo Last Project Action",
         redoStep: "Redo Project Action",
-        session: "Session", points: "Points", changes: "Changes", columns: "Columns",
+        session: "Session", changes: "Changes", columns: "Columns",
         record: "Session Record", closeRoom: "Close the Room Screen",
-        view: "View", write: "Write", tracks: "Tracks", sidebar: "Sidebar",
+        view: "View", write: "Write", tracks: "Tracks", compare: "Compare",
+        pane: "Points and Lens", sidebar: "Sidebar",
         formatting: "Formatting Bar", fullScreen: "Enter Full Screen",
         nativeColumns: "Columns in SwiftUI (Trial)",
         window: "Window", minimize: "Minimize", zoom: "Zoom", bringAll: "Bring All to Front",
@@ -87,9 +88,10 @@ struct Words {
         deleteBranch: "Supprimer la branche", commit: "Valider…",
         undoStep: "Annuler la dernière action du projet",
         redoStep: "Rétablir l’action du projet",
-        session: "Session", points: "Points", changes: "Modifications", columns: "Colonnes",
+        session: "Session", changes: "Modifications", columns: "Colonnes",
         record: "Relevé de session", closeRoom: "Fermer l’écran de la salle",
-        view: "Présentation", write: "Rédiger", tracks: "Pistes", sidebar: "Volet latéral",
+        view: "Présentation", write: "Rédiger", tracks: "Pistes", compare: "Comparer",
+        pane: "Points et loupe", sidebar: "Volet latéral",
         formatting: "Barre de mise en forme", fullScreen: "Activer le mode plein écran",
         nativeColumns: "Colonnes en SwiftUI (essai)",
         window: "Fenêtre", minimize: "Placer dans le Dock", zoom: "Réduire/agrandir",

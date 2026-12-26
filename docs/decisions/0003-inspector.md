@@ -1,10 +1,10 @@
 # 0003. Inspector
 
-**Status:** proposed, 26 December 2026. The owner asked for a side pane for Points, the lens and, later, an AI agent. Nothing here is built.
+**Status:** accepted and built, 26 December 2026. The owner asked for a side pane for Points, the lens and, later, an AI agent. Comments and the assistant are planned.
 
-## Proposal
+## Decision
 
-Add an inspector on the **right** of the text. The [PRD](../PRD.md#3-the-writing-experience) already plans one there, and the left side holds projects, branches and the outline. It takes room beside the page instead of covering it, so a clause and its alternatives are visible together.
+An inspector stands on the **right** of the text. The [PRD](../PRD.md#3-the-writing-experience) already plans one there, and the left side holds projects, branches and the outline. It takes room beside the page instead of covering it, so a clause and its alternatives are visible together.
 
 | Tab | Shows | When |
 |---|---|---|
@@ -15,24 +15,24 @@ Add an inspector on the **right** of the text. The [PRD](../PRD.md#3-the-writing
 
 Only the tabs that exist are shown.
 
-**Columns, Changes and Session keep the full width.** They compare whole texts and do not fit in a narrow pane. Columns joins Write and Tracks in the view switcher. Changes and Session open from the Points tab.
+**Columns, Changes and Session keep the full width.** They compare whole texts and do not fit in a narrow pane. They share one view, **Compare**, beside Write and Tracks in the switcher.
 
 ## How it behaves
 
-- The page and the pane follow each other. Selecting a clause with a point selects the point. Selecting a point scrolls the page to its clause and marks it.
-- It shows and hides like the left sidebar, with its own button at the right end of the toolbar, a shortcut and a menu command. Choosing a point also opens it. Hiding it restores the width and the caret. Each window remembers whether it is shown. The owner confirmed the right side and the button on 26 December 2026.
-- It is about 380 points wide and can be resized. When the text would become too narrow, the pane lies over it. On a small screen it takes the whole width.
-- Points can be settled only when the working copy is committed. While there are uncommitted edits, the pane stays readable and says so in one line, with a button to commit.
+- The page and the pane follow each other. Placing the caret in a passage with a point opens that point. Opening a point scrolls the page to its passage and marks it. The caret stays where it was. The lens follows the article of the caret.
+- Its button is the last one of the toolbar. **Points and Lens** in the View menu of the Mac does the same (⌥⌘I), and Ctrl+Alt+I on Linux and Windows. Escape hides it and returns to the text. A new window starts as the last one was left. The owner confirmed the right side and the button on 26 December 2026.
+- It is 380 points wide, and its edge can be dragged or moved with the arrow keys, from 320 to 560.
+- When the window has no room for both sides, the left sidebar folds. It comes back with the room. On a small screen the pane takes the whole width.
+- Points can be settled only when the working copy is committed. While there are uncommitted edits, the pane stays readable and says so in one line. What was being written for a point is kept until then, as long as the page is open.
 - The result is still checked before anything is committed.
-- On the Mac the system draws the pane, as it does the sidebar.
+
+The page draws the pane on every system. On the Mac the toolbar button is native, and the pane has no glass yet.
 
 ## Place for the assistant
 
 The tab receives the selection, never the whole project by default. Its answers are suggestions that a person puts in the text. It cannot settle a point, approve or commit. The rules of the [PRD](../PRD.md#11-optional-ai-after-v1) apply: nothing is sent before the person sees what is sent and to whom.
 
-## Order of work
+## Remaining
 
-1. The empty pane, its toolbar button and its behavior on narrow windows, on all systems.
-2. Points moves in, and page and pane follow each other.
-3. The lens moves in, and Columns becomes a view.
-4. The dialog of today is removed.
+- Try it on a real Mac, and decide there whether the system should draw the pane’s background as it does the sidebar’s.
+- The comments of phase 09 and the assistant.

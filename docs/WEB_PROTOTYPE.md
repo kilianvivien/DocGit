@@ -6,9 +6,9 @@
 
 ## Try a project
 
-Choose **River Marel agreement** to continue a negotiation. In **Points → Columns**, compare 45 and 60 days with the initial 30. Propose a deadline, record agreement and close the session with the review period still open. Reopen the project from the sidebar.
+Choose **River Marel agreement** to continue a negotiation. In **Compare → Columns**, compare 45 and 60 days with the initial 30. Propose a deadline, record agreement and close the session with the review period still open. Reopen the project from the sidebar.
 
-Choose **Regional climate plan** to combine contributions. In **Points**, select Transport and Housing in the order you want. Propose and approve both together. Review Nature’s contribution separately. Expand each decision to see its sources.
+Choose **Regional climate plan** to combine contributions. Open the pane on the right. In **Points**, select Transport and Housing in the order you want. Propose and approve both together. Review Nature’s contribution separately. Expand each decision to see its sources.
 
 Use **⋯ → Reset sample** to open a fresh copy. The previous version stays in My projects so you can recover your changes. Reset applies only to built-in samples. Downloaded projects reopen as independent projects. The sample text follows the interface language at creation. Changing language keeps existing text and history intact.
 
@@ -36,9 +36,9 @@ DocGit requests persistent storage. Check **Settings**, at the bottom of the sid
 
 ## Essayer un projet
 
-Choisissez **Accord sur la rivière Marel** pour poursuivre la négociation. Dans **Points → Colonnes**, comparez les délais de 45 et 60 jours au délai initial de 30 jours. Proposez un délai, enregistrez l’accord et clôturez la séance en laissant la périodicité du réexamen ouverte. Rouvrez ensuite le projet dans le volet latéral.
+Choisissez **Accord sur la rivière Marel** pour poursuivre la négociation. Dans **Comparer → Colonnes**, comparez les délais de 45 et 60 jours au délai initial de 30 jours. Proposez un délai, enregistrez l’accord et clôturez la séance en laissant la périodicité du réexamen ouverte. Rouvrez ensuite le projet dans le volet latéral.
 
-Choisissez **Plan climat régional** pour assembler des contributions. Dans **Points**, sélectionnez Mobilité et Logement dans l’ordre souhaité. Proposez puis approuvez les deux passages ensemble. Examinez séparément la contribution de Nature. Dépliez chaque décision pour retrouver ses sources.
+Choisissez **Plan climat régional** pour assembler des contributions. Ouvrez le volet de droite. Dans **Points**, sélectionnez Mobilité et Logement dans l’ordre souhaité. Proposez puis approuvez les deux passages ensemble. Examinez séparément la contribution de Nature. Dépliez chaque décision pour retrouver ses sources.
 
 **⋯ → Réinitialiser l’exemple** ouvre une copie neuve. La version précédente reste dans Mes projets. Seuls les exemples intégrés peuvent être réinitialisés. Un projet téléchargé se rouvre comme un projet indépendant. L’exemple prend la langue de l’interface à sa création. Changer de langue préserve les textes existants et leur historique.
 

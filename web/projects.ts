@@ -18,7 +18,7 @@ import {
   show as showDocument,
 } from "./editor.js";
 import { type Item, contextMenus } from "./context.js";
-import { openPoints } from "./points.js";
+import { createPoints, wideViews, type Points, type View } from "./points.js";
 import { Toolbar, emptied, notesOf, worthListing } from "./toolbar.js";
 
 const en = {
@@ -69,7 +69,9 @@ const en = {
     "Projects stay in this browser. Clearing its data erases them, so download a copy of what matters.",
   startNew: "Write a new text",
   startDocument: "Start from Word or Markdown",
-  openPoints: "Points",
+  openPoints: "Points and lens",
+  showCompare: "Compare",
+  paneWidth: "Width of the pane",
   undoMerge: "Undo merge",
   undoSession: "Undo point action",
   bracketed: "With brackets",
@@ -384,7 +386,9 @@ const fr: typeof en = {
     "Les projets restent dans ce navigateur. Effacer ses données les supprime : téléchargez une copie de ce qui compte.",
   startNew: "Écrire un nouveau texte",
   startDocument: "Partir d’un fichier Word ou Markdown",
-  openPoints: "Points",
+  openPoints: "Points et loupe",
+  showCompare: "Comparer",
+  paneWidth: "Largeur du volet",
   undoMerge: "Annuler la fusion",
   undoSession: "Annuler la modification du point",
   bracketed: "Avec crochets",
@@ -768,7 +772,7 @@ let saveError = "";
 let notice: (() => string) | undefined;
 let incoming: Incoming | undefined;
 let reviews = 0;
-let view: "write" | "tracks" = "write";
+let view: "write" | "tracks" | "compare" = "write";
 /** An old commit on the page, in place of the text being written. */
 let reading:
   | { id: string; title: string; time: number; doc: Block[] }
@@ -848,6 +852,7 @@ const editor = new Editor(el("writing"), {
       notice = undefined;
       schedule();
     }
+    follow();
     // Reading a long text takes time, so do it once per frame and not once per key.
     if (!drawn) requestAnimationFrame(() => ((drawn = false), render()));
     drawn = true;
@@ -909,6 +914,7 @@ function flush(background = false): Promise<boolean> {
 
 function show(next: State) {
   state = next;
+  revision++;
   saveError = "";
   editor.open(keyFor(next.branch), next.doc, next.changes, next.readonly);
 }
@@ -1335,34 +1341,165 @@ function chooseDocument(starts: boolean) {
   documentPicker.click();
 }
 el("startDocument").onclick = () => chooseDocument(true);
-el("openPoints").onclick = () => reviewPoints();
+// ---- The pane beside the text, and the views that compare ----
+
+/** Whether the pane is shown. A new window starts as the last one was left. */
+let pane = (() => {
+  try {
+    return localStorage.getItem("docgit-pane") === "true" && !narrow();
+  } catch {
+    return false;
+  }
+})();
+function narrow() {
+  return matchMedia("(max-width: 760px)").matches;
+}
+function showPane(on: boolean) {
+  pane = on;
+  try {
+    localStorage.setItem("docgit-pane", String(on));
+  } catch {}
+}
+let paneView: View = "points";
+let wideView: View = "columns";
+let points: Points | undefined;
+let pointsPlace = "";
+/** Counts the answers that brought a new state of the project. */
+let revision = 0;
+let caret = "";
+let paned = false;
+
+// Where the text would become too narrow, the pane lies over it.
+const mainPart = document.querySelector("main")!;
+new ResizeObserver(() => {
+  const width = mainPart.offsetWidth;
+  const bare = el("window").classList.contains("bare");
+  mainPart.classList.toggle("over", width < 700);
+  // Without the sidebar, the bar also has the branch.
+  mainPart.classList.toggle("tight", width < (bare ? 920 : 740));
+}).observe(mainPart);
+
+/** The edge of the pane can be dragged, or moved with the arrow keys. */
+const edge = el("paneEdge");
+function widen(width: number) {
+  const next = Math.round(Math.min(560, Math.max(320, width)));
+  mainPart.style.setProperty("--pane", next + "px");
+  edge.setAttribute("aria-valuenow", String(next));
+  try {
+    localStorage.setItem("docgit-pane-width", String(next));
+  } catch {}
+}
+try {
+  const kept = Number(localStorage.getItem("docgit-pane-width"));
+  if (kept) widen(kept);
+} catch {}
+edge.onpointerdown = (event) => {
+  event.preventDefault();
+  edge.setPointerCapture(event.pointerId);
+  mainPart.classList.add("dragging");
+};
+edge.onpointermove = (event) => {
+  if (edge.hasPointerCapture(event.pointerId))
+    widen(mainPart.getBoundingClientRect().right - event.clientX);
+};
+edge.onlostpointercapture = () => mainPart.classList.remove("dragging");
+edge.onkeydown = (event) => {
+  const step = { ArrowLeft: 20, ArrowRight: -20 }[event.key];
+  if (!step) return;
+  event.preventDefault();
+  widen(el("points").offsetWidth + step);
+};
+
+function openPane(next: View, at?: string) {
+  if (!state || state.readonly || state.ordinary) return;
+  if (wideViews.includes(next)) wideView = next;
+  else {
+    paneView = next;
+    showPane(true);
+  }
+  view = wideViews.includes(next) ? "compare" : "write";
+  if (view === "compare") reading = undefined;
+  render();
+  points?.show(next, at);
+}
+el("openPoints").onclick = () => {
+  if (view === "write" && pane) {
+    showPane(false);
+    render();
+  } else openPane(paneView);
+};
 el("pageLens").onclick = () =>
-  reviewPoints(editor.outline().find((g) => g.current)?.id ?? "start");
-async function reviewPoints(
-  startLens?: string,
-  startView?: "columns" | "changes" | "session",
-) {
-  if (!state || working) return;
-  if (await act(async () => {})) return;
-  const branch = state.branch;
-  openPoints({
+  openPane("lens", editor.outline().find((g) => g.current)?.id ?? "start");
+el("showCompare").onclick = () => openPane(wideView);
+
+/** The page and the pane follow each other. */
+function follow() {
+  const here = editor.passage();
+  if (here === caret) return;
+  caret = here;
+  if (view !== "write" || !pane || reading) return;
+  points?.follow(here, editor.outline().find((g) => g.current)?.id ?? "start");
+}
+
+function renderPoints() {
+  const can = shown && !!state && !state.readonly && !state.ordinary;
+  const full = view === "compare";
+  const on = can && (full || (view === "write" && pane));
+  const place = can ? `${keyFor(state!.branch)}\n${copy === fr}` : "";
+  if (points && pointsPlace !== place) {
+    points.close();
+    points = undefined;
+  }
+  const root = el("points");
+  if (!root.hidden && !on) editor.point(null);
+  root.hidden = !on;
+  edge.hidden = !on || full;
+  edge.setAttribute("aria-label", copy.paneWidth);
+  if (mainPart.classList.toggle("paned", on && !full) !== paned) {
+    paned = !paned;
+    // The sidebar may have to make room.
+    dispatchEvent(new Event("pane"));
+  }
+  el("openPoints").setAttribute("aria-pressed", String(on && !full));
+  if (!on || working) return;
+  points ??= createPoints(root, pointsHost());
+  pointsPlace = place;
+  const before = points.view;
+  if (full !== wideViews.includes(before))
+    points.show(full ? wideView : paneView);
+  else if (full) wideView = before;
+  else paneView = before;
+  points.refresh(`${revision} ${state!.uncommitted}`);
+}
+function pointsHost(): Parameters<typeof createPoints>[1] {
+  const { branch } = state!;
+  const project = file;
+  return {
     french: copy === fr,
     branch,
-    branches: state.branches,
+    place: keyFor(branch),
+    branches: () => state?.branches ?? [],
     author: sampleType()
       ? copy === fr
         ? "Secrétariat"
         : "Secretariat"
       : remembered(),
-    locked: state.uncommitted,
-    startLens,
-    startView,
-    workingDoc: state.doc,
-    edits: state.changes.filter(worthListing).map(line),
+    locked: () => !!state?.uncommitted,
+    edits: () => state!.changes.filter(worthListing).map(line),
+    outline: () => editor.outline(),
+    reveal(block, scroll) {
+      if (view === "write" && !reading) editor.point(block, scroll);
+    },
+    leave() {
+      if (view === "compare") view = "write";
+      else showPane(false);
+      render();
+      editor.focus();
+    },
     changeLine: line,
     async columns(sources, keys, head) {
       const reply = await send("run", {
-        file,
+        file: project,
         request: {
           ...stamp(),
           do: "export",
@@ -1380,21 +1517,30 @@ async function reviewPoints(
       );
     },
     async run(request) {
+      // A change of the points starts from what is committed, so nothing may be left aside.
+      if ((request as { do: string }).do === "negotiate") {
+        const error = await act(async () =>
+          state!.uncommitted ? "uncommitted" : "",
+        );
+        if (error) throw new Error(errorText(error));
+      }
       const reply = await send("run", {
-        file,
+        file: project,
         request: { ...stamp(), branch, ...request },
       });
       if (reply.error) throw new Error(errorText(reply.error));
       return reply;
     },
     async commit(token, message, who) {
-      const error = await act(() =>
-        change({ do: "finish", token, message }, who),
+      const error = await act(async () =>
+        state!.uncommitted
+          ? "uncommitted"
+          : change({ do: "finish", token, message }, who),
       );
       if (error) throw new Error(errorText(error));
       if (!sampleType()) remember(who);
     },
-  });
+  };
 }
 el("importDocument").onclick = () => chooseDocument(false);
 documentPicker.onchange = async () => {
@@ -2537,6 +2683,7 @@ function render() {
     "restore",
     "write",
     "showTracks",
+    "showCompare",
     "read",
     "today",
     "branchHere",
@@ -2589,7 +2736,7 @@ function render() {
   el("project").hidden = !shown || view !== "write";
   el("openPoints").hidden = !shown || !state || state.readonly;
   el<HTMLButtonElement>("openPoints").disabled = !ready;
-  set(el("openPoints"), copy.openPoints);
+  iconName("openPoints", copy.openPoints);
   el("importDocument").hidden = !shown || !state || state.readonly;
   el("branchPart").hidden = el("branchMenu").hidden = !shown || !state;
   el("projectActions").hidden = el("commit").hidden = !shown;
@@ -2638,12 +2785,15 @@ function render() {
   const writes = !!state && !reading;
   el("writing").hidden = !writes;
   const lens = el<HTMLButtonElement>("pageLens");
-  lens.hidden = !writes || !state?.hasPoints || state.readonly;
+  // The pane has a tab for it.
+  lens.hidden = pane || !writes || !state?.hasPoints || state.readonly;
   lens.disabled = !ready;
   lens.textContent = copy === fr ? "Loupe" : "Lens";
   const canFormat = shown && writes && view === "write" && !state!.readonly;
   el("formatOpen").hidden = !canFormat;
-  const wants = tools ?? !el("window").classList.contains("bare");
+  const { classList } = el("window");
+  const wants =
+    tools ?? (!classList.contains("bare") || classList.contains("folded"));
   el("format").hidden = !canFormat || !wants;
   el("formatOpen").setAttribute("aria-expanded", String(wants));
   el("formatOpen").setAttribute("aria-label", copy.formatting);
@@ -2692,8 +2842,10 @@ function render() {
   el("projectViews").hidden = !shown || !state;
   el("write").setAttribute("aria-pressed", String(view === "write"));
   el("showTracks").setAttribute("aria-pressed", String(view === "tracks"));
+  el("showCompare").setAttribute("aria-pressed", String(view === "compare"));
   el("tracks").hidden = !shown || !state || view !== "tracks";
   renderDesktop(ready);
+  renderPoints();
   if (shown && state && map && view === "tracks") renderTracks(editable);
 }
 
@@ -2903,8 +3055,7 @@ function startDesktop() {
         if (state?.branches.includes(detail) && !working)
           await act(() => change({ do: "state", branch: detail }));
       } else if (what === "points") {
-        if (!el("openPoints").closest("[hidden]"))
-          await reviewPoints(undefined, detail as "session");
+        if (!el("openPoints").closest("[hidden]")) openPane(detail as View);
       } else if (what === "style") {
         const style = el<HTMLSelectElement>("style");
         if (!style.disabled) editor.style(detail);

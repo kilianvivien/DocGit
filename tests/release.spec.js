@@ -67,10 +67,9 @@ for (const fr of [false, true]) {
       await expect(page.locator("#projectTitle")).toContainText("Marel");
       await expect(page.locator("#orientation")).toBeVisible();
       await page.locator("#dismissGuide").click();
-      await page.locator("#openPoints").click();
+      await page.locator("#showCompare").click();
       const sheet = page.locator("#points");
-      await click(page, fr ? "Colonnes" : "Columns");
-      const rows = sheet.locator("tbody tr");
+      const rows = sheet.locator("tbody tr[data-point]");
       await expect(rows).toHaveCount(3);
       const deadline = rows.filter({ hasText: fr ? "jours" : "days" });
       await expect(deadline.locator("ins")).toHaveText(["60", "45"]);

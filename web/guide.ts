@@ -14,7 +14,8 @@ const en = {
     "A fresh sample will open. Your current version will stay in My projects.",
   help: "Guide",
   intro: "Commit saves a named version. Tracks shows them all.",
-  sampleTip: "Open Points to compare the sources and settle a wording.",
+  sampleTip:
+    "Open the pane on the right to compare the sources and settle a wording.",
   dismiss: "Got it",
   backup: "Download backup",
   glossary: [
@@ -88,7 +89,7 @@ const fr: typeof en = {
   help: "Guide",
   intro: "Valider enregistre une version nommée. Pistes les montre toutes.",
   sampleTip:
-    "Ouvrez Points pour comparer les sources et fixer une formulation.",
+    "Ouvrez le volet de droite pour comparer les sources et fixer une formulation.",
   dismiss: "Compris",
   backup: "Télécharger une copie",
   glossary: [

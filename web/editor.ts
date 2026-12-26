@@ -581,6 +581,18 @@ const tracked = new Plugin({
     decorations: (state) => quick(typed.getState(state)!),
   },
 });
+/** The passage that a point is about, while the pane beside the text shows it. */
+const pointing = new PluginKey<DecorationSet>("pointed");
+const pointer = new Plugin({
+  key: pointing,
+  state: {
+    init: () => DecorationSet.empty,
+    apply: (tr, set) => tr.getMeta(pointing) ?? set.map(tr.mapping, tr.doc),
+  },
+  props: {
+    decorations: (state) => quick(pointing.getState(state)!),
+  },
+});
 function marksOf(doc: Node, changes: Change[], words: boolean, moved: string) {
   const at = new Map<string, { pos: number; node: Node; end: number }>();
   doc.forEach((top, start) => {
@@ -1049,6 +1061,7 @@ export class Editor {
       history(),
       numbers,
       tracked,
+      pointer,
       finder,
       tableEditing(),
       identities(),
@@ -1307,6 +1320,38 @@ export class Editor {
   }
   goTo(id: string) {
     this.#goTo(id);
+  }
+  /** The passage that has the caret. */
+  passage() {
+    const { $head } = this.#view.state.selection;
+    for (let depth = $head.depth; depth > 0; depth--) {
+      const { id } = $head.node(depth).attrs;
+      if (id) return id as string;
+    }
+    return "";
+  }
+  /** Mark a passage and bring it into view. The caret and the focus stay where they are. */
+  point(id: string | null, scroll = true) {
+    const { state } = this.#view;
+    let place = -1;
+    if (id)
+      state.doc.descendants((node, pos) => {
+        if (node.attrs.id === id) place = pos;
+        return place < 0;
+      });
+    const node = place < 0 ? null : state.doc.nodeAt(place);
+    const marks = node
+      ? DecorationSet.create(state.doc, [
+          Decoration.node(place, place + node.nodeSize, { class: "pointed" }),
+        ])
+      : DecorationSet.empty;
+    this.#view.updateState(state.apply(state.tr.setMeta(pointing, marks)));
+    if (!node || !scroll) return;
+    const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    (this.#view.nodeDOM(place) as HTMLElement | null)?.scrollIntoView({
+      block: "center",
+      behavior: calm || state.doc.childCount > 400 ? "auto" : "smooth",
+    });
   }
 
   /** Mark every place with these words. Returns how many there are and which one is current. */

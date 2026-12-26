@@ -75,9 +75,28 @@ function look(choice: string) {
   for (const key of ["auto", "light", "dark"])
     el(key).setAttribute("aria-pressed", String(key === (choice || "auto")));
 }
-sidebar(!narrow.matches);
+/** The sidebar folds when there is no room for it, and comes back when there is. */
+let wanted = true;
+let room = true;
+function fit() {
+  const beside = document.querySelector("main")!.classList.contains("paned");
+  const next = !narrow.matches && (!beside || innerWidth >= 1050);
+  if (next === room) return;
+  room = next;
+  el("window").classList.toggle("folded", !room && wanted && !narrow.matches);
+  sidebar(room && wanted);
+}
 look(keep("look") ?? "auto");
-el("toggle").onclick = () => sidebar(el("sidebar").hidden);
+fit();
+addEventListener("resize", fit);
+addEventListener("pane", fit);
+el("toggle").onclick = () => {
+  const show = el("sidebar").hidden;
+  // Opened where there is no room, it is only for a moment.
+  if (room) wanted = show;
+  el("window").classList.remove("folded");
+  sidebar(show);
+};
 for (const key of ["auto", "light", "dark"])
   el(key).onclick = () => look(keep("look", key) ?? key);
 el("settings").onclick = () => {

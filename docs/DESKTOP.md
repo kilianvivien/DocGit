@@ -83,6 +83,7 @@ To publish, add the notes as `docs/releases/<version>.md`, with the commit on th
 ### To try on a real Mac
 
 - [ ] First launch from the zip, on a Mac that never had DocGit, in both languages
+- [ ] The pane on the right: its toolbar button, ⌥⌘I, dragging its edge, and the left sidebar folding in a small window
 - [ ] Moving the window by the empty part of the toolbar, with and without tabs, and the double click there
 - [ ] Glass in light and dark, with Reduce Transparency, Increase Contrast and Reduce Motion
 - [ ] Typing with accents, spelling and dictation. VoiceOver and full keyboard access

@@ -767,7 +767,7 @@ test("Points preserve a decision, show origins and block clean copies while open
   await click("Take in positions");
   await expect(sheet.locator(".pointList")).toContainText("45 days");
   await finish();
-  await click("Close");
+  await page.locator("#openPoints").click();
   await more(page, "Export Word copy");
   await page.locator("#askOk").click();
   await expect(page.locator("#askFeedback")).toContainText("bracketed");
@@ -793,7 +793,7 @@ test("Points preserve a decision, show origins and block clean copies while open
   await click("Show history");
   await expect(sheet.locator(".pointHistory")).toContainText("Council mandate");
   await expect(sheet.locator(".pointHistory")).toContainText("After signature");
-  await click("Close");
+  await page.locator("#openPoints").click();
   await expectText(
     page,
     text.replace(
@@ -811,7 +811,7 @@ test("Points preserve a decision, show origins and block clean copies while open
   await click("Rouvrir");
   await click("Valider sur main");
   await expect(card.locator(".pointState")).toHaveText("Ouvert");
-  await click("Fermer");
+  await page.locator("#openPoints").click();
   await page.locator("#quickUndo").click();
   await expectText(
     page,
@@ -834,18 +834,21 @@ test("a merge preview leaves the document alone until committed", async ({
   const sheet = page.locator("#points");
   const click = (name) =>
     sheet.getByRole("button", { name, exact: true }).click();
+  await page.locator("#openPoints").click();
+  await click("idea");
   for (const cancel of [true, false]) {
-    await page.locator("#openPoints").click();
-    await click("idea");
     await click("Merge branches");
     await expect(sheet.locator(".pointDocument")).toContainText("45 days");
     if (cancel) {
-      await click("Close");
+      // Hiding the pane keeps the review, and Back leaves it.
+      await page.locator("#openPoints").click();
       await expectText(page, text);
+      await page.locator("#openPoints").click();
+      await click("Back");
     } else {
       await click("Commit to main");
       await expect(sheet.locator(".pointDocument")).toHaveCount(0);
-      await click("Close");
+      await page.locator("#openPoints").click();
       await expectText(page, longer);
     }
   }
@@ -878,13 +881,12 @@ test("session views agree, publish only a frozen room copy and export a table", 
   await click("Take in positions");
   await finish();
   const key = await sheet.locator(".chosen").getAttribute("data-point");
+  await page.locator("#showCompare").click();
   await click("Changes");
   await expect(sheet.locator(".chosen")).toHaveAttribute("data-point", key);
   await expect(sheet.locator(".reviewWords ins")).toHaveText("45");
-  await click("Lens");
-  await expect(sheet.locator(".throughLens").nth(1)).toContainText("45 days");
   await click("Columns");
-  const row = sheet.locator("tbody tr");
+  const row = sheet.locator("tbody tr[data-point]");
   await expect(row).toHaveAttribute("data-point", key);
   await expect(row.locator("del")).toHaveText("30");
   await sheet.locator(".filter summary").click();
@@ -933,10 +935,14 @@ test("session views agree, publish only a frozen room copy and export a table", 
     "Public",
     "proposal",
   ]);
-  await click("Close");
+  // Back to the page with its pane. Without the pane, the page has a button for the lens.
+  await page.locator("#openPoints").click();
+  await page.locator("#openPoints").click();
   await page.locator("#pageLens").click();
-  await expect(sheet.locator(".throughLens").nth(1)).toContainText("45 days");
-  await click("Close");
+  await expect(sheet.locator(".lensPage .text > *").nth(1)).toContainText(
+    "45 days",
+  );
+  await page.locator("#openPoints").click();
   await expectText(
     page,
     text.replace("Payment is due within 30 days.", "Public proposal"),
@@ -1062,4 +1068,128 @@ test("the right button acts on the row or station under it", async ({
     ),
   ).toBe(true);
   await expect(menu).toHaveCount(0);
+});
+
+test("the pane beside the text follows the page, keeps drafts and gives way in small windows", async ({
+  page,
+}) => {
+  test.setTimeout(60000);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await start(page);
+  await page.locator("#river").click();
+  await expect(page.locator("#projectTitle")).toContainText("Marel");
+  await page.locator("#openPoints").click();
+  const pane = page.locator("#points");
+  const cards = pane.locator(".pointRow > details");
+  await expect(cards).toHaveCount(3);
+  // From the pane to the page. The caret stays where it was.
+  await cards.nth(1).locator("summary").first().click();
+  const marked = page.locator("#writing .pointed");
+  await expect(marked).toContainText("30 days");
+  await cards.nth(1).getByLabel("New wording").fill("Within 45 days.");
+  // From the page to the pane.
+  await page.getByText("Samples will be taken at 16 stations.").first().click();
+  await expect(cards.nth(0)).toHaveAttribute("open", "");
+  await expect(cards.nth(1)).not.toHaveAttribute("open", "");
+  await expect(marked).toContainText("16 stations");
+  // With edits on the page the points can be read, not settled.
+  await page.keyboard.press("End");
+  await page.keyboard.type(" Always.");
+  await expect(pane.locator(".pointWarning")).toContainText("Commit your");
+  await expect(pane.getByRole("button", { name: "Propose" })).toHaveCount(0);
+  await expect(page.locator("#writing")).toContainText("stations. Always.");
+  await page.locator("#commit").click();
+  await page.getByLabel("Your name").fill("Chair");
+  await page.locator("#askOk").click();
+  await saved(page);
+  // What was being written for a point is still there.
+  await cards.nth(1).locator("summary").first().click();
+  await expect(cards.nth(1).getByLabel("New wording")).toHaveValue(
+    "Within 45 days.",
+  );
+  // The lens follows the article of the caret.
+  await pane.getByRole("button", { name: "Lens", exact: true }).click();
+  await page
+    .locator("#writing")
+    .getByText("The partners will review this agreement every 4 years.")
+    .click();
+  await expect(pane.locator(".lensPlace")).toContainText("Review");
+  // The edge moves with the keyboard, and the width is kept.
+  const width = async () => (await pane.boundingBox()).width;
+  await page.locator("#paneEdge").press("ArrowLeft");
+  await expect.poll(width).toBe(400);
+  await page.reload();
+  await page.locator("#projectList button").click();
+  await expect(pane).toBeVisible();
+  await expect.poll(width).toBe(400);
+  // Without room for both, the left side folds, and returns with the room.
+  const inside = async () => {
+    const paper = await page.locator("#project .paper").boundingBox();
+    const box = await pane.boundingBox();
+    return paper.x >= 0 && paper.x + paper.width <= box.x + 1;
+  };
+  await expect.poll(inside).toBe(true);
+  await page.setViewportSize({ width: 900, height: 700 });
+  await expect(page.locator("#sidebar")).toBeHidden();
+  await expect.poll(inside).toBe(true);
+  await expect(page.locator("#format")).toBeVisible();
+  await page.setViewportSize({ width: 1280, height: 700 });
+  await expect(page.locator("#sidebar")).toBeVisible();
+  // On a small screen it takes the whole width, and its button hides it again.
+  await page.setViewportSize({ width: 420, height: 800 });
+  await expect.poll(width).toBe(420);
+  await page.locator("#openPoints").click();
+  await expect(pane).toBeHidden();
+  await page.locator("#openPoints").click();
+  await pane.locator("button").first().focus();
+  await page.keyboard.press("Escape");
+  await expect(pane).toBeHidden();
+  await expect(page.locator("#writing .text")).toBeFocused();
+});
+
+test("no button lies over another at any width, with either side open", async ({
+  page,
+}) => {
+  test.setTimeout(60000);
+  await start(page);
+  await useFrench(page);
+  await page.locator("#river").click();
+  await expect(page.locator("#projectTitle")).toContainText("Marel");
+  for (const view of ["write", "openPoints", "showCompare", "showTracks"]) {
+    await page.setViewportSize({ width: 1400, height: 800 });
+    await page.locator("#" + view).click();
+    for (const side of [true, false]) {
+      await page.setViewportSize({ width: 1400, height: 800 });
+      if ((await page.locator("#sidebar").isVisible()) !== side)
+        await page.locator("#toggle").click();
+      for (const width of [1400, 1180, 1000, 860, 770, 620, 390]) {
+        await page.setViewportSize({ width, height: 800 });
+        const clashes = () =>
+          page.evaluate(() => {
+            const all = [
+              ...document.querySelectorAll(
+                "#toggle, #bar button:not(.menu *), #bar summary, #saved, #points .reviewNav button",
+              ),
+            ].filter((one) => one.checkVisibility());
+            const found = [];
+            all.forEach((one, i) => {
+              const a = one.getBoundingClientRect();
+              if (a.left < 0 || a.right > innerWidth) found.push(one.id);
+              for (const other of all.slice(i + 1)) {
+                const b = other.getBoundingClientRect();
+                if (
+                  Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 &&
+                  Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1
+                )
+                  found.push(`${one.id} ${other.id || other.textContent}`);
+              }
+            });
+            if (document.documentElement.scrollWidth > innerWidth)
+              found.push("sideways");
+            return found;
+          });
+        await expect.poll(clashes, { message: `${view} ${width}` }).toEqual([]);
+      }
+    }
+  }
 });

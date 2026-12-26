@@ -55,7 +55,8 @@ button,
 summary,
 select,
 .row,
-dialog input {
+dialog input,
+#points input {
   transition:
     background-color var(--quick),
     color var(--quick),
@@ -385,18 +386,6 @@ main {
   flex-direction: column;
   padding-top: 60px;
 }
-main > .seg {
-  position: absolute;
-  z-index: 7;
-  top: 12px;
-  left: 16px;
-}
-.bare main > .seg {
-  top: auto;
-  bottom: 16px;
-  left: 50%;
-  translate: -50%;
-}
 #bar {
   position: absolute;
   z-index: 8;
@@ -420,12 +409,9 @@ main > .seg {
 #branchMenu {
   display: none;
 }
-#openPoints {
-  gap: 7px;
-}
 .bare #branchMenu {
   display: block;
-  margin-left: 40px;
+  margin: 0 10px 0 40px;
 }
 #branchMenu summary {
   display: flex;
@@ -925,15 +911,13 @@ dialog form {
 dialog form > button {
   margin-left: 6px;
 }
-dialog label {
+:is(dialog, #points) label {
   display: block;
   font-weight: 600;
   text-align: left;
   margin: 14px 0 6px;
 }
-dialog input,
-dialog textarea,
-dialog select {
+:is(dialog, #points) :is(input, textarea, select) {
   display: block;
   width: 100%;
   margin-top: 6px;
@@ -945,6 +929,7 @@ dialog select {
   resize: vertical;
 }
 dialog textarea,
+#points textarea,
 #askPreview {
   font: 16px/1.5 var(--serif);
 }
@@ -1301,11 +1286,18 @@ dialog textarea,
 }
 
 /* Room for the floating view switcher. */
-.bare #tracks {
-  padding-bottom: 62px;
-}
 
 @media (max-width: 760px) {
+  /* The views stand at the bottom, within reach of a thumb. */
+  #projectViews {
+    position: fixed;
+    bottom: 16px;
+    left: 50%;
+    translate: -50%;
+  }
+  #tracks {
+    padding-bottom: 62px;
+  }
   #window,
   #window.bare {
     grid-template-columns: 0px minmax(0, 1fr);
@@ -1369,13 +1361,6 @@ dialog textarea,
   #commit .ic {
     display: none;
   }
-  /* The name stays for screen readers. */
-  #openPoints {
-    flex: none;
-    width: 32px;
-    padding: 0 7px;
-    overflow: hidden;
-  }
   #saved {
     max-width: 90px;
     font-size: 11.5px;
@@ -1407,6 +1392,9 @@ dialog textarea,
 [data-host="mac"] dialog {
   top: var(--top, 52px);
   max-height: calc(100% - var(--top, 52px) - 24px);
+}
+[data-host="mac"] :is(#points, #paneEdge) {
+  top: var(--top, 52px);
 }
 /* Nothing may scroll under a part that is see-through. */
 [data-host="mac"] .pinned {
@@ -1474,21 +1462,92 @@ dialog textarea,
   justify-content: center;
 }
 
-/* The review sheet keeps the working page clear. */
+/* The pane beside the text. When it compares whole texts it takes the place of the page. */
+main {
+  --pane: 380px;
+}
 #points {
-  width: min(780px, calc(100% - 24px));
-  transition:
-    width var(--calm),
-    opacity 180ms ease-out,
-    transform var(--calm),
-    overlay 180ms allow-discrete,
-    display 180ms allow-discrete;
+  position: absolute;
+  z-index: 7;
+  inset: 60px 0 0 auto;
+  width: var(--pane);
+  overflow: auto;
+  padding: 4px 18px 24px;
+  border-left: 1px solid var(--line);
+  background: var(--win);
   overflow-wrap: anywhere;
   scrollbar-color: var(--dim) transparent;
+  transition:
+    transform var(--calm),
+    display 240ms allow-discrete;
 }
-#points h2 {
+#points[hidden]:not(.full) {
+  transform: translateX(100%);
+}
+@starting-style {
+  #points:not(.full) {
+    transform: translateX(100%);
+  }
+}
+#points.full {
+  position: static;
+  z-index: auto;
   flex: 1;
-  margin: 0;
+  min-height: 0;
+  width: 100%;
+  padding-inline: clamp(16px, 4vw, 48px);
+  border: 0;
+  transition: none;
+}
+main {
+  transition: padding-right var(--calm);
+}
+main.paned:not(.over) {
+  padding-right: var(--pane);
+}
+main.over #points:not(.full) {
+  box-shadow: 0 8px 30px light-dark(#0000002e, #00000099);
+}
+#paneEdge {
+  position: absolute;
+  z-index: 7;
+  inset: 60px calc(var(--pane) - 5px) 0 auto;
+  width: 9px;
+  cursor: col-resize;
+  touch-action: none;
+}
+#paneEdge::after {
+  content: "";
+  position: absolute;
+  inset: 0 4px;
+  transition: background-color var(--quick);
+}
+#paneEdge:is(:hover, :focus-visible)::after,
+.dragging #paneEdge::after {
+  background: var(--blue);
+}
+#paneEdge:focus-visible {
+  outline: 0;
+}
+main.dragging {
+  transition: none;
+  user-select: none;
+}
+/* Where the buttons would meet, the views show their icons. The names stay for screen readers. */
+main.tight .seg span {
+  position: absolute;
+  clip-path: inset(50%);
+}
+main.tight .seg button {
+  padding: 0 11px;
+}
+#openPoints[aria-pressed="true"] {
+  background: var(--fill);
+}
+.text .pointed {
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent) 12%, transparent);
 }
 #points h3,
 #points h4 {
@@ -1589,9 +1648,6 @@ dialog textarea,
 .commitItem p {
   margin: 6px 0;
 }
-#points.wide {
-  width: min(1360px, 96vw);
-}
 .reviewNav {
   gap: 2px;
 }
@@ -1643,7 +1699,7 @@ dialog textarea,
 }
 .reviewDesk .columnWrap {
   overflow: auto;
-  max-height: 55vh;
+  max-height: max(320px, calc(100dvh - 230px));
 }
 .columnWrap table {
   width: 100%;
@@ -1742,14 +1798,20 @@ body.projection {
   margin-top: 0;
 }
 .lensPage {
-  max-height: 60vh;
-  overflow: auto;
-  padding: 28px;
+  padding-top: 8px;
 }
-.throughLens {
-  border-left: 3px solid var(--blue);
-  padding-left: 12px;
-  background: var(--fill);
+#points .lensPage .text {
+  font-family: var(--serif);
+  font-size: 16px;
+}
+#points:not(.full) .pointRow > details {
+  padding-inline: 12px;
+}
+#points .articleRow th {
+  position: static;
+  padding-block: 18px 6px;
+  font-weight: 600;
+  color: var(--dim);
 }
 #pageLens {
   float: right;
@@ -1888,4 +1950,34 @@ body.projection {
 .pair [aria-pressed="true"],
 #points .reviewNav .pair [aria-pressed="true"] {
   background: light-dark(var(--paper), #ffffff33);
+}
+
+#points:not(.full) .reviewDesk select {
+  max-width: none;
+}
+.lensPlace strong {
+  flex: 1;
+  text-align: center;
+}
+/* The saved state gives way before any button does. */
+.end {
+  min-width: 0;
+}
+.end > :not(#saved) {
+  flex: none;
+}
+#saved {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-width: 760px) {
+  main #points {
+    width: 100%;
+    padding-bottom: 76px;
+    border: 0;
+  }
+  #paneEdge {
+    display: none;
+  }
 }

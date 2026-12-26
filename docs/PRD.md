@@ -23,7 +23,7 @@ Writing should still feel as simple as opening a page. Comparison is one click a
 - Support DOCX, Markdown and LibreOffice Writer documents, with explicit limits on fidelity.
 - Build changes and saving on Git’s model: branches, commits, merges and content-addressed storage. Allow a commit while points are still open.
 - Import documents as history: returned copies, separate contributions and series of old versions. Never change the working text by importing.
-- Offer three forms of comparison over the same changes: traditional tracked changes, a table with one column per source, and a lens that shows another source’s text in place.
+- Offer three forms of comparison over the same changes: traditional tracked changes, a table with one column per source, and a lens that shows another source’s text beside the page.
 - Draw the history as tracks: one line per branch, with commits as stations and merges as interchanges.
 - Support drafting live in front of an audience. The room sees only what the operator chooses to show.
 - Start with a web prototype, then build the macOS app, then Windows and Linux. Set the visual quality bar on macOS, with Apple’s Liquid Glass design.
@@ -102,7 +102,7 @@ Open directly into the last workspace or a short welcome screen with **New**, **
 | Document window | Centered readable column, generous margins, system typography for controls, document fonts for content, compact title bar with branch name and state |
 | Toolbar | Styles, common emphasis, insert, comment and review. Put infrequent commands in menus and a searchable command palette |
 | Left sidebar | Projects, working branches, received texts and the outline with its open points. Hiding it leaves only the page, with a few floating controls |
-| Right inspector | Opens for a selected comment, change or formatting detail. Closing it restores the writing width and caret |
+| Right inspector | Holds the points and the lens, and later comments. Opens for a selected comment, change or formatting detail. Closing it restores the writing width and caret |
 | Comparison | Names the branches or commits compared, shows filters and the points still open, and offers a single view switcher |
 | Focus mode | Hides sidebars and nonessential controls. Escape restores the prior layout |
 
@@ -127,7 +127,7 @@ Decided on 25 December 2026 ([decision record](decisions/0001-interface-directio
 | Changes | Notes in the margin when the sidebar is shown. One card under the passage when it is hidden |
 | Columns | The main working view. A point is settled in its own row. Nothing floats over the text |
 | Tracks | The history as a railway map, oldest on the left. One line per branch, commits as stations, merges as interchanges. The selected station’s details sit under the map |
-| Lens | A tool on the writing page. It shows one whole article as another source wrote it, in the same place. No color effect, no movement of its own |
+| Lens | A tab of the right inspector, beside the writing page. It shows one whole article as another source wrote it. No color effect, no movement of its own |
 | Sources | Each has a letter and a color, used everywhere |
 
 **Liquid Glass.** Follow [Apple’s guidance](https://developer.apple.com/design/human-interface-guidelines/materials): glass belongs to the controls that float above the document, never to the document itself, and glass is not stacked on glass. Respect the system setting for how clear or tinted glass is, and the Reduce Transparency and Increase Contrast settings. Browsers can only approximate the material, so the web prototype sets layout and behavior, and the Mac app sets the final look.
@@ -297,7 +297,7 @@ Every release offers all three, on the same set of changes and with the same sel
 
 1. **Tracked changes.** The convention people know. Insertions underlined, deletions struck, one color and one shape per party, moves linked at both ends. A clause changed by two parties shows both in place.
 2. **Columns.** The four-column table used in EU trilogues, generated from the branches: proposal, one column per position, compromise. [Council documents](https://data.consilium.europa.eu/doc/document/ST-8538-2025-INIT/EN/pdf) show the convention. Each row is a clause with a number that never changes, even when articles move. Cells mark the differences from the proposal, and an unchanged cell says so instead of repeating the text. Rows can be limited to points not agreed, to one article or to positions that changed. An empty cell reads “as proposed” or “no change proposed”, never “no objection”. The last column is editable. Columns can be added, hidden and reordered. Export to DOCX in landscape is required, because delegations will ask for it.
-3. **Lens.** Shows one whole article as another source wrote it, in its place on the writing page. It answers how a source reads in context, which a table of clauses cannot.
+3. **Lens.** Shows one whole article as another source wrote it, in the right inspector beside the writing page. It answers how a source reads in context, which a table of clauses cannot.
 
 Everything can also be compared over time: any commit with any other, a party’s position with its previous one, or today’s text with the last session.
 
@@ -321,7 +321,7 @@ Tracks shows how versions relate, not how their words differ.
 | Inline markup | What exactly changed in this sentence? | Underline insertions, strike deletions, mark formatting separately and link both ends of a move. Expand a replacement to character detail |
 | Side by side | How does the new wording read in context? | Align corresponding blocks, leave space for missing blocks, synchronize scrolling by section and allow independent scrolling |
 | Change table | Which changes need a decision? | One row per logical change with section path, type, before, after, author, discussion and status. Sort, filter, expand context and jump to text |
-| Lens | How does this article read in another source’s text? | Replace one whole article in place, step through articles and switch source |
+| Lens | How does this article read in another source’s text? | Show one whole article beside the page, step through articles and switch source |
 | Page comparison | Did the layout change? | Show paired page thumbnails and aligned rendered pages with a draggable divider or overlay. Highlight changed regions and distinguish reflow from content edits |
 
 The overview must be useful even for Markdown without pages. Page comparison uses the same DocGit rendering settings on both sides, reports font substitutions and identifies unmatched pages. A paragraph flowing onto a new page must not become a deletion and insertion. Page highlighting navigates to underlying changes when available. Pure rendering differences carry no text acceptance action.
@@ -545,7 +545,7 @@ Use these IDs in issues, tests and release checklists. The section text defines 
 | R06 | Origin of any sentence | 4 | Part | Yes | Yes | Yes |
 | R07 | Tracked changes view | 6 | Yes | Yes | Yes | Yes |
 | R08 | Columns view | 6 | Yes | Yes | Yes | Yes |
-| R09 | Tracks view (railway map of the history), and the lens on the writing page | 3, 6 | Yes | Yes | Yes | Yes |
+| R09 | Tracks view (railway map of the history), and the lens beside the writing page | 3, 6 | Yes | Yes | Yes | Yes |
 | R10 | What moved since a session | 3, 6 | Yes | Yes | Yes | Yes |
 | R11 | Session panel, and points proposed, parked or agreed with a reason | 3 | Yes | Yes | Yes | Yes |
 | R12 | Room screen that shows only published wording | 3 | Yes | Yes | Yes | Yes |

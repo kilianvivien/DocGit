@@ -201,7 +201,8 @@ for (const fr of [false, true])
     await desk.command("points:columns");
     const points = page.locator("#points");
     await expect(points.locator("[data-point]").first()).toBeVisible();
-    await points.getByRole("button", { name: "Points", exact: true }).click();
+    await desk.command("write");
+    await page.locator("#openPoints").click();
     const card = points.locator("details:has(> .presentation)").first();
     if (await card.count()) await card.locator("summary").first().click();
     const room = fr ? "Aperçu en salle" : "Room preview";
@@ -215,7 +216,10 @@ for (const fr of [false, true])
     expect(html).toMatch(/^<section class="roomCopy">/);
     // Neither names, nor files, nor controls.
     expect(html).not.toMatch(/Council|Conseil|Secret|docgit|<button|<input/);
-    // Behind a sheet, no menu may change anything.
+    // Beside the pane, the menus still work. Behind a sheet, none may change anything.
+    expect(desk.chrome.modal).toBe(false);
+    expect(desk.chrome.commands.openPoints.pressed).toBe(true);
+    await desk.command("newProject");
     await expect.poll(() => desk.chrome.modal).toBe(true);
     expect(desk.chrome.commands.commit.on).toBe(false);
   });
@@ -329,7 +333,7 @@ test("on a Mac, no dialog goes under the toolbar", async ({ page, desk }) => {
   for (const top of [52, 88]) {
     await desk.give({ top });
     for (const [command, dialog] of [
-      ["points:columns", "#points"],
+      ["exportWord", "#ask"],
       ["guide", "#ask"],
     ]) {
       await desk.command(command);

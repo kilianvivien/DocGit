@@ -75,6 +75,16 @@
       <symbol id="i-right" viewBox="0 0 18 18">
         <path d="M7 4.500 11.500 9 7 13.500" />
       </symbol>
+      <symbol id="i-pane" viewBox="0 0 18 18">
+        <path
+          d="M4 3h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM11.500 3v12"
+        />
+      </symbol>
+      <symbol id="i-compare" viewBox="0 0 18 18">
+        <path
+          d="M3.500 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-3a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM11.500 3h3a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-3a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"
+        />
+      </symbol>
       <symbol id="i-plus" viewBox="0 0 18 18">
         <path d="M9 3v12M3 9h12" />
       </symbol>
@@ -208,18 +218,6 @@
         />
       </aside>
       <main>
-        <nav id="projectViews" class="seg glass" hidden>
-          <button id="write" class="">
-            <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
-              <use href="#i-write" /></svg
-            ><span></span>
-          </button>
-          <button id="showTracks" class="">
-            <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
-              <use href="#i-tracks" /></svg
-            ><span></span>
-          </button>
-        </nav>
         <div id="bar">
           <details id="branchMenu" class="drop" hidden>
             <summary class="glass">
@@ -229,17 +227,29 @@
             </summary>
             <div id="branchChoices" class="menu glass"></div>
           </details>
+          <nav id="projectViews" class="seg glass" hidden>
+            <button id="write" class="">
+              <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
+                <use href="#i-write" /></svg
+              ><span></span>
+            </button>
+            <button id="showTracks" class="">
+              <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
+                <use href="#i-tracks" /></svg
+              ><span></span>
+            </button>
+            <button id="showCompare">
+              <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
+                <use href="#i-compare" /></svg
+              ><span></span>
+            </button>
+          </nav>
           <div class="end">
             <small id="saved" role="status"></small>
             <button id="formatOpen" class="round" aria-controls="format" hidden>
               <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
                 <use href="#i-format" />
               </svg>
-            </button>
-            <button id="openPoints" class="plain" hidden>
-              <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
-                <path d="M2 4h2m3 0h9M2 9h2m3 0h9M2 14h2m3 0h9" /></svg
-              ><span></span>
             </button>
             <details id="moreMenu" class="drop">
               <summary id="more" class="round">
@@ -278,6 +288,11 @@
               <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
                 <use href="#i-commit" /></svg
               ><span></span>
+            </button>
+            <button id="openPoints" class="round" aria-controls="points" hidden>
+              <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
+                <use href="#i-pane" />
+              </svg>
             </button>
           </div>
         </div>
@@ -399,6 +414,18 @@
             <div id="old" hidden></div>
           </div>
         </section>
+        <section id="points" hidden></section>
+        <div
+          id="paneEdge"
+          role="separator"
+          aria-orientation="vertical"
+          aria-controls="points"
+          aria-valuemin="320"
+          aria-valuemax="560"
+          aria-valuenow="380"
+          tabindex="0"
+          hidden
+        ></div>
         <section id="tracks" hidden>
           <div id="map" role="group">
             <div id="lines" aria-hidden="true"></div>
@@ -459,7 +486,6 @@
       <p role="alert" id="queueFeedback"></p>
       <button class="plain" id="queueClose"></button>
     </dialog>
-    <dialog id="points" aria-labelledby="pointsTitle"></dialog>
     <dialog id="incoming" aria-labelledby="incomingTitle">
       <h2 id="incomingTitle"></h2>
       <p><b id="incomingFile"></b> <span id="asItIs"></span></p>

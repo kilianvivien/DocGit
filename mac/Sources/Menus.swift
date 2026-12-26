@@ -100,13 +100,15 @@ enum Menus {
         let branch = menu(w.branch, [])
         branch.delegate = app
         menu(w.session, [
-            page(w.points, "openPoints", "3"), page(w.changes, "points:changes"),
-            page(w.columns, "points:columns"), page(w.record, "points:session"),
+            page(w.columns, "points:columns"), page(w.changes, "points:changes"),
+            page(w.record, "points:session"),
             line(), own(w.closeRoom, #selector(App.closeRoom)),
         ])
         menu(w.view, [
             page(w.write, "write", "1"), page(w.tracks, "showTracks", "2"),
+            page(w.compare, "showCompare", "3"),
             line(), page(w.sidebar, "toggle", "s", [.command, .control]),
+            page(w.pane, "openPoints", "i", [.command, .option]),
             page(w.formatting, "formatOpen"),
             line(), own(w.nativeColumns, #selector(App.openColumns)),
             line(),

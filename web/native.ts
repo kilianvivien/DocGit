@@ -89,6 +89,10 @@ export function listen(events: Events) {
   // On a Mac the menu bar has these. Elsewhere the page is the only place for them.
   if (!mac)
     addEventListener("keydown", (event) => {
+      if (event.ctrlKey && event.altKey && event.code === "KeyI") {
+        event.preventDefault();
+        return events.command("openPoints");
+      }
       if (!event.ctrlKey || event.altKey || event.shiftKey) return;
       const command = {
         s: "save",
@@ -140,7 +144,15 @@ const commands = [
   ...["saveFileAs", "keepHistory", "download", "exportWord", "deleteProject"],
   ...["importDocument", "watchFolder", "reviewArrivals", "newBranch"],
   ...["renameBranch", "deleteBranch", "commit", "undo", "redo", "openPoints"],
-  ...["write", "showTracks", "formatOpen", "strong", "em", "underline"],
+  ...[
+    "write",
+    "showTracks",
+    "showCompare",
+    "formatOpen",
+    "strong",
+    "em",
+    "underline",
+  ],
   ...["strike", "link", "note", "newTable", "row", "column", "headerRow"],
   ...["dropRow", "dropColumn", "dropTable", "tracked", "findOpen", "pageLens"],
   ...["upwards", "downwards", "guide", "examples", "resetSample", "back"],

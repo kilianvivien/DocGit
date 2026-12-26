@@ -266,6 +266,7 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSToolbarDelega
         (state["commands"] as? Message)?[id] as? Message
     }
     func can(_ id: String) -> Bool { button(id)?["on"] as? Bool == true }
+    func isPressed(_ id: String) -> Bool { pressed(id) }
     private func pressed(_ id: String) -> Bool { button(id)?["pressed"] as? Bool == true }
     private func text(_ id: String) -> String { button(id)?["text"] as? String ?? "" }
 
@@ -314,7 +315,7 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSToolbarDelega
     // MARK: Toolbar
 
     private enum Tool: String, CaseIterable {
-        case toggle, separator, branch, views, saved, points, commit
+        case toggle, separator, branch, views, saved, commit, points
         var id: NSToolbarItem.Identifier { .init(rawValue) }
     }
     private let views = NSSegmentedControl()
@@ -326,7 +327,7 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSToolbarDelega
         toolbar.delegate = self
         toolbar.displayMode = .iconOnly
         toolbar.allowsUserCustomization = false
-        views.segmentCount = 2
+        views.segmentCount = 3
         views.trackingMode = .selectOne
         views.target = self
         views.action = #selector(chooseView)
@@ -341,7 +342,7 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSToolbarDelega
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
         [
             .flexibleSpace, Tool.toggle.id, Tool.separator.id, Tool.branch.id, Tool.views.id,
-            .flexibleSpace, Tool.saved.id, Tool.points.id, Tool.commit.id,
+            .flexibleSpace, Tool.saved.id, Tool.commit.id, Tool.points.id,
         ]
     }
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
@@ -394,8 +395,9 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSToolbarDelega
         default: break
         }
     }
+    private static let viewCommands = ["write", "showTracks", "showCompare"]
     @objc private func chooseView() {
-        command(views.selectedSegment == 0 ? "write" : "showTracks")
+        command(Self.viewCommands[views.selectedSegment])
     }
 
     private func updateToolbar() {
@@ -422,8 +424,9 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSToolbarDelega
         let project = !branches.isEmpty
         views.setLabel(words.write, forSegment: 0)
         views.setLabel(words.tracks, forSegment: 1)
+        views.setLabel(words.compare, forSegment: 2)
         views.setAccessibilityLabel(words.views)
-        views.selectedSegment = pressed("showTracks") ? 1 : 0
+        views.selectedSegment = Self.viewCommands.firstIndex(where: pressed) ?? 0
         views.isEnabled = !modal
         for part in 0..<views.segmentCount { views.setEnabled(!modal, forSegment: part) }
         show(.views, words.views, nil, on: !modal, shown: project)
@@ -432,7 +435,7 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSToolbarDelega
         saved.toolTip = saved.stringValue
         saved.sizeToFit()
         show(.saved, saved.stringValue, nil, on: true, shown: !saved.stringValue.isEmpty)
-        show(.points, words.points, "list.bullet", on: can("openPoints"), shown: project)
+        show(.points, words.pane, "sidebar.trailing", on: can("openPoints"), shown: project)
         let commit = ordinary ? words.save : words.commit.replacingOccurrences(of: "…", with: "")
         show(
             .commit, commit, nil, on: can("commit") || can("saveFile"), shown: project || ordinary)
