@@ -1709,7 +1709,8 @@ main.tight .seg button {
 }
 .columnWrap td,
 .columnWrap th {
-  min-width: 190px;
+  box-sizing: border-box;
+  min-width: 165px;
   vertical-align: top;
   padding: 14px;
   border: 0 solid var(--line);
@@ -1721,7 +1722,7 @@ main.tight .seg button {
   font: 17px/1.55 var(--serif);
 }
 .columnWrap td:last-child {
-  min-width: 285px;
+  min-width: 270px;
 }
 .columnWrap th {
   position: sticky;
@@ -1732,7 +1733,8 @@ main.tight .seg button {
 .columnWrap p {
   margin: 6px 0;
 }
-/* The wording stands just above. */
+/* The wording and the number stand in the same row. */
+#points .columnWrap details > small,
 #points .columnWrap summary > span:last-of-type {
   display: none;
 }
@@ -1804,6 +1806,7 @@ body.projection {
   font-family: var(--serif);
   font-size: 16px;
 }
+.columnWrap details,
 #points:not(.full) .pointRow > details {
   padding-inline: 12px;
 }
