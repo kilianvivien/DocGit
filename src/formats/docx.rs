@@ -5,6 +5,7 @@ use crate::document::{
     Align, BREAK, Block, Form, HIGHLIGHTS, Join, Layout, Mark, Marks, NOTE, Page, Style, leaves,
 };
 use crate::numbers::Numbers;
+use crate::picture::Picture;
 use roxmltree::{Document, Node, ParsingOptions};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -512,6 +513,50 @@ struct Parts {
     lists: Lists,
     /// Where links lead, by their number in the main part.
     links: BTreeMap<String, Mark>,
+    /// The files of the pictures, by their number in the main part.
+    pictures: BTreeMap<String, Vec<u8>>,
+}
+
+/// A picture in the text, or nothing when there is another kind of drawing.
+fn drawn(node: Node, parts: &Parts) -> Option<Picture> {
+    let all = |wanted: &str| {
+        let found: Vec<_> = node
+            .descendants()
+            .filter(|n| n.tag_name().name() == wanted)
+            .collect();
+        found
+    };
+    let drawing = name(node) == "drawing";
+    let blips = all(if drawing { "blip" } else { "imagedata" });
+    let [blip] = blips[..] else { return None };
+    // A drawing with more in it than a picture would lose the rest.
+    if ["wsp", "wgp", "txbxContent", "group"]
+        .iter()
+        .any(|n| !all(n).is_empty())
+    {
+        return None;
+    }
+    let id = value(blip, if drawing { "embed" } else { "id" })?;
+    let file = parts.pictures.get(id)?;
+    let side = |n: f64| (n.is_finite() && n > 0.0).then_some(n.round().min(65535.0) as u16);
+    let (size, alt) = if drawing {
+        let extent = all("extent").into_iter().next();
+        let side = |key| side(value(extent?, key)?.parse::<f64>().ok()? / 635.0);
+        let about = all("docPr").into_iter().next();
+        let alt = about.and_then(|n| value(n, "descr"));
+        (side("cx").zip(side("cy")), alt)
+    } else {
+        let shape = all("shape").into_iter().next();
+        let style = shape.and_then(|n| value(n, "style")).unwrap_or_default();
+        let get = |key: &str| {
+            let pair = style.split(';').filter_map(|p| p.split_once(':'));
+            let (_, size) = { pair }.find(|(k, _)| k.trim() == key)?;
+            side(size.trim().strip_suffix("pt")?.parse::<f64>().ok()? * 20.0)
+        };
+        let alt = shape.and_then(|n| value(n, "alt"));
+        (get("width").zip(get("height")), alt)
+    };
+    Picture::new(file.clone(), size, alt.unwrap_or_default())
 }
 
 /// Rows and cells can be wrapped in the same things as paragraphs.
@@ -541,6 +586,8 @@ struct Reader<'a> {
     text: String,
     marks: Marks,
     held: Vec<Block>,
+    /// The pictures of the paragraph, each with its place in the text.
+    drawn: Vec<(usize, Picture)>,
     /// The end of the last paragraph was itself added or deleted, so the next one continues it.
     joined: bool,
     /// The style of the paragraph being read, and the look of its text.
@@ -584,6 +631,7 @@ impl<'a> Reader<'a> {
             text: String::new(),
             marks: Marks::new(),
             held: Vec::new(),
+            drawn: Vec::new(),
             joined: false,
             style: Style::Paragraph,
             layout: Layout::default(),
@@ -699,18 +747,51 @@ impl<'a> Reader<'a> {
             }
             None => {}
         }
+        // A picture stands on a line of its own here: before the text, or else below it.
+        let drawn = std::mem::take(&mut self.drawn);
+        let alone = !drawn.is_empty() && text.trim().is_empty() && held.is_empty();
+        if !drawn.is_empty() && !alone {
+            self.found.insert("inline");
+        }
+        let own = layout;
+        let picture = |picture| {
+            let mut block = Block::found(
+                Style::Image(picture),
+                String::new(),
+                &Marks::new(),
+                Vec::new(),
+            );
+            block.layout = Layout { page: false, ..own }.of(&block.style);
+            block
+        };
+        let mut below = Vec::new();
+        for (at, image) in drawn {
+            let mut block = picture(image);
+            if alone || text[..at].trim().is_empty() {
+                block.layout.page = std::mem::take(&mut layout.page);
+                self.blocks.push(block);
+            } else {
+                below.push(block);
+            }
+        }
+        if alone {
+            self.number = None;
+            self.joined = false;
+            return;
+        }
         let mut block = Block::found(style, text, &marks, held);
         block.layout = layout.of(&block.style);
         if let Some(number) = self.number.take() {
             self.numbers.insert(self.blocks.len(), number);
         }
         self.blocks.push(block);
+        self.blocks.extend(below);
         self.joined = false;
     }
 
     /// Nothing follows a joined paragraph here, so what it holds stands alone.
     fn close(&mut self) {
-        if self.joined && !self.text.is_empty() {
+        if self.joined && !(self.text.is_empty() && self.drawn.is_empty()) {
             self.end();
         }
         self.joined = false;
@@ -876,6 +957,15 @@ impl<'a> Reader<'a> {
         if inner.iter().any(|b| b.style == Style::Table) {
             self.found.insert("merged");
         }
+        let all = inner;
+        let inner: Vec<_> = (inner.iter())
+            .filter(|b| !matches!(b.style, Style::Image(_)))
+            .cloned()
+            .collect();
+        if inner.len() < all.len() {
+            self.found.insert("images");
+        }
+        let inner = &inner;
         let (mut text, mut marks, mut notes) = (String::new(), Marks::new(), Vec::new());
         for (i, block) in leaves(inner).enumerate() {
             if i > 0 {
@@ -1125,6 +1215,19 @@ impl<'a> Reader<'a> {
                 "endnoteReference" => self.note("endnote", node),
                 "commentReference" => drop(self.found.insert("comments")),
                 "drawing" | "pict" => {
+                    if let Some(picture) = drawn(node, self.parts) {
+                        let changed = |n: Node| match n.tag_name().name() {
+                            // It floats beside the text, or a part of it is cut away.
+                            "anchor" => true,
+                            "srcRect" => n.attributes().any(|a| a.value() != "0"),
+                            _ => false,
+                        };
+                        if node.descendants().any(changed) {
+                            self.found.insert("inline");
+                        }
+                        self.drawn.push((self.text.len(), picture));
+                        continue;
+                    }
                     let boxed = node.descendants().any(|n| name(n) == "txbxContent");
                     let kind = if boxed { "boxes" } else { "images" };
                     self.found.insert(kind);
@@ -1458,11 +1561,18 @@ pub fn read_after(file: &[u8], settled: Option<&Stamp>) -> Result<Word, Error> {
     let outside =
         outside.filter_map(|l| Some((l.id.clone(), Mark::parse(&format!("link:{}", l.to))?)));
     let theme = part("theme")?.map_or(Ok(Theme::default()), |xml| Theme::read(&xml))?;
+    let mut pictures = BTreeMap::new();
+    for link in near.iter().filter(|l| l.kind == "image" && !l.outside) {
+        if let Some(bytes) = package.get(&inside(folder, &link.to))? {
+            pictures.insert(link.id.clone(), bytes);
+        }
+    }
     let parts = Parts {
         styles: part("styles")?.map_or(Ok(Styles::default()), |xml| Styles::read(&xml, &theme))?,
         theme,
         lists: part("numbering")?.map_or(Ok(Lists::default()), |xml| Lists::read(&xml))?,
         links: outside.collect(),
+        pictures,
     };
     let foot = [
         ("footnote", part("footnotes")?),

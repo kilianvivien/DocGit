@@ -124,7 +124,10 @@ for (const fr of [false, true]) {
         ["800", sources.slice(0, 2)],
         ["300", sources.slice(2)],
       ]) {
-        const row = sheet.locator(".pointRow").filter({ hasText: number });
+        // The rest of a row holds hashes, which can have the same digits.
+        const row = sheet
+          .locator(".pointRow")
+          .filter({ has: page.locator("summary", { hasText: number }) });
         await row.locator("summary").click();
         for (const name of selected)
           await row.getByRole("button", { name, exact: true }).click();

@@ -1,3 +1,4 @@
+import { add as addPicture, bring, connect } from "./pictures.js";
 import { guide, guideContent } from "./guide.js";
 import * as desktop from "./native.js";
 import { native } from "./native.js";
@@ -43,7 +44,7 @@ const en = {
   notInFile: "Not yet saved in",
   lossyTitle: "Save changes to the file?",
   lossyHint: "Before the first save, DocGit keeps the original beside it.",
-  lossyWord: "Images, comments and text boxes are not in the new file.",
+  lossyWord: "Comments, drawings and text boxes are not in the new file.",
   lossyMarkdown: "The way Markdown is typed may change. The text does not.",
   lossyTracked:
     "The original has tracked changes. They are accepted in the new file.",
@@ -147,6 +148,8 @@ const en = {
     "The file has no tracked changes. DocGit found these by comparing the texts.",
   unmarked: "Not marked as a change in the file",
   questions: "Passages to identify",
+  otherPictures:
+    "This file has other pictures. They are not taken in: put them in by hand.",
   brackets:
     "Passages containing square brackets will not update this source’s positions.",
   questionsHint:
@@ -171,7 +174,10 @@ const en = {
     levels: "Headings stop at level three and lists at level four.",
     merged:
       "Some tables are too complex: tables inside tables become text, and some merged cells are split. Check them.",
-    images: "Images are not shown or compared.",
+    images:
+      "Some pictures are not read: those in tables, headers and notes, and drawings.",
+    inline:
+      "Pictures stand on a line of their own here, whole and without effects.",
     notes: "Endnotes appear as footnotes.",
     lost: "Some footnotes have no text in the file and are left out.",
     comments: "Comments are not read.",
@@ -220,7 +226,7 @@ const en = {
   asPages: "Pages",
   asPairs: "Two pages",
   exportHint:
-    "The copy has the committed text, links, footnotes and page setup. History, comments and images are left out. Numbering and styles may change.",
+    "The copy has the committed text, links, footnotes and page setup. History and comments are left out. Numbering and styles may change.",
   exportOk: "Download .docx",
   trackSince: "Show the changes since",
   trackNothing: "None, a plain copy",
@@ -269,7 +275,14 @@ const en = {
   linkHint: "A web address (https://…) or an email address (mailto:…).",
   unlink: "Remove link",
   apply: "Apply",
-  pictures: "Pictures cannot be kept yet, so they were left out of the paste.",
+  pictures:
+    "The pictures in the copied text were left out. Copy or drop them one by one.",
+  image: {
+    title: "Image",
+    alt: "Description",
+    hint: "The description is read aloud to people who cannot see the image.",
+    width: "Width (cm)",
+  },
   formatting: "Formatting tools",
   write: "Write",
   showTracks: "Tracks",
@@ -339,6 +352,9 @@ const en = {
     markdownSave:
       "Markdown cannot hold everything in this text, such as underlined words, footnotes or numbered articles. Nothing was written. Save it as a .docx file, or keep it in a project.",
     damaged: "Part of this project is damaged. Nothing was changed.",
+    picture: "This image cannot be read. Try a PNG or a JPEG.",
+    large: "This image is too large. The limit is 10 MB.",
+    width: "Enter a width in centimetres.",
     unknown: "This item no longer exists.",
     exists: "This name is already used.",
     name: "Check the fields. Names of branches and tags cannot contain spaces or special characters such as : ? * ~ ^.",
@@ -385,7 +401,7 @@ const fr: typeof en = {
   lossyTitle: "Enregistrer les modifications dans le fichier\u00a0?",
   lossyHint: "Avant le premier enregistrement, DocGit garde l’original à côté.",
   lossyWord:
-    "Les images, commentaires et zones de texte ne sont pas dans le nouveau fichier.",
+    "Les commentaires, dessins et zones de texte ne sont pas dans le nouveau fichier.",
   lossyMarkdown:
     "La façon dont le Markdown est saisi peut changer. Le texte ne change pas.",
   lossyTracked:
@@ -492,6 +508,8 @@ const fr: typeof en = {
     "Le fichier ne contient pas de modifications suivies. DocGit a trouvé ces changements en comparant les textes.",
   unmarked: "Non signalé comme modification dans le fichier",
   questions: "Passages à identifier",
+  otherPictures:
+    "Ce fichier contient d’autres images. Elles ne sont pas reprises : insérez-les à la main.",
   brackets:
     "Les passages contenant des crochets ne modifieront pas les positions de cette source.",
   questionsHint:
@@ -516,7 +534,9 @@ const fr: typeof en = {
     levels: "Les titres sont limités à trois niveaux et les listes à quatre.",
     merged:
       "Certains tableaux sont trop complexes : les tableaux imbriqués deviennent du texte et des cellules fusionnées sont séparées. Vérifiez-les.",
-    images: "Les images ne sont ni affichées ni comparées.",
+    images:
+      "Certaines images ne sont pas lues : celles des tableaux, des en-têtes et des notes, et les dessins.",
+    inline: "Les images ont ici leur propre ligne, entières et sans effets.",
     notes: "Les notes de fin apparaissent comme des notes de bas de page.",
     lost: "Certaines notes n’ont pas de texte dans le fichier et sont omises.",
     comments: "Les commentaires ne sont pas lus.",
@@ -566,7 +586,7 @@ const fr: typeof en = {
   asPages: "Pages",
   asPairs: "Deux pages",
   exportHint:
-    "La copie contient le texte validé, les liens, les notes et la mise en page. L’historique, les commentaires et les images sont omis. La numérotation et les styles peuvent changer.",
+    "La copie contient le texte validé, les liens, les notes et la mise en page. L’historique et les commentaires sont omis. La numérotation et les styles peuvent changer.",
   exportOk: "Télécharger le .docx",
   trackSince: "Montrer les modifications depuis",
   trackNothing: "Aucune, une copie simple",
@@ -617,7 +637,13 @@ const fr: typeof en = {
   unlink: "Retirer le lien",
   apply: "Appliquer",
   pictures:
-    "Les images ne peuvent pas encore être conservées. Elles n’ont pas été collées.",
+    "Les images du texte copié n’ont pas été collées. Copiez-les ou déposez-les une par une.",
+  image: {
+    title: "Image",
+    alt: "Description",
+    hint: "La description est lue aux personnes qui ne voient pas l’image.",
+    width: "Largeur (cm)",
+  },
   formatting: "Outils de mise en forme",
   write: "Rédiger",
   showTracks: "Pistes",
@@ -688,6 +714,9 @@ const fr: typeof en = {
     markdownSave:
       "Le Markdown ne peut pas contenir tout ce texte, par exemple les mots soulignés, les notes ou les articles numérotés. Rien n’a été écrit. Enregistrez-le en .docx ou gardez-le dans un projet.",
     damaged: "Une partie de ce projet est endommagée. Rien n’a été modifié.",
+    picture: "Cette image ne peut pas être lue. Essayez en PNG ou en JPEG.",
+    large: "Cette image est trop lourde. La limite est de 10 Mo.",
+    width: "Indiquez une largeur en centimètres.",
     unknown: "Cet élément n’existe plus.",
     exists: "Ce nom est déjà utilisé.",
     name: "Vérifiez les champs. Un nom de branche ou d’étiquette ne peut contenir ni espace ni caractère spécial comme : ? * ~ ^.",
@@ -795,6 +824,7 @@ type Incoming = Omit<Described, "doc"> & {
     left: { line: number; text: string }[];
     open: number;
     brackets?: boolean;
+    pictures?: boolean;
   };
 };
 type Entry = {
@@ -808,6 +838,8 @@ type Field = {
   key: string;
   label: string;
   value?: string;
+  /** It can stay empty. */
+  optional?: boolean;
   rows?: number;
   /** A choice between these values, each with its words. */
   options?: [string, string][];
@@ -940,6 +972,12 @@ const editor = new Editor(el("writing"), {
       render();
     }),
   link: editLink,
+  pictures: insertPictures,
+  brought(assets) {
+    if (!state || state.readonly) return;
+    for (const asset of assets) void bring(asset);
+  },
+  picture: editPicture,
   find: () => toolbar.find(),
 });
 let drawn = false;
@@ -1000,6 +1038,7 @@ function show(next: State) {
   const root = document.documentElement.style;
   root.setProperty("--document", font ? `"${font}"` : "inherit");
   root.setProperty("--usual", String(text));
+  toolbar.page(next.page ?? usualPage);
 }
 
 /** Save, then do something with the project. Typing waits meanwhile, so nothing is overwritten. */
@@ -1233,7 +1272,8 @@ function dialog(
         field.options ? "select" : field.rows ? "textarea" : "input",
       );
       if (input instanceof HTMLTextAreaElement) input.rows = field.rows!;
-      else if (input instanceof HTMLInputElement) input.required = true;
+      else if (input instanceof HTMLInputElement)
+        input.required = !field.optional;
       else {
         for (const [value, text] of field.options!)
           input.add(new Option(text, value));
@@ -2046,13 +2086,15 @@ function renderIncoming() {
       ? `${copy.isTracked} ${silent ? copy.someSilent : copy.allMarked}`
       : copy.notTracked,
   );
-  el("openHint").hidden = !review?.open && !review?.brackets;
+  el("openHint").hidden =
+    !review?.open && !review?.brackets && !review?.pictures;
   set(
     el("openHint"),
     [
       review?.open &&
         `${copy.questions}: ${review.open}. ${copy.questionsHint}`,
       review?.brackets && copy.brackets,
+      review?.pictures && copy.otherPictures,
     ]
       .filter(Boolean)
       .join(" "),
@@ -2861,6 +2903,67 @@ ask.onclose = () => {
   el("askPreview").replaceChildren();
   el("askFields").replaceChildren();
 };
+connect((request, bytes) => send("run", { file, request, bytes }));
+async function insertPictures(files: File[]) {
+  if (!state || state.readonly) return;
+  let error = "";
+  for (const file of files) {
+    const added = await addPicture(file);
+    if (typeof added === "string") error = added;
+    else editor.insertPicture(added);
+  }
+  if (error) {
+    notice = () => errorText(error);
+    render();
+  }
+}
+const picturePicker = el<HTMLInputElement>("picturePicker");
+el("image").onclick = () => picturePicker.click();
+picturePicker.onchange = async () => {
+  const files = [...(picturePicker.files ?? [])];
+  picturePicker.value = "";
+  await insertPictures(files);
+};
+/** What a picture shows, and how wide it is. */
+function editPicture() {
+  const { picture } = editor;
+  if (!picture || !state || state.readonly) return;
+  const number = new Intl.NumberFormat(copy === fr ? "fr" : "en", {
+    maximumFractionDigits: 2,
+    useGrouping: false,
+  });
+  const cm = 566.93;
+  const before = number.format(picture.width / cm);
+  dialog(
+    {
+      title: copy.image.title,
+      hint: copy.image.hint,
+      ok: copy.apply,
+      fields: [
+        {
+          key: "alt",
+          label: copy.image.alt,
+          value: picture.alt,
+          optional: true,
+        },
+        { key: "width", label: copy.image.width, value: before },
+      ],
+    },
+    async ({ alt, width }) => {
+      const wide = Number(width.replace(",", ".")) * cm;
+      if (!(wide >= 100 && wide <= 32000)) return "width";
+      const scale = width === before ? 1 : wide / picture.width;
+      const high = Math.round(picture.height * scale);
+      if (high < 1 || high > 65535) return "width";
+      editor.setPicture({
+        alt: alt.trim().slice(0, 1000),
+        width: Math.round(picture.width * scale),
+        height: high,
+      });
+    },
+  );
+  ask.addEventListener("close", () => editor.focus(), { once: true });
+}
 function editLink() {
   const { link, selected } = editor.here;
   if (el<HTMLButtonElement>("link").disabled) return;

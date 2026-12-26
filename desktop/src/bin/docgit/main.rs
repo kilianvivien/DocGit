@@ -57,7 +57,7 @@ const FILES: [(&str, &str, &[u8]); 5] = [
     ),
 ];
 const RULES: &str = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'; \
-                     base-uri 'none'; form-action 'none'";
+                     img-src blob:; base-uri 'none'; form-action 'none'";
 
 /// For the thread that owns the files.
 enum Job {

@@ -53,7 +53,7 @@ const en = {
     ],
     [
       "Word (.docx)",
-      "Up to 20 MiB per file, 32 MiB per unpacked part and 2 MiB of text. Returned copies are compared as text. Comments, images and original page layout are omitted from new copies.",
+      "Up to 20 MiB per file, 32 MiB per unpacked part and 2 MiB of text. Returned copies are compared as text. Comments and drawings are omitted from new copies.",
     ],
     [
       "Markdown (.md, .markdown)",
@@ -127,7 +127,7 @@ const fr: typeof en = {
     ],
     [
       "Word (.docx)",
-      "20 Mio par fichier, 32 Mio par partie décompressée et 2 Mio de texte. Seul le texte des copies renvoyées est comparé. Les nouvelles copies omettent les commentaires, les images et la mise en page d’origine.",
+      "20 Mio par fichier, 32 Mio par partie décompressée et 2 Mio de texte. Seul le texte des copies renvoyées est comparé. Les nouvelles copies omettent les commentaires et les dessins.",
     ],
     [
       "Markdown (.md, .markdown)",

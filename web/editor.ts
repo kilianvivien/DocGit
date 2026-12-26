@@ -12,7 +12,7 @@ import {
   splitBlockKeepMarks,
   toggleMark,
 } from "prosemirror-commands";
-import { history, redo, undo } from "prosemirror-history";
+import { closeHistory, history, redo, undo } from "prosemirror-history";
 import { keymap } from "prosemirror-keymap";
 import {
   Fragment,
@@ -26,6 +26,7 @@ import {
 import {
   type Command,
   EditorState,
+  NodeSelection,
   Plugin,
   PluginKey,
   Selection,
@@ -47,8 +48,14 @@ import {
   tableNodes,
   toggleHeaderRow,
 } from "prosemirror-tables";
-import { Decoration, DecorationSet, EditorView } from "prosemirror-view";
+import {
+  Decoration,
+  DecorationSet,
+  EditorView,
+  type NodeViewConstructor,
+} from "prosemirror-view";
 import { counter } from "./numbers.js";
+import { known as seen, source, type Picture } from "./pictures.js";
 
 /** Words with the names of their marks, or a footnote. */
 export type Run = [string, ...string[]] | { note: Block };
@@ -66,20 +73,21 @@ export type Layout = {
   /** How a number counts: 1.1, a) or i). */
   form?: "decimal" | "letter" | "roman";
 };
-export type Block = Layout & {
-  id: string;
-  kind: string;
-  level?: number;
-  numbered?: boolean;
-  ordered?: boolean;
-  header?: boolean;
-  /** A table without lines. */
-  bare?: boolean;
-  /** The cell that covers this one is on this side. */
-  join?: "left" | "up";
-  runs?: Run[];
-  rows?: Block[][];
-};
+export type Block = Layout &
+  Partial<Picture> & {
+    id: string;
+    kind: string;
+    level?: number;
+    numbered?: boolean;
+    ordered?: boolean;
+    header?: boolean;
+    /** A table without lines. */
+    bare?: boolean;
+    /** The cell that covers this one is on this side. */
+    join?: "left" | "up";
+    runs?: Run[];
+    rows?: Block[][];
+  };
 /** What the core says of a changed block. */
 export type Change = {
   id: string;
@@ -269,6 +277,37 @@ const nodes: Record<string, NodeSpec> = {
       attrs.bare ? { "data-bare": "" } : {},
       ["tbody", 0],
     ],
+  },
+  image: {
+    group: "block",
+    atom: true,
+    draggable: true,
+    attrs: {
+      id: { default: null },
+      align: { default: null },
+      page: { default: false },
+      alt: { default: "" },
+      ...{ asset: {}, width: {}, height: {} },
+    },
+    parseDOM: [
+      {
+        tag: "figure[data-asset]",
+        getAttrs: (dom) => {
+          const { asset, size, alt } = dom.dataset;
+          const [width, height] = (size ?? "").split(" ").map(Number);
+          const { align, page } = placeOf(dom);
+          // A picture of another window is not here.
+          return /^[\da-f]{64}$/.test(asset!) && seen(asset!) && width && height
+            ? { ...{ asset, width, height, align, page }, alt: alt ?? "" }
+            : false;
+        },
+      },
+    ],
+    toDOM: (node) => {
+      const { asset, width, height, alt } = node.attrs;
+      const own = { "data-asset": asset, "data-size": `${width} ${height}` };
+      return ["figure", { ...placed(node), ...own, "data-alt": alt }];
+    },
   },
   contents: {
     group: "block",
@@ -467,6 +506,8 @@ function toDocument(blocks: Block[]): Node {
       );
     if (kind === "contents")
       return type.contents.create({ id, page: !!block.page });
+    if (kind === "image")
+      return type.image.create({ ...block, id, alt: block.alt ?? "" });
     const attrs = {
       ...layoutOf(block),
       ...{ id, level, page: !!block.page },
@@ -539,9 +580,11 @@ function toBlock(node: Node, bodies: Map<string, Node>): Block {
     );
     return { id, kind: "table", ...(node.attrs.bare && { bare: true }), rows };
   }
+  const { asset, width, height, alt } = node.attrs;
   return {
     id,
     kind: node.type.name,
+    ...(asset && { asset, width, height, ...(alt && { alt }) }),
     ...(level && { level }),
     ...(numbered && { numbered }),
     ...(ordered && { ordered }),
@@ -673,10 +716,12 @@ const identities = () => {
   });
 };
 
-/** Make pasted pages fit: one text for each cell and item, and no pictures. */
+/** Make pasted pages fit: one text for each cell and item, and no pictures of others. */
 function tidy(html: string, lost: () => void) {
   const page = new DOMParser().parseFromString(html, "text/html");
-  const pictures = page.querySelectorAll("img, svg, video, canvas");
+  const pictures = page.querySelectorAll(
+    "img, svg, video, canvas, table figure[data-asset]",
+  );
   if (pictures.length) lost();
   for (const node of [
     ...pictures,
@@ -807,6 +852,94 @@ const contents = new Plugin({
     },
   },
 });
+/** How large a picture can be, and the words on its button. */
+let widest = 9071;
+let settings = "";
+export const setPictures = (width: number, words: string) =>
+  void ([widest, settings] = [width, words]);
+const pictureView: NodeViewConstructor = (first, view, getPos) => {
+  let node = first;
+  const dom = document.createElement("figure");
+  const image = document.createElement("img");
+  image.draggable = false;
+  const grip = document.createElement("i");
+  const button = document.createElement("button");
+  button.type = "button";
+  button.tabIndex = -1;
+  button.textContent = "⋯";
+  button.onclick = () => {
+    const { tr, doc } = view.state;
+    view.dispatch(tr.setSelection(NodeSelection.create(doc, getPos()!)));
+    view.dom.dispatchEvent(new CustomEvent("picture"));
+  };
+  dom.append(image, grip, button);
+  const size = (width: number) => dom.style.setProperty("--wide", pt(width));
+  let asset = "";
+  const set = () => {
+    const { attrs } = node;
+    for (const name of [...dom.getAttributeNames()])
+      if (!["class", "style", "draggable"].includes(name))
+        dom.removeAttribute(name);
+    for (const [name, value] of Object.entries(placed(node)))
+      dom.setAttribute(name, value as string);
+    size(attrs.width);
+    dom.style.setProperty("--ratio", String(attrs.width / attrs.height));
+    image.alt = attrs.alt;
+    button.title = settings;
+    button.setAttribute("aria-label", settings);
+    if (asset === attrs.asset) return;
+    asset = attrs.asset;
+    void source(asset).then((url) => {
+      if (url && asset === attrs.asset) image.src = url;
+    });
+  };
+  set();
+  grip.onpointerdown = (event) => {
+    if (!view.editable) return;
+    event.preventDefault();
+    event.stopPropagation();
+    grip.setPointerCapture(event.pointerId);
+    const from = image.getBoundingClientRect();
+    const { width, height } = node.attrs;
+    // In the middle, both sides move.
+    const both = node.attrs.align === "center" ? 2 : 1;
+    const back = node.attrs.align === "end" ? -1 : 1;
+    let next = width;
+    grip.onpointermove = ({ clientX }) => {
+      const wide = from.width + (clientX - event.clientX) * both * back;
+      next = Math.round((wide / from.width) * Math.min(width, widest));
+      next = Math.min(Math.max(next, 200), widest);
+      size(next);
+    };
+    grip.onpointerup = () => {
+      grip.onpointermove = grip.onpointerup = null;
+      if (next === width) return;
+      const { tr } = view.state;
+      const sides = {
+        width: next,
+        height: Math.round((height * next) / width),
+      };
+      const pos = getPos()!;
+      tr.setNodeMarkup(pos, null, { ...node.attrs, ...sides });
+      tr.setSelection(NodeSelection.create(tr.doc, pos));
+      // Undo takes back one size at a time.
+      view.dispatch(closeHistory(tr));
+    };
+  };
+  return {
+    dom,
+    ignoreMutation: () => true,
+    stopEvent: ({ target }) => target === grip || target === button,
+    update(next) {
+      if (next.type !== type.image) return false;
+      node = next;
+      set();
+      return true;
+    },
+  };
+};
+const pictures = new Plugin({ props: { nodeViews: { image: pictureView } } });
+
 const numbers = new Plugin<{ key: string; set: DecorationSet }>({
   state: {
     init: (_, { doc }) => numbered(doc),
@@ -1034,7 +1167,11 @@ const restyle =
     dispatch?.(tr.scrollIntoView());
     return true;
   };
-const inside = (state: EditorState) => state.selection.$head.parent;
+/** The block with the caret, or the picture or the contents that is selected. */
+const inside = ({ selection }: EditorState) =>
+  selection instanceof NodeSelection && selection.node.isBlock
+    ? selection.node
+    : selection.$head.parent;
 /** A caret at one end of its block. */
 const caret = (state: EditorState, end: "start" | "end") => {
   const { empty, $head } = state.selection;
@@ -1138,8 +1275,9 @@ const arrange =
     const now = inside(state).attrs[name];
     for (const { $from, $to } of state.selection.ranges)
       state.doc.nodesBetween($from.pos, $to.pos, (node, pos) => {
-        if (!node.isTextblock) return true;
+        if (!node.isTextblock && !node.isAtom) return true;
         if (!(name in node.attrs)) return false;
+        if (node.isAtom && value(now) === "justify") return false;
         const { name: kind } = node.type;
         if (name === "indent" && !["paragraph", "heading"].includes(kind))
           return false;
@@ -1243,11 +1381,14 @@ const move =
     const pos = (n: number) =>
       Math.min(Math.max(n - from, 0), part.size) + place;
     const { anchor, head } = selection;
+    const picked = selection instanceof NodeSelection;
     tr.setSelection(
-      TextSelection.between(
-        tr.doc.resolve(pos(anchor)),
-        tr.doc.resolve(pos(head)),
-      ),
+      picked
+        ? NodeSelection.create(tr.doc, pos(anchor))
+        : TextSelection.between(
+            tr.doc.resolve(pos(anchor)),
+            tr.doc.resolve(pos(head)),
+          ),
     );
     dispatch(tr.setMeta("moved", true).scrollIntoView());
     return true;
@@ -1284,16 +1425,17 @@ const insertTable: Command = (state, dispatch) => {
 const insertBlock =
   (make: () => Node): Command =>
   (state, dispatch) => {
-    const { $head } = state.selection;
+    const { $head, to } = state.selection;
     const parent = $head.node(1);
-    if (!parent || parent.type === type.notes) return false;
-    const empty = parent.type === type.paragraph && !parent.content.size;
-    const pos = empty ? $head.before(1) : $head.after(1);
+    if (parent?.type === type.notes) return false;
+    const empty = parent?.type === type.paragraph && !parent.content.size;
+    // After a selected picture there is no block around the caret.
+    const pos = !parent ? to : empty ? $head.before(1) : $head.after(1);
     const { tr } = state;
     const block = make();
     tr.insert(pos, block);
-    const last = $head.index(0) === count(state.doc) - 1;
-    if (last && !empty)
+    const at = state.doc.resolve(pos).index(0);
+    if (at >= count(state.doc) && !empty)
       tr.insert(pos + block.nodeSize, type.paragraph.create());
     dispatch?.(tr.scrollIntoView());
     return true;
@@ -1457,6 +1599,12 @@ type Host = {
   /** Something that was pasted could not be kept. */
   lost(): void;
   link(): void;
+  /** Pictures that were pasted or dropped, to be kept and put in. */
+  pictures(files: File[]): void;
+  /** Pictures that came with a pasted text, perhaps from another project. */
+  brought(assets: string[]): void;
+  /** The selected picture is to be described or resized. */
+  picture(): void;
   find(): void;
   scroller: HTMLElement;
 };
@@ -1466,7 +1614,7 @@ export function show(place: HTMLElement, blocks: Block[]) {
   place.replaceChildren();
   const state = EditorState.create({
     doc: toDocument(blocks),
-    plugins: [numbers, contents],
+    plugins: [numbers, contents, pictures],
   });
   const view = new EditorView(place, {
     state,
@@ -1505,6 +1653,7 @@ export class Editor {
         "Mod-k": () => (host.link(), true),
         "Mod-f": () => (host.find(), true),
         "Mod-Alt-0": restyle("paragraph"),
+        " ": () => !!this.picture && (host.picture(), true),
         "Mod-Alt-1": restyle("heading1"),
         "Mod-Alt-2": restyle("heading2"),
         "Mod-Alt-3": restyle("heading3"),
@@ -1535,6 +1684,7 @@ export class Editor {
       history(),
       numbers,
       contents,
+      pictures,
       tracked,
       pointer,
       finder,
@@ -1559,9 +1709,76 @@ export class Editor {
         tabindex: "0",
       }),
       transformPastedHTML: (html) => tidy(html, host.lost),
+      handlePaste: (_, event) => {
+        const data = event.clipboardData;
+        // A copied text can come with a picture of itself.
+        if (data?.types.includes("text/html")) return false;
+        return this.#pictures(data?.files);
+      },
+      handleDrop: (view, event) => {
+        const at = view.posAtCoords({
+          left: event.clientX,
+          top: event.clientY,
+        });
+        const files = event.dataTransfer?.files;
+        if (!at || !this.#pictures(files, at.pos)) return false;
+        event.preventDefault();
+        event.stopPropagation();
+        return true;
+      },
+      handleDoubleClickOn: (_, __, node) =>
+        node.type === type.image && (host.picture(), true),
+      handleDOMEvents: { picture: () => (host.picture(), true) },
+      transformPasted: (slice) => {
+        const assets = new Set<string>();
+        slice.content.descendants((node) => {
+          if (node.type === type.image) assets.add(node.attrs.asset);
+        });
+        if (assets.size) host.brought([...assets]);
+        return slice;
+      },
       transformPastedText: (text) => text.replace(/[\0\ufffc]/g, ""),
       dispatchTransaction: (tr) => this.#apply(tr),
     });
+  }
+
+  /** Whether there were pictures to put in. */
+  #pictures(files?: FileList, pos?: number) {
+    const all = [...(files ?? [])].filter((f) => f.type.startsWith("image/"));
+    if (!all.length || this.#readonly) return false;
+    if (pos !== undefined) {
+      const { tr, doc } = this.#view.state;
+      this.#view.dispatch(tr.setSelection(Selection.near(doc.resolve(pos))));
+    }
+    this.#host.pictures(all);
+    return true;
+  }
+  /** Put a picture after the block with the caret. */
+  insertPicture(picture: Picture) {
+    const width = Math.min(picture.width, widest);
+    const height = Math.round((picture.height * width) / picture.width);
+    const attrs = { ...picture, width, height: Math.max(height, 1) };
+    insertBlock(() => type.image.create(attrs))(
+      this.#view.state,
+      this.#view.dispatch,
+    );
+    this.#view.focus();
+  }
+  /** The selected picture. */
+  get picture(): Picture | undefined {
+    const { selection } = this.#view.state;
+    if (!(selection instanceof NodeSelection)) return;
+    const { node } = selection;
+    return node.type === type.image ? (node.attrs as Picture) : undefined;
+  }
+  setPicture(change: Partial<Picture>) {
+    const { selection, tr } = this.#view.state;
+    if (!this.picture) return;
+    const attrs = { ...this.picture, ...change };
+    tr.setNodeMarkup(selection.from, null, attrs);
+    tr.setSelection(NodeSelection.create(tr.doc, selection.from));
+    this.#view.dispatch(closeHistory(tr));
+    this.#view.focus();
   }
 
   #open(blocks: Block[]) {
@@ -1732,6 +1949,7 @@ export class Editor {
       ?.find((m) => m.type === schema.marks.link);
     return {
       style: styleOf(inside(state)),
+      block: { ...inside(state).attrs, kind: inside(state).type.name },
       marks: marks.map((m) => m.type.name),
       paint: Object.fromEntries(
         marks.map((m) => [m.type.name, m.attrs.to as string]),

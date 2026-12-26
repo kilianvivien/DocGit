@@ -1,6 +1,7 @@
 //! The document: blocks with an identity of their own, and the files that hold them in a commit.
 use crate::{
     compare,
+    picture::Picture,
     store::{Edits, Error, Files, Result},
 };
 use serde_json::{Map, Value, json};
@@ -147,6 +148,8 @@ pub enum Style {
     Quote,
     /// The table of contents. It has no text of its own: it follows the headings.
     Contents,
+    /// A picture on a line of its own, without text.
+    Image(Picture),
     Table,
     /// Only in a table.
     Cell {
@@ -175,6 +178,7 @@ impl Style {
             },
             "quote" => Self::Quote,
             "contents" => Self::Contents,
+            "image" => Self::Image(Picture::parse(from)?),
             "table" => Self::Table,
             "cell" => Self::Cell {
                 header: flag("header")?,
@@ -202,6 +206,7 @@ impl Style {
             Self::Item { level, ordered } => ("item", Some(*level), ordered.then_some("ordered")),
             Self::Quote => ("quote", None, None),
             Self::Contents => ("contents", None, None),
+            Self::Image(_) => ("image", None, None),
             Self::Table => ("table", None, None),
             Self::Cell { header } => ("cell", None, header.then_some("header")),
             Self::Note => ("note", None, None),
@@ -209,6 +214,9 @@ impl Style {
         let mut out = Map::from_iter([("kind".to_owned(), json!(kind))]);
         out.extend(level.map(|n| ("level".into(), json!(n))));
         out.extend(flag.map(|name| (name.into(), json!(true))));
+        if let Self::Image(picture) = self {
+            out.extend(picture.json());
+        }
         out
     }
 }
@@ -347,6 +355,14 @@ impl Layout {
             },
             Style::Contents => Self {
                 page: self.page,
+                ..none
+            },
+            Style::Image(_) => Self {
+                page: self.page,
+                align: match self.align {
+                    Align::Justify => Align::Start,
+                    align => align,
+                },
                 ..none
             },
             Style::Heading { numbered, .. } => Self {
@@ -675,7 +691,7 @@ impl Block {
             marks.extend(text.chars().map(|_| with.clone()));
         }
         block.spans = spans(&marks);
-        if block.style == Style::Contents && !block.text.is_empty() {
+        if matches!(block.style, Style::Contents | Style::Image(_)) && !block.text.is_empty() {
             return None;
         }
         Some(block)
@@ -1120,6 +1136,15 @@ impl Document {
         files.insert("outline".into(), outline.into());
         for place in self.all() {
             files.insert(path(&place.block.id), place.block.file());
+            if let Style::Image(picture) = &place.block.style {
+                let name = picture.asset.clone();
+                // Without its file, the name stands for a picture that the project has.
+                let data = match &picture.bytes.0 {
+                    Some(bytes) => bytes.to_vec(),
+                    None => name.clone().into_bytes(),
+                };
+                files.insert(format!("assets/{name}"), data);
+            }
         }
         files
     }

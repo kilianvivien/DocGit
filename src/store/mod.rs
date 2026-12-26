@@ -7,13 +7,13 @@ mod sql;
 mod sqlite;
 
 pub use memory::Memory;
-pub use object::{Commit, Id, Kind, Packed, Signature};
+pub use object::{Commit, Id, Kind, Packed, Signature, identify};
 pub use sql::{APPLICATION, Database, Sql, VERSION, Value};
 #[cfg(not(target_arch = "wasm32"))]
 pub use sqlite::Sqlite;
 
 use crate::formats;
-use object::{Entry, identify, pack, read_tree, unpack, write_tree};
+use object::{Entry, pack, read_tree, unpack, write_tree};
 use std::collections::{BTreeMap, BTreeSet, HashMap, hash_map};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -101,6 +101,20 @@ pub trait Backend {
     fn rename_working(&mut self, from: &str, to: &str) -> Result<()>;
 }
 
+/// Pictures are large, and the text names them by their hash. So this folder is read as names
+/// only: the content of `assets/<hash>` stands for itself. `asset` gives the picture.
+const ASSETS: &str = "assets/";
+
+fn named(path: &str, data: &[u8]) -> Option<Id> {
+    let name = path.strip_prefix(ASSETS)?;
+    Id::parse(name).filter(|_| data == name.as_bytes())
+}
+
+/// The object that holds the content of a file.
+fn content(path: &str, data: &[u8]) -> Id {
+    named(path, data).unwrap_or_else(|| identify(Kind::Blob, data))
+}
+
 /// Objects that are ready but not written yet, in front of those in the project.
 struct Draft<'a, B> {
     stored: &'a B,
@@ -129,6 +143,14 @@ impl<'a, B: Backend> Draft<'a, B> {
         unpack(id, kind, &packed)
     }
 
+    /// The content of a file as the text sees it.
+    fn text(&self, path: &str, id: Id) -> Result<Vec<u8>> {
+        match path.starts_with(ASSETS) {
+            true => Ok(id.to_string().into_bytes()),
+            false => self.get(id, Kind::Blob),
+        }
+    }
+
     fn tree(&self, id: Id) -> Result<Vec<Entry>> {
         read_tree(id, &self.get(id, Kind::Tree)?)
     }
@@ -142,7 +164,8 @@ impl<'a, B: Backend> Draft<'a, B> {
             if e.folder {
                 self.files(e.id, &(path + "/"), out)?;
             } else {
-                out.insert(path, self.get(e.id, Kind::Blob)?);
+                let data = self.text(&path, e.id)?;
+                out.insert(path, data);
             }
         }
         Ok(())
@@ -160,7 +183,8 @@ impl<'a, B: Backend> Draft<'a, B> {
             if prefix.is_empty() && e.name == ONCE {
                 continue;
             } else if !e.folder {
-                out.insert(path, self.get(e.id, Kind::Blob)?);
+                let data = self.text(&path, e.id)?;
+                out.insert(path, data);
             } else if prefix.is_empty() {
                 self.files_among(e.id, &(path + "/"), known, out)?;
             } else {
@@ -197,6 +221,15 @@ impl<'a, B: Backend> Draft<'a, B> {
 
     /// Apply edits to a tree. Folders without an edit are neither read nor written.
     fn edit(&mut self, tree: Option<Id>, edits: &[(&str, &Edit)]) -> Result<Option<Id>> {
+        self.edit_in("", tree, edits)
+    }
+
+    fn edit_in(
+        &mut self,
+        prefix: &str,
+        tree: Option<Id>,
+        edits: &[(&str, &Edit)],
+    ) -> Result<Option<Id>> {
         let mut entries: BTreeMap<String, Entry> = match tree {
             Some(id) => (self.tree(id)?.into_iter())
                 .map(|e| (e.name.clone(), e))
@@ -220,10 +253,13 @@ impl<'a, B: Backend> Draft<'a, B> {
             };
             let folder = match below.is_empty() {
                 true => folder,
-                false => self.edit(folder, &below)?,
+                false => self.edit_in(&format!("{prefix}{name}/"), folder, &below)?,
             };
             let file = match own {
-                Some(Some(data)) => Some(self.put(Kind::Blob, data)),
+                Some(Some(data)) => Some(match named(&format!("{prefix}{name}"), data) {
+                    Some(id) => id,
+                    None => self.put(Kind::Blob, data),
+                }),
                 Some(None) => None,
                 None => file,
             };
@@ -460,13 +496,13 @@ fn follow(b: &mut impl Backend, branch: &str, from: Id, to: Id, keep: bool) -> R
             }
             match working.get(&path) {
                 Some(edit) => {
-                    let id = edit.as_ref().map(|data| identify(Kind::Blob, data));
+                    let id = edit.as_ref().map(|data| content(&path, data));
                     if id == after {
                         write.push((path, None));
                     }
                 }
                 None if keep && !crate::points::metadata(&path) => {
-                    let data = before.map(|id| draft.get(id, Kind::Blob)).transpose()?;
+                    let data = before.map(|id| draft.text(&path, id)).transpose()?;
                     write.push((path, Some(data)));
                 }
                 None => {}
@@ -617,6 +653,22 @@ impl<B: Backend> Store<B> {
         found.map(|id| draft.get(id, Kind::Blob)).transpose()
     }
 
+    /// A picture by its hash.
+    pub fn asset(&self, id: Id) -> Result<Vec<u8>> {
+        Draft::new(&self.backend).get(id, Kind::Blob)
+    }
+
+    pub fn has(&self, id: Id) -> Result<bool> {
+        Ok(self.backend.object(id)?.is_some())
+    }
+
+    /// Keep a picture before the text names it. One that no text names in the end does no harm.
+    pub fn keep(&mut self, data: &[u8]) -> Result<Id> {
+        let (id, packed) = pack(Kind::Blob, data);
+        self.change(|b| b.add_object(id, &packed))?;
+        Ok(id)
+    }
+
     /// Every file of the text of a commit, checked against its hash.
     pub fn files(&self, commit: Id) -> Result<Files> {
         let mut files = Files::new();
@@ -708,7 +760,7 @@ impl<B: Backend> Store<B> {
             let tree = read_commit(b, head(b, branch)?)?.tree;
             for (path, edit) in edits {
                 let committed = Draft::new(&*b).find(tree, path)?;
-                let id = edit.as_ref().map(|data| identify(Kind::Blob, data));
+                let id = edit.as_ref().map(|data| content(path, data));
                 b.set_working(branch, path, (id != committed).then_some(edit))?;
             }
             Ok(())

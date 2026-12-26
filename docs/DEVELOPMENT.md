@@ -124,7 +124,8 @@ DOCGIT_PDF=/tmp/pages.pdf cargo test --test pages
 | Structure | Headings, from styles or outline levels, with numbered articles. Clauses such as 1.1, lists with four levels, counted 1, a or i, quotes, tables with merged cells or without lines, a table of contents, footnotes, links, marks, fonts, sizes, colours, alignment, indentation and spacing. The paragraphs of a cell become lines of one text |
 | Simplified, and said so | Nested tables become text. Endnotes become footnotes. A fixed line height follows the size of the text. A list whose numbers would come out differently is reported |
 | Tracked changes | Insertions, deletions, moves, joined and split paragraphs, table rows and cells. The file is read twice, with them accepted and rejected |
-| Not read, and said so | Images, comments, text boxes, equations, embedded objects |
+| Pictures | PNG and JPEG in the text, with their size and description. One that stood in a line, floated or was cropped gets its own line, whole, and the review says so |
+| Not read, and said so | Pictures of other formats or in tables, headers and footnotes, comments, text boxes, equations, embedded objects |
 | Refused | Passwords, the old `.doc` format, damaged packages, repeated part names, document types and entities, more than 20 MB, a text above 32 MB of XML or 2 MB of text |
 
 - **The original file** is kept byte for byte in `import/`, with a record of its hash, its starting version and the reason for it, the answers given and the unmarked changes. It belongs to its own commit: later commits do not repeat it.
@@ -246,12 +247,14 @@ Unused objects are kept until the cleanup planned for Phase 10.
 - **One block, one ID**, by the [rules of the architecture](ARCHITECTURE.md#8-working-copy-and-commits). An empty line made above a paragraph is the new block, not the paragraph. A paragraph deleted and typed again is a new one. Undo gives the old one back.
 - **A save sends changed blocks only.** The core checks them, and refuses an ID used twice, an unknown mark or an unsafe link.
 - **A move is listed once**, for all the passages that moved together, with the edits inside it. Changes of style, of marks, and of the size of a table are listed too.
-- **Pasted pages** keep headings, lists, tables, emphasis and web or email links. Pictures are left out and a notice says so. Merged cells become single cells.
+- **Pasted pages** keep headings, lists, tables, emphasis and web or email links. Pictures inside a copied text are left out and a notice says so. One picture copied or dropped alone is put in. Merged cells become single cells.
 - **Undo** belongs to a branch, while the page is open.
 
 `cargo test --test structure` checks the gate, and 150 random documents whose edits must be listed exactly, each once. `tests/editor.spec.js` covers the gate on the page, identities, undo, tables, footnotes, paste, search, the keyboard and French.
 
-Images, comments, page settings and column widths are not built. Screen readers get headings, lists, tables, footnotes and marked insertions as such, but none has been tried.
+- **A picture** is a block of its own, up to 10 MB. PNG and JPEG files are kept byte for byte, with any hidden details they carry, such as the place where a photo was taken. Other formats are turned into PNG by the browser, and photos held sideways are written upright. The corner resizes it. A double click, or Space on the selected picture, opens its description and width.
+
+Comments, column widths and pictures in headers or tables are not built. Screen readers get headings, lists, tables, footnotes and marked insertions as such, but none has been tried.
 
 ## Browser storage benchmark
 

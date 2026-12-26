@@ -7,6 +7,7 @@ pub mod map;
 mod matching;
 pub mod numbers;
 pub mod pages;
+pub mod picture;
 mod points;
 pub mod project;
 mod received;

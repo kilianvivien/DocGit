@@ -907,6 +907,58 @@ main.over.paned #zoom {
 .text .contents.ProseMirror-selectednode {
   outline: 2px solid var(--blue);
 }
+.text figure {
+  position: relative;
+  width: min(var(--wide), 100%);
+  margin: 0.55em 0;
+}
+.text figure[data-align="center"] {
+  margin-inline: auto;
+}
+.text figure[data-align="end"] {
+  margin-left: auto;
+}
+.text figure img {
+  display: block;
+  width: 100%;
+  aspect-ratio: var(--ratio);
+  border-radius: 2px;
+}
+.text figure :is(i, button) {
+  display: none;
+}
+.text figure.ProseMirror-selectednode {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+[aria-readonly="false"].text figure.ProseMirror-selectednode :is(i, button) {
+  display: block;
+  position: absolute;
+}
+.text figure i {
+  right: -7px;
+  bottom: -7px;
+  width: 12px;
+  height: 12px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: var(--blue);
+  cursor: nwse-resize;
+  touch-action: none;
+}
+.text figure[data-align="end"] i {
+  right: auto;
+  left: -7px;
+  cursor: nesw-resize;
+}
+.text figure button {
+  top: 6px;
+  right: 6px;
+  min-width: 30px;
+  height: 26px;
+  border-radius: 8px;
+  background: light-dark(#fffffff0, #2c2c2ef0);
+}
 .text table[data-bare] :is(td, th) {
   border: 1px dashed light-dark(#00000014, #ffffff1c);
 }

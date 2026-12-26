@@ -6,16 +6,20 @@ use crate::{
     document::{Align, BREAK, Block, Document, Form, Join, Mark, NOTE, Page, Style, leaves},
     numbers::{Number, Numbers},
     pages,
+    picture::Picture,
 };
 use std::{
     collections::{BTreeMap, BTreeSet},
     io::{Cursor, Write},
+    sync::Arc,
 };
 use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
 
 const W: &str = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const R: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 const REL: &str = "http://schemas.openxmlformats.org/package/2006/relationships";
+const DRAWING: &str = "http://schemas.openxmlformats.org/drawingml/2006";
+const PICTURE: &str = "http://schemas.openxmlformats.org/drawingml/2006/picture";
 
 fn escape(s: &str) -> String {
     s.replace('&', "&amp;")
@@ -176,6 +180,9 @@ struct Parts {
     notes: String,
     count: usize,
     stamp: Option<Stamp>,
+    /// The files of the pictures by their hash.
+    pictures: BTreeMap<String, Arc<Vec<u8>>>,
+    drawings: usize,
     changes: usize,
     numbers: Numbers,
     lists: Vec<Counter>,
@@ -251,6 +258,39 @@ impl Parts {
         }
         self.headings = headings;
         out
+    }
+
+    /// A picture, alone in its paragraph.
+    fn picture(&mut self, block: &Block, picture: &Picture, kind: Kind) -> Result<String, Error> {
+        let file = picture.bytes.0.clone().ok_or(Error::Unreadable)?;
+        self.pictures.insert(picture.asset.clone(), file);
+        self.drawings += 1;
+        let id = self.drawings;
+        let (name, alt) = (&picture.asset[..40], escape(&picture.alt));
+        let (w, h) = (
+            u32::from(picture.width) * 635,
+            u32::from(picture.height) * 635,
+        );
+        let mut xml = String::from("<w:p><w:pPr>");
+        if block.layout.page {
+            xml += "<w:pageBreakBefore/>";
+        }
+        xml += match block.layout.align {
+            Align::Center => r#"<w:jc w:val="center"/>"#,
+            Align::End => r#"<w:jc w:val="right"/>"#,
+            _ => "",
+        };
+        let mut around = [String::new(), String::new()];
+        if kind != Kind::Same {
+            xml += &format!("<w:rPr>{}/></w:rPr>", self.change(kind));
+            let name = if kind == Kind::Ins { "ins" } else { "del" };
+            around = [self.change(kind) + ">", format!("</w:{name}>")];
+        }
+        let [open, close] = around;
+        Ok(xml
+            + &format!(
+                r#"</w:pPr>{open}<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="{w}" cy="{h}"/><wp:docPr id="{id}" name="Picture {id}" descr="{alt}"/><a:graphic><a:graphicData uri="{PICTURE}"><pic:pic><pic:nvPicPr><pic:cNvPr id="{id}" name="Picture {id}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="p{name}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="{w}" cy="{h}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>{close}</w:p>"#
+            ))
     }
 
     /// The list and the level in it that give a block its number.
@@ -602,6 +642,17 @@ fn steps<'a, T, K: Ord>(
     out
 }
 
+/// A block as the pages show it: joined cells fit together, and a picture fits the page.
+fn ready(block: &Block, page: &Page) -> Block {
+    let mut block = block.tidy();
+    if let Style::Image(picture) = &mut block.style {
+        let (w, h) = page.size();
+        let [top, right, bottom, left] = page.margins;
+        (picture.width, picture.height) = picture.fitted(w - left - right, h - top - bottom);
+    }
+    block
+}
+
 /// A copy that shows what turns `old` into `new` as tracked changes. `None` when nothing does.
 /// Refusing them all gives the old text back, and accepting them gives the new one.
 pub fn tracked(
@@ -615,12 +666,12 @@ pub fn tracked(
         ..Parts::default()
     };
     let (old, new): (&Vec<_>, &Vec<_>) = (
-        &old.iter().map(Block::tidy).collect(),
-        &new.iter().map(Block::tidy).collect(),
+        &old.iter().map(|b| ready(b, page)).collect(),
+        &new.iter().map(|b| ready(b, page)).collect(),
     );
     parts.index(new, page);
     // Neither has a paragraph of its own to change.
-    let is_table = |b: &Block| matches!(b.style, Style::Table | Style::Contents);
+    let is_table = |b: &Block| matches!(b.style, Style::Table | Style::Contents | Style::Image(_));
     // Cells that are joined another way cannot be shown as a change of their text.
     let joins = |b: &Block| -> Vec<Vec<Join>> {
         let row = |row: &Vec<Block>| row.iter().map(|c| c.layout.join).collect();
@@ -679,6 +730,15 @@ pub fn tracked(
     let mut body = String::new();
     let count = steps.len();
     for (i, (step, end)) in steps.iter().zip(ends).enumerate() {
+        let (block, own) = match step {
+            Step::Keep(_, b) => (b, Kind::Same),
+            Step::Del(b) => (b, Kind::Del),
+            Step::Ins(b) => (b, Kind::Ins),
+        };
+        if let Style::Image(picture) = &block.style {
+            body += &parts.picture(block, picture, own)?;
+            continue;
+        }
         body += &match step {
             Step::Keep(_, b) if b.style == Style::Contents => {
                 parts.contents(page, b.layout.page, Kind::Same)
@@ -729,13 +789,14 @@ pub fn table(blocks: &[Block], page: &Page) -> Result<Vec<u8>, Error> {
 }
 fn write_copy(blocks: &[Block], page: &Page, wide: bool) -> Result<Vec<u8>, Error> {
     let mut parts = Parts::default();
-    let blocks = &blocks.iter().map(Block::tidy).collect::<Vec<_>>();
+    let blocks = &(blocks.iter().map(|b| ready(b, page))).collect::<Vec<_>>();
     if !wide {
         parts.index(blocks, page);
     }
     let mut body = String::new();
     for block in blocks {
-        body += &match block.style {
+        body += &match &block.style {
+            Style::Image(picture) => parts.picture(block, picture, Kind::Same)?,
             Style::Contents => parts.contents(page, block.layout.page, Kind::Same),
             Style::Table => parts.table(None, block, Kind::Same, wide)?,
             _ => parts.paragraph(block)?,
@@ -827,7 +888,9 @@ fn section(page: &Page) -> (String, Vec<(&'static str, String)>) {
 }
 
 fn package(content: &str, parts: Parts, page: &Page) -> Result<Vec<u8>, Error> {
-    let mut body = format!(r#"<w:document xmlns:w="{W}" xmlns:r="{R}"><w:body>{content}"#);
+    let mut body = format!(
+        r#"<w:document xmlns:w="{W}" xmlns:r="{R}" xmlns:wp="{DRAWING}/wordprocessingDrawing" xmlns:a="{DRAWING}/main" xmlns:pic="{PICTURE}"><w:body>{content}"#
+    );
     let (setup, around) = section(page);
     body += &setup;
     body += "</w:body></w:document>";
@@ -860,22 +923,22 @@ fn package(content: &str, parts: Parts, page: &Page) -> Result<Vec<u8>, Error> {
     );
     let mut rels = format!(r#"<Relationships xmlns="{REL}">{}"#, parts.links);
     let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
-    let mut add = |name: &str, data: &str| -> Result<(), Error> {
+    let mut add = |name: &str, data: &[u8]| -> Result<(), Error> {
         zip.start_file(
             name,
             SimpleFileOptions::default().compression_method(CompressionMethod::Stored),
         )
         .map_err(|_| Error::Unreadable)?;
-        zip.write_all(data.as_bytes())
-            .map_err(|_| Error::Unreadable)
+        zip.write_all(data).map_err(|_| Error::Unreadable)
     };
     add(
         "_rels/.rels",
         &format!(
             r#"<Relationships xmlns="{REL}"><Relationship Id="main" Type="{R}/officeDocument" Target="word/document.xml"/></Relationships>"#
-        ),
+        )
+        .into_bytes(),
     )?;
-    add("word/document.xml", &body)?;
+    add("word/document.xml", body.as_bytes())?;
     let notes = format!(
         r#"<w:footnotes xmlns:w="{W}">{}</w:footnotes>"#,
         parts.notes
@@ -892,17 +955,35 @@ fn package(content: &str, parts: Parts, page: &Page) -> Result<Vec<u8>, Error> {
             r#"<Override PartName="/word/{kind}.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.{kind}+xml"/>"#
         );
         rels += &format!(r#"<Relationship Id="{kind}" Type="{R}/{kind}" Target="{kind}.xml"/>"#);
-        add(&format!("word/{kind}.xml"), &data)?;
+        add(&format!("word/{kind}.xml"), data.as_bytes())?;
     }
     for (kind, data) in around {
         types += &format!(
             r#"<Override PartName="/word/{kind}1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.{kind}+xml"/>"#
         );
         rels += &format!(r#"<Relationship Id="{kind}" Type="{R}/{kind}" Target="{kind}1.xml"/>"#);
-        add(&format!("word/{kind}1.xml"), &data)?;
+        add(&format!("word/{kind}1.xml"), data.as_bytes())?;
     }
-    add("word/_rels/document.xml.rels", &(rels + "</Relationships>"))?;
-    add("[Content_Types].xml", &(types + "</Types>"))?;
+    for (name, data) in &parts.pictures {
+        let name = &name[..40];
+        let kind = if data.starts_with(b"\x89PNG") {
+            "png"
+        } else {
+            "jpeg"
+        };
+        rels += &format!(
+            r#"<Relationship Id="p{name}" Type="{R}/image" Target="media/{name}.{kind}"/>"#
+        );
+        add(&format!("word/media/{name}.{kind}"), data)?;
+    }
+    if !parts.pictures.is_empty() {
+        let kinds = ["png", "jpeg"]
+            .map(|kind| format!(r#"<Default Extension="{kind}" ContentType="image/{kind}"/>"#));
+        types = types.replacen("<Override", &(kinds.concat() + "<Override"), 1);
+    }
+    let rels = rels + "</Relationships>";
+    add("word/_rels/document.xml.rels", rels.as_bytes())?;
+    add("[Content_Types].xml", (types + "</Types>").as_bytes())?;
     Ok(zip.finish().map_err(|_| Error::Unreadable)?.into_inner())
 }
 

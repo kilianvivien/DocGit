@@ -1,6 +1,9 @@
 //! A PDF drawn from the same pages as the screen. Its fonts are inside, and its text can be
 //! searched and copied. The same document always gives the same file.
-use crate::pages::{Item, Pages};
+use crate::{
+    pages::{Item, Pages},
+    picture,
+};
 use miniz_oxide::deflate::compress_to_vec_zlib;
 use std::collections::BTreeMap;
 use subsetter::GlyphRemapper;
@@ -33,16 +36,90 @@ impl File {
     }
 
     fn stream(&mut self, more: &str, content: &[u8]) -> usize {
-        let id = self.reserve();
         let packed = compress_to_vec_zlib(content, 8);
+        self.packed(&format!("/Filter/FlateDecode{more}"), packed)
+    }
+
+    fn packed(&mut self, more: &str, packed: Vec<u8>) -> usize {
+        let id = self.reserve();
         self.places[id - 1] = self.data.len();
         let length = packed.len();
-        let head = format!("{id} 0 obj\n<</Filter/FlateDecode/Length {length}{more}>>\nstream\n");
+        let head = format!("{id} 0 obj\n<<{more}/Length {length}>>\nstream\n");
         self.data.extend(head.bytes());
         self.data.extend(packed);
         self.data.extend(b"\nendstream\nendobj\n");
         id
     }
+}
+
+/// The points of a PNG, each line as its difference from the one above.
+fn points(file: &mut File, more: &str, width: usize, channels: usize, data: &[u8]) -> usize {
+    let row = width * channels;
+    let mut out = Vec::with_capacity(data.len() + data.len() / row + 1);
+    for (y, line) in data.chunks(row).enumerate() {
+        out.push(2);
+        match y {
+            0 => out.extend(line),
+            _ => {
+                let above = &data[(y - 1) * row..];
+                out.extend(line.iter().zip(above).map(|(a, b)| a.wrapping_sub(*b)));
+            }
+        }
+    }
+    let more = format!(
+        "{more}/BitsPerComponent 8/Filter/FlateDecode/DecodeParms<</Predictor 15/Colors {channels}/Columns {width}>>"
+    );
+    file.packed(&more, compress_to_vec_zlib(&out, 6))
+}
+
+/// Put a picture in the file. A JPEG goes in as it is.
+fn image(file: &mut File, data: &[u8]) -> Option<usize> {
+    let look = picture::look(data)?;
+    let size = format!(
+        "/Type/XObject/Subtype/Image/Width {}/Height {}",
+        look.width, look.height
+    );
+    if look.jpeg {
+        let space = match look.channels {
+            1 => "/DeviceGray",
+            3 => "/DeviceRGB",
+            // The inks are written the other way round.
+            _ => "/DeviceCMYK/Decode[1 0 1 0 1 0 1 0]",
+        };
+        let more = format!("{size}/ColorSpace{space}/BitsPerComponent 8/Filter/DCTDecode");
+        return Some(file.packed(&more, data.to_vec()));
+    }
+    let mut decoder = png::Decoder::new(std::io::Cursor::new(data));
+    decoder.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
+    let mut reader = decoder.read_info().ok()?;
+    let mut all = vec![0; reader.output_buffer_size()?];
+    let info = reader.next_frame(&mut all).ok()?;
+    all.truncate(info.buffer_size());
+    let width = info.width as usize;
+    let count = info.color_type.samples();
+    let colors = if count > 2 { 3 } else { 1 };
+    let mut more = format!(
+        "{size}/ColorSpace/Device{}",
+        if colors == 3 { "RGB" } else { "Gray" }
+    );
+    if count == colors {
+        return Some(points(file, &more, width, colors, &all));
+    }
+    let clear: Vec<u8> = all.iter().skip(colors).step_by(count).copied().collect();
+    if clear.iter().any(|a| *a != 255) {
+        let mask = points(
+            file,
+            &format!("{size}/ColorSpace/DeviceGray"),
+            width,
+            1,
+            &clear,
+        );
+        more += &format!("/SMask {mask} 0 R");
+    }
+    let plain: Vec<u8> = (all.chunks(count))
+        .flat_map(|p| p[..colors].iter().copied())
+        .collect();
+    Some(points(file, &more, width, colors, &plain))
 }
 
 /// Text outside the pages, such as a title.
@@ -56,7 +133,7 @@ fn paint(color: u32) -> String {
     format!("{:.3} {:.3} {:.3} rg", part(16), part(8), part(0))
 }
 
-/// `None` when a font of this computer cannot be put in.
+/// `None` when a font of this computer or a picture cannot be put in.
 pub fn write(pages: &mut Pages, title: &str) -> Option<Vec<u8>> {
     let mut file = File::default();
     file.data
@@ -71,6 +148,7 @@ pub fn write(pages: &mut Pages, title: &str) -> Option<Vec<u8>> {
     // The pages have their numbers before they are written, so that a line can lead to a later one.
     let numbers: Vec<usize> = pages.sheets.iter().map(|_| file.reserve()).collect();
     let height = pages.height;
+    let mut images: BTreeMap<String, usize> = BTreeMap::new();
     let mut kids = Vec::new();
 
     for (sheet, number) in pages.sheets.iter().zip(&numbers) {
@@ -104,6 +182,24 @@ pub fn write(pages: &mut Pages, title: &str) -> Option<Vec<u8>> {
                         "BT {} /F{font} {size:.2} Tf {x:.2} {up:.2} Td <{codes}> Tj ET\n",
                         paint(*color)
                     );
+                }
+                Item::Picture {
+                    x,
+                    y,
+                    w,
+                    h,
+                    picture,
+                } => {
+                    let id = match images.get(&picture.asset) {
+                        Some(id) => *id,
+                        None => {
+                            let id = image(&mut file, picture.bytes.0.as_ref()?)?;
+                            images.insert(picture.asset.clone(), id);
+                            id
+                        }
+                    };
+                    let bottom = height - y - h;
+                    out += &format!("q {w:.2} 0 0 {h:.2} {x:.2} {bottom:.2} cm /P{id} Do Q\n");
                 }
                 Item::Entry { x, y, w, h, to } => {
                     if let Some(entry) = pages.outline.get(*to) {
@@ -216,7 +312,10 @@ pub fn write(pages: &mut Pages, title: &str) -> Option<Vec<u8>> {
         ));
         fonts += &format!("/F{i} {font} 0 R");
     }
-    file.put(shared, &format!("<</Font<<{fonts}>>>>"));
+    let images: String = (images.values())
+        .map(|id| format!("/P{id} {id} 0 R"))
+        .collect();
+    file.put(shared, &format!("<</Font<<{fonts}>>/XObject<<{images}>>>>"));
     let list: String = kids.iter().map(|id| format!("{id} 0 R ")).collect();
     file.put(
         tree,

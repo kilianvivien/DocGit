@@ -404,3 +404,28 @@ test("the fonts of the computer are offered, kept by name and drawn as they are"
   });
   expect(off).toBeLessThan(1);
 });
+
+test("a picture is kept in the project file and shown again", async ({
+  page,
+  desk,
+}) => {
+  await create(page, desk, "Ferry", "Boats leave.", desk.at("ferry.docgit"));
+  await expect(page.locator("#ask")).toBeHidden();
+  await select(page, 0, 0);
+  await page.locator("#insertTools").click();
+  await choose(
+    page,
+    page.locator("#image"),
+    new URL("../fixtures/pictures/logo.png", import.meta.url).pathname,
+  );
+  const picture = page.locator("#writing figure img");
+  const drawn = () =>
+    expect
+      .poll(() => picture.evaluate((image) => image.naturalWidth))
+      .toBeGreaterThan(0);
+  await drawn();
+  await expect(page.locator("#saved")).toHaveText("Saved, not committed");
+  await page.reload();
+  await page.locator("#projectList button").first().click();
+  await drawn();
+});

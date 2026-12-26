@@ -338,7 +338,7 @@ test("a page from the web or Word is pasted with its structure and nothing else"
   await expect(text.locator("ol.item")).toHaveAttribute("data-level", "2");
   await expect(text.locator("td")).toHaveCount(4);
   await expect(text.locator("[style*=color], [onclick], img")).toHaveCount(0);
-  await expect(page.locator("#notice")).toContainText("Pictures");
+  await expect(page.locator("#notice")).toContainText("pictures");
   await saved(page);
   expect(requests).toEqual([]);
 });
@@ -732,4 +732,117 @@ test("a contract has clauses, contents, spacing, fonts and joined cells, also in
   const plain = (html) =>
     html.replace(/ (data-id|data-to|class|aria-label)="[^"]*"/g, "");
   expect(plain(await surface(page).innerHTML())).toBe(plain(before));
+});
+
+const logo = new URL("../fixtures/pictures/logo.png", import.meta.url).pathname;
+const ferry = new URL("../fixtures/pictures/ferry.jpg", import.meta.url)
+  .pathname;
+test("pictures are put in, described, resized, compared and carried by Word", async ({
+  page,
+}, info) => {
+  await create(page, "Before\nAfter");
+  await select(page, 0, 0);
+  await page.locator("#insertTools").click();
+  await choose(page, page.locator("#image"), logo);
+  const figures = surface(page).locator("figure");
+  const drawn = (figure) =>
+    expect
+      .poll(() => figure.locator("img").evaluate((image) => image.naturalWidth))
+      .toBeGreaterThan(0);
+  await expect(figures).toHaveCount(1);
+  await drawn(figures);
+  await expect(blocks(page).nth(1)).toHaveJSProperty("tagName", "FIGURE");
+
+  // The words for those who cannot see it, and an exact width.
+  await figures.locator("img").dblclick();
+  await expect(page.getByLabel("Width (cm)")).toHaveValue("6.35");
+  await page.getByLabel("Description").fill("The emblem of the ferry");
+  await page.getByLabel("Width (cm)").fill("wide");
+  await page.locator("#askOk").click();
+  await expect(page.locator("#askFeedback")).toContainText("centimetres");
+  await page.getByLabel("Width (cm)").fill("3");
+  await page.locator("#askOk").click();
+  await expect(page.locator("#ask")).toBeHidden();
+  await expect(figures.locator("img")).toHaveAttribute(
+    "alt",
+    "The emblem of the ferry",
+  );
+  const small = await figures.boundingBox();
+  // The corner changes its size, and undo takes it back.
+  const grip = await figures.locator("i").boundingBox();
+  await page.mouse.move(grip.x + 5, grip.y + 5);
+  await page.mouse.down();
+  await page.mouse.move(grip.x + 105, grip.y + 30, { steps: 4 });
+  await page.mouse.up();
+  await expect
+    .poll(async () => Math.round((await figures.boundingBox()).width))
+    .toBe(Math.round(small.width + 100));
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect
+    .poll(async () => Math.round((await figures.boundingBox()).width))
+    .toBe(Math.round(small.width));
+  await page.locator("#layoutTools").click();
+  await page.locator("#center").click();
+  await expect(figures).toHaveAttribute("data-align", "center");
+  await saved(page);
+  await commit(page, "The emblem");
+
+  // A pasted picture comes after the block with the caret, and one that is none says so.
+  const give = (bytes, type) =>
+    surface(page).evaluate(
+      (text, [bytes, type]) => {
+        const data = new DataTransfer();
+        data.items.add(new File([new Uint8Array(bytes)], "a", { type }));
+        text.dispatchEvent(
+          new ClipboardEvent("paste", { clipboardData: data, bubbles: true }),
+        );
+      },
+      [[...bytes], type],
+    );
+  await select(page, 2, 0);
+  await give(Buffer.from("no picture"), "image/png");
+  await expect(page.locator("#notice")).toContainText("cannot be read");
+  await give(readFileSync(ferry), "image/jpeg");
+  await expect(figures).toHaveCount(2);
+  await drawn(figures.last());
+  await saved(page);
+  await page.reload();
+  await page.locator("#projectList button").click();
+  await expect(figures).toHaveCount(2);
+  await drawn(figures.first());
+
+  await page.locator("#commit").click();
+  await expect(page.locator("#askPreview")).toContainText("Image");
+  await page.getByLabel("What changed?").fill("The ferry");
+  await page.locator("#askOk").click();
+  await expect(page.locator("#ask")).toBeHidden();
+
+  // On the page, in the PDF and in Word.
+  await page.locator("#asPages").click();
+  await expect(page.locator("#pages .leaf image")).toHaveCount(2);
+  await expect(
+    page.getByRole("img", { name: "The emblem of the ferry" }),
+  ).toHaveAttribute("href", /^blob:/);
+  await page.locator("#asText").click();
+  const take = async (button, name) => {
+    await page.locator("#more").click();
+    await page.locator(button).click();
+    const [file] = await Promise.all([
+      page.waitForEvent("download"),
+      page.locator("#askOk").click(),
+    ]);
+    await file.saveAs(info.outputPath(name));
+    return info.outputPath(name);
+  };
+  const pdf = readFileSync(await take("#exportPdf", "a.pdf"));
+  expect(pdf.includes(readFileSync(ferry))).toBe(true);
+  const copy = await take("#exportWord", "a.docx");
+  await page.goto("/");
+  await choose(page, page.locator("#startDocument"), copy);
+  await page.getByLabel("Your name").fill("Chair");
+  await page.locator("#askOk").click();
+  await expect(page.locator("#ask")).toBeHidden();
+  await expect(figures).toHaveCount(2);
+  await drawn(figures.last());
+  await expect(figures.first()).toHaveAttribute("data-align", "center");
 });

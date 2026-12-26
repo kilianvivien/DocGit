@@ -159,7 +159,7 @@ test("the version is asked for when nothing points to one", async ({
   await expect(page.locator("#started")).toBeFocused();
   // What is not read is said.
   await expect(page.locator("#content")).toContainText("footnotes are not");
-  await expect(page.locator("#content")).toContainText("Images");
+  await expect(page.locator("#content")).toContainText("pictures");
   const first = page.locator("#started option", { hasText: "First version" });
   await page
     .locator("#started")

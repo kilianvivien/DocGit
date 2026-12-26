@@ -275,7 +275,9 @@ pub fn write(blocks: &[Block]) -> Result<Vec<u8>, Error> {
                 }
             }
             // A table of contents follows the headings, and Markdown has none.
-            Style::Cell { .. } | Style::Note | Style::Contents => return Err(Error::Unreadable),
+            Style::Cell { .. } | Style::Note | Style::Contents | Style::Image(_) => {
+                return Err(Error::Unreadable);
+            }
         }
         if out.len() > 2 << 20 {
             return Err(Error::TooLarge);

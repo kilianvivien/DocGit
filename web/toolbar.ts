@@ -1,6 +1,7 @@
 // Everything around the writing surface: styles, tables, search and the outline.
 import type { Block, Change, CommandName, Editor, Layout } from "./editor.js";
-import { readable, setSigning } from "./editor.js";
+import { readable, setPictures, setSigning } from "./editor.js";
+import type { Page } from "./pages.js";
 
 const en = {
   format: "Formatting",
@@ -22,6 +23,7 @@ const en = {
     note: "Footnote",
     table: "Table",
     contents: "Table of contents",
+    image: "Image",
   } as Record<string, string>,
   level: "level",
   headerCell: "Header cell",
@@ -61,6 +63,11 @@ const en = {
   split: "Split the cell",
   tableLines: "Lines around the cells",
   joined: "Merged cells",
+  image: "Image…",
+  imageSettings: "Image options",
+  replaced: "Another image",
+  resized: "Size",
+  described: "Description",
   automatic: "Automatic",
   noHighlight: "None",
   colors: {
@@ -135,6 +142,7 @@ const fr: typeof en = {
     note: "Note de bas de page",
     table: "Tableau",
     contents: "Table des matières",
+    image: "Image",
   },
   level: "niveau",
   headerCell: "Cellule d’en-tête",
@@ -174,6 +182,11 @@ const fr: typeof en = {
   split: "Diviser la cellule",
   tableLines: "Traits autour des cellules",
   joined: "Cellules fusionnées",
+  image: "Image…",
+  imageSettings: "Options de l’image",
+  replaced: "Autre image",
+  resized: "Taille",
+  described: "Description",
   automatic: "Automatique",
   noHighlight: "Aucun",
   colors: {
@@ -284,15 +297,20 @@ export function notesOf(change: Change): string[] {
     if (spaced.some((name) => was[name] !== style?.[name]))
       notes.push(copy.spaced);
     if (was.join !== style?.join) notes.push(copy.joined);
+    if (was.asset !== style?.asset) notes.push(copy.replaced);
+    else if (was.width !== style?.width || was.height !== style?.height)
+      notes.push(copy.resized);
+    if (was.alt !== style?.alt)
+      notes.push(`${copy.described}: ${style?.alt || copy.no}`);
     if (!was.bare !== !style?.bare) notes.push(copy.tableLines);
   }
   if (
     !was &&
     style &&
     !size &&
-    ["table", "note", "contents"].includes(style.kind)
+    ["table", "note", "contents", "image"].includes(style.kind)
   )
-    notes.push(styleName(style));
+    notes.push([styleName(style), style.alt].filter(Boolean).join(": "));
   if (size) {
     const [before, after] = size.map((two) => two.join(" × "));
     const from = size[0][0] ? `${before} → ` : "";
@@ -507,6 +525,13 @@ export class Toolbar {
     const editor = this.#editor;
     const here = editor.here;
     const style = el<HTMLSelectElement>("style");
+    // A picture or a cell has no other style, so only its name is shown.
+    style.querySelector("[data-own]")?.remove();
+    if (!here.style) {
+      const own = new Option(styleName(here.block), "");
+      own.dataset.own = "";
+      style.add(own);
+    }
     if (style.value !== here.style) style.value = here.style;
     style.disabled = !here.style;
     for (const [name] of icons) {
@@ -539,6 +564,7 @@ export class Toolbar {
       if (select.value !== value) select.value = value;
       select.disabled = !editor.can(name === "first" ? "indent" : "newPage");
     }
+    el<HTMLButtonElement>("image").disabled = !editor.can("contents");
     for (const name of ["indent", "outdent", "contents", "signatures"] as const)
       el<HTMLButtonElement>(name).disabled = !editor.can(name);
     for (const kind of ["color", "highlight"])
@@ -600,6 +626,17 @@ export class Toolbar {
       new Option(copy.usualFont, ""),
       ...(this.#names ?? []).map((name) => new Option(name, name)),
     );
+  }
+
+  /** A picture is never wider than the text of the page. */
+  page({ paper, landscape, margins }: Page) {
+    const [w, h] = paper === "letter" ? [12240, 15840] : [11906, 16838];
+    this.#room = (landscape ? h : w) - margins[1] - margins[3];
+    this.#pictures();
+  }
+  #room = 9071;
+  #pictures() {
+    setPictures(this.#room, copy.imageSettings);
   }
 
   #drawOutline() {
@@ -666,6 +703,7 @@ export class Toolbar {
       );
     }
     setSigning(copy.signing);
+    this.#pictures();
     label("insertTools", copy.insert);
     label("inkTools", copy.marks.color);
     label("layoutTools", copy.layout);
@@ -686,6 +724,7 @@ export class Toolbar {
     say("outdent", copy.outdent);
     say("contents", copy.styles.contents);
     say("signatures", copy.signatures);
+    say("image", copy.image);
     for (const name of Object.values(ways)) say(name, copy.align[name]);
     say("newPage", copy.newPage);
     say("plain", copy.plain);

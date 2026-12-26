@@ -1,5 +1,6 @@
 // The document as pages. The core cuts it, and the PDF is drawn from the same places, so what is
 // on screen is what will be printed.
+import { source } from "./pictures.js";
 
 export type Page = {
   paper: "a4" | "letter";
@@ -26,11 +27,22 @@ export const usualPage: Page = {
   text: 22,
 };
 type Text = [number, number, number, number, number, string, number];
+type Image = [
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  asset: string,
+  alt: string,
+];
 type Rect = [number, number, number, number, number];
 export type Sheets = {
   width: number;
   height: number;
-  pages: { items: (Text | Rect)[]; blocks: [string, number, number][] }[];
+  pages: {
+    items: (Text | Rect | Image)[];
+    blocks: [string, number, number][];
+  }[];
   /** Characters that no font of DocGit has. */
   missing: string;
   /** Fonts of the document that are not on this computer. */
@@ -158,8 +170,9 @@ function sheet(sheets: Sheets, at: number) {
   const svg = document.createElementNS(drawing, "svg");
   svg.setAttribute("viewBox", `0 0 ${sheets.width} ${sheets.height}`);
   for (const item of sheets.pages[at].items) {
-    const text = item.length === 7;
-    const node = document.createElementNS(drawing, text ? "text" : "rect");
+    const kind =
+      item.length === 7 ? "text" : item.length === 6 ? "image" : "rect";
+    const node = document.createElementNS(drawing, kind);
     const put = (name: string, value: unknown) =>
       node.setAttribute(name, String(value));
     put("x", item[0]);
@@ -171,6 +184,14 @@ function sheet(sheets: Sheets, at: number) {
       put("fill", colour(color));
       if (words.trim()) put("textLength", width);
       node.textContent = words;
+    } else if (item.length === 6) {
+      const [, , width, height, asset, alt] = item;
+      put("width", width);
+      put("height", height);
+      put("preserveAspectRatio", "none");
+      put("role", "img");
+      put("aria-label", alt);
+      void source(asset).then((url) => url && put("href", url));
     } else {
       put("width", item[2]);
       put("height", item[3]);

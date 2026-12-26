@@ -5,7 +5,7 @@ import WebKit
 final class PageFiles: NSObject, WKURLSchemeHandler {
     static let scheme = "docgit"
     static let rules = """
-        default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'; \
+        default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'; img-src blob:; \
         base-uri 'none'; form-action 'none'
         """
     private static let kinds = [

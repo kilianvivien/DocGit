@@ -1,16 +1,20 @@
 //! What the screens can ask of a project. Requests and answers are JSON, the same everywhere.
 use crate::{
-    document::{Block, Document, Ids, Page, changes, differences, leaves},
+    document::{Block, Document, Ids, Page, Style, changes, differences, leaves},
     formats::{self, docx, docx::Word, export::Stamp},
     map,
     pages::layout,
+    picture::{Bytes, Picture},
     received::{self, Answers, Share},
     store::{Backend, Candidate, Commit, Error, Files, Folders, Id, ONCE, Operation, Result},
     store::{Signature, Store},
 };
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::{
+    collections::{BTreeMap, BTreeSet, HashMap},
+    sync::Arc,
+};
 
 /// 2 MB of text is far above the largest document in the PRD.
 const LIMIT: usize = 2 << 20;
@@ -231,6 +235,9 @@ impl<B: Backend> Project<B> {
             let font = crate::fonts::file(font as usize);
             return font.ok_or_else(|| Error::Unknown("font".into()));
         }
+        if request["asset"].is_string() {
+            return self.store.asset(commit(&request["asset"])?);
+        }
         let id = commit(&request["commit"])?;
         for ext in ["docx", "md"] {
             if let Some(bytes) = self.store.file(id, &format!("{ONCE}/original.{ext}"))? {
@@ -244,7 +251,8 @@ impl<B: Backend> Project<B> {
     pub fn export(&mut self, request: &Value) -> Result<Vec<u8>> {
         if request["draft"] == true && request["format"] == "pdf" {
             // An ordinary file has no commits.
-            let doc = Document::read(&self.store.current(text(request, "branch")?)?)?;
+            let mut doc = Document::read(&self.store.current(text(request, "branch")?)?)?;
+            self.fill(&mut doc)?;
             return formats::pdf::write(&mut layout(&doc), &doc.title)
                 .ok_or(Error::Document(formats::Error::Unreadable));
         }
@@ -259,6 +267,7 @@ impl<B: Backend> Project<B> {
         };
         let files = self.store.files(id)?;
         let mut doc = Document::read(&files)?;
+        self.fill(&mut doc)?;
         let columns = &request["columns"];
         let pdf = request["format"] == "pdf";
         let mut since = Value::Null;
@@ -311,7 +320,19 @@ impl<B: Backend> Project<B> {
         let files = self.store.files(id)?;
         let mut doc = Document::read(&files)?;
         crate::points::export(&files, &mut doc, true)?;
+        self.fill(&mut doc)?;
         Ok(doc)
+    }
+
+    /// Bring the pictures of a document that is about to be written as a file.
+    fn fill(&self, doc: &mut Document) -> Result<()> {
+        for block in &mut doc.blocks {
+            if let Style::Image(picture) = &mut block.style {
+                let id = Id::parse(&picture.asset).ok_or(Error::Unsupported)?;
+                picture.bytes = Bytes(Some(Arc::new(self.store.asset(id)?)));
+            }
+        }
+        Ok(())
     }
 
     /// Who is named beside the tracked changes of a copy, and when. Word keeps no seconds.
@@ -398,7 +419,8 @@ impl<B: Backend> Project<B> {
     /// The text on screen as an ordinary file, for a document edited without a project.
     /// The writers read their file again, and refuse what it cannot hold.
     pub fn ordinary(&self, branch: &str, as_markdown: bool) -> Result<Vec<u8>> {
-        let doc = Document::read(&self.store.current(branch)?)?;
+        let mut doc = Document::read(&self.store.current(branch)?)?;
+        self.fill(&mut doc)?;
         let written = match as_markdown {
             // Markdown has no pages.
             true if doc.page != Page::default() => Err(formats::Error::Unreadable),
@@ -440,6 +462,15 @@ impl<B: Backend> Project<B> {
             "save" => {
                 let before = self.store.current(&branch)?;
                 let next = Document::read(&before)?.edited(&request["doc"], LIMIT)?;
+                for block in &next.blocks {
+                    // Copied from another project, a picture has to come first.
+                    if let Style::Image(picture) = &block.style
+                        && !before.contains_key(&format!("assets/{}", picture.asset))
+                        && !self.store.has(commit(&json!(picture.asset))?)?
+                    {
+                        return Err(Error::Unknown("picture".into()));
+                    }
+                }
                 let mut edits = next.edits(&before);
                 if before.keys().any(|k| k.starts_with("positions/")) {
                     // Recompute from the committed version so typing and then undoing
@@ -469,6 +500,12 @@ impl<B: Backend> Project<B> {
                 let mut next = Document::read(&before)?;
                 next.page = Page::parse(&request["page"]).ok_or(Error::Unsupported)?;
                 self.store.save(&branch, &next.edits(&before))?;
+            }
+            "picture" => {
+                let picture = Picture::new(file.to_vec(), None, "");
+                let picture = picture.ok_or(Error::Document(formats::Error::Unreadable))?;
+                self.store.keep(file)?;
+                return Ok(Value::Object(picture.json()));
             }
             "fonts" => return Ok(json!({"fonts": crate::fonts::names()})),
             "pages" => {
@@ -896,6 +933,16 @@ impl<B: Backend> Project<B> {
             if let Some(last) = &last {
                 text.page = last.page.clone();
             }
+            // A picture that nobody asked to compare must not go unnoticed.
+            let assets = |blocks: &[Block]| -> BTreeSet<String> {
+                let asset = |b: &Block| match &b.style {
+                    Style::Image(picture) => Some(picture.asset.clone()),
+                    _ => None,
+                };
+                blocks.iter().filter_map(asset).collect()
+            };
+            let kept = assets(&text.blocks);
+            let pictures = !assets(&new.word.blocks).is_subset(&kept);
             let mut files = text.files();
             new.keep(
                 &mut files,
@@ -931,13 +978,16 @@ impl<B: Backend> Project<B> {
                 crate::points::positions(&start, &text, prior.as_ref(), &mut files)?;
             }
             let next = self.store.arrival(onto, from, &files)?;
-            Ok(((found.changes, found.left, found.open), next))
+            Ok(((found.changes, found.left, found.open, pictures), next))
         });
-        let ready = ready.map(|((changes, left, open), next)| {
+        let ready = ready.map(|((changes, left, open, pictures), next)| {
             new.candidate = Some(next);
             let mut result = json!({"changes": changes, "left": left, "open": open});
             if !changes.is_empty() && new.word.lines.iter().any(|line| line.contains(['[', ']'])) {
                 result["brackets"] = json!(true);
+            }
+            if pictures {
+                result["pictures"] = json!(true);
             }
             result
         });

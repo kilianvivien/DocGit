@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'"
+      content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self'; img-src blob:; worker-src 'self'; base-uri 'none'; form-action 'none'"
     />
     <title>DocGit</title>
     <link rel="stylesheet" href="editor.css" />
@@ -119,6 +119,12 @@
         <path
           d="M2.500 4.500h8M5 9h5.500M5 13.500h5.500M14 4.500h1.500M14 9h1.500M14 13.500h1.500"
         />
+      </symbol>
+      <symbol id="i-image" viewBox="0 0 18 18">
+        <path
+          d="M4 3h10a1.500 1.500 0 0 1 1.500 1.500v9A1.500 1.500 0 0 1 14 15H4a1.500 1.500 0 0 1-1.500-1.500v-9A1.500 1.500 0 0 1 4 3M3 12.500l3.500-3.500 3 3 2-2 3.500 3.500"
+        />
+        <circle cx="11.500" cy="6.500" r="1.200" />
       </symbol>
       <symbol id="i-sign" viewBox="0 0 18 18">
         <path
@@ -281,6 +287,13 @@
           </button>
         </div>
         <input id="picker" type="file" accept=".docgit" hidden />
+        <input
+          id="picturePicker"
+          type="file"
+          accept="image/*"
+          multiple
+          hidden
+        />
         <input
           id="documentPicker"
           type="file"
@@ -534,7 +547,11 @@
               </svg>
             </summary>
             <div class="menu glass">
-              <button id="contents">
+              <button id="image">
+                <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
+                  <use href="#i-image" /></svg
+                ><span></span></button
+              ><button id="contents">
                 <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
                   <use href="#i-contents" /></svg
                 ><span></span></button

@@ -4,6 +4,7 @@ use crate::{
     document::{Align, BREAK, Block, Document, Join, Layout, Mark, NOTE, Page, Style},
     fonts::Fonts,
     numbers::Numbers,
+    picture::Picture,
 };
 use serde_json::{Value, json};
 use std::{
@@ -45,6 +46,13 @@ pub enum Item {
         h: f32,
         to: String,
     },
+    Picture {
+        x: f32,
+        y: f32,
+        w: f32,
+        h: f32,
+        picture: Picture,
+    },
     /// A line of the table of contents, which leads to a heading by its place in the outline.
     Entry {
         x: f32,
@@ -61,6 +69,7 @@ impl Item {
         let (Self::Text { x, y, .. }
         | Self::Rect { x, y, .. }
         | Self::Link { x, y, .. }
+        | Self::Picture { x, y, .. }
         | Self::Entry { x, y, .. }) = &mut item;
         *x += by_x;
         *y += by_y;
@@ -80,6 +89,13 @@ impl Item {
                 width,
             } => json!([r(*x), r(*y), r(*size), font, color, text, r(*width)]),
             Self::Rect { x, y, w, h, color } => json!([r(*x), r(*y), r(*w), r(*h), color]),
+            Self::Picture {
+                x,
+                y,
+                w,
+                h,
+                picture,
+            } => json!([r(*x), r(*y), r(*w), r(*h), picture.asset, picture.alt]),
             Self::Link { .. } | Self::Entry { .. } => return None,
         })
     }
@@ -214,6 +230,8 @@ struct Setter {
     body: f32,
     /// Between the margins.
     width: f32,
+    /// Between the header and the footer.
+    room: f32,
     notes: Vec<Vec<Line>>,
 }
 
@@ -685,6 +703,34 @@ fn lines(setter: &mut Setter, blocks: &[Block]) -> Vec<Line> {
                 out.extend(rows);
                 continue;
             }
+            Style::Image(picture) => {
+                // One that is too large for the page is made to fit.
+                let side = |n: f32| (n * 20.0) as u16;
+                let (w, h) = picture.fitted(side(width), side(setter.room));
+                let (w, h) = (point(w), point(h));
+                let x = match align {
+                    Align::Center => (width - w) / 2.0,
+                    Align::End => width - w,
+                    _ => 0.0,
+                };
+                out.push(Line {
+                    height: h,
+                    gap: gap + std::mem::take(&mut under),
+                    // Its caption, if there is one, comes below.
+                    keep: true,
+                    turn: page,
+                    block: block.id.clone(),
+                    items: vec![Item::Picture {
+                        x,
+                        y: 0.0,
+                        w,
+                        h,
+                        picture: picture.clone(),
+                    }],
+                    ..Line::default()
+                });
+                continue;
+            }
             Style::Heading { level, .. } => {
                 let level = *level as u8;
                 size += 9.0 - 2.0 * f32::from(level);
@@ -876,6 +922,7 @@ pub fn layout(doc: &Document) -> Pages {
         family: page.font.clone(),
         body: f32::from(page.text) / 2.0,
         width,
+        room,
         notes: Vec::new(),
     };
     let lines = lines(&mut setter, &doc.blocks);
