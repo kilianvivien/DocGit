@@ -173,20 +173,22 @@ fn indexed(doc: &Document) -> Map<&str, &Block> {
 }
 
 fn facets(old: &Block, new: &Block, out: &mut Positions) {
+    let whole = || Position {
+        base: Choice::one(old),
+        value: Choice::one(new),
+    };
     let mut add = |facet: &str| {
-        out.insert(
-            format!("{}.{facet}", old.id),
-            Position {
-                base: Choice::one(old),
-                value: Choice::one(new),
-            },
-        );
+        out.insert(format!("{}.{facet}", old.id), whole());
     };
     if old.style == Style::Table || new.style == Style::Table {
         let layout = |b: &Block| {
             b.rows
                 .iter()
-                .map(|r| r.iter().map(|c| c.id.clone()).collect::<Vec<_>>())
+                .map(|r| {
+                    // Joined cells belong together, so they are chosen with the table.
+                    let cell = |c: &Block| (c.id.clone(), c.layout.join);
+                    r.iter().map(cell).collect::<Vec<_>>()
+                })
                 .collect::<Vec<_>>()
         };
         if layout(old) != layout(new) {
@@ -194,6 +196,9 @@ fn facets(old: &Block, new: &Block, out: &mut Positions) {
         } else {
             for (a, b) in old.rows.iter().flatten().zip(new.rows.iter().flatten()) {
                 facets(a, b, out);
+            }
+            if old.layout != new.layout {
+                out.insert(format!("{}.style", old.id), whole());
             }
         }
         return;
@@ -396,6 +401,12 @@ fn apply(doc: &mut Document, key: &str, choice: &Choice, prior: &Choice) -> Resu
                     };
                     b.style = current.style.clone();
                     b.layout = current.layout;
+                    b
+                }
+                // The cells of a table have choices of their own.
+                "style" if current.style == Style::Table => {
+                    let mut b = current.clone();
+                    b.layout = picked.layout;
                     b
                 }
                 "style" => {

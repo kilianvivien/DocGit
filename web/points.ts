@@ -184,7 +184,7 @@ type Host = {
   locked: () => boolean;
   edits: () => HTMLElement[];
   /** The articles of the page, as they are now. */
-  outline: () => { id: string; text: string }[];
+  outline: () => { id: string; label: string; text: string }[];
   /** Bring a passage of the page into view, and mark it. */
   reveal: (block: string | null, scroll?: boolean) => void;
   leave: () => void;
@@ -992,9 +992,10 @@ export function createPoints(root: HTMLElement, host: Host) {
   }
   function lens(p: Point | undefined) {
     if (!visible().length && order.length) desk.append(filters());
-    const groups = host
-      .outline()
-      .map(({ id, text }) => ({ id, title: text || t.first }));
+    const groups = host.outline().map(({ id, label, text }) => ({
+      id,
+      title: [label, text].filter(Boolean).join(" · ") || t.first,
+    }));
     if (panel.doc[0] && panel.doc[0].kind !== "heading")
       groups.unshift({ id: "start", title: t.first });
     const at = Math.max(

@@ -11,6 +11,9 @@ export type Page = {
   footer: string[];
   /** The first page has no header and no footer. */
   cover: boolean;
+  /** The font and the size of the text, in half points. Without a name, it is that of DocGit. */
+  font: string;
+  text: number;
 };
 export const usualPage: Page = {
   paper: "a4",
@@ -19,6 +22,8 @@ export const usualPage: Page = {
   header: ["", "", ""],
   footer: ["", "", ""],
   cover: false,
+  font: "",
+  text: 22,
 };
 type Text = [number, number, number, number, number, string, number];
 type Rect = [number, number, number, number, number];
@@ -28,6 +33,10 @@ export type Sheets = {
   pages: { items: (Text | Rect)[]; blocks: [string, number, number][] }[];
   /** Characters that no font of DocGit has. */
   missing: string;
+  /** Fonts of the document that are not on this computer. */
+  absent: string[];
+  /** The number of each font in the items. */
+  fonts: number[];
   page: Page;
   error?: string;
 };
@@ -63,7 +72,12 @@ const en = {
     header: "Header",
     footer: "Footer",
     cover: "First page",
+    font: "Font",
+    text: "Size",
   } as Record<string, string>,
+  font: "Font and size of the text",
+  own: "DocGit Serif",
+  absent: "Not on this device, so another font takes its place:",
 };
 const fr: typeof en = {
   setup: "Mise en page",
@@ -94,7 +108,12 @@ const fr: typeof en = {
     header: "En-tête",
     footer: "Pied de page",
     cover: "Première page",
+    font: "Police",
+    text: "Taille",
   },
+  font: "Police et taille du texte",
+  own: "DocGit Serif",
+  absent: "Absente de cet appareil et remplacée par une autre police\u00a0:",
 };
 let copy = en;
 export const setPagesLanguage = (french: boolean) => {
@@ -107,21 +126,33 @@ const drawing = "http://www.w3.org/2000/svg";
 const colour = (n: number) => "#" + n.toString(16).padStart(6, "0");
 
 /** The fonts of the PDF come from the core, so that every line is as long as it was measured. */
-let fonts: Promise<unknown> | undefined;
-export function loadFonts(ask: Ask) {
-  fonts ??= Promise.all(
-    [0, 1, 2, 3].map(async (font) => {
-      const { bytes, error } = await ask({ do: "font", font });
-      if (error) throw new Error(error);
-      const face = new FontFace("DocGit " + font, bytes);
-      document.fonts.add(await face.load());
+const loaded = new Map<number, Promise<unknown>>();
+export function loadFonts(ask: Ask, wanted: number[]) {
+  const load = async (font: number) => {
+    const { bytes, error } = await ask({ do: "font", font });
+    if (error) throw new Error(error);
+    const face = new FontFace("DocGit " + font, bytes);
+    document.fonts.add(await face.load());
+  };
+  return Promise.all(
+    wanted.map((font) => {
+      const known = loaded.get(font);
+      if (known) return known;
+      // The page can still be read in another font. The next one tries again.
+      const next = load(font).catch(() => void loaded.delete(font));
+      loaded.set(font, next);
+      return next;
     }),
-  ).catch(() => {
-    // The page can still be read in another font. The next one tries again.
-    fonts = undefined;
-  });
-  return fonts;
+  );
 }
+/** The fonts that this page draws with. */
+const fontsOn = (sheets: Sheets, pages = sheets.pages) => [
+  ...new Set(
+    pages.flatMap(({ items }) =>
+      items.flatMap((i) => (i.length === 7 ? sheets.fonts[i[3]] : [])),
+    ),
+  ),
+];
 
 function sheet(sheets: Sheets, at: number) {
   const svg = document.createElementNS(drawing, "svg");
@@ -136,7 +167,7 @@ function sheet(sheets: Sheets, at: number) {
     if (item.length === 7) {
       const [, , size, font, color, words, width] = item;
       put("font-size", size);
-      put("font-family", `"DocGit ${font}", serif`);
+      put("font-family", `"DocGit ${sheets.fonts[font]}", serif`);
       put("fill", colour(color));
       if (words.trim()) put("textLength", width);
       node.textContent = words;
@@ -195,10 +226,8 @@ export class Pages {
     this.#key = key;
     const turn = ++this.#turn;
     this.#root.setAttribute("aria-busy", "true");
-    const [sheets] = await Promise.all([
-      ask(request) as Promise<Sheets>,
-      loadFonts(ask),
-    ]);
+    const sheets = (await ask(request)) as Sheets;
+    if (!sheets.error) await loadFonts(ask, fontsOn(sheets));
     if (turn !== this.#turn) return;
     this.#root.removeAttribute("aria-busy");
     if (sheets.error) {
@@ -225,9 +254,9 @@ export class Pages {
       return leaf;
     });
     this.#root.replaceChildren(...leaves);
-    if (sheets.missing) {
+    for (const text of missingText(sheets)) {
       const line = document.createElement("p");
-      line.textContent = missingText(sheets.missing);
+      line.textContent = text;
       this.#root.prepend(line);
     }
     for (const leaf of leaves) this.#near.observe(leaf);
@@ -242,8 +271,11 @@ export class Pages {
   }
 }
 
-export const missingText = (characters: string) =>
-  `${copy.missing} ${[...characters].join(" ")}`;
+/** What the pages cannot show as it was written. */
+export const missingText = ({ missing, absent }: Sheets) => [
+  ...(missing ? [`${copy.missing} ${[...missing].join(" ")}`] : []),
+  ...(absent.length ? [`${copy.absent} ${absent.join(", ")}`] : []),
+];
 
 /** What changed in the setup of the pages. */
 export const pageNotes = (was: Page, now: Page) =>
@@ -289,6 +321,36 @@ export function setupPages(
     new Option(copy.letter, "letter"),
   );
   paper.value = page.paper;
+  el("setupFontLabel").textContent = copy.font;
+  const font = el<HTMLSelectElement>("setupFont");
+  const listed = (names: string[]) => {
+    const all = [...new Set([page.font, ...names])].filter(
+      (name) => name && name !== "Times New Roman",
+    );
+    const chosen = font.value || page.font;
+    font.replaceChildren(
+      new Option(copy.own, ""),
+      ...all.sort().map((name) => new Option(name, name)),
+    );
+    font.value = chosen;
+  };
+  font.replaceChildren();
+  listed([]);
+  void ask({ do: "fonts" }).then(({ fonts }) => listed(fonts ?? []));
+  const text = el<HTMLSelectElement>("setupText");
+  const sizes = [...new Set([page.text, 18, 20, 21, 22, 23, 24, 26, 28])];
+  text.replaceChildren(
+    ...sizes
+      .sort((a, b) => a - b)
+      .map((n) => new Option(`${number.format(n / 2)} pt`, String(n))),
+  );
+  text.value = String(page.text);
+  for (const [select, name] of [
+    [font, copy.changed.font],
+    [text, copy.changed.text],
+  ] as const)
+    select.setAttribute("aria-label", name);
+  font.onchange = text.onchange = () => later();
   const cover = el<HTMLInputElement>("cover");
   cover.checked = page.cover;
   let landscape = page.landscape;
@@ -338,6 +400,8 @@ export function setupPages(
       header: texts(header),
       footer: texts(footer),
       cover: cover.checked,
+      font: font.value,
+      text: Number(text.value),
     };
   };
   const ok = el<HTMLButtonElement>("setupOk");
@@ -351,7 +415,8 @@ export function setupPages(
     const next = wanted();
     const own = ++turn;
     const sheets = next && ((await ask({ do: "pages", page: next })) as Sheets);
-    await loadFonts(ask);
+    if (sheets && !sheets.error)
+      await loadFonts(ask, fontsOn(sheets, sheets.pages.slice(0, 1)));
     if (own !== turn || !dialog.open) return;
     const wrong = !sheets || !!sheets.error;
     about.textContent = wrong ? copy.tooWide : "";

@@ -2,6 +2,7 @@
 //! folders. A shell owns the windows and dialogs, and passes the messages of the page along.
 mod abi;
 mod files;
+mod fonts;
 mod library;
 mod ordinary;
 mod watch;
@@ -52,6 +53,7 @@ impl Desk {
     /// `folder` belongs to the app. Samples, recovery copies and the list of projects go there.
     pub fn new(folder: &Path) -> std::io::Result<Self> {
         std::fs::create_dir_all(folder)?;
+        fonts::offer();
         Ok(Self {
             folder: folder.to_owned(),
             library: Library::read(folder)?,

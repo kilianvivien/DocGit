@@ -2,8 +2,9 @@
 //! footnotes. Whatever else it holds is named, so that the person can be told what is missing.
 use super::{Error, export::Stamp, zip::Package};
 use crate::document::{
-    Align, BREAK, Block, HIGHLIGHTS, Layout, Mark, Marks, NOTE, Page, Style, leaves,
+    Align, BREAK, Block, Form, HIGHLIGHTS, Join, Layout, Mark, Marks, NOTE, Page, Style, leaves,
 };
+use crate::numbers::Numbers;
 use roxmltree::{Document, Node, ParsingOptions};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -137,8 +138,45 @@ fn inside(folder: &str, to: &str) -> String {
     }
 }
 
+/// The fonts that a theme gives to headings and to the text.
+#[derive(Default)]
+struct Theme {
+    major: Option<String>,
+    minor: Option<String>,
+}
+
+impl Theme {
+    fn read(xml: &str) -> Result<Self, Error> {
+        let document = parse(xml)?;
+        let font = |which: &str| {
+            let fonts = document
+                .descendants()
+                .find(|n| n.tag_name().name() == which)?;
+            let latin = fonts.children().find(|n| n.tag_name().name() == "latin")?;
+            Some(value(latin, "typeface")?.to_owned()).filter(|name| !name.is_empty())
+        };
+        Ok(Self {
+            major: font("majorFont"),
+            minor: font("minorFont"),
+        })
+    }
+
+    /// The font that `rFonts` gives to Latin letters. A name that cannot be kept is no name.
+    fn name(&self, fonts: Node) -> Option<String> {
+        let themed = value(fonts, "asciiTheme").or(value(fonts, "hAnsiTheme"));
+        let name = match themed {
+            Some(name) if name.starts_with("major") => self.major.clone(),
+            Some(_) => self.minor.clone(),
+            None => None,
+        };
+        let direct = value(fonts, "ascii").or(value(fonts, "hAnsi"));
+        let name = name.or(direct.map(|n| n.trim().to_owned()))?;
+        Mark::parse(&format!("font:{name}")).map(|_| name)
+    }
+}
+
 /// Emphasis that a style or a run sets, or takes away.
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Default)]
 struct Look {
     /// Bold, italic, underlined, struck.
     on: [Option<bool>; 4],
@@ -147,10 +185,12 @@ struct Look {
     highlight: Option<Option<&'static str>>,
     raised: Option<Option<bool>>,
     size: Option<u16>,
+    font: Option<String>,
+    code: Option<bool>,
 }
 
 impl Look {
-    fn read(properties: Option<Node>) -> Self {
+    fn read(properties: Option<Node>, theme: &Theme) -> Self {
         let Some(p) = properties else {
             return Self::default();
         };
@@ -178,6 +218,8 @@ impl Look {
             size: get("sz")
                 .and_then(|n| n.parse().ok())
                 .filter(|n| (2..=400).contains(n)),
+            font: child(p, "rFonts").and_then(|n| theme.name(n)),
+            code: None,
         }
     }
 
@@ -201,6 +243,8 @@ impl Look {
             highlight: self.highlight.or(below.highlight),
             raised: self.raised.or(below.raised),
             size: self.size.or(below.size),
+            font: self.font.or(below.font),
+            code: self.code.or(below.code),
         }
     }
 }
@@ -224,7 +268,64 @@ struct Named {
     quote: bool,
     list: Option<Place>,
     align: Option<Align>,
+    space: Space,
+    /// An entry of a table of contents.
+    entry: bool,
+    /// A table that draws lines, or says that it has none.
+    lines: Option<bool>,
     look: Look,
+}
+
+/// The indentation of a paragraph and the space around it, as far as it is said.
+#[derive(Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
+struct Space {
+    indent: Option<i32>,
+    first: Option<i32>,
+    before: Option<u16>,
+    after: Option<u16>,
+    line: Option<u16>,
+}
+
+impl Space {
+    fn read(properties: Option<Node>, found: &mut bool) -> Self {
+        let number = |node: Option<Node>, key: &str| value(node?, key)?.parse::<f64>().ok();
+        let (ind, gap) = match properties {
+            Some(p) => (child(p, "ind"), child(p, "spacing")),
+            None => (None, None),
+        };
+        let twips = |key: &str| number(ind, key).map(|n| n.clamp(-4000.0, 8000.0) as i32);
+        let above = |key: &str| number(gap, key).map(|n| n.clamp(0.0, 2400.0) as u16);
+        // Only a multiple of the usual distance can follow the size of the text.
+        let exact = gap
+            .and_then(|n| value(n, "lineRule"))
+            .is_some_and(|r| r != "auto");
+        *found |= exact;
+        let line = number(gap, "line").filter(|_| !exact);
+        Self {
+            indent: twips("start").or(twips("left")),
+            first: twips("hanging").map(|n| -n).or(twips("firstLine")),
+            before: above("before"),
+            after: above("after"),
+            line: line.map(|n| n.clamp(200.0, 960.0) as u16),
+        }
+    }
+
+    fn over(self, below: Self) -> Self {
+        Self {
+            indent: self.indent.or(below.indent),
+            first: self.first.or(below.first),
+            before: self.before.or(below.before),
+            after: self.after.or(below.after),
+            line: self.line.or(below.line),
+        }
+    }
+}
+
+/// Whether the borders that a table names show anything.
+fn lines(properties: Option<Node>) -> Option<bool> {
+    let borders = child(properties?, "tblBorders")?;
+    let mut all = borders.children().filter(Node::is_element);
+    Some(all.any(|n| !matches!(value(n, "val"), None | Some("none" | "nil"))))
 }
 
 fn align(properties: Option<Node>) -> Option<Align> {
@@ -247,12 +348,18 @@ struct Styles {
     named: BTreeMap<String, Named>,
     /// The style of paragraphs that name none.
     usual: Option<String>,
+    /// What the file says of all its text.
+    font: Option<String>,
+    size: Option<u16>,
 }
 
 impl Styles {
-    fn read(xml: &str) -> Result<Self, Error> {
+    fn read(xml: &str, theme: &Theme) -> Result<Self, Error> {
         let document = parse(xml)?;
         let mut out = Self::default();
+        let all = child(document.root_element(), "docDefaults");
+        let all = all.and_then(|n| child(child(n, "rPrDefault")?, "rPr"));
+        let all = Look::read(all, theme);
         for style in document.root_element().children() {
             let Some(id) = value(style, "styleId") else {
                 continue;
@@ -277,10 +384,26 @@ impl Styles {
                 quote: matches!(called.as_str(), "quote" | "intense quote"),
                 list: place(properties),
                 align: align(properties),
-                look: Look::read(child(style, "rPr")),
+                // What a style says of the space around its paragraphs is its own look.
+                space: Space {
+                    before: None,
+                    after: None,
+                    line: None,
+                    ..Space::read(properties, &mut false)
+                },
+                entry: called.starts_with("toc ") && called != "toc heading",
+                lines: lines(child(style, "tblPr")),
+                look: Look {
+                    code: (kind == Some("character")
+                        && matches!(called.as_str(), "code" | "html code" | "verbatim char"))
+                    .then_some(true),
+                    ..Look::read(child(style, "rPr"), theme)
+                },
             };
             out.named.insert(id.to_owned(), named);
         }
+        let usual = out.get(out.usual.as_deref()).look.over(all);
+        (out.font, out.size) = (usual.font, usual.size);
         Ok(out)
     }
 
@@ -295,7 +418,10 @@ impl Styles {
             out.heading = out.heading.or(style.heading);
             out.quote |= style.quote;
             out.align = out.align.or(style.align);
-            out.look = out.look.over(style.look);
+            out.space = out.space.over(style.space);
+            out.entry |= style.entry;
+            out.lines = out.lines.or(style.lines);
+            out.look = out.look.over(style.look.clone());
             out.list = match (out.list, &style.list) {
                 (Some((list, level)), Some(below)) => {
                     Some((list.or(below.0.clone()), level.or(below.1)))
@@ -308,11 +434,29 @@ impl Styles {
     }
 }
 
-/// How each level of each list is numbered: with bullets or not, and with which words.
+/// How each level of each list is numbered.
 #[derive(Default)]
-struct Lists(BTreeMap<String, Rc<Levels>>);
+struct Lists(BTreeMap<String, List>);
 
-type Levels = BTreeMap<usize, (bool, String)>;
+#[derive(Clone, Default)]
+struct List {
+    /// Lists of the same shape count together.
+    shape: String,
+    levels: Rc<Levels>,
+    /// Where this list starts again.
+    starts: BTreeMap<usize, usize>,
+}
+
+type Levels = BTreeMap<usize, Level>;
+
+#[derive(Clone, Default)]
+struct Level {
+    /// The name of the way of counting: `bullet`, `decimal`…
+    kind: String,
+    /// `%1.%2` stands for the numbers of the first two levels.
+    words: String,
+    start: usize,
+}
 
 impl Lists {
     fn read(xml: &str) -> Result<Self, Error> {
@@ -326,17 +470,32 @@ impl Lists {
                     let levels = node.children().filter(|n| name(*n) == "lvl");
                     let levels = levels.filter_map(|n| {
                         let words = get(n, "lvlText").unwrap_or_default().to_owned();
-                        let bullet = get(n, "numFmt") == Some("bullet");
-                        Some((value(n, "ilvl")?.parse().ok()?, (bullet, words)))
+                        let start = get(n, "start").and_then(|n| n.parse().ok());
+                        let level = Level {
+                            kind: get(n, "numFmt").unwrap_or("decimal").to_owned(),
+                            words,
+                            start: start.unwrap_or(1),
+                        };
+                        Some((value(n, "ilvl")?.parse().ok()?, level))
                     });
                     let id = value(node, "abstractNumId").unwrap_or_default();
                     shapes.insert(id, Rc::new(levels.collect::<Levels>()));
                 }
                 // The definitions always come first.
                 "num" => {
-                    let shape = get(node, "abstractNumId").and_then(|id| shapes.get(id));
+                    let shape = get(node, "abstractNumId").unwrap_or_default();
+                    let starts = node.children().filter(|n| name(*n) == "lvlOverride");
+                    let starts = starts.filter_map(|n| {
+                        let start = get(n, "startOverride")?.parse().ok()?;
+                        Some((value(n, "ilvl")?.parse().ok()?, start))
+                    });
+                    let list = List {
+                        shape: shape.to_owned(),
+                        levels: shapes.get(shape).cloned().unwrap_or_default(),
+                        starts: starts.collect(),
+                    };
                     let id = value(node, "numId").unwrap_or_default();
-                    out.insert(id.to_owned(), shape.cloned().unwrap_or_default());
+                    out.insert(id.to_owned(), list);
                 }
                 _ => {}
             }
@@ -348,6 +507,7 @@ impl Lists {
 /// Everything in the package that the text refers to.
 #[derive(Default)]
 struct Parts {
+    theme: Theme,
     styles: Styles,
     lists: Lists,
     /// Where links lead, by their number in the main part.
@@ -395,6 +555,17 @@ struct Reader<'a> {
     tracked: bool,
     found: Found,
     repeated: usize,
+    /// How far each list has counted, and which ones have begun.
+    counts: BTreeMap<String, [usize; 9]>,
+    begun: BTreeSet<String>,
+    /// How many numbers the last numbered heading shows, such as 2 for `1.2`.
+    depth: usize,
+    /// The number of the paragraph being read with how many the file shows, and those of the
+    /// blocks.
+    number: Option<(usize, usize)>,
+    numbers: BTreeMap<usize, (usize, usize)>,
+    /// The paragraph being read is an entry of a table of contents.
+    entry: bool,
 }
 
 impl<'a> Reader<'a> {
@@ -423,6 +594,45 @@ impl<'a> Reader<'a> {
             tracked: false,
             found: Found::new(),
             repeated: 0,
+            counts: BTreeMap::new(),
+            begun: BTreeSet::new(),
+            depth: 0,
+            number: None,
+            numbers: BTreeMap::new(),
+            entry: false,
+        }
+    }
+
+    /// Count one more paragraph of a list, as Word does.
+    fn count(&mut self, id: &str, list: &List, at: usize) -> usize {
+        let counts = self.counts.entry(list.shape.clone()).or_default();
+        if self.begun.insert(id.to_owned()) {
+            for (level, start) in &list.starts {
+                if let Some(count) = counts.get_mut(*level) {
+                    *count = start.saturating_sub(1);
+                    if *level < at {
+                        *count += 1;
+                    }
+                }
+            }
+        }
+        let start = |at: usize| list.levels.get(&at).map_or(1, |l| l.start);
+        let own = &mut counts[at];
+        *own = if *own == 0 { start(at) } else { *own + 1 };
+        let n = *own;
+        counts[at + 1..].fill(0);
+        n
+    }
+
+    /// Whether the numbers that DocGit gives are those of the file.
+    fn recount(&mut self) {
+        let mut numbers = Numbers::default();
+        for (i, block) in self.blocks.iter().enumerate() {
+            let own = numbers.next(block);
+            let own = own.and_then(|n| Some((*n.parts.last()?, n.parts.len())));
+            if own != self.numbers.get(&i).copied() {
+                self.found.insert("numbering");
+            }
         }
     }
 
@@ -490,7 +700,10 @@ impl<'a> Reader<'a> {
             None => {}
         }
         let mut block = Block::found(style, text, &marks, held);
-        block.layout = layout;
+        block.layout = layout.of(&block.style);
+        if let Some(number) = self.number.take() {
+            self.numbers.insert(self.blocks.len(), number);
+        }
         self.blocks.push(block);
         self.joined = false;
     }
@@ -526,6 +739,10 @@ impl<'a> Reader<'a> {
         let raised = |up| if up { Mark::Super } else { Mark::Sub };
         with.extend(look.raised.flatten().map(raised));
         with.extend(look.size.map(Mark::Size));
+        match look.code {
+            Some(true) => drop(with.insert(Mark::Code)),
+            _ => with.extend(look.font.map(Mark::Font)),
+        }
         with.extend(self.link.clone());
         self.marks.extend(text.chars().map(|_| with.clone()));
         self.text
@@ -572,6 +789,17 @@ impl<'a> Reader<'a> {
         let mut rows = Vec::new();
         gather(node, "tr", &mut rows);
         let mut table = Block::found(Style::Table, String::new(), &Marks::new(), Vec::new());
+        let properties = child(node, "tblPr");
+        let named = properties.and_then(|p| child(p, "tblStyle"));
+        let named = named.and_then(|n| value(n, "val"));
+        let named = self.parts.styles.get(named).lines;
+        // A table that says nothing of lines has none.
+        let drawn = |n: Node| {
+            let shown = |n: Node| !matches!(value(n, "val"), None | Some("none" | "nil"));
+            name(n) == "tcBorders" && n.children().filter(Node::is_element).any(shown)
+        };
+        table.layout.bare =
+            !lines(properties).or(named).unwrap_or(false) && !node.descendants().any(drawn);
         for row in rows {
             let properties = child(row, "trPr");
             self.formatting(properties);
@@ -604,12 +832,20 @@ impl<'a> Reader<'a> {
                 let span = span.and_then(|n| value(n, "val")?.parse::<usize>().ok());
                 // Word itself stops at 63 columns.
                 let more = span.unwrap_or(1).clamp(1, 63) - 1;
-                let merged = properties.is_some_and(|p| child(p, "vMerge").is_some());
-                if more > 0 || merged {
-                    self.found.insert("merged");
+                let above = properties.and_then(|p| child(p, "vMerge"));
+                if above.is_some_and(|n| value(n, "val") != Some("restart")) {
+                    let cell = cells.last_mut().expect("one was just added");
+                    cell.layout.join = Join::Up;
+                    if !cell.text.is_empty() {
+                        self.found.insert("merged");
+                    }
                 }
                 if self.room(more * 64) {
-                    cells.extend((0..more).map(|_| blank()));
+                    cells.extend((0..more).map(|_| {
+                        let mut cell = blank();
+                        cell.layout.join = Join::Left;
+                        cell
+                    }));
                 }
             }
             if !cells.is_empty() {
@@ -631,7 +867,7 @@ impl<'a> Reader<'a> {
             row.resize(wide, last);
         }
         if !table.rows.is_empty() {
-            self.blocks.push(table);
+            self.blocks.push(table.tidy());
         }
     }
 
@@ -671,37 +907,104 @@ impl<'a> Reader<'a> {
         let at = level.unwrap_or_default();
         // List 0 takes a paragraph out of the list of its style.
         let list = list.filter(|id| id != "0").map(|id| {
-            let levels = self.parts.lists.0.get(&id);
-            levels.and_then(|l| l.get(&at)).cloned().unwrap_or_default()
+            let list = self.parts.lists.0.get(&id).cloned().unwrap_or_default();
+            (id, list)
         });
+        self.entry = named.entry;
+        let own = |(_, list): &(String, List)| list.levels.get(&at).cloned().unwrap_or_default();
+        let shape = list.as_ref().map(own);
+        let counts = shape
+            .as_ref()
+            .is_some_and(|l| l.kind != "bullet" && l.kind != "none");
+        // How many numbers it shows, and whether DocGit writes them in the same way.
+        let words = shape.as_ref().map_or("", |l| l.words.as_str());
+        let shown = words.matches('%').count();
+        self.number = match &list {
+            Some((id, list)) if counts && at < 9 && !named.entry => {
+                Some((self.count(id, list, at), shown))
+            }
+            _ => None,
+        };
+        let kind = shape.as_ref().map_or("", |l| l.kind.as_str());
+        let plain: String = words.chars().filter(|c| !c.is_whitespace()).collect();
+        let dotted = |from: usize| -> String {
+            let all: Vec<_> = (from..=at + 1).map(|n| format!("%{n}")).collect();
+            all.join(".")
+        };
+        let many = shown > 1 || (shown == 1 && plain == format!("%{}", at + 1));
+        let mut form = Form::Usual;
+        let mut exact = true;
         // Level 9 stands for body text.
         let heading = outline(properties).or(named.heading).filter(|n| *n < 9);
         let style = if let Some(level) = heading {
-            let article = |(_, words): &(bool, String)| words.to_lowercase().starts_with("article");
-            let numbered = list.as_ref().is_some_and(article);
-            if list.is_some() && !numbered {
-                self.found.insert("numbering");
+            let numbered = counts && shown > 0;
+            if numbered && !words.to_lowercase().starts_with("article") {
+                form = Form::Decimal;
+                exact = kind == "decimal" && plain.trim_end_matches('.') == dotted(1);
+            }
+            if numbered {
+                self.depth = shown;
+            } else if counts {
+                self.number = None;
             }
             Style::Heading {
                 level: level.min(2) + 1,
                 numbered,
             }
-        } else if let Some((bullet, _)) = list {
-            if !bullet {
+        } else if list.is_some() && kind != "none" {
+            let mut level = at + 1;
+            if counts {
+                let end = format!("%{}", at + 1);
+                form = match kind {
+                    "decimal" if many => Form::Decimal,
+                    "lowerLetter" | "upperLetter" => Form::Letter,
+                    "lowerRoman" | "upperRoman" => Form::Roman,
+                    _ => Form::Usual,
+                };
+                exact = match form {
+                    Form::Decimal => {
+                        plain.trim_end_matches('.') == dotted(at + 2 - shown.min(at + 1))
+                    }
+                    Form::Usual => kind == "decimal" && plain == end + ".",
+                    _ => kind.starts_with("lower") && plain == end + ")",
+                };
+                // A clause counts its level from the heading above it.
+                if form == Form::Decimal {
+                    level = shown.saturating_sub(self.depth).max(1);
+                }
+            }
+            if level > 4 {
                 self.found.insert("numbering");
             }
             Style::Item {
-                level: at.min(3) as u64 + 1,
-                ordered: !bullet,
+                level: level.min(4) as u64,
+                ordered: counts,
             }
         } else if named.quote {
             Style::Quote
         } else {
             Style::Paragraph
         };
+        if !exact {
+            self.found.insert("numbering");
+        }
+        let mut fixed = false;
+        let space = Space::read(properties, &mut fixed).over(named.space);
+        if fixed {
+            self.found.insert("spacing");
+        }
+        let indent = space.indent.unwrap_or(0).max(0);
+        let first = space.first.unwrap_or(0).clamp(-4000, 4000).max(-indent);
         self.layout = Layout {
             align: align(properties).or(named.align).unwrap_or_default(),
             page: on(properties.and_then(|p| child(p, "pageBreakBefore"))),
+            indent: indent as u16,
+            first: first as i16,
+            before: space.before,
+            after: space.after,
+            line: space.line,
+            form,
+            ..Layout::default()
         };
         (style, named.look.plain())
     }
@@ -716,7 +1019,19 @@ impl<'a> Reader<'a> {
         self.formatting(mark);
         // Of paragraphs that were joined, the last one gives the style, as in Word.
         (self.style, self.look) = self.styled(properties);
-        self.inline(node, self.look);
+        if self.entry {
+            // The entries follow the headings here too. Where they stand is all there is to keep.
+            if self
+                .blocks
+                .last()
+                .is_none_or(|b| b.style != Style::Contents)
+            {
+                self.style = Style::Contents;
+                self.end();
+            }
+            return;
+        }
+        self.inline(node, self.look.clone());
         match self.hidden(mark) {
             true => self.joined = true,
             false => self.end(),
@@ -736,8 +1051,9 @@ impl<'a> Reader<'a> {
                     let style = properties.and_then(|p| child(p, "rStyle"));
                     let named = style.and_then(|n| value(n, "val"));
                     let named = named.map(|id| self.parts.styles.get(Some(id)).look);
-                    let look = named.unwrap_or_default().over(look);
-                    self.inline(node, Look::read(properties).over(look));
+                    let look = named.unwrap_or_default().over(look.clone());
+                    let own = Look::read(properties, &self.parts.theme);
+                    self.inline(node, own.over(look));
                 }
                 "t" | "delText" => {
                     let written = node.text().unwrap_or_default();
@@ -749,11 +1065,11 @@ impl<'a> Reader<'a> {
                         Some("preserve") => &written,
                         _ => written.trim_matches([' ', '\t']),
                     };
-                    self.write(written, look);
+                    self.write(written, look.clone());
                 }
-                "tab" | "ptab" => self.write("\t", look),
-                "noBreakHyphen" => self.write("\u{2011}", look),
-                "softHyphen" => self.write("\u{ad}", look),
+                "tab" | "ptab" => self.write("\t", look.clone()),
+                "noBreakHyphen" => self.write("\u{2011}", look.clone()),
+                "softHyphen" => self.write("\u{ad}", look.clone()),
                 "cr" => self.write("\u{2028}", Look::default()),
                 // The others start a page or a column.
                 "br" if matches!(value(node, "type"), None | Some("textWrapping")) => {
@@ -771,38 +1087,38 @@ impl<'a> Reader<'a> {
                     if symbol.is_none() {
                         self.found.insert("symbols");
                     }
-                    self.write(&symbol.unwrap_or('\u{fffd}').to_string(), look);
+                    self.write(&symbol.unwrap_or('\u{fffd}').to_string(), look.clone());
                 }
                 "ins" | "del" | "moveFrom" | "moveTo" => {
                     if self.shown(node) {
-                        self.inline(node, look);
+                        self.inline(node, look.clone());
                     }
                 }
                 "sdt" => {
                     if let Some(content) = child(node, "sdtContent") {
-                        self.inline(content, look);
+                        self.inline(content, look.clone());
                     }
                 }
                 "ruby" => {
                     if let Some(base) = child(node, "rubyBase") {
-                        self.inline(base, look);
+                        self.inline(base, look.clone());
                     }
                 }
                 "AlternateContent" => {
                     if let Some(first) = node.children().find(Node::is_element) {
-                        self.inline(first, look);
+                        self.inline(first, look.clone());
                     }
                 }
                 "hyperlink" => {
                     let to = value(node, "id").and_then(|id| self.parts.links.get(id));
                     let above = std::mem::replace(&mut self.link, to.cloned());
-                    self.inline(node, look);
+                    self.inline(node, look.clone());
                     self.link = above;
                 }
-                "smartTag" | "customXml" | "dir" | "bdo" => self.inline(node, look),
+                "smartTag" | "customXml" | "dir" | "bdo" => self.inline(node, look.clone()),
                 "fldSimple" => {
                     self.found.insert("fields");
-                    self.inline(node, look);
+                    self.inline(node, look.clone());
                 }
                 "instrText" | "delInstrText" => drop(self.found.insert("fields")),
                 "footnoteReference" => self.note("footnote", node),
@@ -837,8 +1153,9 @@ impl<'a> Reader<'a> {
     }
 }
 
-/// The size that nearly all words name, if there is one: it says nothing of any of them.
-fn usual_size(blocks: &[Block]) -> Option<Mark> {
+/// The size or the font that nearly all words name, if there is one: it says nothing of any of
+/// them, and belongs to the whole document.
+fn usual(blocks: &[Block], kind: fn(&Mark) -> bool) -> Option<Mark> {
     let mut sizes: BTreeMap<Mark, usize> = BTreeMap::new();
     let mut all = 0;
     for block in leaves(blocks) {
@@ -847,7 +1164,7 @@ fn usual_size(blocks: &[Block]) -> Option<Mark> {
                 continue;
             }
             all += 1;
-            let size = marks.into_iter().find(|m| matches!(m, Mark::Size(_)));
+            let size = marks.into_iter().find(kind);
             *size.map_or(&mut 0, |m| sizes.entry(m).or_default()) += 1;
         }
     }
@@ -1140,8 +1457,10 @@ pub fn read_after(file: &[u8], settled: Option<&Stamp>) -> Result<Word, Error> {
     let outside = near.iter().filter(|l| l.kind == "hyperlink" && l.outside);
     let outside =
         outside.filter_map(|l| Some((l.id.clone(), Mark::parse(&format!("link:{}", l.to))?)));
+    let theme = part("theme")?.map_or(Ok(Theme::default()), |xml| Theme::read(&xml))?;
     let parts = Parts {
-        styles: part("styles")?.map_or(Ok(Styles::default()), |xml| Styles::read(&xml))?,
+        styles: part("styles")?.map_or(Ok(Styles::default()), |xml| Styles::read(&xml, &theme))?,
+        theme,
         lists: part("numbering")?.map_or(Ok(Lists::default()), |xml| Lists::read(&xml))?,
         links: outside.collect(),
     };
@@ -1165,14 +1484,30 @@ pub fn read_after(file: &[u8], settled: Option<&Stamp>) -> Result<Word, Error> {
         if reader.blocks.is_empty() {
             reader.end();
         }
+        reader.recount();
         match reader.repeated > REPEATED {
             true => Err(Error::TooLarge),
             false => Ok((reader.blocks, reader.tracked, reader.found)),
         }
     };
     let (mut blocks, one, mut found) = reading(true)?;
-    if let Some(size) = usual_size(&blocks) {
-        blocks.iter_mut().for_each(|block| block.unmark(&size));
+    let size = usual(&blocks, |m| matches!(m, Mark::Size(_)));
+    let font = usual(&blocks, |m| matches!(m, Mark::Font(_)));
+    let size = match size {
+        Some(Mark::Size(size)) => Some(size),
+        _ => parts.styles.size,
+    };
+    let font = match font {
+        Some(Mark::Font(font)) => Some(font),
+        _ => parts.styles.font.clone(),
+    };
+    for block in &mut blocks {
+        if let Some(size) = size {
+            block.unmark(&Mark::Size(size));
+        }
+        if let Some(font) = &font {
+            block.unmark(&Mark::Font(font.clone()));
+        }
     }
     let (rejected, other, more) = reading(false)?;
     found.extend(more);
@@ -1185,7 +1520,10 @@ pub fn read_after(file: &[u8], settled: Option<&Stamp>) -> Result<Word, Error> {
             .map(text)
             .transpose()
     };
-    let page = setup(body, &load, &mut found)?;
+    let mut page = setup(body, &load, &mut found)?;
+    page.text = size.unwrap_or(22).clamp(12, 48);
+    // The font of DocGit has letters as wide as those of this one.
+    page.font = font.filter(|f| f != "Times New Roman").unwrap_or_default();
     let lines = |blocks: &[Block]| leaves(blocks).map(Block::bare).collect();
     Ok(Word {
         lines: lines(&blocks),

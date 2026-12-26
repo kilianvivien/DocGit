@@ -21,13 +21,24 @@ pub enum Mark {
     Strike,
     Super,
     Sub,
+    /// In a font whose letters are all as wide.
+    Code,
     /// One of the names that Word has for them.
     Highlight(String),
     /// `#rrggbb`, in lowercase.
     Color(String),
     /// In half points, as in Word.
     Size(u16),
+    /// The name of a font, which this computer may not have.
+    Font(String),
     Link(String),
+}
+
+/// A name that is safe in a style sheet and in a file.
+fn font(name: &str) -> Option<String> {
+    let odd = |c: char| c.is_control() || "\"'\\;:{}<>,".contains(c);
+    let fits = !name.is_empty() && name.chars().count() <= 60 && name.trim() == name;
+    (fits && !name.contains(odd)).then(|| name.to_owned())
 }
 
 pub const HIGHLIGHTS: [&str; 16] = [
@@ -58,6 +69,7 @@ impl Mark {
             "strike" => Self::Strike,
             "super" => Self::Super,
             "sub" => Self::Sub,
+            "code" => Self::Code,
             _ => {
                 if let Some(name) = name.strip_prefix("highlight:") {
                     let known = HIGHLIGHTS.contains(&name);
@@ -72,6 +84,9 @@ impl Mark {
                 if let Some(size) = name.strip_prefix("size:") {
                     let size: u16 = size.parse().ok()?;
                     return (2..=400).contains(&size).then_some(Self::Size(size));
+                }
+                if let Some(name) = name.strip_prefix("font:") {
+                    return font(name).map(Self::Font);
                 }
                 let to = name.strip_prefix("link:")?;
                 // A link never runs anything and never reads a file.
@@ -95,9 +110,11 @@ impl Mark {
             Self::Strike => "strike".into(),
             Self::Super => "super".into(),
             Self::Sub => "sub".into(),
+            Self::Code => "code".into(),
             Self::Highlight(name) => format!("highlight:{name}"),
             Self::Color(color) => format!("color:{color}"),
             Self::Size(size) => format!("size:{size}"),
+            Self::Font(name) => format!("font:{name}"),
             Self::Link(to) => format!("link:{to}"),
         }
     }
@@ -110,6 +127,7 @@ impl Mark {
             Self::Color(_) => 3,
             Self::Size(_) => 4,
             Self::Link(_) => 5,
+            Self::Font(_) => 6,
             _ => 0,
         }
     }
@@ -127,6 +145,8 @@ pub enum Style {
         ordered: bool,
     },
     Quote,
+    /// The table of contents. It has no text of its own: it follows the headings.
+    Contents,
     Table,
     /// Only in a table.
     Cell {
@@ -154,6 +174,7 @@ impl Style {
                 ordered: flag("ordered")?,
             },
             "quote" => Self::Quote,
+            "contents" => Self::Contents,
             "table" => Self::Table,
             "cell" => Self::Cell {
                 header: flag("header")?,
@@ -180,6 +201,7 @@ impl Style {
             }
             Self::Item { level, ordered } => ("item", Some(*level), ordered.then_some("ordered")),
             Self::Quote => ("quote", None, None),
+            Self::Contents => ("contents", None, None),
             Self::Table => ("table", None, None),
             Self::Cell { header } => ("cell", None, header.then_some("header")),
             Self::Note => ("note", None, None),
@@ -200,12 +222,47 @@ pub enum Align {
     Justify,
 }
 
+/// How a numbered heading or item counts.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Form {
+    /// `Article 1` for a heading, `1.` for an item.
+    #[default]
+    Usual,
+    /// `1.1`, under the number of the heading above.
+    Decimal,
+    /// `a)`, only for an item.
+    Letter,
+    /// `i)`, only for an item.
+    Roman,
+}
+
+/// The cell that this one is joined to. It has no text of its own.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Join {
+    #[default]
+    Alone,
+    Left,
+    Up,
+}
+
 /// How a block stands on the page, whatever its style is.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Layout {
     pub align: Align,
     /// Whether it starts a new page.
     pub page: bool,
+    /// From the margin, and for the first line from there. In twentieths of a point, as in Word.
+    pub indent: u16,
+    pub first: i16,
+    /// The space above and below, where it is not that of the style.
+    pub before: Option<u16>,
+    pub after: Option<u16>,
+    /// The distance between lines. 240 is the least, 480 twice as much.
+    pub line: Option<u16>,
+    pub form: Form,
+    /// A table without lines.
+    pub bare: bool,
+    pub join: Join,
 }
 
 impl Layout {
@@ -223,15 +280,93 @@ impl Layout {
             Value::Null => false,
             value => value.as_bool()?,
         };
-        Some(Self { align, page })
+        let number = |key: &str, least: i64, most: i64| match &from[key] {
+            Value::Null => Some(None),
+            value => (value.as_i64())
+                .filter(|n| (least..=most).contains(n))
+                .map(Some),
+        };
+        let name = |key: &str| match &from[key] {
+            Value::Null => Some(""),
+            value => value.as_str(),
+        };
+        let out = Self {
+            align,
+            page,
+            indent: number("indent", 0, 8000)?.unwrap_or(0) as u16,
+            first: number("first", -4000, 4000)?.unwrap_or(0) as i16,
+            before: number("before", 0, 2400)?.map(|n| n as u16),
+            after: number("after", 0, 2400)?.map(|n| n as u16),
+            line: number("line", 200, 960)?.map(|n| n as u16),
+            form: match name("form")? {
+                "" => Form::Usual,
+                "decimal" => Form::Decimal,
+                "letter" => Form::Letter,
+                "roman" => Form::Roman,
+                _ => return None,
+            },
+            bare: match &from["bare"] {
+                Value::Null => false,
+                value => value.as_bool()?,
+            },
+            join: match name("join")? {
+                "" => Join::Alone,
+                "left" => Join::Left,
+                "up" => Join::Up,
+                _ => return None,
+            },
+        };
+        Some(out)
+    }
+
+    /// The part of it that means something for a block of this style.
+    pub fn of(self, style: &Style) -> Self {
+        let none = Self::default();
+        let spaced = Self {
+            form: Form::Usual,
+            bare: false,
+            join: Join::Alone,
+            ..self
+        };
+        // A list and a quotation have an indentation of their own.
+        let inner = Self {
+            indent: 0,
+            first: 0,
+            ..spaced
+        };
+        match style {
+            Style::Table => Self {
+                bare: self.bare,
+                ..none
+            },
+            Style::Note => none,
+            Style::Cell { .. } => Self {
+                align: self.align,
+                join: self.join,
+                ..none
+            },
+            Style::Contents => Self {
+                page: self.page,
+                ..none
+            },
+            Style::Heading { numbered, .. } => Self {
+                form: match self.form {
+                    Form::Decimal if *numbered => Form::Decimal,
+                    _ => Form::Usual,
+                },
+                ..spaced
+            },
+            Style::Item { ordered, .. } => Self {
+                form: if *ordered { self.form } else { Form::Usual },
+                ..inner
+            },
+            Style::Quote => inner,
+            Style::Paragraph => spaced,
+        }
     }
 
     fn fits(self, style: &Style) -> bool {
-        match style {
-            Style::Table | Style::Note => self == Self::default(),
-            Style::Cell { .. } => !self.page,
-            _ => true,
-        }
+        self == self.of(style) && i32::from(self.indent) + i32::from(self.first) >= 0
     }
 }
 
@@ -246,6 +381,26 @@ fn head(style: &Style, layout: Layout) -> Map<String, Value> {
     };
     out.extend(align.map(|name| ("align".into(), json!(name))));
     out.extend(layout.page.then(|| ("page".into(), json!(true))));
+    let mut put = |name: &str, value: Option<Value>| out.extend(value.map(|v| (name.into(), v)));
+    put("indent", (layout.indent > 0).then(|| layout.indent.into()));
+    put("first", (layout.first != 0).then(|| layout.first.into()));
+    put("before", layout.before.map(Value::from));
+    put("after", layout.after.map(Value::from));
+    put("line", layout.line.map(Value::from));
+    let form = match layout.form {
+        Form::Usual => None,
+        Form::Decimal => Some("decimal"),
+        Form::Letter => Some("letter"),
+        Form::Roman => Some("roman"),
+    };
+    put("form", form.map(Value::from));
+    put("bare", layout.bare.then_some(Value::Bool(true)));
+    let join = match layout.join {
+        Join::Alone => None,
+        Join::Left => Some("left"),
+        Join::Up => Some("up"),
+    };
+    put("join", join.map(Value::from));
     out
 }
 
@@ -361,6 +516,61 @@ impl Block {
         wide > 0 && self.rows.iter().all(|row| row.len() == wide)
     }
 
+    /// How many columns and rows each cell takes. `None` for a cell that another one covers.
+    /// Two branches can join cells in ways that do not fit together: those stand alone again, and
+    /// so does a joined cell that has a text.
+    pub fn grid(&self) -> Vec<Vec<Option<(usize, usize)>>> {
+        let (high, wide) = (self.rows.len(), self.rows.first().map_or(0, Vec::len));
+        let mut taken = vec![vec![false; wide]; high];
+        let mut out = vec![vec![None; wide]; high];
+        let free = |r: usize, c: usize, how: &[Join], taken: &Vec<Vec<bool>>| {
+            let cell = &self.rows[r][c];
+            !taken[r][c] && cell.text.is_empty() && how.contains(&cell.layout.join)
+        };
+        for r in 0..high {
+            for c in 0..wide {
+                if taken[r][c] {
+                    continue;
+                }
+                let (mut w, mut h) = (1, 1);
+                while c + w < wide && free(r, c + w, &[Join::Left], &taken) {
+                    w += 1;
+                }
+                let below = |r: usize| {
+                    free(r, c, &[Join::Up], &taken)
+                        && (c + 1..c + w).all(|c| free(r, c, &[Join::Left, Join::Up], &taken))
+                };
+                while r + h < high && below(r + h) {
+                    h += 1;
+                }
+                for row in &mut taken[r..r + h] {
+                    row[c..c + w].fill(true);
+                }
+                out[r][c] = Some((w, h));
+            }
+        }
+        out
+    }
+
+    /// The same table with joined cells that fit together.
+    pub fn tidy(&self) -> Self {
+        let mut out = self.clone();
+        for (r, row) in self.grid().into_iter().enumerate() {
+            for (c, cell) in row.into_iter().enumerate() {
+                if let Some((w, h)) = cell {
+                    for (i, j) in (0..h).flat_map(|i| (0..w).map(move |j| (i, j))) {
+                        out.rows[r + i][c + j].layout.join = match (i, j) {
+                            (0, 0) => Join::Alone,
+                            (_, 0) => Join::Up,
+                            _ => Join::Left,
+                        };
+                    }
+                }
+            }
+        }
+        out
+    }
+
     fn inner(&self) -> impl Iterator<Item = &Block> {
         self.notes.iter().chain(self.rows.iter().flatten())
     }
@@ -387,7 +597,7 @@ impl Block {
         out.insert("id".into(), json!(self.id));
         if self.style == Style::Table {
             let row = |row: &Vec<Block>| row.iter().map(Block::json).collect::<Value>();
-            out.insert("rows".into(), self.rows.iter().map(row).collect());
+            out.insert("rows".into(), self.tidy().rows.iter().map(row).collect());
             return Value::Object(out);
         }
         let mut runs = Vec::new();
@@ -465,6 +675,9 @@ impl Block {
             marks.extend(text.chars().map(|_| with.clone()));
         }
         block.spans = spans(&marks);
+        if block.style == Style::Contents && !block.text.is_empty() {
+            return None;
+        }
         Some(block)
     }
 
@@ -583,6 +796,10 @@ pub struct Page {
     pub footer: [String; 3],
     /// The first page has no header and no footer.
     pub cover: bool,
+    /// The font of the text, or nothing for the one of DocGit.
+    pub font: String,
+    /// The size of the text, in half points.
+    pub text: u16,
 }
 
 impl Default for Page {
@@ -594,6 +811,8 @@ impl Default for Page {
             header: Default::default(),
             footer: Default::default(),
             cover: false,
+            font: String::new(),
+            text: 22,
         }
     }
 }
@@ -616,6 +835,8 @@ impl Page {
             "header": self.header,
             "footer": self.footer,
             "cover": self.cover,
+            "font": self.font,
+            "text": self.text,
         })
     }
 
@@ -644,6 +865,17 @@ impl Page {
             header: texts("header")?,
             footer: texts("footer")?,
             cover: from["cover"].as_bool()?,
+            // Older versions do not say these.
+            font: match from["font"].as_str().unwrap_or_default() {
+                "" => String::new(),
+                name => font(name)?,
+            },
+            text: match &from["text"] {
+                Value::Null => 22,
+                size => u16::try_from(size.as_u64()?)
+                    .ok()
+                    .filter(|n| (12..=48).contains(n))?,
+            },
         };
         page.fits().then_some(page)
     }
@@ -661,7 +893,16 @@ impl Page {
         let mut out = base.json();
         let mut clash = false;
         let from = base.json();
-        for name in ["paper", "landscape", "margins", "header", "footer", "cover"] {
+        for name in [
+            "paper",
+            "landscape",
+            "margins",
+            "header",
+            "footer",
+            "cover",
+            "font",
+            "text",
+        ] {
             let mut wanted: Vec<Value> = Vec::new();
             for side in sides {
                 let value = side.json()[name].take();
@@ -730,6 +971,16 @@ impl Document {
             page: Page::default(),
             opening: ids.fresh(),
             blocks: blocks.iter().map(|b| b.clone().named(ids)).collect(),
+        }
+    }
+
+    /// Blocks that only have to be laid out.
+    pub(crate) fn draft(blocks: Vec<Block>, page: Page) -> Self {
+        Self {
+            title: String::new(),
+            page,
+            opening: String::new(),
+            blocks,
         }
     }
 

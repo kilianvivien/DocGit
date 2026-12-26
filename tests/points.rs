@@ -808,3 +808,54 @@ fn wide() -> Page {
         ..Page::default()
     }
 }
+
+#[test]
+fn the_lines_and_the_joined_cells_of_a_table_merge_with_edits_of_its_text() {
+    let cell = |text: &str| {
+        let mut cell = paragraph(&fresh(), text);
+        cell["kind"] = json!("cell");
+        cell
+    };
+    let start = |p: &mut P| {
+        let rows = json!([[cell("Lot"), cell("Price")], [cell("Boat"), cell("30")]]);
+        let table = json!({"id": fresh(), "kind": "table", "rows": rows});
+        let doc = json!([paragraph(&fresh(), "Prices"), table]);
+        run(p, json!({"do":"save","branch":"main","doc":doc}));
+        commit(p, "main");
+        branch(p, "other");
+        doc
+    };
+    let keep = |p: &mut P, name: &str, doc: &Value| {
+        run(p, json!({"do":"save","branch":name,"doc":doc}));
+        commit(p, name);
+    };
+    // Here the lines around the cells go, and there a price changes.
+    let mut p = project("Prices");
+    let doc = start(&mut p);
+    let mut bare = doc.clone();
+    bare[1]["bare"] = json!(true);
+    keep(&mut p, "other", &bare);
+    let mut dear = doc;
+    dear[1]["rows"][1][1]["runs"] = json!([["45"]]);
+    keep(&mut p, "main", &dear);
+    let merged = save(&mut p, "main", json!({"mode":"merge","sources":["other"]}));
+    assert_eq!(merged["points"], json!([]));
+    let after = run(&mut p, json!({"do":"state","branch":"main"}));
+    dear[1]["bare"] = json!(true);
+    assert_eq!(after["doc"], dear);
+
+    // Cells that are joined on both sides, but not in the same way, are a choice.
+    let mut p = project("Prices");
+    let doc = start(&mut p);
+    let mut wide = doc.clone();
+    wide[1]["rows"][1][0]["runs"] = json!([["Boat 30"]]);
+    wide[1]["rows"][1][1] =
+        json!({"id": doc[1]["rows"][1][1]["id"], "kind": "cell", "runs": [], "join": "left"});
+    keep(&mut p, "other", &wide);
+    let mut tall = doc;
+    tall[1]["rows"][1][0] =
+        json!({"id": tall[1]["rows"][1][0]["id"], "kind": "cell", "runs": [], "join": "up"});
+    keep(&mut p, "main", &tall);
+    let merged = save(&mut p, "main", json!({"mode":"merge","sources":["other"]}));
+    assert_eq!(merged["points"].as_array().unwrap().len(), 1);
+}

@@ -1,9 +1,11 @@
 //! The core of DocGit: the same results in the browser and on the desktop.
 mod contribution;
 pub mod document;
+pub mod fonts;
 pub mod formats;
 pub mod map;
 mod matching;
+pub mod numbers;
 pub mod pages;
 mod points;
 pub mod project;

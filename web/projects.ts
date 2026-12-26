@@ -43,8 +43,7 @@ const en = {
   notInFile: "Not yet saved in",
   lossyTitle: "Save changes to the file?",
   lossyHint: "Before the first save, DocGit keeps the original beside it.",
-  lossyWord:
-    "Fonts, colours, alignment, images, comments, headers and page layout are not in the new file.",
+  lossyWord: "Images, comments and text boxes are not in the new file.",
   lossyMarkdown: "The way Markdown is typed may change. The text does not.",
   lossyTracked:
     "The original has tracked changes. They are accepted in the new file.",
@@ -161,7 +160,7 @@ const en = {
   markdownStructure:
     "Headings, quotes, lists, pipe tables, emphasis and web or email links become editable. The original keeps the Markdown source.",
   structure:
-    "Headings, lists, tables, footnotes, links, and bold, italic, underlined or struck text are kept. Fonts, colours, alignment and page layout stay in the original file.",
+    "The text is kept with its styles, numbers, tables, footnotes, links, fonts, colours, spacing and page setup.",
   accepted: "The project starts with its tracked changes accepted.",
   found: {
     metadata: "Front matter stays in the original Markdown file.",
@@ -171,7 +170,7 @@ const en = {
     code: "Code is shown as ordinary text.",
     levels: "Headings stop at level three and lists at level four.",
     merged:
-      "Merged cells are split, and tables inside tables become text. Check these tables.",
+      "Some tables are too complex: tables inside tables become text, and some merged cells are split. Check them.",
     images: "Images are not shown or compared.",
     notes: "Endnotes appear as footnotes.",
     lost: "Some footnotes have no text in the file and are left out.",
@@ -187,7 +186,8 @@ const en = {
     breaks:
       "A page break inside a paragraph or before a table is moved or left out.",
     numbering:
-      "Lists are numbered 1, 2, 3 here. Other numbers, such as a) or 1.1, stay in the original file.",
+      "Some numbers are written or counted in another way here. Check the numbered lists against the file.",
+    spacing: "Fixed line spacing follows the size of the text here.",
     hidden: "Hidden text is shown here like any other text.",
     symbols: "Some symbols cannot be shown. They appear as \ufffd.",
     objects: "Embedded objects and files are not read.",
@@ -385,7 +385,7 @@ const fr: typeof en = {
   lossyTitle: "Enregistrer les modifications dans le fichier\u00a0?",
   lossyHint: "Avant le premier enregistrement, DocGit garde l’original à côté.",
   lossyWord:
-    "Les polices, couleurs, alignements, images, commentaires, en-têtes et la mise en page ne sont pas dans le nouveau fichier.",
+    "Les images, commentaires et zones de texte ne sont pas dans le nouveau fichier.",
   lossyMarkdown:
     "La façon dont le Markdown est saisi peut changer. Le texte ne change pas.",
   lossyTracked:
@@ -505,7 +505,7 @@ const fr: typeof en = {
   markdownStructure:
     "Les titres, citations, listes, tableaux, mises en valeur et liens web ou de courriel sont modifiables. Le fichier d’origine conserve le code Markdown.",
   structure:
-    "Les titres, listes, tableaux, notes, liens et le texte gras, italique, souligné ou barré sont conservés. Les polices, couleurs, alignements et la mise en page restent dans le fichier d’origine.",
+    "Le texte est conservé avec ses styles, numéros, tableaux, notes, liens, polices, couleurs, espacements et sa mise en page.",
   accepted: "Le projet commence avec ses modifications suivies acceptées.",
   found: {
     metadata: "Les métadonnées restent dans le fichier Markdown d’origine.",
@@ -515,7 +515,7 @@ const fr: typeof en = {
     code: "Le code apparaît en texte simple.",
     levels: "Les titres sont limités à trois niveaux et les listes à quatre.",
     merged:
-      "Les cellules fusionnées sont séparées et les tableaux imbriqués deviennent du texte. Vérifiez ces tableaux.",
+      "Certains tableaux sont trop complexes : les tableaux imbriqués deviennent du texte et des cellules fusionnées sont séparées. Vérifiez-les.",
     images: "Les images ne sont ni affichées ni comparées.",
     notes: "Les notes de fin apparaissent comme des notes de bas de page.",
     lost: "Certaines notes n’ont pas de texte dans le fichier et sont omises.",
@@ -531,7 +531,8 @@ const fr: typeof en = {
     breaks:
       "Un saut de page dans un paragraphe ou avant un tableau est déplacé ou omis.",
     numbering:
-      "Les listes sont numérotées 1, 2, 3 ici. Les autres numéros, comme a) ou 1.1, restent dans le fichier d’origine.",
+      "Certains numéros sont écrits ou comptés autrement ici. Comparez les listes numérotées avec le fichier.",
+    spacing: "Un interligne fixe suit ici la taille du texte.",
     hidden: "Le texte masqué est affiché ici comme le reste.",
     symbols:
       "Certains symboles ne peuvent pas être affichés. Ils apparaissent sous la forme \ufffd.",
@@ -942,7 +943,9 @@ const editor = new Editor(el("writing"), {
   find: () => toolbar.find(),
 });
 let drawn = false;
-const toolbar = new Toolbar(editor, editLink, render);
+const toolbar = new Toolbar(editor, editLink, render, async () =>
+  state ? ((await askCore({ do: "fonts" })).fonts ?? []) : [],
+);
 /** The place of a branch among the texts that the editor keeps. */
 const keyFor = (branch: string) => `${file}\n${branch}`;
 const dirty = () => !!state && !state.readonly && editor.dirty;
@@ -992,6 +995,11 @@ function show(next: State) {
   revision++;
   saveError = "";
   editor.open(keyFor(next.branch), next.doc, next.changes, next.readonly);
+  // The text has the font and the size of the document, on the page and in old versions.
+  const { font, text } = next.page ?? usualPage;
+  const root = document.documentElement.style;
+  root.setProperty("--document", font ? `"${font}"` : "inherit");
+  root.setProperty("--usual", String(text));
 }
 
 /** Save, then do something with the project. Typing waits meanwhile, so nothing is overwritten. */
@@ -2628,9 +2636,9 @@ el("exportPdf").onclick = () => {
     () => act(() => download()),
   );
   // A character that the file cannot show is named before it is written.
-  void askCore({ do: "pages", commit }).then(({ missing }) => {
-    if (missing && ask.open)
-      el("askFeedback").textContent = missingText(missing);
+  void askCore({ do: "pages", commit }).then((sheets) => {
+    if (!sheets.error && ask.open)
+      el("askFeedback").textContent = missingText(sheets).join(" ");
   });
 };
 /** Exports are made of a commit, so that a returned file can be recognised. */

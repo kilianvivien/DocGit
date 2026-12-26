@@ -104,7 +104,9 @@ The project records generated copies under `refs/docgit/exports`, independently 
 
 - The page setup is the file `page` of a version, written only when it is not the usual one (A4, 2.5 cm). It is saved, compared, committed or left out, restored, and merged part by part. Where two branches change the same part, the branch that takes the other in keeps its own, and the preview says so.
 - Word copies carry it, and a Word file brings it when it starts a project. A header is one line in three places, without formatting. One document has one page size. Anything else is reported. A returned copy never changes the setup.
-- [DocGit Serif](../fonts/build.py) is Liberation Serif, whose letters are as wide as those of Times New Roman, without hinting and with the characters of European languages. A character it lacks shows as � and is named in the page view and before the export.
+- [Three fonts](../fonts/build.py) come with DocGit, made from Liberation: a serif as wide as Times New Roman, a sans as wide as Arial and a mono as wide as Courier New, with the characters of European languages. A character that no font has shows as � and is named in the page view and before the export.
+- The desktop apps also offer [every font of the computer](../desktop/src/fonts.rs). Pages are measured with the real font, and the PDF holds the letters it uses. A font that is absent, or whose licence flags forbid that, is replaced and named. The document always keeps the name that was chosen, and so does its Word copy.
+- [Numbers](../src/numbers.rs) are never part of the text: `Article 1`, `1.1`, `a)`, `i)`. The page counts them again in [`web/numbers.ts`](../web/numbers.ts), and a browser test compares the two. A table of contents is a block without text, drawn from the headings, with page numbers in the page view, the PDF and Word.
 - Word breaks lines and pages by its own rules, so its page numbers can differ from those here. Words are not hyphenated.
 
 `cargo test --test pages` covers the layout, the merge and the Word round trip. To look at a PDF with every kind of block:
@@ -119,10 +121,10 @@ DOCGIT_PDF=/tmp/pages.pdf cargo test --test pages
 
 | What | How |
 |---|---|
-| Structure | Headings, from styles or outline levels, with numbered articles. Lists with four levels, quotes, tables, footnotes, links, bold, italic, underline, strikethrough. The paragraphs of a cell become lines of one text |
-| Simplified, and said so | Merged cells are split and nested tables become text. Endnotes become footnotes. Lists count 1, 2, 3 |
+| Structure | Headings, from styles or outline levels, with numbered articles. Clauses such as 1.1, lists with four levels, counted 1, a or i, quotes, tables with merged cells or without lines, a table of contents, footnotes, links, marks, fonts, sizes, colours, alignment, indentation and spacing. The paragraphs of a cell become lines of one text |
+| Simplified, and said so | Nested tables become text. Endnotes become footnotes. A fixed line height follows the size of the text. A list whose numbers would come out differently is reported |
 | Tracked changes | Insertions, deletions, moves, joined and split paragraphs, table rows and cells. The file is read twice, with them accepted and rejected |
-| Not read, and said so | Fonts, images, comments, text boxes, equations, embedded objects |
+| Not read, and said so | Images, comments, text boxes, equations, embedded objects |
 | Refused | Passwords, the old `.doc` format, damaged packages, repeated part names, document types and entities, more than 20 MB, a text above 32 MB of XML or 2 MB of text |
 
 - **The original file** is kept byte for byte in `import/`, with a record of its hash, its starting version and the reason for it, the answers given and the unmarked changes. It belongs to its own commit: later commits do not repeat it.

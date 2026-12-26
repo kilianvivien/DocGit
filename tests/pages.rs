@@ -111,7 +111,7 @@ fn sample() -> Document {
 fn a_document_becomes_pages() {
     let doc = sample();
     let mut pages = layout(&doc);
-    let file = pdf::write(&mut pages, &doc.title);
+    let file = pdf::write(&mut pages, &doc.title).unwrap();
     if let Some(to) = std::env::var_os("DOCGIT_PDF") {
         std::fs::write(&to, &file).unwrap();
         // The same document for Word and Writer.
@@ -333,6 +333,283 @@ fn hard_cases_still_make_pages() {
             assert!(item[0].as_f64().unwrap() + width.as_f64().unwrap() <= f64::from(edge) + 1.0);
         }
     }
-    let first = pdf::write(&mut pages, "x");
-    assert_eq!(first, pdf::write(&mut layout(&doc), "x"));
+    let first = pdf::write(&mut pages, "x").unwrap();
+    assert_eq!(Some(first), pdf::write(&mut layout(&doc), "x"));
+}
+
+fn head(text: &str, level: u64, more: Value) -> Value {
+    with(
+        with(block("heading", json!([[text]])), json!({"level": level})),
+        more,
+    )
+}
+fn item(text: &str, level: u64, more: Value) -> Value {
+    with(
+        with(block("item", json!([[text]])), json!({"level": level})),
+        more,
+    )
+}
+fn cells(rows: Value) -> Value {
+    let row = |row: &Value| -> Value {
+        let cell = |cell: &Value| match cell.as_str() {
+            Some("<") => with(block("cell", json!([])), json!({"join": "left"})),
+            Some("^") => with(block("cell", json!([])), json!({"join": "up"})),
+            text => block("cell", json!([[text.unwrap()]])),
+        };
+        row.as_array().unwrap().iter().map(cell).collect()
+    };
+    let rows: Value = rows.as_array().unwrap().iter().map(row).collect();
+    json!({"id": common::fresh(), "kind": "table", "rows": rows})
+}
+fn contents() -> Value {
+    json!({"id": common::fresh(), "kind": "contents", "runs": []})
+}
+
+/// A Word file as someone else could write it, with these lists.
+fn package(body: &str, lists: &str) -> Vec<u8> {
+    use std::io::Write;
+    let w = r#"xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main""#;
+    let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    let link = |kind: &str, to: &str| {
+        format!(
+            r#"<Relationships><Relationship Id="a" Type="x/{kind}" Target="{to}"/></Relationships>"#
+        )
+    };
+    for (name, text) in [
+        ("_rels/.rels", link("officeDocument", "word/document.xml")),
+        (
+            "word/_rels/document.xml.rels",
+            link("numbering", "numbering.xml"),
+        ),
+        (
+            "word/numbering.xml",
+            format!("<w:numbering {w}>{lists}</w:numbering>"),
+        ),
+        (
+            "word/document.xml",
+            format!("<w:document {w}><w:body>{body}</w:body></w:document>"),
+        ),
+    ] {
+        let how = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Stored);
+        zip.start_file(name, how).unwrap();
+        zip.write_all(text.as_bytes()).unwrap();
+    }
+    zip.finish().unwrap().into_inner()
+}
+
+/// What a contract needs, in one document.
+fn contract() -> Document {
+    let clause = json!({"ordered": true, "form": "decimal"});
+    let letter = json!({"ordered": true, "form": "letter"});
+    let blocks = json!([
+        head("Marché", 1, json!({"align": "center"})),
+        contents(),
+        head("Objet", 2, json!({"numbered": true})),
+        item("Le présent marché…", 1, clause.clone()),
+        p("Un texte entre deux clauses."),
+        item("Il comprend :", 1, clause.clone()),
+        item("la fourniture ;", 2, letter.clone()),
+        item("la pose.", 2, letter.clone()),
+        item("Il exclut le reste.", 1, clause.clone()),
+        item("Sauf accord.", 2, clause.clone()),
+        head("Durée", 2, json!({"numbered": true, "page": true})),
+        item("Un an.", 1, clause.clone()),
+        item("premier", 1, json!({"ordered": true})),
+        item("second", 1, json!({"ordered": true})),
+        p("Fin de la liste."),
+        item("de nouveau un", 1, json!({"ordered": true})),
+        item("i", 2, json!({"ordered": true, "form": "roman"})),
+        item("deux", 1, json!({"ordered": true})),
+        with(
+            p("Un alinéa plus espacé, en retrait."),
+            json!({"indent": 720, "first": 360, "before": 0, "after": 240, "line": 480}),
+        ),
+        with(
+            p("Un retrait négatif"),
+            json!({"indent": 720, "first": -720})
+        ),
+        block(
+            "paragraph",
+            json!([
+                ["En "],
+                ["Arial", "font:Arial"],
+                [" ou "],
+                ["let x", "code"],
+                [" ou "],
+                ["Marianne", "font:Marianne", "strong"]
+            ])
+        ),
+        cells(json!([
+            ["Lot", "Prix", "<"],
+            ["Travaux", "HT", "TTC"],
+            ["^", "<", "2"],
+            ["^", "3", "4"]
+        ])),
+        with(
+            cells(json!([
+                ["Pour la ville", "Pour l’entreprise"],
+                ["Nom :", "Nom :"]
+            ])),
+            json!({"bare": true})
+        ),
+        p(""),
+    ]);
+    let page = Page {
+        font: "Calibri".into(),
+        text: 24,
+        ..Page::default()
+    };
+    document(blocks, page)
+}
+
+#[test]
+fn a_contract_has_its_numbers_and_contents() {
+    let doc = contract();
+    let mut pages = layout(&doc);
+    let all: Vec<String> = (0..pages.sheets.len())
+        .flat_map(|at| words(&pages, at))
+        .collect();
+    let text = all.join(" ");
+    let mut from = 0;
+    for part in [
+        "Marché",
+        "Article 1 · Objet",
+        ". .",
+        "Article 2 · Durée",
+        "Article 1",
+        "Objet",
+        "1.1",
+        "Un texte",
+        "1.2",
+        "a)",
+        "b)",
+        "1.3",
+        "1.3.1",
+        "Article 2",
+        "Durée",
+        "2.1",
+        "1.",
+        "2.",
+        "1.",
+        "i)",
+        "2.",
+    ] {
+        let at = text[from..].find(part);
+        from += at.unwrap_or_else(|| panic!("{part} after {}", &text[..from])) + part.len();
+    }
+    // Each entry has the page of its heading.
+    assert_eq!(
+        words(&pages, 0).iter().rev().take(3).collect::<Vec<_>>(),
+        ["2", "1", "1"]
+    );
+    // Two fonts are not here, and the screen can say so.
+    assert_eq!(pages.json()["absent"], json!(["Calibri", "Marianne"]));
+    let file = pdf::write(&mut pages, "Marché").unwrap();
+    if let Some(to) = std::env::var_os("DOCGIT_PDF") {
+        let to = std::path::Path::new(&to).with_file_name("contract.pdf");
+        std::fs::write(&to, &file).unwrap();
+        let word = export::clean(&doc.blocks, &doc.page).unwrap();
+        std::fs::write(to.with_extension("docx"), word).unwrap();
+    }
+}
+
+#[test]
+fn word_keeps_numbers_spacing_fonts_and_joined_cells() {
+    let doc = contract();
+    // Writing reads the copy again and refuses one that lost something.
+    let file = export::clean(&doc.blocks, &doc.page).unwrap();
+    let word = docx::read(&file).unwrap();
+    assert!(word.found.is_empty(), "{:?}", word.found);
+    assert_eq!(word.page, doc.page);
+
+    // What Word itself writes, and what is told when it cannot be kept.
+    let list = |levels: &str| {
+        format!(
+            r#"<w:abstractNum w:abstractNumId="4">{levels}</w:abstractNum><w:num w:numId="7"><w:abstractNumId w:val="4"/></w:num><w:num w:numId="8"><w:abstractNumId w:val="4"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="1"/></w:lvlOverride></w:num>"#
+        )
+    };
+    let level = |i: u8, kind: &str, words: &str| {
+        format!(
+            r#"<w:lvl w:ilvl="{i}"><w:start w:val="1"/><w:numFmt w:val="{kind}"/><w:lvlText w:val="{words}"/></w:lvl>"#
+        )
+    };
+    let at = |id: u8, i: u8| {
+        format!(
+            r#"<w:p><w:pPr><w:numPr><w:ilvl w:val="{i}"/><w:numId w:val="{id}"/></w:numPr></w:pPr><w:r><w:t>x</w:t></w:r></w:p>"#
+        )
+    };
+    let plain = "<w:p><w:r><w:t>y</w:t></w:r></w:p>";
+    let read = |levels: String, body: String| {
+        let file = package(&body, &list(&levels));
+        let word = docx::read(&file).unwrap();
+        let forms: Vec<_> = (word.blocks.iter())
+            .map(|b| (b.json()["level"].clone(), b.json()["form"].clone()))
+            .collect();
+        (forms, word.found.contains("numbering"))
+    };
+    let clauses = || level(0, "decimal", "%1.") + &level(1, "decimal", "%1.%2");
+    let (forms, told) = read(clauses(), at(7, 0) + &at(7, 1) + &at(7, 1));
+    assert_eq!(forms[2], (json!(2), json!("decimal")));
+    assert!(!told);
+    // After another text, this is 1.1 in Word and 1 here.
+    assert!(read(clauses(), at(7, 0) + plain + &at(7, 1)).1);
+    // A list that goes on after another text cannot be kept, and one that starts again can.
+    let simple = || level(0, "decimal", "%1.");
+    assert!(read(simple(), at(7, 0) + plain + &at(7, 0)).1);
+    assert!(!read(simple(), at(7, 0) + plain + &at(8, 0)).1);
+    assert!(read(level(0, "upperLetter", "%1."), at(7, 0)).1);
+    assert!(!read(level(0, "lowerLetter", "%1)"), at(7, 0)).1);
+}
+
+#[test]
+fn joined_cells_that_do_not_fit_stand_alone() {
+    // A cell joined to nothing, a square with a hole, and one that has a text.
+    for rows in [
+        json!([["<", "a"], ["b", "c"]]),
+        json!([["^", "<"], ["^", "x"]]),
+        json!([["a", "<", "<"], ["^", "b", "<"]]),
+    ] {
+        let doc = document(json!([cells(rows), p("")]), Page::default());
+        let table = &doc.blocks[0];
+        let covered: usize = (table.grid().iter().flatten().flatten())
+            .map(|(w, h)| w * h)
+            .sum();
+        assert_eq!(covered, table.rows.len() * table.rows[0].len());
+        assert_eq!(table.tidy().tidy(), table.tidy());
+        assert!(export::clean(&doc.blocks, &doc.page).is_ok());
+        layout(&doc);
+    }
+}
+
+#[test]
+fn a_cell_over_rows_keeps_all_its_lines() {
+    let long = "mot ".repeat(120);
+    let doc = document(
+        json!([
+            cells(json!([["a", long], ["b", "^"], ["c", "d"]])),
+            p("fin")
+        ]),
+        Page::default(),
+    );
+    let all = words(&layout(&doc), 0).join(" ");
+    assert_eq!(all.matches("mot").count(), 120);
+}
+
+#[test]
+fn odd_layouts_are_refused() {
+    let start = Document::new("x", "", &mut Ids::new(SEED).unwrap());
+    for block in [
+        with(p("x"), json!({"form": "letter"})),
+        with(p("x"), json!({"indent": 100, "first": -200})),
+        with(p("x"), json!({"line": 10})),
+        with(p("x"), json!({"indent": -5})),
+        with(item("x", 1, json!({})), json!({"form": "letter"})),
+        with(contents(), json!({"runs": [["words"]]})),
+        block("paragraph", json!([["x", "font:a\"b"]])),
+        block("paragraph", json!([["x", "font:"]])),
+        block("paragraph", json!([["x", "font:A", "font:B"]])),
+    ] {
+        assert!(start.edited(&json!([block]), 1000).is_err(), "{block}");
+    }
 }

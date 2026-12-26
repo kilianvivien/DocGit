@@ -6,7 +6,14 @@ import * as fs from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
-import { choose, expectText, read, useFrench, write } from "./window.js";
+import {
+  choose,
+  expectText,
+  read,
+  select,
+  useFrench,
+  write,
+} from "./window.js";
 
 const bridge = new URL("../target/debug/examples/bridge", import.meta.url)
   .pathname;
@@ -366,4 +373,34 @@ test("on a Mac, no dialog goes under the toolbar", async ({ page, desk }) => {
       await expect(sheet).toHaveCount(0);
     }
   }
+});
+
+test("the fonts of the computer are offered, kept by name and drawn as they are", async ({
+  page,
+  desk,
+}) => {
+  await create(page, desk, "Ferry", "Boats leave.", desk.at("ferry.docgit"));
+  await expect(page.locator("#ask")).toBeHidden();
+  await expect(page.locator("#font option[value=Arial]")).toBeAttached();
+  const names = await page
+    .locator("#font option")
+    .evaluateAll((all) => all.map((option) => option.value).filter(Boolean));
+  expect(names).toEqual(expect.arrayContaining(["Arial", "Times New Roman"]));
+  // A font that DocGit does not bring itself.
+  const own = names.find((name) =>
+    /DejaVu Sans$|^Helvetica$|^Verdana$/.test(name),
+  );
+  test.skip(!own, "this computer has none of the fonts looked for");
+  await select(page, 0, 0, 0, 12);
+  await page.locator("#font").selectOption(own);
+  await expect(page.locator("#writing [data-font]")).toHaveText("Boats leave.");
+  await page.locator("#asPages").click();
+  const line = page.locator("#pages .leaf text").first();
+  await expect(line).toContainText("Boats");
+  const off = await line.evaluate((text) => {
+    const wanted = Number(text.getAttribute("textLength"));
+    text.removeAttribute("textLength");
+    return Math.abs(text.getComputedTextLength() - wanted);
+  });
+  expect(off).toBeLessThan(1);
 });

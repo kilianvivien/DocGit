@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Cut Liberation Serif 2 down to the characters of European languages, for the PDF export.
+"""Cut the Liberation 2 fonts down to the characters of European languages, for the PDF export.
 
     pip install fonttools
     python3 fonts/build.py /usr/share/fonts/truetype/liberation
@@ -23,8 +23,12 @@ RANGES = [
 
 def main(folder: str) -> None:
     here = Path(__file__).parent
-    for style in ["Regular", "Bold", "Italic", "BoldItalic"]:
-        font = TTFont(Path(folder) / f"LiberationSerif-{style}.ttf", recalcTimestamp=False)
+    for family, style in [
+        *(("Serif", s) for s in ["Regular", "Bold", "Italic", "BoldItalic"]),
+        *(("Sans", s) for s in ["Regular", "Bold", "Italic", "BoldItalic"]),
+        ("Mono", "Regular"),
+    ]:
+        font = TTFont(Path(folder) / f"Liberation{family}-{style}.ttf", recalcTimestamp=False)
         options = subset.Options()
         options.hinting = False
         options.layout_features = []
@@ -36,10 +40,10 @@ def main(folder: str) -> None:
         cut.subset(font)
         for record in font["name"].names:
             if record.nameID in (1, 4):
-                record.string = f"DocGit Serif {style}" if record.nameID == 4 else "DocGit Serif"
+                record.string = f"DocGit {family}" + (f" {style}" if record.nameID == 4 else "")
             elif record.nameID == 6:
-                record.string = f"DocGitSerif-{style}"
-        out = here / f"{style}.ttf"
+                record.string = f"DocGit{family}-{style}"
+        out = here / f"{family}-{style}.ttf"
         font.save(out)
         print(out.name, out.stat().st_size, len(font.getGlyphOrder()))
 

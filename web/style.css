@@ -238,6 +238,24 @@ small {
   min-width: 190px;
   animation: appear 120ms ease-out;
 }
+.menu label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  min-height: 30px;
+  padding: 2px 6px 2px 10px;
+}
+.menu label select {
+  height: 26px;
+  max-width: 130px;
+}
+#style {
+  max-width: 170px;
+}
+#font {
+  width: 110px;
+}
 .menu small {
   display: block;
   padding: 2px 10px;
@@ -468,7 +486,9 @@ main {
   background: var(--line);
 }
 #style,
-#size {
+#font,
+#size,
+.menu label select {
   height: 30px;
   padding: 0 6px;
   border: 0;
@@ -755,8 +775,16 @@ main.over.paned #zoom {
   inherits: true;
   initial-value: 17px;
 }
+@property --point {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 1.5px;
+}
 .text {
   --text: 1em;
+  /* One point of the document. */
+  --point: calc(1em * 2 / var(--usual, 22));
+  font-family: var(--document, inherit);
   outline: 0;
   font-variant-ligatures: normal;
 }
@@ -786,7 +814,7 @@ main.over.paned #zoom {
   color: var(--dim);
 }
 .text [data-numbered]::before {
-  content: "Article " attr(data-n) "\2002";
+  content: attr(data-n) "\2002";
   color: var(--dim);
 }
 .text .item {
@@ -814,13 +842,73 @@ main.over.paned #zoom {
   text-align: right;
   color: var(--dim);
 }
-.text .item:is([data-level="2"], [data-level="4"])::before {
+.text ul.item:is([data-level="2"], [data-level="4"])::before {
   content: "◦";
 }
 .text ol.item::before {
-  content: attr(data-n) ".";
+  content: attr(data-n);
   left: -0.6em;
   width: 1.85em;
+  white-space: nowrap;
+}
+/* The number of a clause stands at the margin, and can be long. */
+.text .item[data-form="decimal"] {
+  padding-left: 3em;
+}
+.text .item[data-form="decimal"]::before {
+  left: 0;
+  width: 3em;
+  text-align: left;
+}
+.text [data-layout] {
+  padding-left: var(--indent, 0);
+  text-indent: var(--first, 0);
+  margin-top: var(--before, 0);
+  margin-bottom: var(--after, 0.55em);
+  line-height: var(--line, inherit);
+}
+.text .item[data-layout] {
+  padding-left: 1.6em;
+}
+.text .item[data-form="decimal"][data-layout] {
+  padding-left: 3em;
+}
+.text blockquote[data-layout] {
+  padding-left: 1em;
+}
+.text :is(h2, h3, h4)[data-layout] {
+  margin: var(--before, 1.3em) 0 var(--after, 0.35em);
+}
+.text .contents {
+  display: grid;
+  gap: 3px;
+  margin: 0.9em 0;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--fill);
+}
+.text .contents:empty::before {
+  content: "…";
+}
+.text .contents a {
+  color: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+.text .contents a:hover {
+  color: var(--blue);
+}
+.text .contents a[data-level="2"] {
+  padding-left: 1.3em;
+}
+.text .contents a[data-level="3"] {
+  padding-left: 2.6em;
+}
+.text .contents.ProseMirror-selectednode {
+  outline: 2px solid var(--blue);
+}
+.text table[data-bare] :is(td, th) {
+  border: 1px dashed light-dark(#00000014, #ffffff1c);
 }
 .text blockquote {
   margin-inline: 0;
@@ -882,9 +970,15 @@ main.over.paned #zoom {
   top: 1.6em;
 }
 .text [data-size] {
-  /* Ordinary text is 11 points, and the core counts in half points. */
-  font-size: calc(var(--text) * var(--size) / 22);
+  /* The core counts in half points. */
+  font-size: calc(var(--text) * var(--size) / var(--usual, 22));
   line-height: 1.3;
+}
+.text [data-font] {
+  font-family: var(--font), var(--document, inherit);
+}
+.text code {
+  font-family: "Courier New", ui-monospace, monospace;
 }
 .text [data-color] {
   color: light-dark(var(--color), color-mix(in oklab, var(--color) 55%, white));

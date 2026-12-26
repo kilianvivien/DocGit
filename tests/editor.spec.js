@@ -82,7 +82,7 @@ test("a moved and edited article is one move with one edit inside it", async ({
   await expect(page.locator("#upwards")).toBeDisabled();
   await expect(page.locator("#downwards")).toBeFocused();
   // The numbers on the page follow.
-  await expect(blocks(page).nth(1)).toHaveAttribute("data-n", "1");
+  await expect(blocks(page).nth(1)).toHaveAttribute("data-n", "Article 1");
   await commit(page, "Payment first");
 
   await page.locator("#showTracks").click();
@@ -109,7 +109,7 @@ test("a Word document keeps its structure and its marks", async ({ page }) => {
     "https://example.org/iles",
   );
   await expect(text.locator(".item[data-level='2']")).toHaveText("pliants");
-  await expect(text.locator("ol.item")).toHaveAttribute("data-n", "1");
+  await expect(text.locator("ol.item")).toHaveAttribute("data-n", "a)");
   await expect(text.locator("blockquote")).toHaveCount(2);
   await expect(text.locator("th")).toHaveText(["Passager", "Prix"]);
   await expect(text.locator(".note em")).toHaveText("hiver");
@@ -375,10 +375,12 @@ test("the tools speak French, work with arrows, and leave on a bare page", async
   await expect(page.locator("#outlineTitle")).toHaveText("Plan");
   await page.locator("#style").focus();
   await page.keyboard.press("ArrowRight");
+  await expect(page.getByRole("combobox", { name: "Police" })).toBeFocused();
+  await page.keyboard.press("ArrowRight");
   await expect(page.getByRole("combobox", { name: "Taille" })).toBeFocused();
   await page.keyboard.press("ArrowRight");
   await expect(page.getByRole("button", { name: "Gras" })).toBeFocused();
-  for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowLeft");
+  for (let i = 0; i < 4; i++) await page.keyboard.press("ArrowLeft");
   await expect(bar.getByRole("button", { name: "Rechercher" })).toBeFocused();
   // The outline leads to its article.
   await page.locator("#outline button", { hasText: "Tarifs" }).click();
@@ -598,4 +600,136 @@ test("a document has pages, a header and page numbers, and becomes a PDF", async
   await page.locator("#asPages").click();
   await expect(leaves.first()).toContainText("Boats leave");
   await expect(leaves.first()).not.toContainText("Ferry rules");
+});
+
+test("a contract has clauses, contents, spacing, fonts and joined cells, also in Word", async ({
+  page,
+}, info) => {
+  const lines = [
+    "Supply contract",
+    "Purpose",
+    "The seller supplies boats.",
+    "It includes:",
+    "the hull;",
+    "the sails.",
+    "Payment",
+    "Within 30 days.",
+    "Last words",
+  ];
+  await create(page, lines.join("\n"));
+  const kinds = {
+    0: "heading1",
+    1: "article",
+    2: "clause",
+    3: "clause",
+    4: "letter",
+    5: "letter",
+    6: "article",
+    7: "clause",
+  };
+  for (const [i, name] of Object.entries(kinds)) {
+    await select(page, Number(i), 0);
+    await style(page, name);
+  }
+  for (const i of [4, 5]) {
+    await select(page, i, 0);
+    await page.keyboard.press("Tab");
+  }
+  const labels = () =>
+    blocks(page).evaluateAll((all) =>
+      all.map((node) => node.dataset.n).filter(Boolean),
+    );
+  const wanted = ["Article 1", "1.1", "1.2", "a)", "b)", "Article 2", "2.1"];
+  expect(await labels()).toEqual(wanted);
+
+  // The contents follow the headings, and lead to them.
+  await select(page, 0, 0);
+  await page.locator("#insertTools").click();
+  await page.locator("#contents").click();
+  const contents = surface(page).locator("nav.contents a");
+  await expect(contents).toHaveText([
+    "Supply contract",
+    /Article 1.*Purpose/,
+    /Article 2.*Payment/,
+  ]);
+
+  // Space, indentation and fonts of a paragraph.
+  await select(page, 9, 0, 9, 4);
+  await page.locator("#font").selectOption("Arial");
+  await page.locator("#layoutTools").click();
+  await page.locator("#indent").click();
+  await page.locator("#layoutTools").click();
+  await page.getByLabel("Line spacing").selectOption("480");
+  await page.getByLabel("Space below").selectOption("240");
+  const last = blocks(page).nth(9);
+  await expect(last).toHaveCSS("padding-left", /[1-9]/);
+  await expect(last.locator("[data-font]")).toHaveText("Last");
+  const { lineHeight, fontSize } = await last.evaluate((node) => {
+    const { lineHeight, fontSize } = getComputedStyle(node);
+    return {
+      lineHeight: parseFloat(lineHeight),
+      fontSize: parseFloat(fontSize),
+    };
+  });
+  expect(lineHeight / fontSize).toBeCloseTo(2.4, 1);
+  await page.keyboard.press("Escape");
+
+  // A signature block, and a table with joined cells.
+  await page.locator("#insertTools").click();
+  await page.locator("#signatures").click();
+  await expect(surface(page).locator("table[data-bare] td")).toHaveCount(8);
+  await select(page, 0, 0);
+  await page.locator("#tableTools").click();
+  await page.locator("#newTable").click();
+  const table = surface(page).locator("table").first();
+  await expect(table.locator("th")).toHaveCount(2);
+  for (const [i, words] of ["Lot", "Price"].entries()) {
+    await table.locator("th").nth(i).click();
+    await page.keyboard.type(words);
+  }
+  await table.locator("th").first().click();
+  await page.keyboard.down("Shift");
+  await table.locator("th").last().click();
+  await page.keyboard.up("Shift");
+  await page.locator("#tableTools").click();
+  await page.locator("#join").click();
+  await expect(table.locator("th")).toHaveCount(1);
+  await expect(table.locator("th")).toHaveAttribute("colspan", "2");
+  await expect(table.locator("th")).toHaveText("LotPrice");
+  await saved(page);
+  await page.reload();
+  await page.locator("#projectList button").click();
+  await expect(table.locator("th")).toHaveAttribute("colspan", "2");
+  expect((await labels()).slice(-7)).toEqual(wanted);
+
+  // The core counts as the page does.
+  await page.locator("#asPages").click();
+  const leaf = page.locator("#pages .leaf").first();
+  await expect(leaf).toContainText("1.2");
+  const texts = await leaf.locator("text").allTextContents();
+  for (const label of ["1.1", "1.2", "a)", "b)", "2.1"])
+    expect(texts).toContain(label);
+  await page.locator("#asText").click();
+
+  // To Word and back, nothing is lost and nothing is reported.
+  await commit(page, "Contract");
+  await page.locator("#more").click();
+  await page.locator("#exportWord").click();
+  const [file] = await Promise.all([
+    page.waitForEvent("download"),
+    page.locator("#askOk").click(),
+  ]);
+  const copy = info.outputPath("contract.docx");
+  await file.saveAs(copy);
+  const before = await surface(page).innerHTML();
+  await page.goto("/");
+  await choose(page, page.locator("#startDocument"), copy);
+  await expect(page.locator("#ask")).toBeVisible();
+  await expect(page.locator("#ask")).not.toContainText("numbered lists");
+  await page.getByLabel("Your name").fill("Chair");
+  await page.locator("#askOk").click();
+  await expect(page.locator("#ask")).toBeHidden();
+  const plain = (html) =>
+    html.replace(/ (data-id|data-to|class|aria-label)="[^"]*"/g, "");
+  expect(plain(await surface(page).innerHTML())).toBe(plain(before));
 });

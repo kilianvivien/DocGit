@@ -274,7 +274,8 @@ pub fn write(blocks: &[Block]) -> Result<Vec<u8>, Error> {
                     }
                 }
             }
-            Style::Cell { .. } | Style::Note => return Err(Error::Unreadable),
+            // A table of contents follows the headings, and Markdown has none.
+            Style::Cell { .. } | Style::Note | Style::Contents => return Err(Error::Unreadable),
         }
         if out.len() > 2 << 20 {
             return Err(Error::TooLarge);
@@ -350,6 +351,8 @@ fn inline(block: &Block, new_line: &str) -> String {
         Mark::Strike => "~~",
         // Not in Markdown. The check after writing refuses the text.
         Mark::Underline
+        | Mark::Code
+        | Mark::Font(_)
         | Mark::Super
         | Mark::Sub
         | Mark::Highlight(_)

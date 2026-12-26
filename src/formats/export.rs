@@ -3,7 +3,9 @@
 use super::{Error, docx};
 use crate::{
     compare,
-    document::{Align, BREAK, Block, Mark, NOTE, Page, Style, leaves},
+    document::{Align, BREAK, Block, Document, Form, Join, Mark, NOTE, Page, Style, leaves},
+    numbers::{Number, Numbers},
+    pages,
 };
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -22,27 +24,85 @@ fn escape(s: &str) -> String {
         .replace('"', "&quot;")
 }
 
-fn numbering() -> String {
-    let mut xml = format!(r#"<w:numbering xmlns:w="{W}">"#);
-    let mut instances = String::new();
-    for (id, kind) in [(1, "bullet"), (2, "decimal"), (3, "decimal")] {
-        xml += &format!(r#"<w:abstractNum w:abstractNumId="{id}">"#);
-        for i in 0..4 {
-            let label = match id {
-                1 => "•".to_string(),
-                2 => format!("%{}.", i + 1),
-                _ => "Article %1".into(),
+/// A list of the copy. DocGit gives each block its number, and the list has to count up to it.
+#[derive(Default)]
+struct Counter {
+    /// The numbers under the headings: `1.2`. Whether the first one is that of an article.
+    legal: Option<bool>,
+    forms: [Option<Form>; 9],
+    starts: [usize; 9],
+    counts: [usize; 9],
+}
+
+impl Counter {
+    /// Count to this number, if this list can.
+    fn reach(&mut self, number: &Number, at: usize) -> bool {
+        let mut counts = self.counts;
+        for (count, start) in counts.iter_mut().zip(self.starts).take(at) {
+            *count = (*count).max(start);
+        }
+        counts[at] = if counts[at] == 0 {
+            self.starts[at]
+        } else {
+            counts[at] + 1
+        };
+        counts[at + 1..].fill(0);
+        let fits = match number.form {
+            None => counts[..=at] == number.parts[..],
+            Some(form) => {
+                counts[at] == number.parts[0] && self.forms[at].is_none_or(|own| own == form)
+            }
+        };
+        if fits {
+            self.counts = counts;
+            self.forms[at] = number.form;
+        }
+        fits
+    }
+
+    fn xml(&self, id: usize) -> String {
+        let mut xml = format!(
+            r#"<w:abstractNum w:abstractNumId="{id}"><w:multiLevelType w:val="multilevel"/>"#
+        );
+        for i in 0..9 {
+            let all: Vec<_> = (1..=i + 1).map(|n| format!("%{n}")).collect();
+            let (kind, words) = match (self.legal, self.forms[i]) {
+                (Some(true), _) if i == 0 => ("decimal", "Article %1".to_owned()),
+                (Some(_), _) => ("decimal", all.join(".")),
+                (None, Some(Form::Letter)) => ("lowerLetter", format!("%{})", i + 1)),
+                (None, Some(Form::Roman)) => ("lowerRoman", format!("%{})", i + 1)),
+                _ => ("decimal", format!("%{}.", i + 1)),
             };
-            // The number of an article is a part of its line.
-            let (left, hanging, after) = match id {
-                3 => (0, 0, r#"<w:suff w:val="space"/>"#),
-                _ => (400 * (i + 1), 360, ""),
+            // The number of a heading is a part of its line.
+            let (after, left, hanging) = match self.legal {
+                Some(_) if i == 0 => (r#"<w:suff w:val="space"/>"#, 0, 0),
+                Some(_) => ("", 0, 0),
+                None => ("", 400 * (i + 1), 360),
             };
+            let start = self.starts[i];
             xml += &format!(
-                r#"<w:lvl w:ilvl="{i}"><w:start w:val="1"/><w:numFmt w:val="{kind}"/>{after}<w:lvlText w:val="{label}"/><w:pPr><w:ind w:left="{left}" w:hanging="{hanging}"/></w:pPr></w:lvl>"#
+                r#"<w:lvl w:ilvl="{i}"><w:start w:val="{start}"/><w:numFmt w:val="{kind}"/>{after}<w:lvlText w:val="{words}"/><w:pPr><w:ind w:left="{left}" w:hanging="{hanging}"/></w:pPr></w:lvl>"#
             );
         }
-        xml += "</w:abstractNum>";
+        xml + "</w:abstractNum>"
+    }
+}
+
+fn numbering(lists: &[Counter]) -> String {
+    let mut xml = format!(r#"<w:numbering xmlns:w="{W}"><w:abstractNum w:abstractNumId="1">"#);
+    for i in 0..4 {
+        let left = 400 * (i + 1);
+        let sign = if i % 2 == 0 { "•" } else { "◦" };
+        xml += &format!(
+            r#"<w:lvl w:ilvl="{i}"><w:start w:val="1"/><w:numFmt w:val="bullet"/><w:lvlText w:val="{sign}"/><w:pPr><w:ind w:left="{left}" w:hanging="360"/></w:pPr></w:lvl>"#
+        );
+    }
+    xml += "</w:abstractNum>";
+    let mut instances = String::new();
+    for id in 1..lists.len() + 2 {
+        if id > 1 {
+            xml += &lists[id - 2].xml(id);
+        }
         instances += &format!(r#"<w:num w:numId="{id}"><w:abstractNumId w:val="{id}"/></w:num>"#);
     }
     xml + &instances + "</w:numbering>"
@@ -117,6 +177,10 @@ struct Parts {
     count: usize,
     stamp: Option<Stamp>,
     changes: usize,
+    numbers: Numbers,
+    lists: Vec<Counter>,
+    /// The headings by ID: their level, name and page. Only for a table of contents.
+    headings: Vec<(String, u8, String, usize)>,
 }
 
 impl Parts {
@@ -135,6 +199,89 @@ impl Parts {
         )
     }
 
+    /// Read the headings when a table of contents needs them.
+    fn index(&mut self, blocks: &[Block], page: &Page) {
+        if blocks.iter().any(|b| b.style == Style::Contents) {
+            let doc = Document::draft(blocks.to_vec(), page.clone());
+            let outline = pages::layout(&doc).outline.into_iter();
+            self.headings = outline
+                .map(|e| (e.id, e.level, e.text, e.page + 1))
+                .collect();
+        }
+    }
+
+    /// The table of contents as Word makes it, so that Word can bring it up to date.
+    fn contents(&mut self, page: &Page, turn: bool, kind: Kind) -> String {
+        let field = |kind: &str| format!(r#"<w:r><w:fldChar w:fldCharType="{kind}"/></w:r>"#);
+        let start = field("begin")
+            + r#"<w:r><w:instrText xml:space="preserve"> TOC \o "1-3" \h </w:instrText></w:r>"#
+            + &field("separate");
+        let [_, right, _, left] = page.margins;
+        let width = page.size().0 - left - right;
+        let mut out = String::new();
+        let headings = std::mem::take(&mut self.headings);
+        let count = headings.len().max(1);
+        for i in 0..count {
+            let entry = headings.get(i);
+            let level = entry.map_or(1, |e| e.1);
+            out += &format!(r#"<w:p><w:pPr><w:pStyle w:val="TOC{level}"/>"#);
+            if turn && i == 0 {
+                out += "<w:pageBreakBefore/>";
+            }
+            out += &format!(
+                r#"<w:tabs><w:tab w:val="right" w:leader="dot" w:pos="{width}"/></w:tabs>"#
+            );
+            if kind != Kind::Same {
+                out += &format!("<w:rPr>{}/></w:rPr>", self.change(kind));
+            }
+            out += "</w:pPr>";
+            if i == 0 {
+                out += &start;
+            }
+            if let Some((_, _, text, page)) = entry {
+                out += &format!(
+                    r#"<w:hyperlink w:anchor="_Toc{i}"><w:r><w:t xml:space="preserve">{}</w:t></w:r><w:r><w:tab/></w:r><w:r><w:t>{page}</w:t></w:r></w:hyperlink>"#,
+                    escape(text)
+                );
+            }
+            if i + 1 == count {
+                out += &field("end");
+            }
+            out += "</w:p>";
+        }
+        self.headings = headings;
+        out
+    }
+
+    /// The list and the level in it that give a block its number.
+    fn place(&mut self, number: &Number, level: u64) -> (usize, usize) {
+        let legal = number.form.is_none().then_some(number.article);
+        let at = match legal {
+            Some(_) => number.parts.len() - 1,
+            None => level as usize - 1,
+        };
+        let same = |list: &Counter| list.legal.is_some() == legal.is_some();
+        let last = self.lists.iter().rposition(same);
+        if let Some(last) = last
+            && self.lists[last].legal == legal
+            && self.lists[last].reach(number, at)
+        {
+            return (last + 2, at);
+        }
+        let mut list = Counter {
+            legal,
+            starts: [1; 9],
+            ..Counter::default()
+        };
+        match legal {
+            Some(_) => list.starts[..=at].copy_from_slice(&number.parts),
+            None => list.starts[at] = number.parts[0],
+        }
+        list.reach(number, at);
+        self.lists.push(list);
+        (self.lists.len() + 1, at)
+    }
+
     fn paragraph(&mut self, block: &Block) -> Result<String, Error> {
         self.written(block, whole(block, Kind::Same), Kind::Same)
     }
@@ -147,23 +294,57 @@ impl Parts {
         } else {
             ""
         };
-        let list = |id, level| {
+        let layout = block.layout;
+        let mut space = String::new();
+        for (key, value) in [
+            ("before", layout.before),
+            ("after", layout.after),
+            ("line", layout.line),
+        ] {
+            space += &value.map_or(String::new(), |n| format!(r#" w:{key}="{n}""#));
+        }
+        if !space.is_empty() {
+            space = format!("<w:spacing{space}/>");
+        }
+        let mut tail = space.clone();
+        if layout.indent > 0 || layout.first != 0 {
+            let first = match layout.first {
+                n if n < 0 => format!(r#" w:hanging="{}""#, -n),
+                n => format!(r#" w:firstLine="{n}""#),
+            };
+            tail += &format!(r#"<w:ind w:left="{}"{first}/>"#, layout.indent);
+        }
+        let number = self.numbers.next(block);
+        let list = |id: usize, level: usize| {
             format!(r#"<w:numPr><w:ilvl w:val="{level}"/><w:numId w:val="{id}"/></w:numPr>"#)
         };
         match block.style {
             Style::Heading { level, numbered } => {
                 xml += &format!(r#"<w:pStyle w:val="Heading{level}"/>{page}"#);
-                if numbered {
-                    xml += &list(3, 0);
+                if let (true, Some(number)) = (numbered, number) {
+                    let (id, at) = self.place(&number, level);
+                    xml += &list(id, at);
                 }
             }
-            Style::Item { level, ordered } => {
-                xml += page;
-                xml += &list(if ordered { 2 } else { 1 }, level - 1);
+            Style::Item { level, .. } => {
+                xml += &format!(r#"<w:pStyle w:val="Item"/>{page}"#);
+                let clause = number.as_ref().is_some_and(|n| n.form.is_none());
+                let (id, at) = match number {
+                    Some(number) => self.place(&number, level),
+                    None => (1, level as usize - 1),
+                };
+                xml += &list(id, at);
+                if clause {
+                    let left = 720 * level;
+                    tail = format!(
+                        r#"<w:tabs><w:tab w:val="left" w:pos="{left}"/></w:tabs>{space}<w:ind w:left="{left}" w:hanging="720"/>"#
+                    );
+                }
             }
             Style::Quote => xml += &format!(r#"<w:pStyle w:val="Quote"/>{page}"#),
             _ => xml += page,
         }
+        xml += &tail;
         xml += match block.layout.align {
             Align::Start => "",
             Align::Center => r#"<w:jc w:val="center"/>"#,
@@ -174,6 +355,11 @@ impl Parts {
             xml += &format!("<w:rPr>{}/></w:rPr>", self.change(end));
         }
         xml += "</w:pPr>";
+        if let Some(i) = self.headings.iter().position(|h| h.0 == block.id) {
+            xml += &format!(
+                r#"<w:bookmarkStart w:id="{i}" w:name="_Toc{i}"/><w:bookmarkEnd w:id="{i}"/>"#
+            );
+        }
         if block.style == Style::Note {
             xml += "<w:r><w:footnoteRef/><w:tab/></w:r>";
         }
@@ -199,22 +385,32 @@ impl Parts {
                 xml += &format!(r#"{open}<w:r><w:footnoteReference w:id="{id}"/></w:r>{close}"#);
                 continue;
             }
-            let mut props = String::new();
+            // Word wants them in this order.
+            let mut props: Vec<(u8, String)> = Vec::new();
             let mut link = false;
             let colored = piece.marks.iter().any(|m| matches!(m, Mark::Color(_)));
             for mark in &piece.marks {
-                props += &match mark {
-                    Mark::Strong => "<w:b/>".to_owned(),
-                    Mark::Em => "<w:i/>".into(),
-                    Mark::Strike => "<w:strike/>".into(),
-                    Mark::Underline => r#"<w:u w:val="single"/>"#.into(),
-                    Mark::Super => r#"<w:vertAlign w:val="superscript"/>"#.into(),
-                    Mark::Sub => r#"<w:vertAlign w:val="subscript"/>"#.into(),
-                    Mark::Highlight(name) => format!(r#"<w:highlight w:val="{name}"/>"#),
-                    Mark::Color(color) => format!(r#"<w:color w:val="{}"/>"#, &color[1..]),
-                    Mark::Size(size) => {
-                        format!(r#"<w:sz w:val="{size}"/><w:szCs w:val="{size}"/>"#)
-                    }
+                let prop = match mark {
+                    Mark::Code => (0, r#"<w:rStyle w:val="Code"/>"#.to_owned()),
+                    Mark::Font(name) => (
+                        1,
+                        format!(
+                            r#"<w:rFonts w:ascii="{0}" w:hAnsi="{0}" w:cs="{0}"/>"#,
+                            escape(name)
+                        ),
+                    ),
+                    Mark::Strong => (2, "<w:b/>".into()),
+                    Mark::Em => (3, "<w:i/>".into()),
+                    Mark::Strike => (4, "<w:strike/>".into()),
+                    Mark::Color(color) => (5, format!(r#"<w:color w:val="{}"/>"#, &color[1..])),
+                    Mark::Size(size) => (
+                        6,
+                        format!(r#"<w:sz w:val="{size}"/><w:szCs w:val="{size}"/>"#),
+                    ),
+                    Mark::Highlight(name) => (7, format!(r#"<w:highlight w:val="{name}"/>"#)),
+                    Mark::Underline => (8, r#"<w:u w:val="single"/>"#.into()),
+                    Mark::Super => (9, r#"<w:vertAlign w:val="superscript"/>"#.into()),
+                    Mark::Sub => (9, r#"<w:vertAlign w:val="subscript"/>"#.into()),
                     Mark::Link(url) => {
                         if Mark::parse(&mark.name()).is_none() || block.style == Style::Note {
                             return Err(Error::Unreadable);
@@ -226,15 +422,20 @@ impl Parts {
                         );
                         xml += &format!(r#"<w:hyperlink r:id="link{id}">"#);
                         link = true;
-                        let color = if colored {
-                            ""
-                        } else {
-                            r#"<w:color w:val="255DA0"/>"#
-                        };
-                        format!(r#"{color}<w:u w:val="single"/>"#)
+                        if !colored {
+                            props.push((5, r#"<w:color w:val="255DA0"/>"#.into()));
+                        }
+                        // Underlined words need no second line.
+                        match piece.marks.contains(&Mark::Underline) {
+                            true => continue,
+                            false => (8, r#"<w:u w:val="single"/>"#.into()),
+                        }
                     }
-                }
+                };
+                props.push(prop);
             }
+            props.sort();
+            let props: String = props.into_iter().map(|p| p.1).collect();
             let mut run = piece.char.to_string();
             while let Some(next) = pieces.next_if(|next| {
                 next.char != NOTE && next.marks == piece.marks && next.kind == piece.kind
@@ -261,7 +462,14 @@ impl Parts {
         Ok(xml + "</w:p>")
     }
 
-    fn row(&mut self, old: Option<&[Block]>, new: &[Block], kind: Kind) -> Result<String, Error> {
+    /// `places` says which cells of the row are there, and `ups` which ones go on from above.
+    fn row(
+        &mut self,
+        old: Option<&[Block]>,
+        new: &[Block],
+        kind: Kind,
+        places: &[Option<(usize, usize)>],
+    ) -> Result<String, Error> {
         let mut xml = String::from("<w:tr>");
         let header = (new.iter()).all(|cell| cell.style == Style::Cell { header: true });
         if header || kind != Kind::Same {
@@ -275,11 +483,26 @@ impl Parts {
             xml += "</w:trPr>";
         }
         for (i, cell) in new.iter().enumerate() {
+            if cell.layout.join == Join::Left {
+                continue;
+            }
+            let left = |c: &&Block| c.layout.join == Join::Left;
+            let wide = 1 + new[i + 1..].iter().take_while(left).count();
+            let high = places[i].map_or(1, |(_, h)| h);
             let pieces = match old.and_then(|row| row.get(i)) {
                 Some(before) => both(before, cell),
                 None => whole(cell, kind),
             };
-            xml += "<w:tc>";
+            xml += "<w:tc><w:tcPr>";
+            if wide > 1 {
+                xml += &format!(r#"<w:gridSpan w:val="{wide}"/>"#);
+            }
+            xml += match (cell.layout.join, high) {
+                (Join::Up, _) => "<w:vMerge/>",
+                (_, 2..) => r#"<w:vMerge w:val="restart"/>"#,
+                _ => "",
+            };
+            xml += "</w:tcPr>";
             xml += &self.written(cell, pieces, Kind::Same)?;
             xml += "</w:tc>";
         }
@@ -298,6 +521,8 @@ impl Parts {
     ) -> Result<String, Error> {
         let mut xml = String::from(if landscape {
             r#"<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/><w:tblBorders><w:bottom w:val="single"/><w:insideH w:val="single"/><w:insideV w:val="single"/></w:tblBorders></w:tblPr><w:tblGrid>"#
+        } else if new.layout.bare {
+            r#"<w:tbl><w:tblPr><w:tblStyle w:val="Plain"/><w:tblW w:w="5000" w:type="pct"/><w:tblLook w:val="0000" w:firstRow="0"/></w:tblPr><w:tblGrid>"#
         } else {
             r#"<w:tbl><w:tblPr><w:tblStyle w:val="Grid"/><w:tblW w:w="5000" w:type="pct"/><w:tblLook w:val="0000" w:firstRow="0"/></w:tblPr><w:tblGrid>"#
         });
@@ -316,13 +541,22 @@ impl Parts {
         let was = old.map_or(&none, |b| &b.rows);
         // A row stays when it has the same cells. A column that comes or goes replaces every row.
         let names = |row: &Vec<Block>| row.iter().map(|c| c.id.clone()).collect::<Vec<_>>();
+        let (gone, here) = (old.map_or_else(Vec::new, Block::grid), new.grid());
+        let (mut i, mut j) = (0, 0);
         for step in steps(was, &new.rows, names, |_, _| true) {
             xml += &match step {
-                Step::Keep(old, new) => self.row(Some(old), new, Kind::Same)?,
-                Step::Del(old) => self.row(None, old, Kind::Del)?,
+                Step::Keep(old, new) => {
+                    (i, j) = (i + 1, j + 1);
+                    self.row(Some(old), new, Kind::Same, &here[j - 1])?
+                }
+                Step::Del(old) => {
+                    i += 1;
+                    self.row(None, old, Kind::Del, &gone[i - 1])?
+                }
                 Step::Ins(new) => {
+                    j += 1;
                     let kind = if old.is_some() { Kind::Ins } else { kind };
-                    self.row(None, new, kind)?
+                    self.row(None, new, kind, &here[j - 1])?
                 }
             };
             if xml.len() > docx::LIMIT {
@@ -380,12 +614,25 @@ pub fn tracked(
         stamp: Some(stamp),
         ..Parts::default()
     };
-    let is_table = |b: &Block| b.style == Style::Table;
+    let (old, new): (&Vec<_>, &Vec<_>) = (
+        &old.iter().map(Block::tidy).collect(),
+        &new.iter().map(Block::tidy).collect(),
+    );
+    parts.index(new, page);
+    // Neither has a paragraph of its own to change.
+    let is_table = |b: &Block| matches!(b.style, Style::Table | Style::Contents);
+    // Cells that are joined another way cannot be shown as a change of their text.
+    let joins = |b: &Block| -> Vec<Vec<Join>> {
+        let row = |row: &Vec<Block>| row.iter().map(|c| c.layout.join).collect();
+        b.rows.iter().map(row).collect()
+    };
+    let merged = |b: &Block| joins(b).iter().flatten().any(|j| *j != Join::Alone);
+    let alike = |a: &Block, b: &Block| a.style == b.style || (!is_table(a) && !is_table(b));
     let mut steps = steps(
         old,
         new,
         |b| b.id.clone(),
-        |a, b| is_table(a) == is_table(b),
+        |a, b| alike(a, b) && (!(merged(a) || merged(b)) || joins(a) == joins(b)),
     );
     // Without a paragraph that stays before them, the last ones of both texts share one end.
     let tail = (steps.iter())
@@ -433,6 +680,15 @@ pub fn tracked(
     let count = steps.len();
     for (i, (step, end)) in steps.iter().zip(ends).enumerate() {
         body += &match step {
+            Step::Keep(_, b) if b.style == Style::Contents => {
+                parts.contents(page, b.layout.page, Kind::Same)
+            }
+            Step::Del(b) if b.style == Style::Contents => {
+                parts.contents(page, b.layout.page, Kind::Del)
+            }
+            Step::Ins(b) if b.style == Style::Contents => {
+                parts.contents(page, b.layout.page, Kind::Ins)
+            }
             Step::Keep(old, new) if is_table(new) => {
                 parts.table(Some(old), new, Kind::Same, false)?
             }
@@ -473,9 +729,14 @@ pub fn table(blocks: &[Block], page: &Page) -> Result<Vec<u8>, Error> {
 }
 fn write_copy(blocks: &[Block], page: &Page, wide: bool) -> Result<Vec<u8>, Error> {
     let mut parts = Parts::default();
+    let blocks = &blocks.iter().map(Block::tidy).collect::<Vec<_>>();
+    if !wide {
+        parts.index(blocks, page);
+    }
     let mut body = String::new();
     for block in blocks {
         body += &match block.style {
+            Style::Contents => parts.contents(page, block.layout.page, Kind::Same),
             Style::Table => parts.table(None, block, Kind::Same, wide)?,
             _ => parts.paragraph(block)?,
         };
@@ -571,15 +832,26 @@ fn package(content: &str, parts: Parts, page: &Page) -> Result<Vec<u8>, Error> {
     body += &setup;
     body += "</w:body></w:document>";
     // The same measures as in `pages.rs`, so that both cut the text at about the same places.
+    let font = match page.font.as_str() {
+        "" => "Times New Roman".to_owned(),
+        name => escape(name),
+    };
+    let size = page.text;
     let mut styles = format!(
-        r#"<w:styles xmlns:w="{W}"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/><w:sz w:val="22"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:before="120" w:after="0" w:line="276" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="table" w:styleId="Grid"><w:name w:val="Table Grid"/><w:pPr><w:spacing w:before="0"/></w:pPr><w:tblPr><w:tblBorders><w:top w:val="single" w:sz="4" w:color="9A9A9F"/><w:left w:val="single" w:sz="4" w:color="9A9A9F"/><w:bottom w:val="single" w:sz="4" w:color="9A9A9F"/><w:right w:val="single" w:sz="4" w:color="9A9A9F"/><w:insideH w:val="single" w:sz="4" w:color="9A9A9F"/><w:insideV w:val="single" w:sz="4" w:color="9A9A9F"/></w:tblBorders><w:tblCellMar><w:top w:w="60" w:type="dxa"/><w:left w:w="100" w:type="dxa"/><w:bottom w:w="60" w:type="dxa"/><w:right w:w="100" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblStylePr w:type="firstRow"><w:rPr><w:b/></w:rPr><w:tcPr><w:shd w:val="clear" w:fill="F0F0F2"/></w:tcPr></w:tblStylePr></w:style><w:style w:type="paragraph" w:styleId="Quote"><w:name w:val="Quote"/><w:pPr><w:ind w:left="560" w:right="560"/></w:pPr></w:style>"#
+        r#"<w:styles xmlns:w="{W}"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="{font}" w:hAnsi="{font}" w:cs="{font}"/><w:sz w:val="{size}"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:before="120" w:after="0" w:line="276" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="table" w:styleId="Grid"><w:name w:val="Table Grid"/><w:pPr><w:spacing w:before="0"/></w:pPr><w:tblPr><w:tblBorders><w:top w:val="single" w:sz="4" w:color="9A9A9F"/><w:left w:val="single" w:sz="4" w:color="9A9A9F"/><w:bottom w:val="single" w:sz="4" w:color="9A9A9F"/><w:right w:val="single" w:sz="4" w:color="9A9A9F"/><w:insideH w:val="single" w:sz="4" w:color="9A9A9F"/><w:insideV w:val="single" w:sz="4" w:color="9A9A9F"/></w:tblBorders><w:tblCellMar><w:top w:w="60" w:type="dxa"/><w:left w:w="100" w:type="dxa"/><w:bottom w:w="60" w:type="dxa"/><w:right w:w="100" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblStylePr w:type="firstRow"><w:rPr><w:b/></w:rPr><w:tcPr><w:shd w:val="clear" w:fill="F0F0F2"/></w:tcPr></w:tblStylePr></w:style><w:style w:type="table" w:styleId="Plain"><w:name w:val="Plain"/><w:pPr><w:spacing w:before="0"/></w:pPr><w:tblPr><w:tblCellMar><w:top w:w="60" w:type="dxa"/><w:left w:w="100" w:type="dxa"/><w:bottom w:w="60" w:type="dxa"/><w:right w:w="100" w:type="dxa"/></w:tblCellMar></w:tblPr></w:style><w:style w:type="character" w:styleId="Code"><w:name w:val="Code"/><w:rPr><w:rFonts w:ascii="Courier New" w:hAnsi="Courier New" w:cs="Courier New"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Item"><w:name w:val="List Paragraph"/><w:pPr><w:spacing w:before="60"/></w:pPr></w:style><w:style w:type="paragraph" w:styleId="Quote"><w:name w:val="Quote"/><w:pPr><w:ind w:left="560" w:right="560"/></w:pPr></w:style>"#
     );
     for level in 1..=3 {
         styles += &format!(
             r#"<w:style w:type="paragraph" w:styleId="Heading{level}"><w:name w:val="heading {level}"/><w:pPr><w:keepNext/><w:spacing w:before="{}"/><w:outlineLvl w:val="{}"/></w:pPr><w:rPr><w:b/><w:sz w:val="{}"/></w:rPr></w:style>"#,
             360 - level * 40,
             level - 1,
-            40 - level * 4
+            size + 18 - level * 4
+        );
+    }
+    for level in 1..=3 {
+        styles += &format!(
+            r#"<w:style w:type="paragraph" w:styleId="TOC{level}"><w:name w:val="toc {level}"/><w:pPr><w:spacing w:before="60"/><w:ind w:left="{}"/></w:pPr></w:style>"#,
+            280 * (level - 1)
         );
     }
     styles += r#"<w:style w:type="paragraph" w:styleId="PageText"><w:name w:val="Page text"/><w:rPr><w:color w:val="55555A"/><w:sz w:val="18"/></w:rPr></w:style></w:styles>"#;
@@ -610,7 +882,7 @@ fn package(content: &str, parts: Parts, page: &Page) -> Result<Vec<u8>, Error> {
     );
     for (kind, data) in [
         ("styles", styles),
-        ("numbering", numbering()),
+        ("numbering", numbering(&parts.lists)),
         ("footnotes", notes),
     ] {
         if kind == "footnotes" && parts.count == 0 {

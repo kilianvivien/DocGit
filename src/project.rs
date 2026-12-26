@@ -3,7 +3,7 @@ use crate::{
     document::{Block, Document, Ids, Page, changes, differences, leaves},
     formats::{self, docx, docx::Word, export::Stamp},
     map,
-    pages::{FONTS, layout},
+    pages::layout,
     received::{self, Answers, Share},
     store::{Backend, Candidate, Commit, Error, Files, Folders, Id, ONCE, Operation, Result},
     store::{Signature, Store},
@@ -228,8 +228,8 @@ impl<B: Backend> Project<B> {
     /// which the screen draws with.
     pub fn original(&self, request: &Value) -> Result<Vec<u8>> {
         if let Some(font) = request["font"].as_u64() {
-            let font = FONTS.get(font as usize);
-            return font.map_or_else(|| Err(Error::Unknown("font".into())), |f| Ok(f.to_vec()));
+            let font = crate::fonts::file(font as usize);
+            return font.ok_or_else(|| Error::Unknown("font".into()));
         }
         let id = commit(&request["commit"])?;
         for ext in ["docx", "md"] {
@@ -245,7 +245,8 @@ impl<B: Backend> Project<B> {
         if request["draft"] == true && request["format"] == "pdf" {
             // An ordinary file has no commits.
             let doc = Document::read(&self.store.current(text(request, "branch")?)?)?;
-            return Ok(formats::pdf::write(&mut layout(&doc), &doc.title));
+            return formats::pdf::write(&mut layout(&doc), &doc.title)
+                .ok_or(Error::Document(formats::Error::Unreadable));
         }
         let id = if request["commit"].is_string() {
             commit(&request["commit"])?
@@ -278,14 +279,16 @@ impl<B: Backend> Project<B> {
                 ..Page::default()
             };
             let copy = match pdf {
-                true => Ok(formats::pdf::write(&mut layout(&doc), &doc.title)),
+                true => formats::pdf::write(&mut layout(&doc), &doc.title)
+                    .ok_or(formats::Error::Unreadable),
                 false => formats::export::table(&doc.blocks, &doc.page),
             };
             (copy, true)
         } else {
             let marked = crate::points::export(&files, &mut doc, request["bracketed"] == true)?;
             let copy = match pdf {
-                true => Ok(formats::pdf::write(&mut layout(&doc), &doc.title)),
+                true => formats::pdf::write(&mut layout(&doc), &doc.title)
+                    .ok_or(formats::Error::Unreadable),
                 false => formats::export::clean(&doc.blocks, &doc.page),
             };
             (copy, marked)
@@ -467,6 +470,7 @@ impl<B: Backend> Project<B> {
                 next.page = Page::parse(&request["page"]).ok_or(Error::Unsupported)?;
                 self.store.save(&branch, &next.edits(&before))?;
             }
+            "fonts" => return Ok(json!({"fonts": crate::fonts::names()})),
             "pages" => {
                 let mut doc = match request["commit"].is_string() {
                     true => Document::read(&self.store.files(commit(&request["commit"])?)?)?,

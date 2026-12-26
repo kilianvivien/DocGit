@@ -19,10 +19,10 @@
       "The bar is closed.", "First line\u2028second line", "Pier\tNorth",
       "Adult", "12", "See the note", "Numbered", "Not on the page", "1 May", "", ""
     ],
-    "found": ["fields", "hidden", "images", "notes", "numbering"]
+    "found": ["fields", "hidden", "images", "notes"]
   },
   "styled": {
-    "found": ["merged", "notes", "numbering"],
+    "found": ["notes"],
     "doc": [
       {"kind": "heading", "level": 1, "runs": [["Convention des îles"]]},
       {"kind": "heading", "level": 1, "runs": [["Dispositions"]]},
@@ -37,10 +37,10 @@
       ]},
       {"kind": "item", "level": 1, "runs": [["Vélos"]]},
       {"kind": "item", "level": 2, "runs": [["pliants"]]},
-      {"kind": "item", "level": 1, "ordered": true, "runs": [["Chiens"]]},
+      {"kind": "item", "level": 1, "ordered": true, "form": "letter", "runs": [["Chiens"]]},
       {"kind": "quote", "runs": [["La mer est à tous.", "em"]]},
       {"kind": "quote", "runs": [["Droit", "em"], [" et souligné", "em", "underline"]]},
-      {"kind": "table", "rows": [
+      {"kind": "table", "bare": true, "rows": [
         [
           {"kind": "cell", "header": true, "runs": [["Passager"]]},
           {"kind": "cell", "header": true, "runs": [["Prix"]]}
@@ -51,7 +51,7 @@
         ],
         [
           {"kind": "cell", "runs": [["Gratuit le dimanche"]]},
-          {"kind": "cell", "runs": []}
+          {"kind": "cell", "join": "left", "runs": []}
         ]
       ]},
       {"kind": "paragraph", "runs": []}

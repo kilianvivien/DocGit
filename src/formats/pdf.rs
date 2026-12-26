@@ -1,10 +1,10 @@
 //! A PDF drawn from the same pages as the screen. Its fonts are inside, and its text can be
 //! searched and copied. The same document always gives the same file.
-use crate::pages::{FONTS, Item, Pages};
+use crate::pages::{Item, Pages};
 use miniz_oxide::deflate::compress_to_vec_zlib;
 use std::collections::BTreeMap;
-
-const NAMES: [&str; 4] = ["Regular", "Bold", "Italic", "BoldItalic"];
+use subsetter::GlyphRemapper;
+use ttf_parser::{Tag, name_id};
 
 #[derive(Default)]
 struct File {
@@ -56,18 +56,24 @@ fn paint(color: u32) -> String {
     format!("{:.3} {:.3} {:.3} rg", part(16), part(8), part(0))
 }
 
-pub fn write(pages: &mut Pages, title: &str) -> Vec<u8> {
+/// `None` when a font of this computer cannot be put in.
+pub fn write(pages: &mut Pages, title: &str) -> Option<Vec<u8>> {
     let mut file = File::default();
     file.data
         .extend(b"%PDF-1.7\n%\xe2\xe3\xcf\xd3\n".iter().copied());
     let catalog = file.reserve();
     let tree = file.reserve();
     let shared = file.reserve();
-    let mut used: [BTreeMap<u16, (char, f32)>; 4] = Default::default();
+    type Used = (GlyphRemapper, BTreeMap<u16, (char, f32)>);
+    let mut used: Vec<Used> = (pages.fonts.all.iter())
+        .map(|_| (GlyphRemapper::new(), BTreeMap::new()))
+        .collect();
+    // The pages have their numbers before they are written, so that a line can lead to a later one.
+    let numbers: Vec<usize> = pages.sheets.iter().map(|_| file.reserve()).collect();
     let height = pages.height;
     let mut kids = Vec::new();
 
-    for sheet in &pages.sheets {
+    for (sheet, number) in pages.sheets.iter().zip(&numbers) {
         let mut out = String::new();
         let mut links = Vec::new();
         for item in &sheet.items {
@@ -88,7 +94,9 @@ pub fn write(pages: &mut Pages, title: &str) -> Vec<u8> {
                     let mut codes = String::new();
                     for c in text.chars() {
                         let (id, width) = pages.fonts.glyph(*font, c);
-                        used[*font as usize].entry(id).or_insert((c, width));
+                        let (glyphs, widths) = &mut used[*font as usize];
+                        let id = glyphs.remap(id);
+                        widths.entry(id).or_insert((c, width));
                         codes += &format!("{id:04X}");
                     }
                     let up = height - y;
@@ -96,6 +104,14 @@ pub fn write(pages: &mut Pages, title: &str) -> Vec<u8> {
                         "BT {} /F{font} {size:.2} Tf {x:.2} {up:.2} Td <{codes}> Tj ET\n",
                         paint(*color)
                     );
+                }
+                Item::Entry { x, y, w, h, to } => {
+                    if let Some(entry) = pages.outline.get(*to) {
+                        let (low, high, right) = (height - y - h, height - y, x + w);
+                        let page = numbers[entry.page];
+                        let top = height - entry.y + 6.0;
+                        links.push(format!("<</Type/Annot/Subtype/Link/Border[0 0 0]/Rect[{x:.2} {low:.2} {right:.2} {high:.2}]/Dest[{page} 0 R/XYZ 0 {top:.2} null]>>"));
+                    }
                 }
                 Item::Link { x, y, w, h, to } => {
                     let (low, high, right) = (height - y - h, height - y, x + w);
@@ -114,36 +130,69 @@ pub fn write(pages: &mut Pages, title: &str) -> Vec<u8> {
             }
         }
         let content = file.stream("", out.as_bytes());
-        kids.push(file.add(&format!(
+        kids.push(*number);
+        file.put(*number, &format!(
             "<</Type/Page/Parent {tree} 0 R/MediaBox[0 0 {:.2} {height:.2}]/Resources {shared} 0 R/Contents {content} 0 R/Annots[{}]>>",
             pages.width,
             links.concat()
-        )));
+        ));
     }
 
     let mut fonts = String::new();
-    for (i, glyphs) in used.iter().enumerate().filter(|(_, g)| !g.is_empty()) {
-        let face = &pages.fonts.faces[i];
+    for (i, (map, glyphs)) in used.iter().enumerate().filter(|(_, g)| !g.1.is_empty()) {
+        let font = &pages.fonts.all[i];
+        let face = &font.face;
         let unit = 1000.0 / f32::from(face.units_per_em());
-        let name = format!("DocGitSerif-{}", NAMES[i]);
-        let data = file.stream(&format!("/Length1 {}", FONTS[i].len()), FONTS[i]);
+        let name = (face.names().into_iter())
+            .filter(|n| n.name_id == name_id::POST_SCRIPT_NAME)
+            .find_map(|n| n.to_string())
+            .unwrap_or_else(|| "Font".into());
+        let plain = |c: &char| c.is_ascii_alphanumeric() || *c == '-';
+        // Six letters say that only a part of the font is here.
+        let tag = |n: u32| char::from(b'A' + (i as u32 >> n & 15) as u8);
+        let name: String = ['D', 'O', 'C', 'G', tag(4), tag(0), '+']
+            .into_iter()
+            .chain(name.chars().filter(plain))
+            .collect();
+        let part = subsetter::subset(font.file.0, font.file.1, map).ok()?;
+        let cff = (font.is_cff())
+            .then(|| {
+                ttf_parser::RawFace::parse(&part, 0)
+                    .ok()?
+                    .table(Tag::from_bytes(b"CFF "))
+            })
+            .flatten();
+        let (data, key) = match cff {
+            Some(cff) => (file.stream("/Subtype/CIDFontType0C", cff), "FontFile3"),
+            None => (
+                file.stream(&format!("/Length1 {}", part.len()), &part),
+                "FontFile2",
+            ),
+        };
         let bounds = face.global_bounding_box();
-        let flags = 4 | 2 | if i >= 2 { 64 } else { 0 };
+        let flags = 4 | if face.is_italic() { 64 } else { 0 };
         let descriptor = file.add(&format!(
-            "<</Type/FontDescriptor/FontName/{name}/Flags {flags}/FontBBox[{:.0} {:.0} {:.0} {:.0}]/ItalicAngle {}/Ascent 891/Descent -216/CapHeight 662/StemV {}/FontFile2 {data} 0 R>>",
+            "<</Type/FontDescriptor/FontName/{name}/Flags {flags}/FontBBox[{:.0} {:.0} {:.0} {:.0}]/ItalicAngle {:.0}/Ascent {:.0}/Descent {:.0}/CapHeight {:.0}/StemV {}/{key} {data} 0 R>>",
             f32::from(bounds.x_min) * unit,
             f32::from(bounds.y_min) * unit,
             f32::from(bounds.x_max) * unit,
             f32::from(bounds.y_max) * unit,
-            if i >= 2 { -16 } else { 0 },
-            if i % 2 == 1 { 140 } else { 80 },
+            face.italic_angle(),
+            f32::from(face.ascender()) * unit,
+            f32::from(face.descender()) * unit,
+            f32::from(face.capital_height().unwrap_or(face.ascender())) * unit,
+            if face.is_bold() { 140 } else { 80 },
         ));
+        let kind = match cff {
+            Some(_) => "CIDFontType0",
+            None => "CIDFontType2/CIDToGIDMap/Identity",
+        };
         let widths: String = glyphs
             .iter()
             .map(|(id, (_, width))| format!("{id}[{:.1}]", width * 1000.0))
             .collect();
         let inner = file.add(&format!(
-            "<</Type/Font/Subtype/CIDFontType2/BaseFont/{name}/CIDSystemInfo<</Registry(Adobe)/Ordering(Identity)/Supplement 0>>/FontDescriptor {descriptor} 0 R/CIDToGIDMap/Identity/W[{widths}]>>"
+            "<</Type/Font/Subtype/{kind}/BaseFont/{name}/CIDSystemInfo<</Registry(Adobe)/Ordering(Identity)/Supplement 0>>/FontDescriptor {descriptor} 0 R/W[{widths}]>>"
         ));
         let mut map = String::from(
             "/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /DocGit def /CMapType 2 def\n1 begincodespacerange <0000> <FFFF> endcodespacerange\n",
@@ -199,7 +248,7 @@ pub fn write(pages: &mut Pages, title: &str) -> Vec<u8> {
         "trailer\n<</Size {count}/Root {catalog} 0 R/Info {info} 0 R>>\nstartxref\n{start}\n%%EOF\n"
     );
     file.data.extend(end.bytes());
-    file.data
+    Some(file.data)
 }
 
 /// The headings, each inside the last one of a higher rank.

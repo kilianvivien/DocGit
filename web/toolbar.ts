@@ -1,6 +1,6 @@
 // Everything around the writing surface: styles, tables, search and the outline.
-import type { Block, Change, CommandName, Editor } from "./editor.js";
-import { readable } from "./editor.js";
+import type { Block, Change, CommandName, Editor, Layout } from "./editor.js";
+import { readable, setSigning } from "./editor.js";
 
 const en = {
   format: "Formatting",
@@ -10,13 +10,18 @@ const en = {
     heading1: "Heading 1",
     heading2: "Heading 2",
     heading3: "Heading 3",
-    article: "Numbered article",
+    article: "Article 1",
+    section: "Numbered heading 1.1",
+    clause: "Clause 1.1",
     bullet: "Bulleted list",
-    number: "Numbered list",
+    number: "List 1, 2, 3",
+    letter: "List a, b, c",
+    roman: "List i, ii, iii",
     quote: "Quote",
     cell: "Table cell",
     note: "Footnote",
     table: "Table",
+    contents: "Table of contents",
   } as Record<string, string>,
   level: "level",
   headerCell: "Header cell",
@@ -28,11 +33,34 @@ const en = {
     super: "Superscript",
     sub: "Subscript",
     size: "Size",
+    font: "Font",
+    code: "Code",
     color: "Text colour",
     highlight: "Highlight",
     link: "Link",
   } as Record<string, string>,
   usual: "Size",
+  usualFont: "Font",
+  otherFont: "not on this device",
+  insert: "Insert",
+  signatures: "Signature block",
+  signing: ["For", "Name:", "Date:", "Signature:"],
+  indent: "Increase the indentation",
+  outdent: "Decrease the indentation",
+  space: {
+    line: "Line spacing",
+    before: "Space above",
+    after: "Space below",
+    first: "First line",
+  } as Record<string, string>,
+  usualSpace: "Usual",
+  firstIn: "Indented",
+  firstOut: "Hanging",
+  spaced: "Spacing or indentation",
+  join: "Merge the cells",
+  split: "Split the cell",
+  tableLines: "Lines around the cells",
+  joined: "Merged cells",
   automatic: "Automatic",
   noHighlight: "None",
   colors: {
@@ -51,7 +79,7 @@ const en = {
   } as Record<string, string>,
   more: "More formatting",
   plain: "Clear formatting",
-  layout: "Alignment and page",
+  layout: "Paragraph",
   align: {
     left: "Align left",
     center: "Centre",
@@ -95,13 +123,18 @@ const fr: typeof en = {
     heading1: "Titre 1",
     heading2: "Titre 2",
     heading3: "Titre 3",
-    article: "Article numéroté",
+    article: "Article 1",
+    section: "Titre numéroté 1.1",
+    clause: "Clause 1.1",
     bullet: "Liste à puces",
-    number: "Liste numérotée",
+    number: "Liste 1, 2, 3",
+    letter: "Liste a, b, c",
+    roman: "Liste i, ii, iii",
     quote: "Citation",
     cell: "Cellule de tableau",
     note: "Note de bas de page",
     table: "Tableau",
+    contents: "Table des matières",
   },
   level: "niveau",
   headerCell: "Cellule d’en-tête",
@@ -113,11 +146,34 @@ const fr: typeof en = {
     super: "Exposant",
     sub: "Indice",
     size: "Taille",
+    font: "Police",
+    code: "Code",
     color: "Couleur du texte",
     highlight: "Surlignage",
     link: "Lien",
   },
   usual: "Taille",
+  usualFont: "Police",
+  otherFont: "absente de cet appareil",
+  insert: "Insérer",
+  signatures: "Bloc de signature",
+  signing: ["Pour", "Nom :", "Date :", "Signature :"],
+  indent: "Augmenter le retrait",
+  outdent: "Diminuer le retrait",
+  space: {
+    line: "Interligne",
+    before: "Espace avant",
+    after: "Espace après",
+    first: "Première ligne",
+  },
+  usualSpace: "Habituel",
+  firstIn: "En retrait",
+  firstOut: "En débord",
+  spaced: "Espacement ou retrait",
+  join: "Fusionner les cellules",
+  split: "Diviser la cellule",
+  tableLines: "Traits autour des cellules",
+  joined: "Cellules fusionnées",
   automatic: "Automatique",
   noHighlight: "Aucun",
   colors: {
@@ -136,7 +192,7 @@ const fr: typeof en = {
   },
   more: "Plus de mise en forme",
   plain: "Effacer la mise en forme",
-  layout: "Alignement et page",
+  layout: "Paragraphe",
   align: {
     left: "Aligner à gauche",
     center: "Centrer",
@@ -198,11 +254,15 @@ const ways: Record<string, "left" | "center" | "right" | "justify"> = {
 // ---- words for changes ----
 
 function styleName(style: Omit<Block, "id"> = { kind: "paragraph" }) {
-  const { kind, level, numbered, ordered, header } = style;
-  if (kind === "heading")
-    return copy.styles[numbered ? "article" : "heading" + level];
+  const { kind, level, numbered, ordered, header, form } = style;
+  if (kind === "heading") {
+    const plain = copy.styles["heading" + level];
+    if (form) return `${copy.styles.section}, ${plain}`;
+    return numbered ? copy.styles.article : plain;
+  }
   if (kind === "item") {
-    const name = copy.styles[ordered ? "number" : "bullet"];
+    const way = { decimal: "clause", letter: "letter", roman: "roman" };
+    const name = copy.styles[form ? way[form] : ordered ? "number" : "bullet"];
     return level === 1 ? name : `${name}, ${copy.level} ${level}`;
   }
   return header ? copy.headerCell : copy.styles[kind];
@@ -220,8 +280,18 @@ export function notesOf(change: Change): string[] {
       notes.push(copy.align[ways[style?.align ?? ""]]);
     if (!was.page !== !style?.page)
       notes.push(style?.page ? copy.newPage : copy.samePage);
+    const spaced = ["indent", "first", "before", "after", "line"] as const;
+    if (spaced.some((name) => was[name] !== style?.[name]))
+      notes.push(copy.spaced);
+    if (was.join !== style?.join) notes.push(copy.joined);
+    if (!was.bare !== !style?.bare) notes.push(copy.tableLines);
   }
-  if (!was && style && !size && ["table", "note"].includes(style.kind))
+  if (
+    !was &&
+    style &&
+    !size &&
+    ["table", "note", "contents"].includes(style.kind)
+  )
     notes.push(styleName(style));
   if (size) {
     const [before, after] = size.map((two) => two.join(" × "));
@@ -255,11 +325,32 @@ const icons: [string, string, string][] = [
   ["strike", "strike", "⇧X"],
   ["super", "super", ""],
   ["sub", "sub", ""],
+  ["code", "code", ""],
 ];
+/** What each kind of space can be, in twentieths of a point, and how it is written. */
+const spaces: Record<"line" | "before" | "after" | "first", number[]> = {
+  line: [240, 276, 360, 480],
+  before: [0, 60, 120, 240, 360, 480],
+  after: [0, 60, 120, 240, 360, 480],
+  first: [567, -567],
+};
+const spaceText = (name: string, n: number) => {
+  const text = (n: number, most = 2) =>
+    n.toLocaleString(copy === fr ? "fr" : "en", {
+      maximumFractionDigits: most,
+    });
+  if (name === "line") return text(n / 240);
+  if (name !== "first") return `${text(n / 20)} pt`;
+  const way = n < 0 ? copy.firstOut : copy.firstIn;
+  return `${way} ${text(Math.abs(n) / 566.93, 1)} cm`;
+};
 const inTable = [
   "row",
   "column",
   "headerRow",
+  "join",
+  "split",
+  "tableLines",
   "dropRow",
   "dropColumn",
   "dropTable",
@@ -272,8 +363,16 @@ export class Toolbar {
   #changed: () => void;
   #words = false;
   #outline = "";
+  #fonts: () => Promise<string[]>;
+  #names?: string[];
 
-  constructor(editor: Editor, link: () => void, changed: () => void) {
+  constructor(
+    editor: Editor,
+    link: () => void,
+    changed: () => void,
+    fonts: () => Promise<string[]>,
+  ) {
+    this.#fonts = fonts;
     this.#editor = editor;
     this.#link = link;
     this.#changed = changed;
@@ -291,7 +390,21 @@ export class Toolbar {
       editor.paint("size", el<HTMLSelectElement>("size").value);
       this.#changed();
     };
-    for (const name of [...Object.values(ways), "newPage", "plain"] as const)
+    el("font").onchange = () => {
+      editor.paint("font", el<HTMLSelectElement>("font").value);
+      this.#changed();
+    };
+    for (const name of Object.keys(spaces) as (keyof typeof spaces)[])
+      el(name).onchange = () => {
+        const { value } = el<HTMLSelectElement>(name);
+        editor.space(name, value ? Number(value) : null);
+        this.#changed();
+      };
+    for (const name of [
+      ...Object.values(ways),
+      ...(["newPage", "plain", "indent", "outdent"] as const),
+      ...(["contents", "signatures"] as const),
+    ])
       el(name).onclick = () => this.run(name);
     for (const [kind, all] of [
       ["color", inks],
@@ -412,6 +525,22 @@ export class Toolbar {
     }
     if (size.value !== at) size.value = at;
     size.disabled = !editor.can("plain");
+    this.#drawFont(here.paint.font ?? "");
+    for (const [name, usual] of Object.entries(spaces)) {
+      const select = el<HTMLSelectElement>(name);
+      const own = here.layout[name as keyof Layout] as number | undefined;
+      const value = own === undefined ? "" : String(own);
+      select.querySelector("[data-own]")?.remove();
+      if (own !== undefined && !usual.includes(own)) {
+        const option = new Option(spaceText(name, own), value);
+        option.dataset.own = "";
+        select.add(option);
+      }
+      if (select.value !== value) select.value = value;
+      select.disabled = !editor.can(name === "first" ? "indent" : "newPage");
+    }
+    for (const name of ["indent", "outdent", "contents", "signatures"] as const)
+      el<HTMLButtonElement>(name).disabled = !editor.can(name);
     for (const kind of ["color", "highlight"])
       for (const button of el(kind + "s").children as Iterable<HTMLElement>) {
         const on = button.dataset.to === (here.paint[kind] ?? "");
@@ -427,7 +556,13 @@ export class Toolbar {
     el("link").setAttribute("aria-pressed", String(!!here.link));
     el<HTMLButtonElement>("note").disabled = !editor.can("note");
     el<HTMLButtonElement>("newTable").disabled = !editor.can("table");
-    for (const name of inTable) el(name).hidden = !here.table;
+    for (const name of inTable)
+      el(name).hidden =
+        !here.table || (["join", "split"].includes(name) && !editor.can(name));
+    el("tableLines").setAttribute(
+      "aria-pressed",
+      String(here.table && !here.bare),
+    );
     el("tracked").setAttribute("aria-pressed", String(this.#words));
     if (track) editor.track(undefined, this.#words, copy.moved);
     this.#drawOutline();
@@ -436,6 +571,35 @@ export class Toolbar {
       ? document.activeElement
       : all[0];
     for (const node of all) node.tabIndex = node === stop ? 0 : -1;
+  }
+
+  /** The fonts of this computer are listed once somebody writes. */
+  #drawFont(now: string) {
+    const select = el<HTMLSelectElement>("font");
+    if (!this.#names) {
+      this.#names = [];
+      void this.#fonts().then((names) => {
+        // Before a project is open, there is nobody to ask.
+        if (!names.length) return void (this.#names = undefined);
+        this.#names = names;
+        this.#listFonts();
+        this.render();
+      });
+    }
+    select.querySelector("[data-own]")?.remove();
+    if (now && !this.#names.includes(now)) {
+      const own = new Option(`${now} (${copy.otherFont})`, now);
+      own.dataset.own = "";
+      select.add(own);
+    }
+    if (select.value !== now) select.value = now;
+    select.disabled = !this.#editor.can("plain");
+  }
+  #listFonts() {
+    el("font").replaceChildren(
+      new Option(copy.usualFont, ""),
+      ...(this.#names ?? []).map((name) => new Option(name, name)),
+    );
   }
 
   #drawOutline() {
@@ -449,7 +613,7 @@ export class Toolbar {
     this.#outline = key;
     const list = el("outline");
     while (list.children.length > all.length) list.lastChild!.remove();
-    all.forEach(({ id, level, number, text, current }, i) => {
+    all.forEach(({ id, level, label, text, current }, i) => {
       let row = list.children[i]?.firstChild as HTMLButtonElement;
       if (!row) {
         row = document.createElement("button");
@@ -458,7 +622,7 @@ export class Toolbar {
         list.append(item);
       }
       const name = text || copy.untitled;
-      const full = number ? `Article ${number} · ${name}` : name;
+      const full = label ? `${label} · ${name}` : name;
       if (row.textContent !== full) row.textContent = full;
       row.title = full;
       row.dataset.level = String(level);
@@ -473,7 +637,7 @@ export class Toolbar {
     this.#bar.setAttribute("aria-label", copy.format);
     const style = el<HTMLSelectElement>("style");
     style.setAttribute("aria-label", copy.style);
-    const names = Object.entries(copy.styles).slice(0, 8);
+    const names = Object.entries(copy.styles).slice(0, 12);
     style.replaceChildren(
       ...names.map(([value, text]) => new Option(text, value)),
     );
@@ -491,6 +655,18 @@ export class Toolbar {
       ...sizes.map((n) => new Option(points(n), n)),
     );
     label("size", copy.marks.size);
+    label("font", copy.marks.font);
+    this.#listFonts();
+    for (const [name, all] of Object.entries(spaces)) {
+      const select = el<HTMLSelectElement>(name);
+      select.previousElementSibling!.textContent = copy.space[name];
+      select.replaceChildren(
+        new Option(copy.usualSpace, ""),
+        ...all.map((n) => new Option(spaceText(name, n), String(n))),
+      );
+    }
+    setSigning(copy.signing);
+    label("insertTools", copy.insert);
     label("inkTools", copy.marks.color);
     label("layoutTools", copy.layout);
     label("textTools", copy.more);
@@ -505,7 +681,11 @@ export class Toolbar {
     }
     const say = (id: string, text: string) =>
       (el(id).querySelector("span")!.textContent = text);
-    for (const name of ["super", "sub"]) say(name, copy.marks[name]);
+    for (const name of ["super", "sub", "code"]) say(name, copy.marks[name]);
+    say("indent", copy.indent);
+    say("outdent", copy.outdent);
+    say("contents", copy.styles.contents);
+    say("signatures", copy.signatures);
     for (const name of Object.values(ways)) say(name, copy.align[name]);
     say("newPage", copy.newPage);
     say("plain", copy.plain);

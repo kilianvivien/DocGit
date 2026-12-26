@@ -208,10 +208,10 @@ On 26 December 2026, in this order until the owner says otherwise. The first thr
 
 1. **Built.** Write a compromise in its cell of **Compare → Columns**, and read a version in **Tracks**. A disabled **Agent** tab holds the place of the assistant in the right pane.
 2. **A stronger editor**, which also decides what Word and Writer files can keep. Bring the [editing checklist](PRD.md#essential-editing-in-v1) forward. Each part arrives with its reading and writing in DOCX, then ODT.
-   - **Built:** size, colour, highlighting, superscript and subscript, alignment, page breaks. They are saved, compared and carried by Word copies in both directions.
-   - Left: images, indentation and spacing, code, merged cells.
-   - **Fonts:** the desktop apps offer every font installed on the computer. The browser offers the built-in one and what it can name. A Word copy keeps the font’s name. Pages and PDF measure the real font and put it inside the file, unless its licence flags forbid it. Where a font is missing, DocGit says so and shows a substitute.
-   - For formal documents: headers, footers, page numbers, page format and margins are **built**, and kept in Word copies. Left: a table of contents, clause numbers such as 1.1 or a), and signature blocks.
+   - **Built:** fonts, size, colour, highlighting, superscript and subscript, code, alignment, indentation, spacing, page breaks, merged cells and tables without lines. They are saved, compared and carried by Word copies in both directions.
+   - Left: images, column widths.
+   - **Fonts**, built: the desktop apps offer every font installed on the computer. The browser offers the built-in one and what it can name. A Word copy keeps the font’s name. Pages and PDF measure the real font and put it inside the file, unless its licence flags forbid it. Where a font is missing, DocGit says so and shows a substitute.
+   - For formal documents: headers, footers, page numbers, page format, margins, a table of contents, clause numbers such as 1.1, a) or i), and signature blocks are **built**, and kept in Word copies.
 3. **PDF export** is **built**, moved up from Phase 12, in the browser and in the apps, with footnotes and page numbers. Left: printing, tagged PDF for screen readers. Page comparison stays in Phase 12.
 4. **A real guide**, with a picture for each idea: versions, branches, positions, points, taking in, exchange with Word. In both languages, readable without a project.
 5. **Better settings**: name and initials, page and text size, language and appearance, autosave and storage, export defaults, shortcuts. The owner has not chosen the list yet.
