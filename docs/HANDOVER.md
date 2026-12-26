@@ -2,6 +2,27 @@
 
 Updated during [Phase 11](IMPLEMENTATION_PLAN.md#phase-11-windows-linux-and-portable-projects). The gates of [Phase 09](IMPLEMENTATION_PLAN.md#phase-09-comments-suggestions-and-full-exchange), [Phase 10](IMPLEMENTATION_PLAN.md#phase-10-larger-negotiations) and Phase 11 are open. Update this file at the end of each stretch. The latest published desktop build at the start of this work was [alpha 2](https://github.com/kilianvivien/DocGit/releases/tag/v0.1.0-alpha.2).
 
+## Start here
+
+**State on 26 December 2026.** `main` holds everything, with no other work in progress. The last stretch started Phase 11: two copies of a project can be joined, and projects of alpha 1 and alpha 2 are tested. On the cloud machine all Rust tests and Clippy pass. So do the browser tests in Chromium, except one [unstable test](#not-checked) that is older than this work.
+
+**GitHub does not run the workflows.** Every job of `checks.yml` and `desktop.yml` is marked as failed after two seconds, on earlier commits too, because GitHub does not start them for this account. A red mark therefore says nothing about the code. Until the owner fixes this, expected in early January 2027, run the [checks](#build-and-check) by hand.
+
+**What to do next.** Without a Mac, Word or a decision from the owner:
+
+1. Find why the toolbar menu loses its focus in “the tools stay on one line”. People who use the keyboard may meet the same fault.
+2. Finish the permanent removal of a text, as described under [Phase 10](#phase-10). It blocks that gate.
+3. Test several suggestions at once and edited returns, in both languages, for the gate of [Phase 09](#phase-09).
+4. Build the recoverable copy that must precede a storage upgrade, before the format first changes.
+5. Measure the [performance budgets](PRD.md#proposed-performance-budgets) on the large fixture. Results from a cloud machine do not close the gate.
+
+With the owner:
+
+1. Decide who holds the key that signs desktop updates, and where. A secret in GitHub Actions is simple, but whoever can change the release workflow can sign a build. A key on the owner’s computer is safer, and each release is then signed by hand. Updates cannot be built before this.
+2. Build on the Mac and go through the [trial list](DESKTOP.md#to-try-on-a-real-mac). Fix what does not compile.
+3. Open a Word copy with comments and one with tracked changes in Microsoft Word.
+4. Once the workflows run, check that they pass on `main`, then publish alpha 3 and add [its project](../fixtures/projects/README.md) to the fixtures.
+
 ## Phase 09
 
 - The editor supports fonts, colours, spacing, numbered clauses, contents, signature blocks, tables, pictures, headers, footers, page numbers and side-by-side pages. Unequal column widths pass through DOCX. New documents can have default paper and text sizes. An optional setting adds a short version ID to exported filenames.
@@ -28,7 +49,7 @@ The [web demo](WEB_PROTOTYPE.md) checks a same-origin build ID on startup, retur
 
 ## Not checked
 
-- **The Mac app.** Its Swift code changed since alpha 2 and has not been compiled. GitHub’s runners are out of reach until early January 2027.
+- **The Mac app.** Its Swift code changed since alpha 2 and has not been compiled. It also uses the shared core, which changed since.
 - **Microsoft Word.** Files were checked in DocGit and LibreOffice Writer only.
 - **Join another copy…** in a real synced folder, and through the system dialogs of the three apps. Tests play the dialogs.
 - Windows, Firefox and WebKit since alpha 2, and **Paste** from the right-click menu in the Mac and Linux windows.
@@ -61,12 +82,12 @@ cargo clippy --workspace --locked --all-targets -- -D warnings
 npx playwright test
 ```
 
-[Development](DEVELOPMENT.md) has the rest, such as the check in Writer. Where to look: [`src/comments.rs`](../src/comments.rs) for discussions, [`src/formats/`](../src/formats) for files, [`web/toolbar.ts`](../web/toolbar.ts) and [`web/context.ts`](../web/context.ts) for the tools and menus.
+If Playwright does not find its own browser, as on the cloud machine, name another one. The browser tests take about four minutes there:
 
-## First next time
+```bash
+DOCGIT_BROWSER=/opt/pw-browsers/chromium npx playwright test --trace off
+```
 
-1. Build on the Mac and go through the [trial list](DESKTOP.md). Fix what does not compile.
-2. Open a Word copy with comments and one with tracked changes in Microsoft Word.
-3. Once the runners are back, check that `checks.yml` and `desktop.yml` pass on `main`, then publish alpha 3.
-4. Decide who holds the key that signs desktop updates, then build them.
-5. Finish the exchange and removal cases above and record the large-fixture results before closing the gates.
+The browser tests read `dist/`, so run `npm run build` again after a change to `web/` or `src/`, and not while they run.
+
+[Development](DEVELOPMENT.md) has the rest, such as the check in Writer. Where to look: [`src/comments.rs`](../src/comments.rs) for discussions, [`src/formats/`](../src/formats) for files, [`src/store/join.rs`](../src/store/join.rs) for joining copies, [`web/projects.ts`](../web/projects.ts) for the project menu, [`web/toolbar.ts`](../web/toolbar.ts) and [`web/context.ts`](../web/context.ts) for the tools and menus.
