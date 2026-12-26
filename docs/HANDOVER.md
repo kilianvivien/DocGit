@@ -6,7 +6,11 @@ Updated during [Phase 11](IMPLEMENTATION_PLAN.md#phase-11-windows-linux-and-port
 
 **State on 26 December 2026.** `main` holds everything, with no other work in progress. The last stretch started Phase 11: two copies of a project can be joined, and projects of alpha 1 and alpha 2 are tested. On the cloud machine all Rust tests and Clippy pass. So do the browser tests in Chromium, except one [unstable test](#not-checked) that is older than this work.
 
-**GitHub does not run the workflows.** Every job of `checks.yml` and `desktop.yml` is marked as failed after two seconds, on earlier commits too, because GitHub does not start them for this account. A red mark therefore says nothing about the code. Until the owner fixes this, expected in early January 2027, run the [checks](#build-and-check) by hand.
+**The GitHub workflows are turned off.** The owner asked for it on 26 December 2026. GitHub was not starting their jobs for this account, and marked every one as failed after two seconds. The red marks on earlier commits say nothing about the code. Checks, Desktop and Release are disabled in the Actions settings of the repository, and their files are unchanged. Until they are back, run the [checks](#build-and-check) by hand. To turn them on again, use **Enable workflow** on the page of each one, or:
+
+```bash
+for name in checks desktop release; do gh api -X PUT "repos/kilianvivien/DocGit/actions/workflows/$name.yml/enable"; done
+```
 
 **What to do next.** Without a Mac, Word or a decision from the owner:
 
@@ -21,7 +25,7 @@ With the owner:
 1. Decide who holds the key that signs desktop updates, and where. A secret in GitHub Actions is simple, but whoever can change the release workflow can sign a build. A key on the owner’s computer is safer, and each release is then signed by hand. Updates cannot be built before this.
 2. Build on the Mac and go through the [trial list](DESKTOP.md#to-try-on-a-real-mac). Fix what does not compile.
 3. Open a Word copy with comments and one with tracked changes in Microsoft Word.
-4. Once the workflows run, check that they pass on `main`, then publish alpha 3 and add [its project](../fixtures/projects/README.md) to the fixtures.
+4. Once the account can run them, enable the workflows, check that they pass on `main`, then publish alpha 3 and add [its project](../fixtures/projects/README.md) to the fixtures.
 
 ## Phase 09
 
