@@ -233,14 +233,14 @@ On 26 December 2026, in this order until the owner says otherwise. The first thr
 
 ## Phase 10: Larger negotiations
 
-The [handover](HANDOVER.md) records the first implementation and the remaining gate checks. Keep this phase open until full removal and the performance measurements pass.
+The [handover](HANDOVER.md) records the first implementation and the remaining gate checks. Keep this phase open until the performance measurements pass on reference hardware.
 
 1. Bring every view to six sources and 200 open points, on the large fixture.
 2. Import a series of versions as history, with an order the user confirms.
 3. Choose what goes into a commit, and take one change from another branch.
 4. Add HTML reports for a session, for a comparison, and for the sources of a document, in either language, with no scripts and a warning about deleted text.
 5. Export a project to a Git repository. Private notes are left out unless the user asks for them.
-6. Clean up unused objects after the recovery period, and offer the permanent removal tested in phase 00, with a clear account of which commits change. Exact masking now covers working copies and history with optional removal of all embedded originals. The wider [removal model](DEVELOPMENT.md#permanent-removal-experiment) remains open.
+6. Clean up unused objects after the recovery period, and offer the permanent removal tested in phase 00, with a clear account of which commits change. **Built**: a text or a passage with all its wordings is masked in history and drafts, following the [removal model](DEVELOPMENT.md#permanent-removal-experiment).
 
 **Gate.** The six-source fixture stays within the [performance budgets](PRD.md#proposed-performance-budgets). The exported repository passes `git fsck` and shows the same graph in `git log`. A removed text cannot be found in the project file or in backups made afterwards.
 

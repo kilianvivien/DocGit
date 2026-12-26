@@ -1,6 +1,7 @@
 //! SQLite maintenance. Take the write lock before computing the plan, and
 //! recompute it on confirmation. Never retain the search term in a log.
 use super::*;
+use crate::document::NOTE;
 use serde_json::{Value as Json, json};
 use std::collections::BTreeSet;
 
@@ -89,30 +90,7 @@ pub(super) fn run<C: Sql>(db: &mut Database<C>, request: &Json, who: &Signature)
         }
         return Ok(json!({"removed":removed}));
     }
-    let term = request["literal"]
-        .as_str()
-        .filter(|s| {
-            s.trim().chars().count() >= 4 && s.len() <= 4096 && !s.contains(char::is_control)
-        })
-        .ok_or_else(|| Error::InvalidName("literal".into()))?;
-    // Refuse ambiguous replacements in names, structural identifiers or
-    // opaque material. Do not silently drop a received original.
-    if references.keys().any(|name| name.contains(term))
-        || operations
-            .iter()
-            .any(|op| op.who.contains(term) || op.moves.iter().any(|m| m.name.contains(term)))
-    {
-        return Err(Error::Unsupported);
-    }
-    let mut plan = BTreeMap::<String, String>::new();
-    let mut affected = Vec::new();
-    let mut matches = 0;
-    let mut originals = 0;
-    let strip = request["stripOriginals"] == true;
-    let mut trees = BTreeMap::new();
-    let mut replacements = BTreeSet::new();
-    let mut draft = Draft::new(&*db);
-    let mask = "█".repeat(term.chars().count());
+    let mut goal = Goal::asked(request)?;
     let mut commits = Vec::new();
     let mut reachable = BTreeSet::new();
     git::visit(db, roots.into_iter(), |id, p| {
@@ -122,10 +100,48 @@ pub(super) fn run<C: Sql>(db: &mut Database<C>, request: &Json, who: &Signature)
         }
         Ok(())
     })?;
-    // A rewrite must not bypass the recovery period for unrelated objects.
-    if db.object_ids()?.iter().any(|id| !reachable.contains(id)) {
-        return Err(Error::Unsupported);
+    let mut draft = Draft::new(&*db);
+    if !goal.passages.is_empty() {
+        for &id in &commits {
+            goal.learn(&draft.whole(read_commit(db, id)?.tree)?);
+        }
+        for branch in drafts(db)? {
+            let edits = db.working(&branch)?.into_iter();
+            goal.learn(
+                &edits
+                    .filter_map(|(path, edit)| Some((path, edit?)))
+                    .collect(),
+            );
+        }
+        goal.settle();
     }
+    if goal.terms.is_empty() && goal.pictures.is_empty() && !goal.brief {
+        return Err(Error::NothingToCommit);
+    }
+    // Refuse ambiguous replacements in names, structural identifiers or
+    // opaque material. Do not silently drop a received original.
+    if references.keys().any(|name| goal.names(name))
+        || operations
+            .iter()
+            .any(|op| goal.names(&op.who) || op.moves.iter().any(|m| goal.names(&m.name)))
+    {
+        return Err(fixed());
+    }
+    // Deleting them ends their recovery period, so the person agrees to it.
+    let unused = (db.object_ids()?.iter())
+        .filter(|id| !reachable.contains(id))
+        .count();
+    if unused > 0 && request["dropUnused"] != true {
+        return Err(Error::Unknown("unused".into()));
+    }
+    let mut plan = BTreeMap::<String, String>::new();
+    let mut affected = Vec::new();
+    let mut matches = 0;
+    let mut originals = 0;
+    let strip = request["stripOriginals"] == true;
+    let mut trees = BTreeMap::new();
+    let mut replacements = BTreeSet::new();
+    let mut pictures = BTreeSet::new();
     // Parents first, including commits reachable only through the undo log.
     let mut todo = commits;
     let mut known = BTreeSet::new();
@@ -140,16 +156,10 @@ pub(super) fn run<C: Sql>(db: &mut Database<C>, request: &Json, who: &Signature)
             continue;
         }
         known.insert(id);
-        if c.author.name.contains(term) || c.committer.name.contains(term) {
-            return Err(Error::Unsupported);
+        if goal.names(&c.author.name) || goal.names(&c.committer.name) {
+            return Err(fixed());
         }
-        let mut files = Files::new();
-        draft.files(c.tree, "", &mut files)?;
-        // A normal checkout deliberately omits this folder. A history rewrite
-        // must account for its opaque originals and the receipt beside them.
-        if let Some(entry) = draft.tree(c.tree)?.into_iter().find(|e| e.name == ONCE) {
-            draft.files(entry.id, "import/", &mut files)?;
-        }
+        let files = draft.whole(c.tree)?;
         let mut edits = Edits::new();
         let mut places = BTreeMap::new();
         for (path, data) in &files {
@@ -161,7 +171,21 @@ pub(super) fn run<C: Sql>(db: &mut Database<C>, request: &Json, who: &Signature)
                 edits.insert(path.clone(), None);
                 continue;
             }
-            let (mut next, count) = masked(path, data, term, &mask, &plan)?;
+            if let Some(name) = path.strip_prefix(ASSETS) {
+                if goal.pictures.contains(name) {
+                    matches += 1;
+                    places.insert(path.clone(), 1);
+                    edits.insert(path.clone(), None);
+                } else if pictures.insert(name.to_owned()) {
+                    // The words could be in what a camera or a program wrote beside the points.
+                    let id = Id::parse(name).ok_or(Error::Unsupported)?;
+                    if goal.within(&draft.get(id, Kind::Blob)?) {
+                        return Err(fixed());
+                    }
+                }
+                continue;
+            }
+            let (mut next, count) = goal.masked(path, data, &plan)?;
             if path == "import/record.json" {
                 let mut record: Json =
                     serde_json::from_slice(&next).map_err(|_| Error::Unsupported)?;
@@ -196,9 +220,8 @@ pub(super) fn run<C: Sql>(db: &mut Database<C>, request: &Json, who: &Signature)
             }
         }
         trees.insert(id, c.tree);
-        let message = c.message.matches(term).count();
+        let message = goal.cover(&mut c.message);
         matches += message;
-        c.message = c.message.replace(term, &mask);
         for (old, new) in &plan {
             c.message = c.message.replace(old, new);
         }
@@ -219,13 +242,7 @@ pub(super) fn run<C: Sql>(db: &mut Database<C>, request: &Json, who: &Signature)
     let mut working = vec![];
     let mut pending = vec![];
     let mut versions = vec![];
-    for row in db
-        .db
-        .run("SELECT DISTINCT branch FROM working ORDER BY branch", &[])?
-    {
-        let [Value::Text(branch)] = row.as_slice() else {
-            return Err(Error::Unsupported);
-        };
+    for branch in &drafts(db)? {
         let base = head(db, branch)?;
         let mut files = Files::new();
         draft.files(*trees.get(&base).ok_or(Error::Unsupported)?, "", &mut files)?;
@@ -236,7 +253,20 @@ pub(super) fn run<C: Sql>(db: &mut Database<C>, request: &Json, who: &Signature)
                 files.remove(&path);
                 continue;
             };
-            let (next, count) = masked(&path, &data, term, &mask, &plan)?;
+            if path.starts_with(ASSETS) {
+                let picture = path
+                    .strip_prefix(ASSETS)
+                    .is_some_and(|n| goal.pictures.contains(n));
+                if picture {
+                    matches += 1;
+                    working.push(json!({"branch":branch,"file":path,"count":1}));
+                    pending.push((branch.clone(), path, None));
+                } else {
+                    files.insert(path, data);
+                }
+                continue;
+            }
+            let (next, count) = goal.masked(&path, &data, &plan)?;
             matches += count;
             if next != data {
                 working.push(json!({"branch":branch,"file":path,"count":count}));
@@ -255,14 +285,22 @@ pub(super) fn run<C: Sql>(db: &mut Database<C>, request: &Json, who: &Signature)
         .collect();
     let token = identify(
         Kind::Blob,
-        json!([term, strip, affected, refs, operations.len(), versions])
-            .to_string()
-            .as_bytes(),
+        json!([
+            goal.terms,
+            strip,
+            unused,
+            affected,
+            refs,
+            operations.len(),
+            versions
+        ])
+        .to_string()
+        .as_bytes(),
     )
     .to_string();
     if request["confirm"].is_null() {
         return Ok(
-            json!({"affected":affected,"token":token,"working":working,"originals":originals,"matches":matches}),
+            json!({"affected":affected,"token":token,"working":working,"originals":originals,"unused":unused,"pictures":goal.pictures.len(),"wordings":goal.wordings.len(),"brief":goal.brief,"matches":matches}),
         );
     }
     if request["confirm"] != token {
@@ -271,7 +309,8 @@ pub(super) fn run<C: Sql>(db: &mut Database<C>, request: &Json, who: &Signature)
     let writes = draft.new;
     db.db.run("PRAGMA secure_delete=ON", &[])?;
     for (branch, path, edit) in pending {
-        db.set_working(&branch, &path, Some(&edit))?;
+        // A picture that no version has left leaves the working copy too.
+        db.set_working(&branch, &path, edit.is_some().then_some(&edit))?;
     }
     for (id, packed) in writes {
         db.add_object(id, &packed)?
@@ -298,10 +337,7 @@ pub(super) fn run<C: Sql>(db: &mut Database<C>, request: &Json, who: &Signature)
         }
     }
     git::visit(db, updated.into_iter(), |id, p| {
-        if unpack(id, p.kind, p)?
-            .windows(term.len())
-            .any(|s| s == term.as_bytes())
-        {
+        if goal.within(&unpack(id, p.kind, p)?) || goal.pictures.contains(&id.to_string()) {
             return Err(Error::Unsupported);
         }
         live.insert(id);
@@ -330,92 +366,391 @@ fn validate(files: &Files) -> Result<()> {
     crate::points::validate_book(files)
 }
 
-fn masked(
-    path: &str,
-    data: &[u8],
-    term: &str,
-    mask: &str,
-    plan: &BTreeMap<String, String>,
-) -> Result<(Vec<u8>, usize)> {
-    if path.starts_with(ASSETS) || path.contains(term) {
-        return Err(Error::Unsupported);
-    }
-    let raw = std::str::from_utf8(data).map_err(|_| Error::Unsupported)?;
-    let mut count = 0;
-    let mut next = raw.to_owned();
-    if path.starts_with("blocks/") {
-        // Marks are character offsets in the header. The body spans all styles.
-        let (header, body) = raw.split_once('\n').ok_or(Error::Unsupported)?;
-        if header.contains(term) {
-            return Err(Error::Unsupported);
-        }
-        count = body.matches(term).count();
-        if count > 0 {
-            next = format!("{header}\n{}", body.replace(term, mask));
-        }
-    } else if path != "outline" && !path.starts_with("sections/") {
-        // Match decoded strings too, including quotes and escaped backslashes.
-        if let Ok(mut value) = serde_json::from_str::<Json>(raw) {
-            redact(&mut value, term, mask, &mut count)?;
-            if count > 0 {
-                next = format!("{value}\n");
-            }
-        }
-        for (old, new) in plan {
-            if next.contains(old) {
-                next = next.replace(old, new)
-            }
-        }
-    }
-    if next.contains(term) {
-        return Err(Error::Unsupported);
-    }
-    Ok((next.into_bytes(), count))
+/// The branches with text that is not committed.
+fn drafts<C: Sql>(db: &Database<C>) -> Result<Vec<String>> {
+    let rows = (db.db).run("SELECT DISTINCT branch FROM working ORDER BY branch", &[])?;
+    rows.into_iter()
+        .map(|row| match row.into_iter().next() {
+            Some(Value::Text(branch)) => Ok(branch),
+            _ => Err(Error::Unsupported),
+        })
+        .collect()
 }
 
-fn redact(value: &mut Json, term: &str, mask: &str, count: &mut usize) -> Result<()> {
-    match value {
-        Json::String(s) => {
-            *count += s.matches(term).count();
-            *s = s.replace(term, mask)
+/// The words are somewhere they cannot be replaced.
+fn fixed() -> Error {
+    Error::Unknown("fixed".into())
+}
+
+impl<B: Backend> Draft<'_, B> {
+    /// Every file of a tree. A normal checkout deliberately omits what came with one commit. A
+    /// history rewrite must account for its opaque originals and the receipt beside them.
+    fn whole(&self, tree: Id) -> Result<Files> {
+        let mut files = Files::new();
+        self.files(tree, "", &mut files)?;
+        if let Some(entry) = self.tree(tree)?.into_iter().find(|e| e.name == ONCE) {
+            self.files(entry.id, "import/", &mut files)?;
         }
-        Json::Array(values) => {
-            for v in values {
-                redact(v, term, mask, count)?
+        Ok(files)
+    }
+}
+
+const BLACK: &str = "█";
+/// A wording this short is also ordinary words elsewhere, so it is covered in its passage only.
+const BRIEF: usize = 12;
+
+/// Every character becomes a black square, so marks and comments keep their places.
+fn black(text: &str) -> String {
+    let cover = |c| if c == NOTE { NOTE } else { '█' };
+    text.chars().map(cover).collect()
+}
+
+/// What has to go: an exact text, or a passage with every wording it ever had.
+#[derive(Default)]
+struct Goal {
+    /// The longest first, so that no part of one is left behind.
+    terms: Vec<String>,
+    passages: BTreeSet<String>,
+    pictures: BTreeSet<String>,
+    wordings: BTreeSet<String>,
+    /// Whether a wording is too short to look for elsewhere.
+    brief: bool,
+}
+
+impl Goal {
+    fn asked(request: &Json) -> Result<Self> {
+        let mut goal = Self::default();
+        if let Some(id) = request["passage"].as_str() {
+            goal.passages.insert(id.to_owned());
+            return Ok(goal);
+        }
+        let term = request["literal"]
+            .as_str()
+            .filter(|s| {
+                s.trim().chars().count() >= 4 && s.len() <= 4096 && !s.contains(char::is_control)
+            })
+            .ok_or_else(|| Error::InvalidName("literal".into()))?;
+        goal.terms.push(term.to_owned());
+        Ok(goal)
+    }
+
+    fn names(&self, text: &str) -> bool {
+        self.terms.iter().any(|t| text.contains(t.as_str()))
+    }
+
+    fn within(&self, bytes: &[u8]) -> bool {
+        (self.terms.iter()).any(|t| bytes.windows(t.len()).any(|s| s == t.as_bytes()))
+    }
+
+    fn owns(&self, id: &Json) -> bool {
+        id.as_str().is_some_and(|id| self.passages.contains(id))
+    }
+
+    /// The wordings in these files, with those of the notes and cells of the passage.
+    fn learn(&mut self, files: &Files) {
+        loop {
+            let known = self.passages.len();
+            for (path, data) in files {
+                let Ok(raw) = std::str::from_utf8(data) else {
+                    continue;
+                };
+                if path.starts_with("blocks/") {
+                    let id = path.rsplit('/').next().unwrap_or_default();
+                    if let Some((header, body)) = raw.split_once('\n')
+                        && self.passages.contains(id)
+                    {
+                        let header = serde_json::from_str(header).unwrap_or(Json::Null);
+                        self.picture(&header);
+                        let rows = header["rows"].as_array().into_iter().flatten();
+                        for ids in rows.chain([&header["notes"]]) {
+                            let ids = ids.as_array().into_iter().flatten();
+                            self.passages
+                                .extend(ids.filter_map(|id| Some(id.as_str()?.to_owned())));
+                        }
+                        self.word(body.strip_suffix('\n').unwrap_or(body));
+                    }
+                } else if let Ok(value) = serde_json::from_str(raw) {
+                    self.read(&value);
+                }
+            }
+            if self.passages.len() == known {
+                return;
             }
         }
-        Json::Object(values) => {
-            if let Some(runs) = values.get_mut("runs").and_then(Json::as_array_mut) {
-                let lengths: Vec<_> = runs
-                    .iter()
-                    .map(|r| r[0].as_str().map(|s| s.chars().count()))
-                    .collect();
-                let joined = runs
-                    .iter()
-                    .map(|r| r[0].as_str().unwrap_or("\u{fffc}"))
-                    .collect::<String>();
-                let hits = joined.matches(term).count();
-                if hits > 0 {
-                    *count += hits;
-                    let replaced = joined.replace(term, mask);
-                    let mut chars = replaced.chars();
-                    for (run, len) in runs.iter_mut().zip(lengths) {
-                        if let Some(len) = len {
-                            run[0] = json!(chars.by_ref().take(len).collect::<String>());
-                        } else {
-                            chars.next();
+    }
+
+    fn picture(&mut self, block: &Json) {
+        self.pictures
+            .extend(block["asset"].as_str().map(str::to_owned));
+        self.word(block["alt"].as_str().unwrap_or_default());
+    }
+
+    /// With and without the places of its notes, which files and exports leave out.
+    fn word(&mut self, text: &str) {
+        self.wordings.insert(text.replace(NOTE, ""));
+        self.wordings.extend(text.split(NOTE).map(str::to_owned));
+    }
+
+    fn read(&mut self, value: &Json) {
+        match value {
+            Json::Array(values) => {
+                values.iter().for_each(|v| self.read(v));
+            }
+            Json::Object(values) => {
+                // The text of an exported copy, as pairs.
+                for line in value["lines"].as_array().into_iter().flatten() {
+                    if self.owns(&line[0]) {
+                        self.word(line[1].as_str().unwrap_or_default());
+                    }
+                }
+                if self.owns(&value["id"]) {
+                    self.picture(value);
+                    let runs = value["runs"].as_array().into_iter().flatten();
+                    let note = NOTE.to_string();
+                    self.word(
+                        &runs
+                            .map(|r| r[0].as_str().unwrap_or(&note))
+                            .collect::<String>(),
+                    );
+                    let runs = value["runs"].as_array().into_iter().flatten();
+                    for note in runs.filter_map(|r| r["note"]["id"].as_str()) {
+                        self.passages.insert(note.to_owned());
+                    }
+                    let rows = value["rows"].as_array().into_iter().flatten();
+                    for cell in rows.filter_map(Json::as_array).flatten() {
+                        (self.passages).extend(cell["id"].as_str().map(str::to_owned));
+                    }
+                }
+                if self.discusses(value) {
+                    for place in value["places"].as_array().into_iter().flatten() {
+                        if self.owns(&place["block"]) {
+                            self.word(place["text"].as_str().unwrap_or_default());
+                        }
+                    }
+                    self.word(value["instead"].as_str().unwrap_or_default());
+                }
+                values.values().for_each(|v| self.read(v));
+            }
+            _ => {}
+        }
+    }
+
+    /// A discussion about the passage. Its messages are the words of other people, not the clause.
+    fn discusses(&self, value: &Json) -> bool {
+        let places = value["places"].as_array().into_iter().flatten();
+        value["events"].is_array() && places.into_iter().any(|p| self.owns(&p["block"]))
+    }
+
+    fn settle(&mut self) {
+        for picture in &self.pictures {
+            self.wordings.remove(picture);
+        }
+        self.wordings
+            .retain(|w| !w.trim().is_empty() && !w.chars().all(|c| c == '█'));
+        let long = |w: &&String| w.trim().chars().count() >= BRIEF;
+        self.terms = self.wordings.iter().filter(long).cloned().collect();
+        self.terms.sort_by_key(|w| std::cmp::Reverse(w.len()));
+        self.brief = self.terms.len() < self.wordings.len();
+    }
+
+    /// Cover each wording in a text, and say how many there were.
+    fn cover(&self, text: &mut String) -> usize {
+        let mut count = 0;
+        for term in &self.terms {
+            let here = text.matches(term.as_str()).count();
+            if here > 0 {
+                count += here;
+                *text = text.replace(term, &BLACK.repeat(term.chars().count()));
+            }
+        }
+        count
+    }
+
+    fn masked(
+        &self,
+        path: &str,
+        data: &[u8],
+        plan: &BTreeMap<String, String>,
+    ) -> Result<(Vec<u8>, usize)> {
+        if self.names(path) {
+            return Err(fixed());
+        }
+        let raw = std::str::from_utf8(data).map_err(|_| Error::Unsupported)?;
+        let mut count = 0;
+        let mut next = raw.to_owned();
+        if path.starts_with("blocks/") {
+            // Marks are character offsets in the header. The body spans all styles.
+            let (header, body) = raw.split_once('\n').ok_or(Error::Unsupported)?;
+            let mut header: Json = serde_json::from_str(header).map_err(|_| Error::Unsupported)?;
+            let id = path.rsplit('/').next().unwrap_or_default();
+            let whole = self.passages.contains(id);
+            let mut body = body.strip_suffix('\n').unwrap_or(body).to_owned();
+            if self.gone(&header, whole) {
+                header = json!({"kind":"paragraph"});
+                body = black("gone");
+                count = 1;
+            } else {
+                count += self.header(&mut header, whole)?;
+                if !whole {
+                    count += self.cover(&mut body);
+                } else if black(&body) != body {
+                    count += 1;
+                    body = black(&body);
+                }
+            }
+            if count > 0 {
+                next = format!("{header}\n{body}\n");
+            }
+        } else if path != "outline" && !path.starts_with("sections/") {
+            // Match decoded strings too, including quotes and escaped backslashes.
+            if let Ok(mut value) = serde_json::from_str::<Json>(raw) {
+                self.redact(&mut value, &mut count)?;
+                if count > 0 {
+                    // Points and positions are written without a last line break.
+                    let end = if raw.ends_with('\n') { "\n" } else { "" };
+                    next = format!("{value}{end}");
+                }
+            }
+            for (old, new) in plan {
+                if next.contains(old) {
+                    next = next.replace(old, new)
+                }
+            }
+        }
+        if self.names(&next) {
+            return Err(fixed());
+        }
+        Ok((next.into_bytes(), count))
+    }
+
+    /// A picture that has to go. A line of black squares takes its place.
+    fn gone(&self, block: &Json, whole: bool) -> bool {
+        let asset = block["asset"].as_str();
+        asset.is_some_and(|asset| whole || self.pictures.contains(asset))
+    }
+
+    /// The address of a link and the description of a picture say things too.
+    fn header(&self, header: &mut Json, whole: bool) -> Result<usize> {
+        let mut count = 0;
+        if let Some(Json::String(alt)) = header.get_mut("alt") {
+            count += self.cover(alt);
+        }
+        if let Some(marks) = header.get_mut("marks").and_then(Json::as_array_mut) {
+            let before = marks.len();
+            marks.retain(|m| !self.link(&m[2], whole));
+            count += before - marks.len();
+            if marks.is_empty() {
+                header
+                    .as_object_mut()
+                    .ok_or(Error::Unsupported)?
+                    .remove("marks");
+            }
+        }
+        Ok(count)
+    }
+
+    fn link(&self, mark: &Json, whole: bool) -> bool {
+        let link = mark.as_str().filter(|m| m.starts_with("link:"));
+        link.is_some_and(|m| whole || self.names(m))
+    }
+
+    fn redact(&self, value: &mut Json, count: &mut usize) -> Result<()> {
+        let blacken = |text: &mut Json, count: &mut usize| {
+            if let Json::String(s) = text
+                && black(s) != *s
+            {
+                *count += 1;
+                *s = black(s);
+            }
+        };
+        match value {
+            Json::String(s) => *count += self.cover(s),
+            Json::Array(values) => {
+                for v in values {
+                    self.redact(v, count)?
+                }
+            }
+            Json::Object(_) => {
+                let whole = self.owns(&value["id"]);
+                if self.gone(value, whole) {
+                    *value = json!({"id":value["id"],"kind":"paragraph","runs":[[black("gone")]]});
+                    *count += 1;
+                    return Ok(());
+                }
+                let lines = value.get_mut("lines").and_then(Json::as_array_mut);
+                for line in lines.into_iter().flatten() {
+                    if self.owns(&line[0])
+                        && let Some(text) = line.get_mut(1)
+                    {
+                        blacken(text, count);
+                    }
+                }
+                if self.discusses(value) {
+                    for place in value["places"].as_array_mut().into_iter().flatten() {
+                        if self.owns(&place["block"]) {
+                            blacken(&mut place["text"], count);
+                        }
+                    }
+                    for key in ["quote", "instead"] {
+                        if let Some(text) = value.get_mut(key) {
+                            blacken(text, count);
+                        }
+                    }
+                    let runs = value.get_mut("change").and_then(|c| c.get_mut("runs"));
+                    for run in runs.and_then(Json::as_array_mut).into_iter().flatten() {
+                        if let Some(text) = run.get_mut(1) {
+                            blacken(text, count);
                         }
                     }
                 }
-            }
-            for (k, v) in values {
-                if k.contains(term) {
-                    return Err(Error::Unsupported);
+                let values = value.as_object_mut().ok_or(Error::Unsupported)?;
+                if let Some(runs) = values.get_mut("runs").and_then(Json::as_array_mut) {
+                    self.runs(runs, whole, count);
                 }
-                redact(v, term, mask, count)?
+                for (k, v) in values {
+                    if self.names(k) {
+                        return Err(fixed());
+                    }
+                    self.redact(v, count)?
+                }
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
+    /// The words of a block, which can go on from one style to the next.
+    fn runs(&self, runs: &mut [Json], whole: bool, count: &mut usize) {
+        let text = |r: &Json| r[0].as_str().map(str::to_owned);
+        let note = NOTE.to_string();
+        let mut joined: String = runs
+            .iter()
+            .map(|r| text(r).unwrap_or_else(|| note.clone()))
+            .collect();
+        let hits = match whole {
+            true => {
+                let next = black(&joined);
+                usize::from(std::mem::replace(&mut joined, next.clone()) != next)
+            }
+            false => self.cover(&mut joined),
+        };
+        *count += hits;
+        let mut chars = joined.chars();
+        for run in runs.iter_mut() {
+            match text(run) {
+                Some(old) if hits > 0 => {
+                    let len = old.chars().count();
+                    run[0] = json!(chars.by_ref().take(len).collect::<String>());
+                }
+                None => drop(chars.next()),
+                _ => {}
+            }
+            if let Some(run) = run.as_array_mut()
+                && run.iter().skip(1).any(|m| self.link(m, whole))
+            {
+                run.retain(|m| !self.link(m, whole));
+                *count += 1;
             }
         }
-        _ => {}
     }
-    Ok(())
 }

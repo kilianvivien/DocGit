@@ -424,8 +424,9 @@ const en = {
       "Edit only one cell per wording row. Review structural changes separately.",
     untracked: "Nothing here can be shown as a tracked change.",
     unresolved: "Resolve the open points or export a bracketed copy.",
-    originals:
-      "This history includes original files. Choose whether to remove all embedded originals before continuing.",
+    nowhere: "This text is nowhere in the project.",
+    fixed:
+      "This text is also in the name of a branch, a tag or a person, or in the data of a picture. It cannot be masked there, so nothing was changed.",
     overlap: "These suggestions overlap. Export them separately.",
     anchor:
       "The place for this passage no longer exists. Review the order first.",
@@ -840,8 +841,9 @@ const fr: typeof en = {
     untracked: "Rien ici ne peut être montré comme une modification suivie.",
     unresolved:
       "Réglez les points ouverts ou exportez une copie avec crochets.",
-    originals:
-      "Cet historique contient des originaux. Choisissez de supprimer tous les originaux intégrés avant de continuer.",
+    nowhere: "Ce texte n’est nulle part dans le projet.",
+    fixed:
+      "Ce texte est aussi dans le nom d’une branche, d’une étiquette ou d’une personne, ou dans les données d’une image. Il ne peut pas y être masqué. Rien n’a donc été changé.",
     overlap: "Ces suggestions se chevauchent. Exportez-les séparément.",
     anchor: "L’emplacement du passage n’existe plus. Vérifiez d’abord l’ordre.",
     uncommitted: "Validez d’abord vos modifications.",
@@ -3232,157 +3234,201 @@ function commitFirst(what: string) {
 el("maintenance").onclick = () => {
   if (!state) return;
   const french = copy === fr;
+  const say = (en: string, fr: string) => (french ? fr : en);
   const title = copy.maintenance;
-  const update = async (
-    literal?: string,
-    confirm?: string,
-    stripOriginals = false,
-  ) => {
+  type Goal = { literal?: string; passage?: string };
+  const update = async (goal: Goal, confirm?: string) => {
+    const prune = !goal.literal && !goal.passage;
     const reply = await askCore({
-      ...stamp(),
-      do: "cleanup",
-      literal,
-      confirm,
-      stripOriginals,
-      prune: literal === undefined,
+      ...{ ...stamp(), do: "cleanup", ...goal, confirm, prune },
+      // The preview says what goes, and nothing goes before it is confirmed.
+      ...{ stripOriginals: !prune, dropUnused: !prune },
     });
-    if (reply.error) return reply;
-    if (reply.removed !== undefined) {
-      const now = await askCore({ do: "state" });
-      if (now.error) return now;
-      if (confirm) {
-        editor.forget(file);
-        forget();
-        view = "write";
-      }
-      show(now);
-      await refresh();
-      notice = () =>
-        reply.compacted === false
-          ? french
-            ? "Masquage enregistré. La reconstruction ou la vérification du fichier a échoué. Ne le partagez pas."
-            : "Masking saved. File rebuild or verification failed. Do not share this project."
-          : (confirm
-              ? french
-                ? "Occurrences masquées"
-                : "Matches masked"
-              : french
-                ? "Objets supprimés"
-                : "Objects deleted") +
-            " · " +
-            (reply.matches ?? reply.removed);
+    if (reply.error || reply.removed === undefined) return reply;
+    const now = await askCore({ do: "state" });
+    if (now.error) return now;
+    if (confirm) {
+      editor.forget(file);
+      forget();
+      view = "write";
     }
+    show(now);
+    await refresh();
+    notice = () => {
+      if (reply.compacted === false)
+        return say(
+          "The text is removed, but the file could not be rebuilt or checked. Do not share this project.",
+          "Le texte est supprimé, mais le fichier n’a pas pu être reconstruit ou vérifié. Ne partagez pas ce projet.",
+        );
+      return confirm
+        ? say("Places masked", "Emplacements masqués") + " · " + reply.matches
+        : say("Objects deleted", "Objets supprimés") + " · " + reply.removed;
+    };
     return reply;
   };
+  const row = (text: string) => {
+    const p = document.createElement("p");
+    p.textContent = text;
+    return p;
+  };
+  const folders: [string, string][] = [
+    ["blocks/", say("text", "texte")],
+    ["comments/", say("comments", "commentaires")],
+    ["points/", "points"],
+    ["decisions/", say("decisions", "décisions")],
+    ["positions/", "positions"],
+    ["assets/", say("picture", "image")],
+    ["docgit.json", say("title", "titre")],
+    ["page", say("header or footer", "en-tête ou pied de page")],
+    ["receipt.json", say("export record", "trace d’export")],
+    ["import/", say("import record", "trace d’import")],
+  ];
+  /** Where a version says it, in words. */
+  const where = (paths: string[]) => {
+    const found = folders.filter(([start]) =>
+      paths.some((path) => path.startsWith(start)),
+    );
+    return found.map(([, name]) => name);
+  };
+  const review = (goal: Goal, reply: any) => {
+    const names = new Map(state!.history.map((v) => [v.id, subject(v)]));
+    const rows = [
+      say("Places to mask", "Emplacements à masquer") + " · " + reply.matches,
+    ];
+    if (goal.passage && reply.wordings > 1)
+      rows.push(
+        say("Different wordings", "Rédactions différentes") +
+          " · " +
+          reply.wordings,
+      );
+    if (reply.brief)
+      rows.push(
+        say(
+          "Wordings under 12 characters are masked in this passage only, not where others quote them.",
+          "Les rédactions de moins de 12 caractères sont masquées dans ce passage seulement, pas là où d’autres les citent.",
+        ),
+      );
+    if (reply.pictures)
+      rows.push(
+        say(
+          "The picture is deleted everywhere it appears.",
+          "L’image est supprimée partout où elle apparaît.",
+        ),
+      );
+    if (reply.originals)
+      rows.push(
+        say(
+          "All original files kept in the project are deleted, because they may hold the text",
+          "Tous les fichiers d’origine conservés dans le projet sont supprimés, car ils peuvent contenir le texte",
+        ) +
+          " · " +
+          reply.originals,
+      );
+    if (reply.unused)
+      rows.push(
+        say(
+          "Unused objects are deleted without waiting 90 days",
+          "Les objets inutilisés sont supprimés sans attendre 90 jours",
+        ) +
+          " · " +
+          reply.unused,
+      );
+    for (const { branch, file: path } of reply.working)
+      rows.push(
+        [say("Not committed", "Non validé"), branch, ...where([path])].join(
+          " · ",
+        ),
+      );
+    for (const { id, next, places, message } of reply.affected) {
+      const found = where(Object.keys(places));
+      if (message) found.push("message");
+      const name = names.get(id);
+      const ids = id.slice(0, 8) + " → " + next.slice(0, 8);
+      rows.push([ids, ...(name ? [name] : []), ...found].join(" · "));
+    }
+    dialog(
+      {
+        title,
+        preview: rows.map(row),
+        hint: say(
+          "This cannot be undone. Black squares replace the text, and each version listed gets a new ID. Earlier downloads, exported files and private notes keep it. So does a partial quote or a paraphrase.",
+          "Cette action est irréversible. Des carrés noirs remplacent le texte, et chaque version listée reçoit un nouvel identifiant. Les copies déjà téléchargées, les fichiers exportés et les notes privées le gardent. Une citation partielle ou une paraphrase aussi.",
+        ),
+        ok: say("Mask for good", "Masquer définitivement"),
+      },
+      () => act(async () => (await update(goal, reply.token)).error),
+    );
+  };
+  const id = view === "write" && !reading ? editor.passage() : "";
+  const words = id ? editor.words(id) : "";
+  const quote = words.length > 60 ? words.slice(0, 59) + "…" : words;
+  const literal = () => el("askFields").querySelector("input")!;
   dialog(
     {
       title,
       hint:
         (state.masked
-          ? (french
-              ? "Du texte a déjà été masqué définitivement dans ce projet."
-              : "Text has previously been permanently masked in this project.") +
-            "\n"
+          ? say(
+              "Text has already been masked for good in this project.",
+              "Du texte a déjà été masqué définitivement dans ce projet.",
+            ) + "\n"
           : "") +
-        (french
-          ? "Le masquage couvre les commits et les copies de travail. Saisissez au moins quatre caractères. Les images et objets inutilisés bloquent le masquage. Le nettoyage nécessite de valider les branches et conserve les objets inutilisés au moins 90 jours."
-          : "Masking covers commits and working copies. Enter at least four characters. Pictures and unused objects block masking. Cleanup requires committed branches and keeps unused objects for at least 90 days."),
+        say(
+          "Mask a text in every version, comment and draft of this project. You review the changes first.",
+          "Masquez un texte dans toutes les versions, tous les commentaires et brouillons de ce projet. Vous vérifiez d’abord les changements.",
+        ),
       fields: [
-        { key: "literal", label: french ? "Texte exact" : "Exact text" },
+        ...(words
+          ? [
+              {
+                key: "what",
+                label: say("What to mask", "Que masquer"),
+                value: "literal",
+                options: [
+                  ["literal", say("An exact text", "Un texte exact")],
+                  [
+                    "passage",
+                    say(
+                      `This passage and all its wordings: “${quote}”`,
+                      `Ce passage et toutes ses rédactions : « ${quote} »`,
+                    ),
+                  ],
+                ] as [string, string][],
+                change: (value: string) => {
+                  const exact = value === "literal";
+                  literal().required = exact;
+                  literal().closest("label")!.hidden = !exact;
+                },
+              },
+            ]
+          : []),
         {
-          key: "originals",
-          value: "keep",
-          label: french ? "Fichiers originaux intégrés" : "Embedded originals",
-          options: [
-            [
-              "keep",
-              french
-                ? "Arrêter si le projet en contient"
-                : "Stop if any are present",
-            ],
-            [
-              "strip",
-              french
-                ? "Supprimer tous les originaux intégrés"
-                : "Remove all embedded originals",
-            ],
-          ],
+          key: "literal",
+          label: say(
+            "Exact text, at least 4 characters",
+            "Texte exact, au moins 4 caractères",
+          ),
         },
       ],
-      ok: french ? "Examiner les commits" : "Review commits",
+      ok: say("Review", "Vérifier"),
       extra: {
-        label: french
-          ? "Nettoyer les objets inutilisés"
-          : "Clean up unused objects",
+        label: say("Clean up unused objects", "Nettoyer les objets inutilisés"),
         run: async () => {
-          const error = await act(async () => (await update()).error);
+          const error = await act(async () => (await update({})).error);
           if (error) el("askFeedback").textContent = errorText(error);
           else ask.close();
         },
       },
     },
-    ({ literal, originals }) =>
+    ({ literal, what }) =>
       act(async () => {
-        const strip = originals === "strip";
-        const reply = await update(literal, undefined, strip);
-        if (reply.error) return reply.error;
-        const row = (text: string) => {
-          const p = document.createElement("p");
-          p.textContent = text;
-          p.style.overflowWrap = "anywhere";
-          return p;
-        };
-        const rows = [
-          row((french ? "Occurrences" : "Matches") + " · " + reply.matches),
-        ];
-        if (reply.originals)
-          rows.push(
-            row(
-              (french
-                ? "Suppression irréversible de tous les originaux intégrés, même sans correspondance"
-                : "Permanently remove every embedded original, even without a match") +
-                " · " +
-                reply.originals,
-            ),
-          );
-        for (const { id, next, files, places, message } of reply.affected) {
-          const labels = files.map((path: string) =>
-            places[path] ? path + " × " + places[path] : path,
-          );
-          if (message) labels.push("Message × " + message);
-          rows.push(row([id + " → " + next, ...labels].join(" · ")));
-        }
-        for (const { branch, file, count } of reply.working)
-          rows.push(
-            row(
-              (french ? "Copie de travail" : "Working copy") +
-                " · " +
-                branch +
-                " · " +
-                file +
-                " × " +
-                count,
-            ),
-          );
-        ask.addEventListener(
-          "close",
-          () =>
-            dialog(
-              {
-                title,
-                preview: rows,
-                hint: french
-                  ? "Irréversible. Les blocs noirs remplacent le texte exact. Les copies externes, les notes privées et les variantes restent intactes. Vérifiez le résultat avant tout partage."
-                  : "Irreversible. Black squares replace exact matches. External copies, private notes and other wordings remain untouched. Check the result before sharing.",
-                ok: french ? "Masquer définitivement" : "Permanently mask",
-              },
-              () =>
-                act(
-                  async () => (await update(literal, reply.token, strip)).error,
-                ),
-            ),
-          { once: true },
-        );
+        const goal = what === "passage" ? { passage: id } : { literal };
+        const reply = await update(goal);
+        if (reply.error)
+          return reply.error === "nothing" ? "nowhere" : reply.error;
+        ask.addEventListener("close", () => review(goal, reply), {
+          once: true,
+        });
       }),
   );
 };

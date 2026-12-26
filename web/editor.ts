@@ -2428,12 +2428,26 @@ export class Editor {
   }
   /** The passage that has the caret. */
   passage() {
-    const { $head } = this.#view.state.selection;
+    const { selection } = this.#view.state;
+    const { $head } = selection;
+    // A picture has no text for a caret. It is selected instead.
+    if (selection instanceof NodeSelection && selection.node.attrs.id)
+      return selection.node.attrs.id as string;
     for (let depth = $head.depth; depth > 0; depth--) {
       const { id } = $head.node(depth).attrs;
       if (id) return id as string;
     }
     return "";
+  }
+  /** The words of a passage, or the description of a picture. */
+  words(id: string) {
+    let words = "";
+    this.doc.descendants((node) => {
+      if (node.attrs.id === id)
+        words = node.textContent || node.attrs.alt || "";
+      return !words;
+    });
+    return words;
   }
   /** Mark a passage and bring it into view. The caret and the focus stay where they are. */
   point(id: string | null, scroll = true) {

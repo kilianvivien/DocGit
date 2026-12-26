@@ -1318,10 +1318,13 @@ test("permanent masking requires review and survives reopening", async ({
   await write(page, "A synthetic example revised");
   await saved(page);
   await more(page, "Project maintenance");
-  await page.getByLabel("Exact text").fill("synthetic");
+  await page.getByRole("textbox", { name: "Exact text" }).fill("nowhere");
   await page.locator("#askOk").click();
-  await expect(page.locator("#askPreview")).toContainText("blocks/");
-  await expect(page.locator("#askPreview")).toContainText("Working copy");
+  await expect(page.locator("#askFeedback")).toContainText("nowhere in");
+  await page.getByRole("textbox", { name: "Exact text" }).fill("synthetic");
+  await page.locator("#askOk").click();
+  await expect(page.locator("#askPreview")).toContainText("text");
+  await expect(page.locator("#askPreview")).toContainText("Not committed");
   await page.locator("#askOk").click();
   await expectText(page, "A █████████ example revised");
   await page.reload();
@@ -1329,8 +1332,30 @@ test("permanent masking requires review and survives reopening", async ({
   await expectText(page, "A █████████ example revised");
   await more(page, "Project maintenance");
   await expect(page.locator("#ask")).toContainText(
-    "previously been permanently masked",
+    "already been masked for good",
   );
+});
+
+test("a passage is masked with every wording it had", async ({ page }) => {
+  await start(page);
+  await create(page, "Plan", "First secret wording\nOther words");
+  const next = () => "Second secret wording\nOther words";
+  await commit(page, next, "Second");
+  await page.locator(".ProseMirror p").first().click();
+  await more(page, "Project maintenance");
+  await page.getByLabel("What to mask").selectOption("passage");
+  await expect(page.getByRole("textbox", { name: "Exact text" })).toBeHidden();
+  await page.locator("#askOk").click();
+  await expect(page.locator("#askPreview")).toContainText(
+    "Different wordings · 2",
+  );
+  await page.locator("#askOk").click();
+  await expectText(page, "█████████████████████\nOther words");
+  const path = test.info().outputPath("plan.docgit");
+  await download(page, path);
+  const project = new DatabaseSync(path);
+  for (const { data } of project.prepare("select data from object").all())
+    expect(inflateSync(data).includes("secret wording")).toBe(false);
 });
 
 test("reloading a new build keeps uncommitted text", async ({ page }) => {
@@ -1351,9 +1376,7 @@ test("reloading a new build keeps uncommitted text", async ({ page }) => {
   await saved(page);
 });
 
-test("masking imported text needs explicit consent to remove originals", async ({
-  page,
-}) => {
+test("masking imported text says that the originals go", async ({ page }) => {
   await start(page);
   await choose(page, page.locator("#startDocument"), {
     name: "fictional.md",
@@ -1364,15 +1387,10 @@ test("masking imported text needs explicit consent to remove originals", async (
   await page.locator("#askOk").click();
   await expectText(page, "A synthetic example");
   await more(page, "Project maintenance");
-  await page.getByLabel("Exact text").fill("synthetic");
-  const originals = page.getByLabel("Embedded originals", { exact: true });
-  await expect(originals).toHaveValue("keep");
-  await page.locator("#askOk").click();
-  await expect(page.locator("#askFeedback")).toContainText("original files");
-  await originals.selectOption("strip");
+  await page.getByRole("textbox", { name: "Exact text" }).fill("synthetic");
   await page.locator("#askOk").click();
   await expect(page.locator("#askPreview")).toContainText(
-    "Permanently remove every embedded original",
+    "All original files kept in the project are deleted",
   );
   await page.locator("#askOk").click();
   await expectText(page, "A █████████ example");

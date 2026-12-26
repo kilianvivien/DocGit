@@ -132,6 +132,8 @@ pub fn code(error: &Error) -> &'static str {
         Error::Unknown(key) if key == "unresolved" => "unresolved",
         Error::Unknown(key) if key == "tableEdit" => "tableEdit",
         Error::Unknown(key) if key == "originals" => "originals",
+        Error::Unknown(key) if key == "unused" => "unused",
+        Error::Unknown(key) if key == "fixed" => "fixed",
         Error::Unknown(key) if key == "overlap" => "overlap",
         Error::Unknown(key) if key == "anchor" => "anchor",
         Error::Unknown(key) if key == "unrelated" => "unrelated",
