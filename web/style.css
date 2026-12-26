@@ -3339,3 +3339,33 @@ body.projection {
   font: 14px/1.4 var(--ui);
   grid-area: 1 / 2 / 3;
 }
+
+/* A sign of life for what takes time. It stands above the dialogs. */
+#working {
+  position: fixed;
+  inset: 14px auto auto 50%;
+  translate: -50%;
+  margin: 0;
+  padding: 7px 16px;
+  border: 0;
+  border-radius: 99px;
+  color: inherit;
+  font: 600 13px/1.4 var(--ui);
+  pointer-events: none;
+}
+#working:popover-open {
+  animation: breathe 1.6s ease-in-out infinite alternate;
+}
+@keyframes breathe {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0.6;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #working:popover-open {
+    animation: none;
+  }
+}

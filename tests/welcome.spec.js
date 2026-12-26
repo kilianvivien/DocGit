@@ -108,3 +108,31 @@ test("a dialog has its own buttons after two files were compared", async ({
   await page.locator("#startNew").click();
   await expect(page.locator("#askExtra")).toBeEnabled();
 });
+
+test("a long comparison says so, and can be left", async ({ page }) => {
+  // The first answers of the core come late, as with a very long text.
+  await page.addInitScript(() => {
+    const post = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (message, ...more) {
+      const late = message.request?.do === "review" ? 2500 : 0;
+      if (late) setTimeout(() => post.call(this, message, ...more), late);
+      else post.call(this, message, ...more);
+    };
+  });
+  await page.goto("/");
+  await page.locator("#compareFiles").click();
+  const rows = page.locator(".twoFiles button");
+  const file = (name) => `fixtures/documents/${name}`;
+  await choose(page, rows.nth(0), file("en-ferry-original.docx"));
+  await choose(page, rows.nth(1), file("en-ferry-returned.docx"));
+  await page.getByLabel("Your name").fill("Ana");
+  await page.locator("#askOk").click();
+  await expect(page.locator("#incoming")).toBeVisible();
+  await expect(page.locator("#working")).toHaveText("Working…");
+  await page.locator("#incomingCancel").click();
+  await expect(page.locator("#incoming")).toBeHidden();
+  await expect(page.locator("#working")).toBeHidden();
+  // The project keeps the earlier file alone.
+  await expect(page.locator("#saved")).toHaveText("Saved, all committed");
+  await expect(page.locator("#branchList button")).toHaveCount(1);
+});

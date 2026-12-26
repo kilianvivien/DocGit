@@ -101,6 +101,7 @@ const en = {
   project: "Project",
   newProject: "New project",
   openProject: "Open project",
+  working: "Working…",
   busy: "Projects are open in another DocGit tab. Close it to use them here.",
   unavailable:
     "This browser cannot store projects here. Private windows often prevent it. Reload the page to try again.",
@@ -557,6 +558,7 @@ const fr: typeof en = {
   project: "Projet",
   newProject: "Nouveau projet",
   openProject: "Ouvrir un projet",
+  working: "Un instant…",
   busy: "Vos projets sont ouverts dans un autre onglet DocGit. Fermez-le pour les utiliser ici.",
   unavailable:
     "Ce navigateur ne peut pas enregistrer de projets ici. C’est souvent le cas en navigation privée. Rechargez la page pour réessayer.",
@@ -1140,12 +1142,39 @@ async function askHost(action: string, message: any) {
   return reply;
 }
 function send(action: string, message: object = {}, transfer: any[] = []) {
-  if (native) return askHost(action, message);
-  return new Promise<any>((done) => {
-    if (!worker) return done({ error: "storage" });
-    waiting.set(++count, done);
-    worker.postMessage({ ...message, action, id: count }, transfer);
-  });
+  const reply = native
+    ? askHost(action, message)
+    : new Promise<any>((done) => {
+        if (!worker) return done({ error: "storage" });
+        waiting.set(++count, done);
+        worker.postMessage({ ...message, action, id: count }, transfer);
+      });
+  patience(action, message, reply);
+  return reply;
+}
+/** What nobody waits for, or what has a sign of its own. */
+const unseen = ["save", "forget", "pages", "page", "fonts"];
+let slow = 0;
+/** Say that something is going on, but only once it takes long enough to wonder. */
+function patience(action: string, message: any, reply: Promise<unknown>) {
+  // In these the app waits for a person, in a window of the system.
+  if (native && !["run", "create", "inspect", "join"].includes(action)) return;
+  if (unseen.includes(message.request?.do)) return;
+  let counted = false;
+  const timer = setTimeout(() => {
+    counted = true;
+    if (++slow > 1) return;
+    set(el("working"), copy.working);
+    el("working").showPopover();
+  }, 400);
+  const over = () => {
+    clearTimeout(timer);
+    if (counted && !--slow) {
+      el("working").hidePopover();
+      set(el("working"), "");
+    }
+  };
+  reply.then(over, over);
 }
 function lost() {
   worker?.terminate();
@@ -4405,10 +4434,8 @@ function render() {
   for (const [id, kind] of Object.entries(copy.exportKinds)) {
     set(el(id), kind);
     // Read alone, or among all the commands, it needs its whole name.
-    el(id).setAttribute(
-      "aria-label",
-      copy[id as keyof typeof copy.exportKinds],
-    );
+    const whole = copy[id as keyof typeof copy.exportKinds];
+    if (el(id).ariaLabel !== whole) el(id).ariaLabel = whole;
   }
   set(el("pageSetupOpen"), copy.pageSetup);
   // Markdown has no pages.

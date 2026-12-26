@@ -795,7 +795,10 @@ export class Toolbar {
     el("tracked").setAttribute("aria-pressed", String(this.#words));
     if (track) editor.track(undefined, this.#words, copy.moved);
     this.#drawOutline();
-    this.#count();
+    // Nobody reads the number while they type, and a long text takes time to go through.
+    clearTimeout(this.#counting);
+    if (el("wordCount").hidden) this.#count();
+    else this.#counting = window.setTimeout(() => this.#count(), 250);
     this.#fit();
     const all = this.#stops();
     const stop = all.includes(document.activeElement as HTMLElement)
@@ -844,6 +847,7 @@ export class Toolbar {
     setPictures(this.#room, copy.imageSettings);
   }
 
+  #counting = 0;
   #count() {
     const { all, chosen } = this.#editor.wordCount;
     const show = (n: number) => n.toLocaleString(copy === fr ? "fr" : "en");
