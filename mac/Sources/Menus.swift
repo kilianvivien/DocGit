@@ -42,7 +42,7 @@ enum Menus {
         services.submenu = NSMenu(title: w.services)
         NSApp.servicesMenu = services.submenu
         menu("DocGit", [
-            entry(w.about, #selector(NSApplication.orderFrontStandardAboutPanel)),
+            entry(w.about, #selector(NSApplication.orderFrontStandardAboutPanel(_:))),
             line(), page(w.settings, "settings", ","),
             line(), services,
             line(), entry(w.hide, #selector(NSApplication.hide), "h"),

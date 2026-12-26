@@ -482,3 +482,36 @@ fn a_watched_folder_offers_new_documents_once() {
     assert!(desk.arrivals().is_empty());
     assert!(desk.arrivals().is_empty());
 }
+
+#[test]
+fn a_closed_project_leaves_only_its_file() {
+    let place = Place::new();
+    let mut desk = place.desk();
+    let path = place.at("p.docgit");
+    let state = create(&mut desk, 1, &path);
+    desk.leave(1);
+    assert_eq!(place.names(), ["p.docgit"]);
+    // Opened again and changed, then closed with the app.
+    let mut doc = state["doc"].clone();
+    doc[0]["runs"] = json!([["Changed"]]);
+    let request = json!({"do": "save", "branch": "main", "doc": doc});
+    send(&mut desk, 1, run(&state["file"], request), None);
+    drop(desk);
+    assert_eq!(place.names(), ["p.docgit"]);
+
+    // The journal of another version that took the name is not ours to remove.
+    let mut desk = place.desk();
+    send(
+        &mut desk,
+        1,
+        run(&state["file"], json!({"do": "state"})),
+        None,
+    );
+    let other = place.at("other");
+    fs::copy(&path, &other).unwrap();
+    fs::rename(&other, &path).unwrap();
+    let journal = place.at("p.docgit-journal");
+    fs::write(&journal, "theirs").unwrap();
+    drop(desk);
+    assert_eq!(fs::read(&journal).unwrap(), b"theirs");
+}

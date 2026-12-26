@@ -6,7 +6,37 @@ use super::{
 use rusqlite::{Connection, OpenFlags, params_from_iter, types};
 use std::{path::Path, time::Duration};
 
-pub struct Native(Connection);
+/// A connection. When it holds the write lock, also which file it locked.
+pub struct Native(Connection, Option<Place>);
+
+/// The number of a file on its disk. Windows does not let an open file be replaced.
+type Place = (u64, u64);
+
+#[cfg(unix)]
+fn place(path: &str) -> Option<Place> {
+    use std::os::unix::fs::MetadataExt;
+    std::fs::metadata(path).ok().map(|m| (m.dev(), m.ino()))
+}
+#[cfg(not(unix))]
+fn place(_: &str) -> Option<Place> {
+    Some((0, 0))
+}
+
+/// With the lock held, SQLite keeps an empty journal beside the project, even after closing. Remove
+/// it, unless another file took the name meanwhile: a journal there would belong to that one.
+impl Drop for Native {
+    fn drop(&mut self) {
+        if self.1.is_some() && self.0.path().and_then(place) == self.1 {
+            for pragma in [
+                "locking_mode=NORMAL",
+                "journal_mode=TRUNCATE",
+                "journal_mode=DELETE",
+            ] {
+                let _ = self.run(&format!("PRAGMA {pragma}"), &[]);
+            }
+        }
+    }
+}
 
 /// A project in a file on disk.
 pub type Sqlite = Database<Native>;
@@ -62,7 +92,7 @@ impl Sql for Native {
 fn connect(path: &Path, flags: OpenFlags) -> Result<Native> {
     let db = Connection::open_with_flags(path, flags)?;
     db.busy_timeout(Duration::from_secs(2))?;
-    Ok(Native(db))
+    Ok(Native(db, None))
 }
 
 impl Sqlite {
@@ -112,6 +142,7 @@ impl Sqlite {
         }
         self.db.run("BEGIN EXCLUSIVE", &[])?;
         self.db.run("COMMIT", &[])?;
+        self.db.1 = self.db.0.path().and_then(place);
         Ok(())
     }
 

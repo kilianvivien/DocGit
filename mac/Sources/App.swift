@@ -65,6 +65,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenuItemVali
     private func flush(_ rest: [ProjectWindow]) {
         guard let window = rest.first else {
             room.close()
+            windows.forEach { host.leave($0.number) }
             host.finish()
             return NSApp.reply(toApplicationShouldTerminate: true)
         }

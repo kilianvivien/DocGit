@@ -69,6 +69,8 @@ enum Job {
     Next(u64, PathBuf),
     Left(u64),
     Look,
+    /// Close every project, then say so.
+    End(Sender<()>),
 }
 
 /// For the thread that owns the windows.
@@ -118,6 +120,11 @@ fn serve(mut desk: Desk, jobs: Receiver<Job>, again: Sender<Job>, ui: EventLoopP
                 next.remove(&window);
                 desk.leave(window);
                 continue;
+            }
+            Job::End(done) => {
+                drop(desk);
+                let _ = done.send(());
+                return;
             }
             Job::Look => {
                 let mut found: HashMap<u64, Vec<Value>> = HashMap::new();
@@ -509,6 +516,9 @@ fn start() -> Result<(), String> {
                         // The last window ends the app, and comes back at the next start.
                         shell.views.clear();
                         shell.room.close();
+                        let (done, wait) = channel();
+                        let _ = shell.jobs.send(Job::End(done));
+                        let _ = wait.recv_timeout(Duration::from_secs(5));
                         *flow = ControlFlow::Exit;
                     }
                 }
