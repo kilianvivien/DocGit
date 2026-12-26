@@ -92,6 +92,29 @@ final class WindowGrip: NSView {
     }
 }
 
+/// The empty parts of the toolbar lie over the page as well, and move the window too.
+final class PageWindow: NSWindow {
+    var grip: WindowGrip?
+
+    /// Whether the mouse is over the toolbar, and not over one of its tools.
+    func isEmptyToolbar(_ place: NSPoint) -> Bool {
+        guard place.y > contentLayoutRect.maxY, let frame = contentView?.superview else {
+            return false
+        }
+        guard let hit = frame.hitTest(frame.convert(place, from: nil)) else { return false }
+        return hit is WindowGrip || String(describing: type(of: hit)).contains("Space")
+    }
+
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .leftMouseDown, attachedSheet == nil, let grip,
+            isEmptyToolbar(event.locationInWindow)
+        {
+            return grip.mouseDown(with: event)
+        }
+        super.sendEvent(event)
+    }
+}
+
 /// Dialogs the host asks for. The page can never name a path itself.
 enum Dialog {
     static func types(_ name: String) -> [UTType] {

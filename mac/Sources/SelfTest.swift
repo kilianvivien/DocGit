@@ -44,6 +44,8 @@ final class SelfTest {
         await picture("project", window)
         layout(window)
 
+        for x in [150, window.toolsEdge + 260] { await drag(window, from: x) }
+
         window.command("toggle")
         await wait("the sidebar hides") { window.state["sidebar"] as? Bool == false }
         await pause(0.6)
@@ -153,17 +155,38 @@ final class SelfTest {
         print("measure: toolbar holds \(all.joined(separator: ", "))")
         print("measure: Write and Tracks begin at \(window.toolsEdge)")
         check("the tools stand over the text", window.toolsEdge > ProjectWindow.sidebarWidth)
-        // An empty place in the toolbar, over the sidebar and over the text.
-        if let frame = window.window?.contentView?.superview {
-            for x in [150, window.toolsEdge + 260] {
-                let hit = frame.hitTest(NSPoint(x: x, y: frame.bounds.height - 26))
-                print("measure: at \(x) the mouse meets \(hit.map { "\(type(of: $0))" } ?? "nothing")")
-                check("the window can be moved at \(x)", hit is WindowGrip)
-            }
-        }
         for tool in ["toggle", "branch", "views", "saved", "points", "commit"] {
             check("the toolbar shows \(tool)", shown.contains(tool))
         }
+    }
+
+    /// Take the window by an empty place of its toolbar, with the mouse of the system.
+    @MainActor private func drag(_ project: ProjectWindow, from x: CGFloat) async {
+        guard let window = project.window as? PageWindow, let screen = NSScreen.screens.first
+        else { return check("a window to move", false) }
+        let place = NSPoint(x: x, y: window.frame.height - 26)
+        check("the toolbar is empty at \(x)", window.isEmptyToolbar(place))
+        guard CGPreflightPostEventAccess() else {
+            return print("measure: this Mac does not let the test move the mouse")
+        }
+        let before = window.frame.origin
+        let at = window.convertPoint(toScreen: place)
+        let start = CGPoint(x: at.x, y: screen.frame.height - at.y)
+        func mouse(_ type: CGEventType, _ step: CGFloat) async {
+            CGEvent(
+                mouseEventSource: nil, mouseType: type,
+                mouseCursorPosition: CGPoint(x: start.x - step, y: start.y),
+                mouseButton: .left)?.post(tap: .cghidEventTap)
+            await pause(0.05)
+        }
+        await mouse(.mouseMoved, 0)
+        await mouse(.leftMouseDown, 0)
+        for step in 1...8 { await mouse(.leftMouseDragged, CGFloat(step * 5)) }
+        await mouse(.leftMouseUp, 40)
+        await pause(0.6)
+        print("measure: the window went from \(before) to \(window.frame.origin)")
+        check("the window follows the mouse from \(x)", window.frame.origin.x < before.x - 10)
+        window.setFrameOrigin(before)
     }
 
     private func check(_ name: String, _ ok: Bool) {

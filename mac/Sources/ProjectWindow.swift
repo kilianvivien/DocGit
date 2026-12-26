@@ -79,7 +79,7 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSToolbarDelega
         split.addSplitViewItem(sidebar)
         split.addSplitViewItem(NSSplitViewItem(viewController: main))
 
-        let window = NSWindow(
+        let window = PageWindow(
             contentRect: NSRect(x: 0, y: 0, width: 1180, height: 800),
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered, defer: false)
@@ -103,6 +103,7 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSToolbarDelega
         let grip = WindowGrip()
         grip.translatesAutoresizingMaskIntoConstraints = false
         base.addSubview(grip)
+        window.grip = grip
         NSLayoutConstraint.activate([
             grip.leadingAnchor.constraint(equalTo: base.leadingAnchor),
             grip.trailingAnchor.constraint(equalTo: base.trailingAnchor),
