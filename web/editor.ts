@@ -54,6 +54,7 @@ import {
   EditorView,
   type NodeViewConstructor,
 } from "prosemirror-view";
+import type { Held, Spot, Thread } from "./comments.js";
 import { counter } from "./numbers.js";
 import { known as seen, source, type Picture } from "./pictures.js";
 
@@ -1063,6 +1064,129 @@ function marksOf(doc: Node, changes: Change[], words: boolean, moved: string) {
   }
   return DecorationSet.create(doc, found);
 }
+
+// ---- comments ----
+
+/** The core counts characters. A note and a line break are one each. */
+const long = (node: Node) => (node.isText ? [...node.text!].length : 1);
+/** The place in a block after so many characters. */
+function placeAt(block: Node, chars: number) {
+  let pos = 0;
+  for (const node of block.children) {
+    if (chars <= 0) break;
+    const size = long(node);
+    if (chars < size)
+      return pos + [...node.text!].slice(0, chars).join("").length;
+    chars -= size;
+    pos += node.nodeSize;
+  }
+  return pos;
+}
+const charsIn = (block: Node, from: number, to: number) => {
+  let count = 0;
+  block.nodesBetween(from, to, (node, pos) => {
+    if (!node.isText) return void count++;
+    const part = node.text!.slice(Math.max(from - pos, 0), to - pos);
+    count += [...part].length;
+  });
+  return count;
+};
+const said = (node: Node, from: number, to: number) =>
+  node.textBetween(from, to, "", (n) => (n.type === type.break ? BREAK : NOTE));
+
+const noted = new PluginKey<DecorationSet>("noted");
+const talking = new Plugin({
+  key: noted,
+  state: {
+    init: () => DecorationSet.empty,
+    apply: (tr, set) => tr.getMeta(noted) ?? set.map(tr.mapping, tr.doc),
+  },
+  props: { decorations: (state) => quick(noted.getState(state)!) },
+});
+/** What a new comment is about, while it is written. */
+const held = new PluginKey<{ from: number; to: number } | null>("held");
+const holding = new Plugin({
+  key: held,
+  state: {
+    init: () => null as { from: number; to: number } | null,
+    apply(tr, now) {
+      const next = tr.getMeta(held);
+      if (next !== undefined) return next;
+      const { mapping } = tr;
+      return (
+        now && { from: mapping.map(now.from, 1), to: mapping.map(now.to, -1) }
+      );
+    },
+  },
+  props: {
+    decorations(state) {
+      const now = held.getState(state);
+      if (!now || now.from >= now.to) return;
+      const { from, to } = now;
+      const node = state.doc.nodeAt(from);
+      const mark = { class: "held" };
+      return DecorationSet.create(state.doc, [
+        node?.type === type.image
+          ? Decoration.node(from, to, mark)
+          : Decoration.inline(from, to, mark),
+      ]);
+    },
+  },
+});
+function talkOf(doc: Node, threads: Thread[], chosen: string) {
+  const places = new Map<string, [Thread, Spot, boolean][]>();
+  for (const thread of threads) {
+    const mine = thread.id === chosen;
+    if (thread.state !== "open" && !mine) continue;
+    thread.places.forEach((spot, i) => {
+      const last = i === thread.places.length - 1;
+      const all = places.get(spot.block) ?? [];
+      places.set(spot.block, [...all, [thread, spot, last]]);
+    });
+  }
+  const found: Decoration[] = [];
+  doc.descendants((node, pos) => {
+    for (const [thread, spot, last] of places.get(node.attrs.id) ?? []) {
+      const open = thread.state === "open";
+      const proposal = open && thread.instead !== undefined;
+      const mark = {
+        class: [
+          "noted",
+          proposal && "proposed",
+          thread.id === chosen && "chosen",
+        ]
+          .filter(Boolean)
+          .join(" "),
+        "data-thread": thread.id,
+      };
+      if (!node.isTextblock) {
+        found.push(Decoration.node(pos, pos + node.nodeSize, mark));
+        continue;
+      }
+      const [from, to] = [spot.from, spot.to].map(
+        (chars) => pos + 1 + placeAt(node, chars),
+      );
+      if (from < to) found.push(Decoration.inline(from, to, mark));
+      if (!last || (from < to && !proposal)) continue;
+      // A caret has no words to mark, and new words are not in the text yet.
+      const words = proposal ? thread.instead! : "";
+      if (proposal && !words) continue;
+      const draw = () => {
+        const sign = document.createElement(proposal ? "ins" : "i");
+        sign.className = mark.class;
+        sign.dataset.thread = thread.id;
+        sign.textContent = readable(words);
+        sign.contentEditable = "false";
+        return sign;
+      };
+      const key = `${thread.id} ${words} ${mark.class}`;
+      found.push(Decoration.widget(to, draw, { side: 1, key }));
+    }
+    return !node.isTextblock;
+  });
+  return DecorationSet.create(doc, found);
+}
+
 /** Text as the core compares it, for people. */
 export const readable = (text: string) =>
   text.replaceAll(BREAK, "\n").replaceAll(NOTE, "\u2020");
@@ -1605,6 +1729,10 @@ type Host = {
   brought(assets: string[]): void;
   /** The selected picture is to be described or resized. */
   picture(): void;
+  /** Write about what is selected. */
+  comment(): void;
+  /** The mark of a discussion was clicked. */
+  thread(id: string): void;
   find(): void;
   scroller: HTMLElement;
 };
@@ -1651,6 +1779,7 @@ export class Editor {
         "Mod-i": commands.em,
         "Mod-u": commands.underline,
         "Mod-k": () => (host.link(), true),
+        "Mod-Alt-m": () => (host.comment(), true),
         "Mod-f": () => (host.find(), true),
         "Mod-Alt-0": restyle("paragraph"),
         " ": () => !!this.picture && (host.picture(), true),
@@ -1687,6 +1816,8 @@ export class Editor {
       pictures,
       tracked,
       pointer,
+      talking,
+      holding,
       finder,
       tableEditing(),
       identities(),
@@ -1726,6 +1857,13 @@ export class Editor {
         event.stopPropagation();
         return true;
       },
+      handleClick: (_, __, event) => {
+        const mark = (event.target as Element).closest<HTMLElement>(
+          "[data-thread]",
+        );
+        if (mark) host.thread(mark.dataset.thread!);
+        return false;
+      },
       handleDoubleClickOn: (_, __, node) =>
         node.type === type.image && (host.picture(), true),
       handleDOMEvents: { picture: () => (host.picture(), true) },
@@ -1740,6 +1878,61 @@ export class Editor {
       transformPastedText: (text) => text.replace(/[\0\ufffc]/g, ""),
       dispatchTransaction: (tr) => this.#apply(tr),
     });
+  }
+
+  /**
+   * The place of a menu for the text, or nothing outside of it. The caret goes where the button
+   * was pressed, unless that is in what is selected.
+   */
+  spot(event: MouseEvent) {
+    const view = this.#view;
+    if (this.#readonly || !view.dom.contains(event.target as HTMLElement))
+      return;
+    const { selection, doc } = view.state;
+    const at = view.posAtCoords({ left: event.clientX, top: event.clientY });
+    // The menu key says nothing of the mouse.
+    const mouse = event.button === 2 || (event.ctrlKey && event.button === 0);
+    if (!mouse || !at) {
+      const { left, bottom } = view.coordsAtPos(selection.head);
+      return { from: view.dom, x: left, y: bottom + 4 };
+    }
+    const inside = selection.ranges.some(
+      ({ $from, $to }) => $from.pos <= at.pos && at.pos <= $to.pos,
+    );
+    if (!inside || selection.empty) {
+      const node = at.inside >= 0 ? doc.nodeAt(at.inside) : null;
+      const next =
+        node?.type === type.image
+          ? NodeSelection.create(doc, at.inside)
+          : Selection.near(doc.resolve(at.pos));
+      view.dispatch(view.state.tr.setSelection(next));
+    }
+    return { from: view.dom, x: event.clientX, y: event.clientY };
+  }
+  /** Use the clipboard from a button. Says whether the system let it. */
+  async clipboard(what: "cut" | "copy" | "paste") {
+    const view = this.#view;
+    view.focus();
+    if (document.execCommand(what)) return true;
+    if (what !== "paste") return false;
+    try {
+      const get = async (item: ClipboardItem, kind: string) =>
+        item.types.includes(kind) && (await item.getType(kind));
+      for (const item of await navigator.clipboard.read()) {
+        const html = await get(item, "text/html");
+        const text = !html && (await get(item, "text/plain"));
+        const kind = item.types.find((name) => name.startsWith("image/"));
+        if (html) view.pasteHTML(await html.text());
+        else if (text) view.pasteText(await text.text());
+        else if (kind) {
+          const file = new File([await item.getType(kind)], "", { type: kind });
+          this.#host.pictures([file]);
+        }
+      }
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   /** Whether there were pictures to put in. */
@@ -1888,6 +2081,92 @@ export class Editor {
     // Later typing moved the marks. They are drawn again after the next save.
     if (doc === this.doc) this.track(changes);
   }
+  /** Mark the discussions in the text that was saved last. */
+  talk(threads: Thread[], chosen = "") {
+    if (this.dirty) return;
+    const { state } = this.#view;
+    const marks = talkOf(state.doc, threads, chosen);
+    this.#view.updateState(state.apply(state.tr.setMeta(noted, marks)));
+  }
+  /** Bring a discussion into view, without moving the caret. */
+  goToThread(id: string) {
+    this.#view.dom
+      .querySelector(`[data-thread="${id}"]`)
+      ?.scrollIntoView({ block: "center" });
+  }
+  /** Keep a mark on what is selected, or without a selection on the paragraph. */
+  hold() {
+    const { state } = this.#view;
+    let { from, to } = state.selection;
+    const { selection } = state;
+    if (selection.empty) {
+      from = selection.$head.start();
+      to = selection.$head.end();
+    }
+    this.#mark({ from, to });
+    return this.held;
+  }
+  release() {
+    if (held.getState(this.#view.state)) this.#mark(null);
+  }
+  #mark(what: { from: number; to: number } | null) {
+    const { state } = this.#view;
+    this.#view.updateState(state.apply(state.tr.setMeta(held, what)));
+  }
+  /** What is marked, as the core counts it. */
+  get held(): Held | undefined {
+    const { state } = this.#view;
+    const now = held.getState(state);
+    if (!now) return;
+    const places: Spot[] = [];
+    const words: string[] = [];
+    state.doc.nodesBetween(now.from, now.to, (node, pos) => {
+      if (node.type === type.image) {
+        places.push({ block: node.attrs.id, from: 0, to: 0, whole: true });
+        words.push(node.attrs.alt);
+      }
+      if (!node.isTextblock) return true;
+      const start = Math.max(now.from - pos - 1, 0);
+      const end = Math.min(now.to - pos - 1, node.content.size);
+      const spot = { block: node.attrs.id as string };
+      if (start < end) {
+        const from = charsIn(node, 0, start);
+        const to = from + charsIn(node, start, end);
+        places.push({ ...spot, from, to });
+        words.push(said(node, start, end));
+      } else if (now.from === now.to)
+        places.push({ ...spot, from: 0, to: 0, whole: true });
+      return false;
+    });
+    if (!places.length) return;
+    const quote = words.join("\n");
+    const plain = places.length === 1 && !places[0].whole;
+    return { places, quote, plain: plain && !quote.includes(NOTE) };
+  }
+  /** Put the proposed words in, and tell where they are. */
+  accept({ block, from, to }: Spot, words: string): Spot | undefined {
+    const { state } = this.#view;
+    const { tr } = state;
+    let spot: Spot | undefined;
+    state.doc.descendants((node, pos) => {
+      if (node.attrs.id !== block || !node.isTextblock) return !spot;
+      const start = pos + 1 + placeAt(node, from);
+      const end = pos + 1 + placeAt(node, to);
+      const marks = tr.doc.resolve(start).marksAcross(tr.doc.resolve(end));
+      const parts = words
+        .split(BREAK)
+        .flatMap((line, i) => [
+          ...(i ? [type.break.create()] : []),
+          ...(line ? [schema.text(line, marks)] : []),
+        ]);
+      tr.replaceWith(start, end, parts);
+      spot = { block, from, to: from + [...words].length };
+      return false;
+    });
+    if (spot) this.#view.dispatch(closeHistory(tr));
+    return spot;
+  }
+
   track(changes = this.#changes, words = this.#words, moved = this.#moved) {
     this.#changes = changes;
     this.#words = words;

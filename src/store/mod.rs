@@ -501,7 +501,10 @@ fn follow(b: &mut impl Backend, branch: &str, from: Id, to: Id, keep: bool) -> R
                         write.push((path, None));
                     }
                 }
-                None if keep && !crate::points::metadata(&path) => {
+                None if keep
+                    && (path.starts_with(crate::comments::FOLDER)
+                        || !crate::points::metadata(&path)) =>
+                {
                     let data = before.map(|id| draft.text(&path, id)).transpose()?;
                     write.push((path, Some(data)));
                 }
@@ -950,7 +953,19 @@ impl<B: Backend> Store<B> {
             }
             let mut draft = Draft::new(&*b);
             let tree = draft.lasting(read_commit(b, from)?.tree)?;
-            if tree == draft.lasting(read_commit(b, before)?.tree)? {
+            let last = draft.lasting(read_commit(b, before)?.tree)?;
+            // The text goes back. What was said since then stays.
+            let mut changes = BTreeMap::new();
+            draft.changes(Some(tree), Some(last), "", &mut changes)?;
+            changes.retain(|path, _| path.starts_with(crate::comments::FOLDER));
+            let mut edits = Edits::new();
+            for (path, (_, kept)) in changes {
+                let data = kept.map(|id| draft.text(&path, id)).transpose()?;
+                edits.insert(path, data);
+            }
+            let edits: Vec<_> = edits.iter().map(|(p, e)| (p.as_str(), e)).collect();
+            let tree = (draft.edit(Some(tree), &edits)?).ok_or(Error::NothingToCommit)?;
+            if tree == last {
                 return Err(Error::NothingToCommit);
             }
             let objects = draft.new;

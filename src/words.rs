@@ -152,6 +152,51 @@ pub fn compare(old: &str, new: &str) -> Vec<(&'static str, String)> {
     runs
 }
 
+/// Where characters `from..to` of a text are in a later one, as far as they are still there. What
+/// was added at their edges stays outside. Two ways of reading the edit have to agree: when one of
+/// two equal words is gone, nobody can say which.
+pub(crate) fn follow(old: &str, new: &str, from: usize, to: usize) -> Option<(usize, usize)> {
+    if old == new {
+        return Some((from, to));
+    }
+    let (a, b) = (tokens(old), tokens(new));
+    let size = |words: &[&str]| words.iter().map(|w| w.chars().count()).sum::<usize>();
+    let (all, there) = (size(&a), size(&b));
+    let read = |a: &[&str], b: &[&str], from: usize, to: usize| {
+        let diff = TextDiff::configure()
+            .algorithm(Algorithm::Myers)
+            .diff_slices(a, b);
+        let (mut i, mut j) = (0, 0);
+        let mut found: Option<(usize, usize)> = None;
+        for op in diff.ops() {
+            let (left, right) = (size(&a[op.old_range()]), size(&b[op.new_range()]));
+            if op.tag() == DiffTag::Equal {
+                let (start, end) = (from.max(i), to.min(i + left));
+                // A caret stays with the words on either side of it.
+                if start < end || from == to && start == end {
+                    let (start, end) = (start - i + j, end - i + j);
+                    found = Some((found.map_or(start, |f| f.0), end));
+                    if from == to {
+                        break;
+                    }
+                }
+            }
+            i += left;
+            j += right;
+        }
+        found
+    };
+    let forward = read(&a, &b, from, to)?;
+    let words: (Vec<_>, Vec<_>) = (
+        a.iter().rev().copied().collect(),
+        b.iter().rev().copied().collect(),
+    );
+    // Tokens are turned around, not their letters, so the places are counted from the end.
+    let (end, start) = read(&words.0, &words.1, all - to, all - from)?;
+    let backward = (there - start, there - end);
+    (forward == backward || from == to).then_some(forward)
+}
+
 /// Align replacements on byte boundaries in the proposal. Each group carries
 /// the complete corresponding wording for every source, including unchanged ones.
 pub(crate) fn groups(base: &str, versions: &[String]) -> Vec<serde_json::Value> {

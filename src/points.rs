@@ -11,7 +11,7 @@ use std::collections::{BTreeMap as Map, BTreeSet as Set};
 pub(crate) fn metadata(path: &str) -> bool {
     matches!(
         path.split_once('/'),
-        Some(("points" | "decisions" | "positions", _))
+        Some(("points" | "decisions" | "positions" | "comments", _))
     )
 }
 
@@ -737,10 +737,14 @@ struct Side {
     doc: Document,
     book: Book,
     delta: Positions,
+    comments: crate::comments::Threads,
 }
 
 /// The answer also says whether the sides want different page setups. The first one stays.
-fn merge<B: Backend>(store: &Store<B>, sides: &mut [Side]) -> Result<(Document, Book, bool)> {
+fn merge<B: Backend>(
+    store: &Store<B>,
+    sides: &mut [Side],
+) -> Result<(Document, Book, bool, crate::comments::Threads)> {
     let ids: Vec<_> = sides.iter().map(|s| s.head).collect();
     let ancestors = bases(store, &ids)?;
     let files = store.files(ancestors[0])?;
@@ -960,7 +964,9 @@ fn merge<B: Backend>(store: &Store<B>, sides: &mut [Side]) -> Result<(Document, 
     for (key, value, prior) in pending {
         apply(&mut doc, &key, &value, &prior)?;
     }
-    Ok((doc, book, clash))
+    let sides: Vec<_> = sides.iter().map(|s| s.comments.clone()).collect();
+    let comments = crate::comments::merge(&crate::comments::load(&files)?, &sides);
+    Ok((doc, book, clash, comments))
 }
 
 fn side<B: Backend>(store: &Store<B>, name: &str, head: Id) -> Result<Side> {
@@ -971,6 +977,7 @@ fn side<B: Backend>(store: &Store<B>, name: &str, head: Id) -> Result<Side> {
         doc: Document::read(&files)?,
         book: Book::load(&files)?,
         delta: Map::new(),
+        comments: crate::comments::load(&files)?,
     })
 }
 
@@ -1122,6 +1129,7 @@ pub(crate) fn preview<B: Backend>(
     let before = store.files(head)?;
     let original = Document::read(&before)?;
     let (mut doc, mut book) = (Document::read(&before)?, Book::load(&before)?);
+    let mut comments = crate::comments::load(&before)?;
     if matches!(mode, "merge" | "take") {
         for source in request["sources"].as_array().ok_or(Error::Unsupported)? {
             let name = source.as_str().ok_or(Error::Unsupported)?;
@@ -1144,7 +1152,7 @@ pub(crate) fn preview<B: Backend>(
                 return Err(Error::NothingToCommit);
             }
             sources.insert(0, side(store, branch, head)?);
-            (doc, book, clash) = merge(store, &mut sources)?;
+            (doc, book, clash, comments) = merge(store, &mut sources)?;
         } else {
             for source in sources {
                 let mut positions = source.book.positions;
@@ -1208,7 +1216,8 @@ pub(crate) fn preview<B: Backend>(
         }
     }
     let doc = doc.edited(&doc.json(), limit)?;
-    let files = book.write(&doc)?;
+    let mut files = book.write(&doc)?;
+    crate::comments::put(&mut files, &comments);
     if files == before && !matches!(mode, "merge" | "close-session") {
         return Err(Error::NothingToCommit);
     }
@@ -1475,7 +1484,8 @@ pub(crate) fn partial<B: Backend>(
         .ok_or_else(|| Error::Moved(branch.into()))?;
     let files = store.files(id)?;
     let base = Document::read(&files)?;
-    let edited = Document::read(&store.preview(preview)?)?;
+    let whole = store.preview(preview)?;
+    let edited = Document::read(&whole)?;
     let old = indexed(&base);
     let new = indexed(&edited);
     let structure = skip.iter().any(|k| k == "structure");
@@ -1511,6 +1521,7 @@ pub(crate) fn partial<B: Backend>(
     if files.keys().any(|k| k.starts_with("positions/")) {
         positions(&base, &next, Some(&files), &mut output)?;
     }
+    crate::comments::copy(&whole, &mut output);
     store.arrival(Some(branch), id, &output)
 }
 

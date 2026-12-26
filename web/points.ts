@@ -1,4 +1,5 @@
 // The pane beside the text, and the full-width views that compare. Only a reviewed tree can be saved.
+import type { Talk } from "./comments.js";
 import { show, type Block, type Change } from "./editor.js";
 import { native, tell } from "./native.js";
 
@@ -170,8 +171,14 @@ type Preview = {
   /** Both sides changed the same part of the page setup. */
   pageClash?: boolean;
 };
-export type View = "points" | "lens" | "columns" | "changes" | "session";
-export const paneViews: View[] = ["points", "lens"];
+export type View =
+  | "points"
+  | "comments"
+  | "lens"
+  | "columns"
+  | "changes"
+  | "session";
+export const paneViews: View[] = ["points", "comments", "lens"];
 export const wideViews: View[] = ["columns", "changes", "session"];
 type Host = {
   french: boolean;
@@ -188,6 +195,7 @@ type Host = {
   /** Bring a passage of the page into view, and mark it. */
   reveal: (block: string | null, scroll?: boolean) => void;
   leave: () => void;
+  talk: Talk;
   /** The next step from an empty view. */
   go: (to: "branch" | "import" | { open: string }) => void;
   changeLine: (change: Change) => HTMLElement;
@@ -213,7 +221,7 @@ function button(label: string, action: () => void, primary = false) {
   return b;
 }
 /** A round button that shows only an icon of the page. */
-function iconButton(icon: string, name: string, action: () => void) {
+export function iconButton(icon: string, name: string, action: () => void) {
   const b = button("", action);
   b.className = "round";
   b.title = name;
@@ -290,6 +298,7 @@ export function createPoints(root: HTMLElement, host: Host) {
   async function run(task: () => Promise<void>) {
     if (busy || closed) return;
     busy = true;
+    host.talk.keep();
     body.inert = true;
     alert.textContent = "";
     try {
@@ -299,6 +308,7 @@ export function createPoints(root: HTMLElement, host: Host) {
     } finally {
       busy = false;
       body.inert = false;
+      if (view === "comments") host.talk.ready();
       // The project changed while this was at work.
       if (!closed && loaded !== wanted) queueMicrotask(() => run(reload));
     }
@@ -652,6 +662,7 @@ export function createPoints(root: HTMLElement, host: Host) {
     points: t.title,
     changes: tr("Changes", "Modifications"),
     columns: tr("Table", "Tableau"),
+    comments: tr("Comments", "Commentaires"),
     lens: tr("Lens", "Loupe"),
     session: tr("Session", "Session"),
   };
@@ -1072,6 +1083,7 @@ export function createPoints(root: HTMLElement, host: Host) {
     nav.replaceChildren(switcher);
     desk.replaceChildren();
     root.classList.toggle("full", wideViews.includes(view));
+    root.dataset.view = view;
     for (const name of wideViews.includes(view) ? wideViews : paneViews) {
       const b = button(tabs[name], () => {
         view = name;
@@ -1092,7 +1104,12 @@ export function createPoints(root: HTMLElement, host: Host) {
     }
     intake.hidden = view !== "points" || !intake.childElementCount;
     historyBox.hidden = view !== "points";
-    signature.hidden = view === "lens";
+    signature.hidden = view === "lens" || view === "comments";
+    desk.dataset.view = view;
+    if (view === "comments") {
+      desk.append(host.talk.element);
+      return host.talk.refresh();
+    }
     const visibleNames = JSON.stringify(visible());
     cards.forEach((card, i) => {
       const p = panel.points[i];

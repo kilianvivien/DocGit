@@ -471,13 +471,16 @@ main {
   z-index: 6;
   align-self: center;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
   gap: 2px;
   max-width: calc(100% - 24px);
   padding: 0 0 8px;
   animation: drop var(--calm);
+}
+/* They are measured to see how many fit. */
+#format > * {
+  flex: none;
 }
 #format > i {
   width: 1px;
@@ -495,7 +498,44 @@ main {
   border-radius: 8px;
   background: var(--fill);
 }
+#overflow {
+  position: relative;
+}
+#overflow summary {
+  list-style: none;
+  cursor: pointer;
+}
+#overflow summary::-webkit-details-marker {
+  display: none;
+}
+#overflow > div {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 40;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  width: max-content;
+  max-width: min(300px, calc(100vw - 24px));
+  padding: 6px;
+  border-radius: 13px;
+  background: var(--tint);
+}
+#overflow[open] > div {
+  animation: unfold var(--calm);
+  transform-origin: top;
+}
+/* A menu among these tools hangs from all of them. */
+#overflow .drop {
+  position: static;
+}
+#overflow .menu {
+  inset-inline: 0;
+}
 .tool {
+  flex: none;
   display: grid;
   place-items: center;
   width: 32px;
@@ -1811,12 +1851,15 @@ dialog textarea,
   #format > i {
     margin: 0 2px;
   }
-  /* The menu hangs from the whole bar, so it stays on the screen. */
-  #tableMenu {
+  /* The menus hang from the whole bar, so they stay on the screen. */
+  #format > details {
     position: static;
   }
   #format .menu {
     inset-inline: 12px;
+  }
+  #overflow > div {
+    right: 12px;
   }
   #findBar {
     left: 16px;
@@ -2513,4 +2556,125 @@ body.projection {
 }
 .startCompare .columnWrap {
   margin-top: 18px;
+}
+
+/* Discussions. */
+.text .noted {
+  border-bottom: 2px solid light-dark(#d9a200, #c79a2a);
+  background: light-dark(#ffd54a38, #ffd54a26);
+  cursor: pointer;
+}
+.text .noted.chosen {
+  background: light-dark(#ffd54a80, #ffd54a55);
+}
+.text i.noted {
+  border-left: 2px solid light-dark(#d9a200, #c79a2a);
+}
+.text span.noted.proposed {
+  border-color: transparent;
+  text-decoration: line-through;
+  text-decoration-color: light-dark(#b3261e, #ff8a80);
+}
+.text ins.noted.proposed {
+  user-select: none;
+}
+.text figure.noted {
+  border: 0;
+  outline: 2px solid light-dark(#d9a200, #c79a2a);
+  outline-offset: 3px;
+}
+.text .held {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+}
+#points[data-view="comments"] .pointWarning {
+  display: none;
+}
+.threads {
+  display: grid;
+  gap: 10px;
+}
+.threads > .pointTools {
+  justify-content: space-between;
+}
+.thread {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+}
+.thread:not(.chosen) {
+  cursor: pointer;
+}
+.thread.chosen {
+  border-color: light-dark(#d9a200, #c79a2a);
+}
+.thread > * {
+  min-width: 0;
+  margin: 0;
+}
+#points .thread .about {
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: start;
+  white-space: normal;
+  height: auto;
+  min-height: 0;
+}
+.thread blockquote {
+  margin: 0;
+  padding-inline-start: 8px;
+  border-inline-start: 2px solid light-dark(#d9a200, #c79a2a);
+  color: var(--dim);
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+.thread .proposal {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.thread .state {
+  color: light-dark(#8a5a00, #e5b95c);
+  font-size: 12.5px;
+}
+.said p {
+  margin: 2px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.said strong {
+  font-weight: 600;
+}
+.said time {
+  margin-inline-start: 6px;
+  color: var(--dim);
+  font-size: 12px;
+}
+.said.act p {
+  color: var(--dim);
+}
+#points .thread h3 {
+  margin: 0;
+}
+.threads .arrows {
+  display: flex;
+}
+#points .thread textarea {
+  font: inherit;
+  resize: none;
+  overflow: hidden;
+}
+#points .thread .quiet {
+  margin-inline-start: auto;
+  background: none;
+  color: var(--dim);
+}
+#points .thread .quiet[data-sure] {
+  color: light-dark(#b3261e, #ff8a80);
+}
+#askPreview .talked {
+  margin: 0;
+  color: var(--dim);
 }

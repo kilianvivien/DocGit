@@ -1,3 +1,4 @@
+import { createTalk, type Talk, type Thread } from "./comments.js";
 import { add as addPicture, bring, connect } from "./pictures.js";
 import { guide, guideContent } from "./guide.js";
 import * as desktop from "./native.js";
@@ -32,6 +33,16 @@ import {
 import { Toolbar, emptied, notesOf, worthListing } from "./toolbar.js";
 
 const en = {
+  cut: "Cut",
+  copy: "Copy",
+  paste: "Paste",
+  useKeys: /Mac/.test(navigator.platform)
+    ? "The browser keeps the clipboard to itself. Press ⌘V, or ⌘X and ⌘C."
+    : "The browser keeps the clipboard to itself. Press Ctrl+V, or Ctrl+X and Ctrl+C.",
+  openComment: "Show the comment",
+  addComment: "Comment…",
+  addWording: "Suggest new wording…",
+  pictureOptions: "Image options…",
   openFile: "Open a file…",
   newWindow: "New window",
   startFile: "Edit a Word or Markdown file",
@@ -388,6 +399,16 @@ const en = {
   } as Record<string, string>,
 };
 const fr: typeof en = {
+  cut: "Couper",
+  copy: "Copier",
+  paste: "Coller",
+  useKeys: /Mac/.test(navigator.platform)
+    ? "Le navigateur garde le presse-papiers pour lui. Utilisez ⌘V, ou ⌘X et ⌘C."
+    : "Le navigateur garde le presse-papiers pour lui. Utilisez Ctrl+V, ou Ctrl+X et Ctrl+C.",
+  openComment: "Voir le commentaire",
+  addComment: "Commenter…",
+  addWording: "Proposer une rédaction…",
+  pictureOptions: "Options de l’image…",
   openFile: "Ouvrir un fichier…",
   newWindow: "Nouvelle fenêtre",
   startFile: "Modifier un fichier Word ou Markdown",
@@ -778,6 +799,7 @@ type State = {
   branches: string[];
   doc: Block[];
   /** What was written since the last commit. */
+  comments?: Thread[];
   changes: Change[];
   hasPoints?: boolean;
   uncommitted: boolean;
@@ -972,6 +994,8 @@ const editor = new Editor(el("writing"), {
       render();
     }),
   link: editLink,
+  comment: () => writeComment(),
+  thread: (id) => showThread(id),
   pictures: insertPictures,
   brought(assets) {
     if (!state || state.readonly) return;
@@ -1014,6 +1038,8 @@ function flush(background = false): Promise<boolean> {
       editor.saved(now, reply.changes);
       state!.changes = reply.changes;
       state!.uncommitted = reply.uncommitted;
+      if (reply.comments) state!.comments = reply.comments;
+      discussed();
       if (!hurry) break;
     }
     saving = undefined;
@@ -1033,6 +1059,7 @@ function show(next: State) {
   revision++;
   saveError = "";
   editor.open(keyFor(next.branch), next.doc, next.changes, next.readonly);
+  discussed();
   // The text has the font and the size of the document, on the page and in old versions.
   const { font, text } = next.page ?? usualPage;
   const root = document.documentElement.style;
@@ -1609,7 +1636,93 @@ function renderPoints() {
   else paneView = before;
   points.refresh(`${revision} ${state!.uncommitted}`);
 }
+let talk: Talk | undefined;
+let chosenThread = "";
+const talkable = () => !!state && !state.readonly && !state.ordinary;
+/** The discussions of the text as it was saved last. */
+function discussed() {
+  editor.talk(state?.comments ?? [], chosenThread);
+  talk?.refresh();
+}
+function writeComment(suggest = false) {
+  if (!talkable() || view !== "write" || reading) return;
+  openPane("comments");
+  talk?.compose(suggest);
+}
+el("comment").onclick = () => writeComment();
+function showThread(id: string) {
+  if (view !== "write" || !talkable()) return;
+  if (!pane || paneView !== "comments") openPane("comments");
+  talk?.open(id);
+}
+function talkHost(): Parameters<typeof createTalk>[0] {
+  const { branch } = state!;
+  const project = file;
+  const place = keyFor(branch);
+  const send_ = async (request: object, who: string) => {
+    const reply = await send("run", {
+      file: project,
+      request: { ...stamp(who), branch, do: "discuss", ...request },
+    });
+    if (reply.error) return errorText(reply.error);
+    if (!sampleType()) remember(who);
+    if (!state || keyFor(state.branch) !== place) return "";
+    state.comments = reply.comments;
+    state.changes = reply.changes;
+    state.uncommitted = reply.uncommitted;
+    discussed();
+    render();
+    return "";
+  };
+  /** The places count the characters of the saved text. */
+  const saved = async () =>
+    dirty() && !(await flush()) ? errorText(saveError) : "";
+  return {
+    french: copy === fr,
+    place,
+    threads: () => state?.comments ?? [],
+    author: () =>
+      sampleType()
+        ? copy === fr
+          ? "Secrétariat"
+          : "Secretariat"
+        : remembered(),
+    hold: () => editor.hold(),
+    release: () => editor.release(),
+    choose(id, scroll) {
+      chosenThread = id;
+      editor.talk(state?.comments ?? [], id);
+      if (id && scroll) editor.goToThread(id);
+    },
+    async send(request, who) {
+      const error = await saved();
+      if (error) return error;
+      const held = editor.held;
+      return send_(
+        "places" in request && held
+          ? { ...request, places: held.places }
+          : request,
+        who,
+      );
+    },
+    async accept(thread, who) {
+      const error = await saved();
+      if (error) return error;
+      const now = state!.comments!.find((t) => t.id === thread.id);
+      if (!now || now.lost || now.changed) return "";
+      const spot = editor.accept(now.places[0], thread.instead!);
+      if (!spot) return "";
+      return (
+        (await saved()) ||
+        send_({ act: "accept", thread: thread.id, places: [spot] }, who)
+      );
+    },
+    leave: () => editor.focus(),
+  };
+}
 function pointsHost(): Parameters<typeof createPoints>[1] {
+  chosenThread = "";
+  talk = createTalk(talkHost());
   const { branch } = state!;
   const project = file;
   return {
@@ -1625,6 +1738,7 @@ function pointsHost(): Parameters<typeof createPoints>[1] {
     locked: () => !!state?.uncommitted,
     edits: () => state!.changes.filter(worthListing).map(line),
     outline: () => editor.outline(),
+    talk,
     reveal(block, scroll) {
       if (view === "write" && !reading) editor.point(block, scroll);
     },
@@ -2235,6 +2349,7 @@ addEventListener("drop", async (event) => {
 });
 el("commit").onclick = async () => {
   let changes: Change[] = [];
+  let talked = 0;
   let head = "",
     common = new Set<string>();
   const error = await act(async () => {
@@ -2242,10 +2357,11 @@ el("commit").onclick = async () => {
     const reply = await send("run", { file, request });
     if (reply.error) return reply.error;
     changes = reply.changes.filter(worthListing);
+    talked = reply.discussed ?? 0;
     common = new Set(reply.common);
     head = reply.head;
   });
-  if (error || !changes.length) return;
+  if (error || (!changes.length && !talked)) return;
   const french = copy === fr;
   const skipped = new Set<string>();
   const key = (c: Change) =>
@@ -2264,6 +2380,9 @@ el("commit").onclick = async () => {
       edited &&
         (french ? "Modification de " : "Edited ") + count(edited, "passage"),
       setup && (french ? "Mise en page" : "Page setup"),
+      !kept.length &&
+        talked &&
+        (french ? "Commentaires" : "Comments") + " · " + talked,
     ]
       .filter(Boolean)
       .join(", ");
@@ -2296,6 +2415,14 @@ el("commit").onclick = async () => {
     row.append(box, description);
     return row;
   });
+  if (talked) {
+    const row = document.createElement("p");
+    row.className = "talked";
+    row.textContent = french
+      ? `Commentaires mis à jour\u00a0: ${talked}`
+      : `Comments updated: ${talked}`;
+    rows.push(row as HTMLDivElement);
+  }
   dialog(
     {
       title: `${copy.commitTo} ${state!.branch}`,
@@ -2896,7 +3023,44 @@ contextMenus((button) => {
       press(id),
     );
   }
-});
+}, pageMenu);
+/** What fits the place in the text where the right button was pressed. */
+function pageMenu(event: MouseEvent) {
+  if (!state || state.readonly || view !== "write" || reading) return;
+  const spot = editor.spot(event);
+  if (!spot) return;
+  toolbar.render();
+  const { here } = editor;
+  const cut = (what: "cut" | "copy" | "paste", off = false) => ({
+    label: copy[what],
+    off,
+    run: async () => {
+      if (!(await editor.clipboard(what))) {
+        notice = () => copy.useKeys;
+        render();
+      }
+    },
+  });
+  const nothing = !here.selected;
+  const items: Item[] = [
+    cut("cut", nothing),
+    cut("copy", nothing),
+    cut("paste"),
+    "line",
+  ];
+  const thread = (event.target as Element).closest<HTMLElement>("[data-thread]")
+    ?.dataset.thread;
+  if (thread)
+    items.push({ label: copy.openComment, run: () => showThread(thread) });
+  if (editor.picture)
+    items.push({ label: copy.pictureOptions, run: editPicture });
+  if (talkable()) {
+    items.push({ label: copy.addComment, run: () => writeComment() });
+    if (!editor.picture)
+      items.push({ label: copy.addWording, run: () => writeComment(true) });
+  }
+  return { ...spot, items: [...items, ...toolbar.menu()] };
+}
 el("askCancel").onclick = () => ask.close();
 ask.onclose = () => {
   // Leave no document text behind in a closed dialog.

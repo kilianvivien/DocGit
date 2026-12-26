@@ -64,9 +64,15 @@ function show(from: HTMLElement, x: number, y: number, items: Item[]) {
   menu.querySelector<HTMLButtonElement>("button:enabled")?.focus();
 }
 
-/** `menuOf` gives the menu of a button, or nothing where it has none. */
+export type Spot = { from: HTMLElement; x: number; y: number; items: Item[] };
+
+/**
+ * `menuOf` gives the menu of a button, or nothing where it has none, and `pageOf` that of the
+ * text. With Shift, the text gives the menu of the system, with its spelling.
+ */
 export function contextMenus(
   menuOf: (button: HTMLButtonElement) => Item[] | undefined,
+  pageOf: (event: MouseEvent) => Spot | undefined,
 ) {
   addEventListener("contextmenu", (event) => {
     const target = event.target as Element;
@@ -86,6 +92,11 @@ export function contextMenus(
     }
     // Text keeps the menu of the system, with its spelling. Elsewhere, in an app, that menu
     // would only offer to load the page again.
+    const page = !event.shiftKey && pageOf(event);
+    if (page && page.items.length) {
+      event.preventDefault();
+      return show(page.from, page.x, page.y, page.items);
+    }
     const text = target.closest?.("input, textarea, [contenteditable=true], a");
     if (native && !text && getSelection()?.isCollapsed !== false)
       event.preventDefault();

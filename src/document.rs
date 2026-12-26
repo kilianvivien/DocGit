@@ -1211,6 +1211,14 @@ impl Document {
         edits
     }
 
+    pub(crate) fn by_id(&self) -> HashMap<&str, &Block> {
+        let all = self.all().into_iter();
+        all.map(|p| (p.block.id.as_str(), p.block)).collect()
+    }
+    pub(crate) fn order(&self) -> Vec<&str> {
+        self.all().iter().map(|p| p.block.id.as_str()).collect()
+    }
+
     /// Every block, each followed by those it holds.
     fn all(&self) -> Vec<Place<'_>> {
         fn add<'a>(block: &'a Block, parent: &'a str, out: &mut Vec<Place<'a>>) {

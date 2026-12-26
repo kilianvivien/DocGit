@@ -120,6 +120,11 @@
           d="M2.500 4.500h8M5 9h5.500M5 13.500h5.500M14 4.500h1.500M14 9h1.500M14 13.500h1.500"
         />
       </symbol>
+      <symbol id="i-comment" viewBox="0 0 18 18">
+        <path
+          d="M4.500 3h9A2.500 2.500 0 0 1 16 5.500v5a2.500 2.500 0 0 1-2.500 2.500H9l-3.500 3v-3h-1A2.500 2.500 0 0 1 2 10.500v-5A2.500 2.500 0 0 1 4.500 3M5.800 6.700h6.400M5.800 9.400h4"
+        />
+      </symbol>
       <symbol id="i-image" viewBox="0 0 18 18">
         <path
           d="M4 3h10a1.500 1.500 0 0 1 1.500 1.500v9A1.500 1.500 0 0 1 14 15H4a1.500 1.500 0 0 1-1.500-1.500v-9A1.500 1.500 0 0 1 4 3M3 12.500l3.500-3.500 3 3 2-2 3.500 3.500"
@@ -516,6 +521,11 @@
               <use href="#i-link" />
             </svg>
           </button>
+          <button id="comment" class="tool">
+            <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
+              <use href="#i-comment" />
+            </svg>
+          </button>
           <button id="note" class="tool">
             <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
               <use href="#i-note" />
@@ -528,7 +538,6 @@
               </svg>
             </summary>
             <div class="menu glass">
-              <button id="newTable"></button>
               <button id="row"></button>
               <button id="column"></button>
               <button id="headerRow"></button>
@@ -547,6 +556,11 @@
               </svg>
             </summary>
             <div class="menu glass">
+              <button id="newTable">
+                <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
+                  <use href="#i-table" /></svg
+                ><span></span>
+              </button>
               <button id="image">
                 <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
                   <use href="#i-image" /></svg
@@ -573,6 +587,14 @@
               <use href="#i-find" />
             </svg>
           </button>
+          <details id="overflow">
+            <summary id="moreTools" class="tool">
+              <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
+                <use href="#i-more" />
+              </svg>
+            </summary>
+            <div class="glass"></div>
+          </details>
         </div>
         <div id="findBar" role="search" class="glass" hidden>
           <input id="findWords" type="text" autocomplete="off" />

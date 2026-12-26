@@ -272,8 +272,9 @@ test("tables and footnotes are made, edited and removed", async ({ page }) => {
   const text = surface(page);
   await select(page, 0, undefined);
   const menu = async (name) => {
-    await page.locator("#tableTools").click();
-    await page.locator("#tableMenu").getByRole("button", { name }).click();
+    const kind = name === "Insert a table" ? "insert" : "table";
+    await page.locator(`#${kind}Tools`).click();
+    await page.locator(`#${kind}Menu`).getByRole("button", { name }).click();
   };
   await menu("Insert a table");
   await expect(text.locator("tr")).toHaveCount(3);
@@ -380,7 +381,7 @@ test("the tools speak French, work with arrows, and leave on a bare page", async
   await expect(page.getByRole("combobox", { name: "Taille" })).toBeFocused();
   await page.keyboard.press("ArrowRight");
   await expect(page.getByRole("button", { name: "Gras" })).toBeFocused();
-  for (let i = 0; i < 4; i++) await page.keyboard.press("ArrowLeft");
+  for (let i = 0; i < 5; i++) await page.keyboard.press("ArrowLeft");
   await expect(bar.getByRole("button", { name: "Rechercher" })).toBeFocused();
   // The outline leads to its article.
   await page.locator("#outline button", { hasText: "Tarifs" }).click();
@@ -419,8 +420,10 @@ test("size, colour, alignment and a new page are kept, listed and undone", async
   await page.locator("#inkTools").click();
   await page.getByRole("button", { name: "Highlight: Yellow" }).click();
   await select(page, 0, 4, 0, 7);
+  await page.locator("#moreTools").click();
   await page.locator("#textTools").click();
   await page.locator("#super").click();
+  await page.locator("#moreTools").click();
   await page.locator("#textTools").click();
   await page.locator("#sub").click();
   await select(page, 1, 0);
@@ -474,6 +477,7 @@ test("size, colour, alignment and a new page are kept, listed and undone", async
   await page.keyboard.press("Escape");
 
   await select(page, 0, 0, 0, 7);
+  await page.locator("#moreTools").click();
   await page.locator("#textTools").click();
   await page.locator("#plain").click();
   await expect(blocks(page).nth(0).locator("*")).toHaveCount(0);
@@ -679,7 +683,7 @@ test("a contract has clauses, contents, spacing, fonts and joined cells, also in
   await page.locator("#signatures").click();
   await expect(surface(page).locator("table[data-bare] td")).toHaveCount(8);
   await select(page, 0, 0);
-  await page.locator("#tableTools").click();
+  await page.locator("#insertTools").click();
   await page.locator("#newTable").click();
   const table = surface(page).locator("table").first();
   await expect(table.locator("th")).toHaveCount(2);
@@ -845,4 +849,125 @@ test("pictures are put in, described, resized, compared and carried by Word", as
   await expect(figures).toHaveCount(2);
   await drawn(figures.last());
   await expect(figures.first()).toHaveAttribute("data-align", "center");
+});
+
+const shown = (page) =>
+  page
+    .locator("#format")
+    .evaluate((bar) =>
+      [...bar.children].filter((tool) => !tool.hidden).map((tool) => tool.id),
+    );
+
+test("the tools stay on one line, and the others are behind the last button", async ({
+  page,
+}) => {
+  await create(page, "One two\nThree");
+  await select(page, 0, 0, 0, 3);
+  await expect.poll(() => shown(page)).toContain("font");
+  // The tools of a table come with the table.
+  expect(await shown(page)).not.toContain("tableMenu");
+  await page.locator("#insertTools").click();
+  await page.locator("#newTable").click();
+  await expect.poll(() => shown(page)).toContain("tableMenu");
+  await select(page, 0, 0, 0, 3);
+  await expect.poll(() => shown(page)).not.toContain("tableMenu");
+
+  let fewer = (await shown(page)).length;
+  for (const width of [1280, 1000, 390]) {
+    await page.setViewportSize({ width, height: 800 });
+    if (!(await page.locator("#format").isVisible()))
+      await page.locator("#formatOpen").click();
+    await expect
+      .poll(() =>
+        page.locator("#format").evaluate((bar) => {
+          const room = bar.parentElement.clientWidth;
+          return bar.offsetHeight < 45 && bar.scrollWidth <= room;
+        }),
+      )
+      .toBe(true);
+    const now = (await shown(page)).length;
+    expect(now).toBeLessThanOrEqual(fewer);
+    fewer = now;
+  }
+  // Everything is still there, and the keyboard reaches it.
+  await page.locator("#moreTools").focus();
+  await page.keyboard.press("Enter");
+  const panel = page.locator("#overflow > div");
+  await expect(panel.locator("#strike")).toBeVisible();
+  await panel.locator("#font").focus();
+  for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowRight");
+  await expect(panel.locator("#strike")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(blocks(page).first().locator("s")).toHaveText("One");
+  await page.locator("#moreTools").focus();
+  if (!(await panel.isVisible())) await page.keyboard.press("Enter");
+  await panel.locator("#textTools").click();
+  await expect(panel.locator("#code")).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press("Escape");
+  await expect(panel.locator("#code")).toBeHidden();
+  await expect(panel).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(panel).toBeHidden();
+  await expect(page.locator("#moreTools")).toBeFocused();
+});
+
+test("the right button in the text offers what fits the place", async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await create(page, "One two\nThree");
+  const menu = page.locator("#context");
+  const item = (name) => menu.getByRole("menuitem", { name, exact: true });
+  const line = (i) => surface(page).locator("p").nth(i);
+  const right = (i, x = 12) =>
+    line(i).click({ button: "right", position: { x, y: 10 } });
+
+  // Inside what is selected, the selection stays. Elsewhere the caret goes there.
+  await select(page, 0, 0, 0, 3);
+  await page.locator("#strong").click();
+  await right(0);
+  await item("Copy").click();
+  await select(page, 1, undefined);
+  await right(1, 500);
+  await expect(item("Copy")).toBeDisabled();
+  await item("Paste").click();
+  await expectText(page, "One two\nThreeOne");
+  await expect(line(1).locator("strong")).toHaveText("One");
+  await select(page, 0, 0, 0, 4);
+  await right(0);
+  await item("Cut").click();
+  await expectText(page, "two\nThreeOne");
+  await expect(item("Add a row below")).toHaveCount(0);
+
+  // By keyboard, it comes at the caret, and Escape gives the text back.
+  await select(page, 0, 0);
+  await page.keyboard.press("Shift+F10");
+  if (!(await menu.count()))
+    await surface(page).evaluate((text) =>
+      text.dispatchEvent(
+        new MouseEvent("contextmenu", { bubbles: true, cancelable: true }),
+      ),
+    );
+  await expect(item("Paste")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  await page.keyboard.type("At ");
+  await expectText(page, "At two\nThreeOne");
+
+  await page.locator("#insertTools").click();
+  await page.locator("#newTable").click();
+  const table = surface(page).locator("table");
+  await table.locator("td").first().click({ button: "right" });
+  await item("Add a row below").click();
+  await expect(table.locator("tr")).toHaveCount(4);
+  await table.locator("td").first().click({ button: "right" });
+  await item("Delete the table").click();
+  await expect(table).toHaveCount(0);
+
+  await select(page, 0, 3, 0, 6);
+  await right(0, 30);
+  await item("Suggest new wording…").click();
+  await expect(page.locator('[data-key="words"]')).toBeFocused();
+  await expect(page.locator('[data-key="words"]')).toHaveValue("two");
 });

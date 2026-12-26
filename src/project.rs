@@ -472,6 +472,13 @@ impl<B: Backend> Project<B> {
                     }
                 }
                 let mut edits = next.edits(&before);
+                let discussed = before
+                    .keys()
+                    .any(|k| k.starts_with(crate::comments::FOLDER));
+                if discussed {
+                    let old = Document::read(&before)?;
+                    edits.extend(crate::comments::settle(&before, &old, &next)?);
+                }
                 if before.keys().any(|k| k.starts_with("positions/")) {
                     // Recompute from the committed version so typing and then undoing
                     // a change also clears any temporary position.
@@ -493,7 +500,25 @@ impl<B: Backend> Project<B> {
                 self.store.save(&branch, &edits)?;
                 let uncommitted = !self.store.working(&branch)?.is_empty();
                 let changes = self.typed(&branch, &next)?;
-                return Ok(json!({"uncommitted": uncommitted, "changes": changes}));
+                let mut answer = json!({"uncommitted": uncommitted, "changes": changes});
+                if discussed {
+                    let files = self.store.current(&branch)?;
+                    answer["comments"] = json!(crate::comments::list(&files, &next)?);
+                }
+                return Ok(answer);
+            }
+            "discuss" => {
+                let before = self.store.current(&branch)?;
+                let doc = Document::read(&before)?;
+                let head = self.head(&branch)?.to_string();
+                let edits = crate::comments::discuss(&before, &doc, request, &who(request)?, head)?;
+                self.store.save(&branch, &edits)?;
+                let files = self.store.current(&branch)?;
+                return Ok(json!({
+                    "uncommitted": !self.store.working(&branch)?.is_empty(),
+                    "changes": self.typed(&branch, &doc)?,
+                    "comments": crate::comments::list(&files, &doc)?,
+                }));
             }
             "page" => {
                 let before = self.store.current(&branch)?;
@@ -523,8 +548,12 @@ impl<B: Backend> Project<B> {
             }
             "prepare" => {
                 let next = self.store.candidate(&branch, &[])?;
-                let changes = self.changes(&branch, &next)?;
+                let (changes, discussed) = self.changes(&branch, &next)?;
                 self.candidate = Some(next);
+                let mut answer = json!({"changes": changes});
+                if discussed > 0 {
+                    answer["discussed"] = json!(discussed);
+                }
                 if request["select"] == true {
                     let head = self.head(&branch)?;
                     let before = Document::read(&self.store.files(head)?)?;
@@ -535,9 +564,10 @@ impl<B: Backend> Project<B> {
                             .collect::<BTreeSet<_>>()
                     };
                     let common: Vec<_> = ids(&before).intersection(&ids(&after)).cloned().collect();
-                    return Ok(json!({"head":head.to_string(),"changes":changes,"common":common}));
+                    answer["head"] = json!(head.to_string());
+                    answer["common"] = json!(common);
                 }
-                return Ok(json!({"changes": changes}));
+                return Ok(answer);
             }
             "commit" => {
                 let mut next = candidate.ok_or_else(|| Error::Moved(branch.clone()))?;
@@ -672,6 +702,7 @@ impl<B: Backend> Project<B> {
                     new.keep(&mut files,json!({"from":from.to_string(),"reason":"contribution","placements":request["placements"]}));
                     let first = self.store.arrival(None, from, &files)?;
                     let mut assembled = placed.files();
+                    crate::comments::copy(&self.store.files(from)?, &mut assembled);
                     let sent = Document::read(&self.store.files(from)?)?;
                     crate::points::positions(&sent, &placed, None, &mut assembled)?;
                     let mut next = self.store.arrival(None, from, &assembled)?;
@@ -960,10 +991,15 @@ impl<B: Backend> Project<B> {
             if let Some(previous) = &prior {
                 // A returned file cannot remove or replace an existing decision.
                 for (path, data) in previous {
-                    if path.starts_with("points/") || path.starts_with("decisions/") {
+                    if path.starts_with("points/")
+                        || path.starts_with("decisions/")
+                        || path.starts_with(crate::comments::FOLDER)
+                    {
                         files.insert(path.clone(), data.clone());
                     }
                 }
+            } else {
+                crate::comments::copy(&original, &mut files);
             }
             if landscape {
                 crate::points::table_positions(
@@ -1068,6 +1104,10 @@ impl<B: Backend> Project<B> {
         if now.page != Page::default() {
             state["page"] = now.page.json();
         }
+        let comments = crate::comments::list(&current, &now)?;
+        if !comments.is_empty() {
+            state["comments"] = json!(comments);
+        }
         if let Some(redo) = redo {
             state["redo"] = describe(redo);
         }
@@ -1154,14 +1194,23 @@ impl<B: Backend> Project<B> {
         Ok(json!({"lines": lines, "stations": stations, "links": links}))
     }
 
-    /// What the commit would change. Read from the candidate itself.
-    fn changes(&self, branch: &str, next: &Candidate) -> Result<Vec<Value>> {
-        let old = Document::read(&self.store.files(self.head(branch)?)?)?;
-        let new = Document::read(&self.store.preview(next)?)?;
-        let changes = differences(Some(&old), &new);
-        match changes.is_empty() {
+    /// What the commit would change, and in how many discussions. Read from the candidate itself.
+    fn changes(&self, branch: &str, next: &Candidate) -> Result<(Vec<Value>, usize)> {
+        let (before, after) = (
+            self.store.files(self.head(branch)?)?,
+            self.store.preview(next)?,
+        );
+        let changes = differences(Some(&Document::read(&before)?), &Document::read(&after)?);
+        let (old, new) = (
+            crate::comments::load(&before)?,
+            crate::comments::load(&after)?,
+        );
+        let ids: BTreeSet<_> = old.keys().chain(new.keys()).collect();
+        let discussed = ids.into_iter().filter(|id| old.get(*id) != new.get(*id));
+        let discussed = discussed.count();
+        match changes.is_empty() && discussed == 0 {
             true => Err(Error::NothingToCommit),
-            false => Ok(changes),
+            false => Ok((changes, discussed)),
         }
     }
 }

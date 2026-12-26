@@ -28,7 +28,9 @@ export const read = (page) =>
       .filter((block) => !block.matches(".gone, .notes"))
       .map((block) => {
         const copy = block.cloneNode(true);
-        for (const extra of copy.querySelectorAll(".gone")) extra.remove();
+        // A proposal shows its new words beside those of the text.
+        for (const extra of copy.querySelectorAll(".gone, ins.noted"))
+          extra.remove();
         return copy.textContent;
       })
       .join("\n"),

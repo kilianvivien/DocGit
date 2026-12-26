@@ -188,7 +188,7 @@ impl Signature {
     }
 
     /// Git gives these characters a meaning, so a name cannot hold them.
-    pub(super) fn check(&self) -> Result<()> {
+    pub(crate) fn check(&self) -> Result<()> {
         let bad = |c: char| c.is_control() || matches!(c, '<' | '>');
         if self.name.is_empty()
             || self.name.trim() != self.name

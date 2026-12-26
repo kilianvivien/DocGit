@@ -36,6 +36,10 @@ const en = {
       "A name for one fixed commit, such as the version you sent for review.",
     ],
     [
+      "Comment and suggestion",
+      "Select words, then use Comment. A suggestion proposes other words and leaves the text as it is until someone accepts it. When its words are gone, it needs a new place. Discussions belong to the branch and are committed with it.",
+    ],
+    [
       "Source and position",
       "A source is a contributor. A position is what they asked for. Silence does not mean agreement.",
     ],
@@ -108,6 +112,10 @@ const fr: typeof en = {
     [
       "Étiquette",
       "Un nom qui désigne un commit précis, par exemple la version envoyée pour relecture.",
+    ],
+    [
+      "Commentaire et proposition",
+      "Sélectionnez des mots, puis Commenter. Une proposition suggère d’autres mots et laisse le texte intact jusqu’à ce que quelqu’un l’accepte. Si ses mots disparaissent, il faut la repositionner. Les discussions suivent la branche et se valident avec elle.",
     ],
     [
       "Source et position",

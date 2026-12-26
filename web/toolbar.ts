@@ -1,4 +1,5 @@
 // Everything around the writing surface: styles, tables, search and the outline.
+import type { Item } from "./context.js";
 import type { Block, Change, CommandName, Editor, Layout } from "./editor.js";
 import { readable, setPictures, setSigning } from "./editor.js";
 import type { Page } from "./pages.js";
@@ -45,6 +46,9 @@ const en = {
   usualFont: "Font",
   otherFont: "not on this device",
   insert: "Insert",
+  others: "More tools",
+  editLink: "Edit the link…",
+  addLink: "Link…",
   signatures: "Signature block",
   signing: ["For", "Name:", "Date:", "Signature:"],
   indent: "Increase the indentation",
@@ -63,6 +67,7 @@ const en = {
   split: "Split the cell",
   tableLines: "Lines around the cells",
   joined: "Merged cells",
+  comment: "Comment",
   image: "Image…",
   imageSettings: "Image options",
   replaced: "Another image",
@@ -164,6 +169,9 @@ const fr: typeof en = {
   usualFont: "Police",
   otherFont: "absente de cet appareil",
   insert: "Insérer",
+  others: "Autres outils",
+  editLink: "Modifier le lien…",
+  addLink: "Lien…",
   signatures: "Bloc de signature",
   signing: ["Pour", "Nom :", "Date :", "Signature :"],
   indent: "Augmenter le retrait",
@@ -182,6 +190,7 @@ const fr: typeof en = {
   split: "Diviser la cellule",
   tableLines: "Traits autour des cellules",
   joined: "Cellules fusionnées",
+  comment: "Commenter",
   image: "Image…",
   imageSettings: "Options de l’image",
   replaced: "Autre image",
@@ -374,9 +383,25 @@ const inTable = [
   "dropTable",
 ] as const;
 
+/**
+ * The tools that stay longest when the bar gets narrow come first. The bar has one line, and the
+ * others wait behind its last button.
+ */
+const kept = [
+  ...["style", "tableMenu", "strong", "em", "comment", "insertMenu"],
+  ...["underline", "layoutMenu", "link", "inkMenu", "size", "tracked"],
+  ...["findOpen", "font", "note"],
+];
+/** These can be pressed several times in a row, so the other tools stay in sight. */
+const repeated = ["strong", "em", "underline", "strike", "tracked"];
+
 export class Toolbar {
   #editor: Editor;
   #bar = el("format");
+  #overflow = el<HTMLDetailsElement>("overflow");
+  /** The tools and the lines between them, in their order. */
+  #tools = ([...this.#bar.children] as HTMLElement[]).slice(0, -1);
+  #fitted = "";
   #link: () => void;
   #changed: () => void;
   #words = false;
@@ -400,6 +425,30 @@ export class Toolbar {
         event.preventDefault();
     };
     this.#bar.onkeydown = (event) => this.#walk(event);
+    const sizes = new ResizeObserver(() => this.#fit());
+    sizes.observe(this.#bar.parentElement!);
+    // On a small screen the bar comes only when it is asked for.
+    sizes.observe(this.#bar);
+    document.addEventListener("pointerdown", (event) => {
+      if (!this.#overflow.contains(event.target as Node))
+        this.#overflow.open = false;
+    });
+    this.#overflow.addEventListener("click", (event) => {
+      const button = (event.target as Element).closest("button");
+      if (button?.closest(".menu") || (button && !repeated.includes(button.id)))
+        this.#overflow.open = false;
+    });
+    this.#overflow.addEventListener(
+      "keydown",
+      (event) => {
+        if (event.key !== "Escape" || !this.#overflow.open) return;
+        // A menu among these tools closes first.
+        if (this.#overflow.querySelector(".drop[open]")) return;
+        this.#overflow.open = false;
+        el("moreTools").focus();
+      },
+      true,
+    );
     el("style").onchange = () =>
       editor.style(el<HTMLSelectElement>("style").value);
     for (const [name] of icons)
@@ -484,16 +533,94 @@ export class Toolbar {
     const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
     const from = event.target as HTMLElement;
     if (!step || from.closest(".menu")) return;
-    const all = this.#stops();
+    const inner = from.closest("#overflow > div");
+    const all = this.#stops((inner as HTMLElement) ?? this.#bar);
     const next = all[(all.indexOf(from) + step + all.length) % all.length];
     event.preventDefault();
     next?.focus();
   }
-  #stops() {
-    const all = this.#bar.querySelectorAll<HTMLElement>(
-      ":scope > select, :scope > button:enabled, :scope summary",
+  #stops(among = this.#bar) {
+    const all = among.querySelectorAll<HTMLElement>(
+      ":scope > select, :scope > button:enabled, :scope > details:not([hidden]) > summary",
     );
     return [...all];
+  }
+  /** Keep the bar on one line: what is of no use here, or has no room, goes behind the button. */
+  #fit() {
+    const bar = this.#bar;
+    if (!bar.offsetWidth) return;
+    const off = (node: HTMLElement) =>
+      node.id === "inkMenu"
+        ? !this.#editor.can("plain")
+        : node.id !== "style" &&
+          "disabled" in node &&
+          !!(node as HTMLButtonElement).disabled;
+    const room = bar.parentElement!.clientWidth - 24;
+    const useful = kept.filter((id) => !el(id).hidden && !off(el(id)));
+    const now = [room, document.documentElement.lang, ...useful].join();
+    if (!room || now === this.#fitted) return;
+    this.#fitted = now;
+    const active = document.activeElement as HTMLElement | null;
+    const more = this.#overflow;
+    // Closed menus have no width, so all are measured in the bar.
+    for (const node of this.#tools) {
+      if (node.localName === "i") node.hidden = false;
+      if (node.nextSibling !== more || node.parentElement !== bar)
+        bar.insertBefore(node, more);
+    }
+    const width = (node: HTMLElement) => {
+      const { marginLeft, marginRight } = getComputedStyle(node);
+      return (
+        node.offsetWidth + parseFloat(marginLeft) + parseFloat(marginRight) + 2
+      );
+    };
+    let left = room - width(more);
+    for (const node of this.#tools)
+      if (node.localName === "i") left -= width(node);
+    const stay = new Set<HTMLElement>();
+    for (const id of useful) {
+      left -= width(el(id));
+      if (left < 0) break;
+      stay.add(el(id));
+    }
+    let line: HTMLElement | undefined;
+    let some = false;
+    for (const node of this.#tools) {
+      if (node.localName === "i") {
+        // One line between two groups that have something to show.
+        node.hidden = true;
+        if (some) line = node;
+      } else if (stay.has(node)) {
+        if (line) line.hidden = false;
+        line = undefined;
+        some = true;
+      } else more.lastElementChild!.append(node);
+    }
+    if (active && bar.contains(active) && document.activeElement !== active)
+      active.focus();
+  }
+
+  /** What the menu of the right button offers for the place it was pressed on. */
+  menu(): Item[] {
+    const editor = this.#editor;
+    const { here } = editor;
+    const own = (label: string, name: CommandName): Item[] =>
+      editor.can(name) ? [{ label, run: () => this.run(name) }] : [];
+    const items: Item[] = [];
+    if (editor.can("plain"))
+      items.push({
+        label: here.link ? copy.editLink : copy.addLink,
+        run: this.#link,
+      });
+    items.push(...own(copy.note, "note"));
+    if (here.table)
+      items.push(
+        "line",
+        ...inTable
+          .filter((name) => !["headerRow", "tableLines"].includes(name))
+          .flatMap((name) => own(copy[name], name)),
+      );
+    return items;
   }
 
   find() {
@@ -582,6 +709,7 @@ export class Toolbar {
     el("link").setAttribute("aria-pressed", String(!!here.link));
     el<HTMLButtonElement>("note").disabled = !editor.can("note");
     el<HTMLButtonElement>("newTable").disabled = !editor.can("table");
+    el("tableMenu").hidden = !here.table;
     for (const name of inTable)
       el(name).hidden =
         !here.table || (["join", "split"].includes(name) && !editor.can(name));
@@ -592,6 +720,7 @@ export class Toolbar {
     el("tracked").setAttribute("aria-pressed", String(this.#words));
     if (track) editor.track(undefined, this.#words, copy.moved);
     this.#drawOutline();
+    this.#fit();
     const all = this.#stops();
     const stop = all.includes(document.activeElement as HTMLElement)
       ? document.activeElement
@@ -729,6 +858,7 @@ export class Toolbar {
     say("newPage", copy.newPage);
     say("plain", copy.plain);
     label("link", copy.marks.link, "K");
+    label("comment", copy.comment, "⌥M");
     label("note", copy.note, mac ? "⌥F" : "⌥F");
     label("tableTools", copy.table);
     label("tracked", copy.tracked);
@@ -739,7 +869,8 @@ export class Toolbar {
     label("findClose", copy.close);
     label("upwards", copy.up);
     label("downwards", copy.down);
-    el("newTable").textContent = copy.newTable;
+    say("newTable", copy.newTable);
+    label("moreTools", copy.others);
     for (const name of inTable) el(name).textContent = copy[name];
     el("outlineTitle").textContent = copy.outline;
     this.render(true);

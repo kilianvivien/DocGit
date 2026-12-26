@@ -1094,13 +1094,17 @@ test("the right button acts on the row or station under it", async ({
   await choose("Open this version");
   await expect(page.locator("#reading")).toContainText("First version");
 
-  // The text keeps the menu of the system.
+  // With Shift, the text gives the menu of the system, with its spelling.
   await page.locator("#back").click();
   const kept = page.locator("#writing .text p").first();
   expect(
     await kept.evaluate((text) =>
       text.dispatchEvent(
-        new MouseEvent("contextmenu", { bubbles: true, cancelable: true }),
+        new MouseEvent("contextmenu", {
+          bubbles: true,
+          cancelable: true,
+          shiftKey: true,
+        }),
       ),
     ),
   ).toBe(true);

@@ -220,11 +220,12 @@ On 26 December 2026, in this order until the owner says otherwise. The first thr
 8. **Compare without preparation** is **built**. The owner could not get a table out of a new project. **Compare → Table** now shows at once how the branches differ, and an empty view names the next step with its button. The table of points stays the place to settle them.
 9. **A sweep of the whole interface** once this phase is done: simplify each screen, and walk the way from a new project to an exported document to make each step clear. Wherever a person can be stuck, one short line says what to do and a button does it. Then everything goes to `main`.
 10. **Builds on the owner’s Mac**: `sh mac/build.sh` checks the tools, says what is missing, then builds. **Written, not yet tried on a Mac.** GitHub’s runners are out of reach until early January 2027, so until then only the Linux app is built and tested, and changes to the Mac app stay unchecked.
+11. **One line of tools**, with the others behind a button, and a **menu on the right mouse button** in the text: **built**. The browser’s own menu, with its spelling, comes with Shift.
 
 ## Phase 09: Comments, suggestions and full exchange
 
-1. Anchor comments to a caret, range, block, cell or change. Send uncertain cases to **Needs placement**. Version discussions with the branch and keep private notes apart.
-2. Add suggestions inside the text, with author and state.
+1. Anchor comments to a caret, range, block, cell or change. Send uncertain cases to **Needs placement**. Version discussions with the branch and keep private notes apart. **Built**, except private notes and comments on a change.
+2. Add suggestions inside the text, with author and state. **Built** for words of one passage.
 3. Complete the [editing checklist](PRD.md#essential-editing-in-v1).
 4. Extend DOCX to the V1 table and add ODT with its own reader and writer. Exchange comments, and tracked insertions and deletions. Run the reference scenario again with its original ODT file.
 

@@ -234,6 +234,8 @@ impl Shell {
                     let _ = jobs.send(Job::Page(number, request.into_body()));
                 }
             })
+            // For “Paste” in the menu of the text. Only this page is ever shown.
+            .with_clipboard(true)
             .with_navigation_handler(|to| ours(&to))
             // Nothing in a document opens a page or loads a file.
             .with_new_window_req_handler(|_, _| NewWindowResponse::Deny)

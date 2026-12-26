@@ -78,7 +78,7 @@ points/sources            last commit taken from each source, including withdraw
 page                      paper, margins, header and footer, only when not the usual ones
 decisions/<id>.<facet>    state, source, words, who, when, reason
 positions/<id>.<facet>    on a source’s branch only: what this source asks for
-threads/<id>              one discussion
+comments/<id>             one discussion or suggestion
 assets/<hash>             images
 import/                   on an import commit only: record.json and the original file
 ```
