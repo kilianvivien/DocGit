@@ -474,6 +474,8 @@ Start with summaries linked to individual changes, lists of unresolved questions
 
 Support separately enabled local models and remote APIs. Before remote use, show provider, scope and exact material to be sent. Never fall back from local to remote automatically. Keep credentials outside project files. Model output is a labeled suggestion requiring human action. It cannot approve changes, resolve threads or rewrite history. Evaluate factual accuracy, source links, resource use and French quality before release.
 
+**Bring your own agent.** The first form is a conversation in the right pane with an agent that the person already has: Mistral Vibe, Codex or Antigravity. It reads what the person allows and proposes wordings, which enter the document only as suggestions. See the [detailed plan](AGENT_MODE.md).
+
 ## 12. Delivery and validation
 
 | Milestone | Required outcome | Exit test |

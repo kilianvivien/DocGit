@@ -30,7 +30,7 @@ The page draws the pane on every system. On the Mac the toolbar button is native
 
 ## Place for the assistant
 
-The tab receives the selection, never the whole project by default. Its answers are suggestions that a person puts in the text. It cannot settle a point, approve or commit. The rules of the [PRD](../PRD.md#11-optional-ai-after-v1) apply: nothing is sent before the person sees what is sent and to whom.
+The tab receives the selection, never the whole project by default. Its answers are suggestions that a person puts in the text. It cannot settle a point, approve or commit. The [agent mode plan](../AGENT_MODE.md) has the details. The rules of the [PRD](../PRD.md#11-optional-ai-after-v1) apply: nothing is sent before the person sees what is sent and to whom.
 
 ## Remaining
 

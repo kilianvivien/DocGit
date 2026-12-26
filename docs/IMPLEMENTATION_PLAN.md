@@ -331,7 +331,7 @@ Split each phase into reviewable tasks. Name the PRD requirement, the fixture an
 
 **After V1.** AI, live collaboration, hosted projects, exchange with remote Git repositories and more formats stay outside this plan. Decide on them from what people run into.
 
-The first candidates for [optional AI](PRD.md#11-optional-ai-after-v1), each off until the person turns it on:
+The first candidates for [optional AI](PRD.md#11-optional-ai-after-v1), each off until the person turns it on. The [agent mode plan](AGENT_MODE.md) describes how, with Mistral Vibe, Codex and Antigravity:
 
 - summaries linked to individual changes, and lists of unresolved questions
 - proposed wording for a selected conflict
