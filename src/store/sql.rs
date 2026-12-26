@@ -86,8 +86,8 @@ const SCHEMA: [&str; 7] = [
 ];
 
 pub struct Database<C> {
-    db: C,
-    writable: bool,
+    pub(super) db: C,
+    pub(super) writable: bool,
     /// The tables are created in the same transaction as the first commit.
     empty: bool,
 }
@@ -102,7 +102,11 @@ fn inspect(db: &impl Sql) -> Result<Format> {
     // Anything unreadable here is not a database at all.
     let number = |name: &str| -> Result<i64> {
         let rows = db.run(&format!("PRAGMA {name}"), &[]);
-        rows.map_err(|_| Error::NotAProject)?[0][0].int()
+        rows.map_err(|error| match error {
+            Error::Busy => error,
+            _ => Error::NotAProject,
+        })?[0][0]
+            .int()
     };
     if number("application_id")? != APPLICATION as i64 {
         return Err(Error::NotAProject);

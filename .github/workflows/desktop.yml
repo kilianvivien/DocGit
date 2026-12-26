@@ -1,0 +1,58 @@
+name: Desktop
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  mac:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+      - run: npm ci --ignore-scripts
+      - run: sh mac/build.sh test
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mac
+          path: |
+            target/mac/DocGit-mac-arm64.zip*
+            target/mac/checks/*.png
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+      - run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev
+      - run: npm ci --ignore-scripts
+      - run: sh desktop/packaging/linux.sh
+      - run: cargo clippy --locked -p docgit-desktop --features shell --all-targets -- -D warnings
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: target/linux/*.deb*
+  windows:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+      - run: npm ci --ignore-scripts
+      # The scripts of package.json are written for a POSIX shell.
+      - run: npm run build
+        env:
+          npm_config_script_shell: C:\Program Files\Git\bin\bash.exe
+      - run: cargo test --locked -p docgit-desktop
+      - run: desktop\packaging\windows.ps1
+        shell: pwsh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: |
+            target/windows/*.zip
+            target/windows/*.exe
+            target/windows/SHA256.txt

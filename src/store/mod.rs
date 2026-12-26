@@ -40,6 +40,8 @@ pub enum Error {
     TooLarge,
     /// A received file that cannot be read as a document.
     Document(formats::Error),
+    /// Another program has the project open.
+    Busy,
     Storage(String),
 }
 

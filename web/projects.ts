@@ -1,4 +1,7 @@
 import { guide, guideContent } from "./guide.js";
+import * as desktop from "./native.js";
+import { native } from "./native.js";
+import { buildSample } from "./samples.js";
 import {
   type History,
   type Label,
@@ -18,6 +21,38 @@ import { openPoints } from "./points.js";
 import { Toolbar, emptied, notesOf, worthListing } from "./toolbar.js";
 
 const en = {
+  openFile: "Open a file…",
+  newWindow: "New window",
+  startFile: "Edit a Word or Markdown file",
+  keepHistory: "Keep its history in a project…",
+  saveFile: "Save",
+  saveFileAs: "Save as…",
+  savedFile: "Saved to the file",
+  openedFile: "Opened from the file",
+  inFile: "Saved in",
+  notInFile: "Not yet saved in",
+  lossyTitle: "Save changes to the file?",
+  lossyHint:
+    "DocGit writes a new file with the text you see. Before replacing a file, it keeps the original beside it.",
+  lossyWord:
+    "Fonts, colours, alignment, images, comments, headers and page layout are not in the new file.",
+  lossyMarkdown: "The way Markdown is typed may change. The text does not.",
+  lossyTracked:
+    "The original has tracked changes. They are accepted in the new file.",
+  externalTitle: "The file has changed",
+  externalHint:
+    "Another program saved this file after you opened it. Save your text under another name, or read the file again. Reading it again keeps your text in the list of projects.",
+  reload: "Read the file again",
+  recovered: "recovered text",
+  unlist: "Remove from the list",
+  watchFolder: "Watch a folder…",
+  unwatch: "Stop watching",
+  watching: "New documents in this folder will be offered for review:",
+  arrived: "New in the watched folder:",
+  review: "Review",
+  dismiss: "Not now",
+  conflict:
+    "Another program or computer changed the project file. Your version is now in this file beside it, and nothing was merged:",
   projects: "My projects",
   newProject: "New project",
   openProject: "Open project",
@@ -259,6 +294,16 @@ const en = {
   clearable:
     "The browser may clear your projects. Download them to keep a copy.",
   errors: {
+    cancelled: "",
+    elsewhere: "This project is open in another window.",
+    locked:
+      "Another program or computer has this project open. Close it there first.",
+    missing:
+      "The file is no longer at its place. Its disk may be away, or it was moved. Use Open project to show where it is now.",
+    replaced:
+      "The project file was changed or is out of reach. Your text is still on this page. Copy it before closing the window.",
+    markdownSave:
+      "Markdown cannot hold everything in this text, such as underlined words, footnotes or numbered articles. Nothing was written. Save it as a .docx file, or keep it in a project.",
     damaged: "Part of this project is damaged. Nothing was changed.",
     unknown: "This item no longer exists.",
     exists: "This name is already used.",
@@ -292,6 +337,39 @@ const en = {
   } as Record<string, string>,
 };
 const fr: typeof en = {
+  openFile: "Ouvrir un fichier…",
+  newWindow: "Nouvelle fenêtre",
+  startFile: "Modifier un fichier Word ou Markdown",
+  keepHistory: "Garder l’historique dans un projet…",
+  saveFile: "Enregistrer",
+  saveFileAs: "Enregistrer sous…",
+  savedFile: "Enregistré dans le fichier",
+  openedFile: "Ouvert depuis le fichier",
+  inFile: "Enregistré dans",
+  notInFile: "Pas encore enregistré dans",
+  lossyTitle: "Enregistrer les modifications dans le fichier\u00a0?",
+  lossyHint:
+    "DocGit écrit un nouveau fichier avec le texte affiché. Avant de remplacer un fichier, il garde l’original à côté.",
+  lossyWord:
+    "Les polices, couleurs, alignements, images, commentaires, en-têtes et la mise en page ne sont pas dans le nouveau fichier.",
+  lossyMarkdown:
+    "La façon dont le Markdown est saisi peut changer. Le texte ne change pas.",
+  lossyTracked:
+    "L’original contient des modifications suivies. Elles sont acceptées dans le nouveau fichier.",
+  externalTitle: "Le fichier a changé",
+  externalHint:
+    "Un autre programme a enregistré ce fichier après son ouverture ici. Enregistrez votre texte sous un autre nom, ou relisez le fichier. Dans ce cas, votre texte reste dans la liste des projets.",
+  reload: "Relire le fichier",
+  recovered: "texte récupéré",
+  unlist: "Retirer de la liste",
+  watchFolder: "Surveiller un dossier…",
+  unwatch: "Ne plus surveiller",
+  watching: "Les nouveaux documents de ce dossier vous seront proposés\u00a0:",
+  arrived: "Nouveau dans le dossier surveillé\u00a0:",
+  review: "Examiner",
+  dismiss: "Plus tard",
+  conflict:
+    "Un autre programme ou ordinateur a changé le fichier du projet. Votre version est maintenant dans ce fichier voisin, et rien n’a été fusionné\u00a0:",
   projects: "Mes projets",
   newProject: "Nouveau projet",
   openProject: "Ouvrir un projet",
@@ -539,6 +617,16 @@ const fr: typeof en = {
   clearable:
     "Le navigateur peut effacer vos projets. Téléchargez-les pour en garder une copie.",
   errors: {
+    cancelled: "",
+    elsewhere: "Ce projet est ouvert dans une autre fenêtre.",
+    locked:
+      "Un autre programme ou ordinateur a ouvert ce projet. Fermez-le d’abord là-bas.",
+    missing:
+      "Le fichier n’est plus à sa place. Son disque est peut-être absent, ou il a été déplacé. Utilisez Ouvrir un projet pour indiquer où il se trouve.",
+    replaced:
+      "Le fichier du projet a changé ou n’est plus accessible. Votre texte est encore sur cette page. Copiez-le avant de fermer la fenêtre.",
+    markdownSave:
+      "Le Markdown ne peut pas contenir tout ce texte, par exemple les mots soulignés, les notes ou les articles numérotés. Rien n’a été écrit. Enregistrez-le en .docx ou gardez-le dans un projet.",
     damaged: "Une partie de ce projet est endommagée. Rien n’a été modifié.",
     unknown: "Cet élément n’existe plus.",
     exists: "Ce nom est déjà utilisé.",
@@ -572,7 +660,27 @@ const fr: typeof en = {
   },
 };
 
+const outside = { en: "", fr: "" };
+if (native)
+  for (const [copy, key] of [
+    [en, "en"],
+    [fr, "fr"],
+  ] as const) {
+    const { nativeStorage, ...words } = desktop.words[key];
+    Object.assign(copy, words);
+    outside[key] = nativeStorage;
+    if (!desktop.hasMenuBar) copy.deleted = desktop.deletedElsewhere[key];
+    copy.errors.storage =
+      key === "en"
+        ? "DocGit could not write or read the file. The disk may be full or away. Copy your text before closing the window."
+        : "DocGit n’a pas pu écrire ou lire le fichier. Le disque est peut-être plein ou absent. Copiez votre texte avant de fermer la fenêtre.";
+  }
+
 type State = {
+  /** An ordinary file, edited without a project. */
+  ordinary?: { name: string; markdown: boolean };
+  /** The folder whose new documents are offered. */
+  watch?: string;
   title: string;
   branch: string;
   branches: string[];
@@ -624,7 +732,13 @@ type Incoming = Omit<Described, "doc"> & {
     brackets?: boolean;
   };
 };
-type Entry = { file: string; title?: string; error?: string };
+type Entry = {
+  file: string;
+  title?: string;
+  error?: string;
+  ordinary?: string;
+  recovered?: boolean;
+};
 type Field = { key: string; label: string; value?: string; rows?: number };
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) =>
@@ -673,7 +787,19 @@ let comparison = 0;
 let worker: Worker | undefined;
 let count = 0;
 const waiting = new Map<number, (reply: any) => void>();
+/** The version of this window that another computer's file could not replace. */
+let conflict = "";
+async function askHost(action: string, message: any) {
+  if (action === "sample") return desktop.sample(buildSample, message);
+  const reply = await desktop.call(action, message);
+  if (reply.conflict) {
+    conflict = reply.conflict;
+    void refresh();
+  }
+  return reply;
+}
 function send(action: string, message: object = {}, transfer: any[] = []) {
+  if (native) return askHost(action, message);
   return new Promise<any>((done) => {
     if (!worker) return done({ error: "storage" });
     waiting.set(++count, done);
@@ -898,11 +1024,15 @@ async function open(entry: Entry) {
       file: entry.file,
       request: { do: "state", branch: entry.file === file && state?.branch },
     });
-    if (file !== entry.file) forget();
+    // The app shows the window that has it. This one stays as it is.
+    if (reply.error === "elsewhere") return reply.error;
+    if (file !== entry.file) leave();
     file = entry.file;
     shown = true;
     if (!reply.error) {
       show(reply);
+      // Leaving an ordinary file that is saved also takes it off the list.
+      if (native) await refresh();
       return view === "tracks" ? loadMap() : undefined;
     }
     forget();
@@ -910,6 +1040,11 @@ async function open(entry: Entry) {
     editor.forget(entry.file);
     return reply.error;
   });
+}
+
+function leave() {
+  forget();
+  conflict = "";
 }
 
 async function refresh() {
@@ -920,11 +1055,13 @@ async function refresh() {
 }
 
 async function added(reply: any) {
+  conflict = "";
   forget();
   file = reply.file;
   show(reply);
   shown = true;
   await refresh();
+  if (native) return;
   // Firefox can leave this permission prompt open. Keep the saved project usable.
   void navigator.storage?.persist?.().catch(() => false);
 }
@@ -1126,7 +1263,8 @@ function renderGuide(ready: boolean) {
   }
   el("examples").hidden = !shown;
   el("resetSample").hidden = !shown || !sampleType();
-  el("backup").hidden = !shown || !state;
+  // On a computer the project is already a file, and the menu can copy it.
+  el("backup").hidden = native || !shown || !state;
   el<HTMLButtonElement>("backup").disabled = !ready;
   el("orientation").hidden =
     !shown || !state || view !== "write" || !firstUse();
@@ -1165,7 +1303,10 @@ el("newProject").onclick = () =>
         await added(reply);
       }),
   );
-el("openProject").onclick = el("startOpen").onclick = () => picker.click();
+el("openProject").onclick = el("startOpen").onclick = () => {
+  if (native) openWith("openProject");
+  else picker.click();
+};
 el("startNew").onclick = () => el("newProject").click();
 picker.onchange = async () => {
   const chosen = picker.files?.[0];
@@ -1175,12 +1316,17 @@ picker.onchange = async () => {
 };
 async function openProject(chosen: File) {
   await act(async () => {
-    const space = await navigator.storage?.estimate?.().catch(() => undefined);
-    if (space?.quota && chosen.size > space.quota - (space.usage ?? 0))
-      return "storage";
+    if (!native) {
+      const space = await navigator.storage
+        ?.estimate?.()
+        .catch(() => undefined);
+      if (space?.quota && chosen.size > space.quota - (space.usage ?? 0))
+        return "storage";
+    }
     const bytes = await chosen.arrayBuffer().catch(() => undefined);
     if (!bytes) return "storage";
-    const reply = await send("import", { bytes }, [bytes]);
+    const name = bare(chosen.name);
+    const reply = await send("import", { bytes, name }, [bytes]);
     if (reply.error) return reply.error;
     await added(reply);
     if (reply.damaged)
@@ -1203,7 +1349,10 @@ el("startDocument").onclick = () => chooseDocument(true);
 el("openPoints").onclick = () => reviewPoints();
 el("pageLens").onclick = () =>
   reviewPoints(editor.outline().find((g) => g.current)?.id ?? "start");
-async function reviewPoints(startLens?: string) {
+async function reviewPoints(
+  startLens?: string,
+  startView?: "columns" | "changes" | "session",
+) {
   if (!state || working) return;
   if (await act(async () => {})) return;
   const branch = state.branch;
@@ -1218,6 +1367,7 @@ async function reviewPoints(startLens?: string) {
       : remembered(),
     locked: state.uncommitted,
     startLens,
+    startView,
     workingDoc: state.doc,
     edits: state.changes.filter(worthListing).map(line),
     changeLine: line,
@@ -2037,37 +2187,48 @@ el("restoreOld").onclick = () => {
 el("deleteProject").onclick = () => {
   const gone = file;
   const title = state?.title;
+  const remove = async (action: string) => {
+    // Its last words need no saving, and a full disk must not prevent this.
+    if (working) return "moved";
+    working = true;
+    render();
+    await saving;
+    const reply = await send(action, { file: gone });
+    working = false;
+    if (reply.error) {
+      render();
+      return reply.error as string;
+    }
+    clearTimeout(pause);
+    clearTimeout(latest);
+    latest = undefined;
+    leave();
+    file = state = undefined;
+    editor.forget(gone);
+    saveError = "";
+    shown = false;
+    notice =
+      action === "delete" ? () => copy.projectDeleted : (undefined as any);
+    await refresh();
+  };
   dialog(
     {
       title: copy.deleteThis,
       hint: copy.deleteHint,
       preview: title ? [new Text(title)] : undefined,
       ok: copy.remove,
-      extra: { label: copy.download, run: () => el("download").click() },
+      extra: native
+        ? {
+            label: copy.unlist,
+            run: async () => {
+              const error = await remove("unlist");
+              if (error) el("askFeedback").textContent = errorText(error);
+              else ask.close();
+            },
+          }
+        : { label: copy.download, run: () => el("download").click() },
     },
-    async () => {
-      // Its last words need no saving, and a full disk must not prevent this.
-      if (working) return "moved";
-      working = true;
-      render();
-      await saving;
-      const reply = await send("delete", { file: gone });
-      working = false;
-      if (reply.error) {
-        render();
-        return reply.error;
-      }
-      clearTimeout(pause);
-      clearTimeout(latest);
-      latest = undefined;
-      forget();
-      file = state = undefined;
-      editor.forget(gone);
-      saveError = "";
-      shown = false;
-      notice = () => copy.projectDeleted;
-      await refresh();
-    },
+    () => remove("delete"),
   );
 };
 el("deleteBranch").onclick = () =>
@@ -2099,11 +2260,25 @@ el("download").onclick = () =>
   act(async () => {
     const reply = await send("export", { file });
     if (reply.error) return reply.error;
+    // The app has already written the file where the person chose.
+    if (native) return;
     const title = state?.title ?? "DocGit";
     offer(reply.bytes, title, ".docgit", "application/vnd.sqlite3");
   });
 /** Give a file to the browser's own download. */
-function offer(bytes: BlobPart, name: string, end: string, type: string) {
+function offer(
+  bytes: Uint8Array<ArrayBuffer>,
+  name: string,
+  end: string,
+  type: string,
+) {
+  if (native) {
+    void send("saveAs", { bytes, name: name + end }).then(({ error }) => {
+      if (error) notice = () => errorText(error);
+      render();
+    });
+    return;
+  }
   const link = document.createElement("a");
   link.href = URL.createObjectURL(new Blob([bytes], { type }));
   link.download = name.replace(/[\\/:*?"<>|\p{Cc}]+/gu, "-").slice(0, 80) + end;
@@ -2309,6 +2484,12 @@ function render() {
     "today",
     "branchHere",
     "differences",
+    "openFile",
+    "newWindow",
+    "startFile",
+    "keepHistory",
+    "saveFile",
+    "saveFileAs",
   ] as const)
     set(el(key), copy[key]);
   set(el("restoreOld"), copy.restore);
@@ -2338,7 +2519,12 @@ function render() {
   while (list.children.length > entries.length) list.lastChild!.remove();
   entries.forEach((entry, i) => {
     const button = row(list, i, "page");
-    set(button, entry.title ?? copy.unreadable);
+    set(
+      button,
+      entry.ordinary ??
+        (entry.title ?? copy.unreadable) +
+          (entry.recovered ? ` · ${copy.recovered}` : ""),
+    );
     button.setAttribute("aria-current", String(shown && entry.file === file));
     button.onclick = () => open(entry);
   });
@@ -2426,16 +2612,20 @@ function render() {
       `${reading.title}, ${day.format(reading.time * 1000)}. ${copy.readOnly}`,
     );
   }
+  const ordinary = state?.ordinary;
   const progress = saveError
     ? copy.unsaved
     : dirty()
       ? copy.saving
-      : state?.uncommitted
-        ? copy.uncommitted
-        : copy.saved;
+      : ordinary
+        ? `${state!.uncommitted ? copy.notInFile : copy.inFile} ${ordinary.name}`
+        : state?.uncommitted
+          ? copy.uncommitted
+          : copy.saved;
   set(el("saved"), shown && state && !state.readonly ? progress : "");
   const locked = state?.readonly ? copy.readonly : "";
-  const problem = saveError ? errorText(saveError) : message || locked;
+  const kept = conflict && `${copy.conflict} ${conflict}`;
+  const problem = saveError ? errorText(saveError) : message || kept || locked;
   set(el("notice"), shown ? problem : "");
   el("notice").hidden = !shown || !problem;
 
@@ -2443,7 +2633,242 @@ function render() {
   el("write").setAttribute("aria-pressed", String(view === "write"));
   el("showTracks").setAttribute("aria-pressed", String(view === "tracks"));
   el("tracks").hidden = !shown || !state || view !== "tracks";
+  renderDesktop(ready);
   if (shown && state && map && view === "tracks") renderTracks(editable);
+}
+
+// ---- Only in the desktop app ----
+
+/** Open something that the person picks in a dialog of the system. */
+const openWith = (action: "openProject" | "openFile") =>
+  act(async () => {
+    const request = { ...stamp(), message: copy.openedFile };
+    const reply = await send(action, { request });
+    if (reply.error) return reply.error;
+    // It may be on screen already.
+    editor.forget(reply.file);
+    await added(reply);
+    if (reply.damaged)
+      notice = () =>
+        `${copy.damagedCommits}: ${reply.damaged}. ${copy.damagedHint}`;
+  });
+
+/** Write an ordinary file. What the new file leaves out is said before the first time. */
+async function saveOrdinary(how: { as?: boolean; accept?: boolean } = {}) {
+  let answer: any;
+  const error = await act(async () => {
+    const request = {
+      ...stamp(),
+      branch: state!.branch,
+      message: copy.savedFile,
+    };
+    const reply = await send("saveFile", { file, request, ...how });
+    if (reply.error === "lossy" || reply.error === "external") {
+      answer = reply;
+      return;
+    }
+    if (reply.error) return reply.error;
+    show(reply);
+    await refresh();
+  });
+  if (error || !answer) return;
+  if (answer.error === "external")
+    return dialog(
+      {
+        title: copy.externalTitle,
+        hint: copy.externalHint,
+        ok: copy.saveFileAs,
+        extra: { label: copy.reload, run: () => (ask.close(), reload()) },
+      },
+      async () => {
+        ask.close();
+        await saveOrdinary({ ...how, as: true });
+      },
+    );
+  const lines = [
+    answer.markdown ? copy.lossyMarkdown : copy.lossyWord,
+    ...(answer.tracked ? [copy.lossyTracked] : []),
+    ...answer.found.map((kind: string) => copy.found[kind] ?? kind),
+  ];
+  dialog(
+    {
+      title: copy.lossyTitle,
+      hint: copy.lossyHint,
+      preview: lines.map((text) => {
+        const line = document.createElement("p");
+        line.textContent = text;
+        return line;
+      }),
+      ok: how.as ? copy.saveFileAs : copy.saveFile,
+      extra: how.as
+        ? undefined
+        : {
+            label: copy.saveFileAs,
+            run: () => {
+              ask.close();
+              void saveOrdinary({ as: true, accept: true });
+            },
+          },
+    },
+    async () => {
+      ask.close();
+      await saveOrdinary({ ...how, accept: true });
+    },
+  );
+}
+const reload = () =>
+  act(async () => {
+    const request = { ...stamp(), message: copy.openedFile };
+    const reply = await send("reloadFile", { file, request });
+    if (reply.error) return reply.error;
+    await added(reply);
+  });
+
+/** New documents in the watched folder, until the person looks at them. */
+let arrivals: { file: string; name: string }[] = [];
+const here = () => arrivals.filter((arrival) => arrival.file === file);
+async function reviewArrivals() {
+  const documents: File[] = [];
+  const names = here();
+  if (!names.length || working || document.querySelector("dialog[open]"))
+    return;
+  arrivals = arrivals.filter((arrival) => arrival.file !== file);
+  const error = await act(async () => {
+    for (const { name } of names) {
+      const reply = await send("arrival", { file, name });
+      // One that has left the folder again is no reason to skip the others.
+      if (reply.error) notice = () => `${name} · ${errorText(reply.error)}`;
+      else documents.push(new File([reply.bytes], name));
+    }
+  });
+  if (!error && documents.length) await openDocuments(documents, false);
+}
+
+function renderDesktop(ready: boolean) {
+  if (!native) return;
+  el("project").dataset.file = (shown && file) || "";
+  const ordinary = shown && state?.ordinary;
+  const project = shown && !!state && !ordinary;
+  el("openFile").hidden = el("startFile").hidden = false;
+  el("newWindow").hidden = false;
+  for (const id of ["openFile", "startFile"])
+    el<HTMLButtonElement>(id).disabled = !ready;
+  for (const id of ["saveFile", "saveFileAs", "keepHistory"])
+    el(id).hidden = !ordinary;
+  if (ordinary) {
+    // An ordinary file has no history to show. A project can be made from it.
+    for (const id of [
+      ...["commit", "openPoints", "importDocument", "branchPart", "branchMenu"],
+      ...["projectViews", "historyActions", "backup", "tracks", "orientation"],
+    ])
+      el(id).hidden = true;
+  }
+  for (const id of [
+    ...["newBranch", "renameBranch", "deleteBranch", "undo", "redo"],
+    ...["exportWord", "download", "deleteProject"],
+  ])
+    el(id).hidden = !!ordinary;
+  el("watchFolder").hidden = !project || state!.readonly;
+  set(
+    el("watchFolder"),
+    state?.watch ? `${copy.unwatch} · ${state.watch}` : copy.watchFolder,
+  );
+  const waiting = here();
+  el("arrivals").hidden = !project || !waiting.length;
+  set(
+    el("arrivalsText"),
+    `${copy.arrived} ${waiting.map(({ name }) => name).join(", ")}`,
+  );
+  set(el("reviewArrivals"), copy.review);
+  set(el("dismissArrivals"), copy.dismiss);
+}
+
+function startDesktop() {
+  el("openFile").onclick = el("startFile").onclick = () => openWith("openFile");
+  el("newWindow").onclick = () => desktop.tell({ action: "newWindow" });
+  el("saveFile").onclick = () => saveOrdinary();
+  el("saveFileAs").onclick = () => saveOrdinary({ as: true });
+  el("keepHistory").onclick = () =>
+    act(async () => {
+      const reply = await send("keepHistory", { file });
+      if (reply.error) return reply.error;
+      show(reply);
+      await refresh();
+    });
+  el("watchFolder").onclick = () =>
+    act(async () => {
+      const action = state!.watch ? "unwatch" : "watch";
+      const reply = await send(action, { file });
+      if (reply.error) return reply.error;
+      state!.watch = reply.watch ?? undefined;
+      if (reply.watch) notice = () => `${copy.watching} ${reply.watch}`;
+    });
+  el("reviewArrivals").onclick = reviewArrivals;
+  el("dismissArrivals").onclick = () => {
+    arrivals = arrivals.filter((arrival) => arrival.file !== file);
+    render();
+  };
+  desktop.listen({
+    async command(name) {
+      const [what, detail = ""] = name.split(":");
+      const field = document.activeElement;
+      const typing =
+        field instanceof HTMLInputElement ||
+        field instanceof HTMLTextAreaElement;
+      if (what === "textUndo" || what === "textRedo") {
+        const step = what === "textUndo" ? "undo" : "redo";
+        // A field of a sheet has its own.
+        if (typing) document.execCommand(step);
+        else editor.run(step);
+        return;
+      }
+      if (what === "open") {
+        // The windows of the last time come back.
+        const entry = entries.find((entry) => entry.file === detail);
+        if (entry) await open(entry);
+        return;
+      }
+      if (what === "review") {
+        // From a notification: the window may show something else by now.
+        const entry = entries.find((entry) => entry.file === detail);
+        if (entry && file !== detail) await open(entry);
+        return reviewArrivals();
+      }
+      // A sheet must be answered first.
+      if (document.querySelector("dialog[open]")) return;
+      if (what === "save") {
+        if (state?.ordinary) await saveOrdinary();
+        else if (dirty()) await flush();
+      } else if (what === "branch") {
+        if (state?.branches.includes(detail) && !working)
+          await act(() => change({ do: "state", branch: detail }));
+      } else if (what === "points") {
+        if (!el("openPoints").closest("[hidden]"))
+          await reviewPoints(undefined, detail as "session");
+      } else if (what === "style") {
+        const style = el<HTMLSelectElement>("style");
+        if (!style.disabled) editor.style(detail);
+      } else {
+        const button = el<HTMLButtonElement>(what) as
+          | HTMLButtonElement
+          | undefined;
+        if (button && !button.disabled) button.click();
+      }
+    },
+    arrived(files) {
+      arrivals.push(...files);
+      render();
+    },
+    async close() {
+      if (!state || state.readonly) return true;
+      return flush();
+    },
+  });
+  refresh().then(() => {
+    status = "ready";
+    desktop.tell({ action: "ready" });
+    render();
+  });
 }
 
 /** Every version by a name that tells it apart, the latest first. */
@@ -2626,6 +3051,7 @@ function renderTracks(editable: boolean) {
 /** Show how much the browser holds, and whether it may clear it. */
 export async function describeStorage() {
   const node = el("storage");
+  if (native) return set(node, copy === en ? outside.en : outside.fr);
   try {
     const { usage = 0 } = await navigator.storage.estimate();
     const kept = await navigator.storage.persisted();
@@ -2647,6 +3073,10 @@ export function setLanguage(french: boolean) {
 }
 
 export function startProjects() {
+  if (native) {
+    startDesktop();
+    return render();
+  }
   try {
     worker = new Worker("projects-worker.js", { type: "module" });
     worker.onerror = lost;

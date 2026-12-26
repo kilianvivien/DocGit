@@ -1,0 +1,153 @@
+import WebKit
+
+/// `DocGit --self-test FOLDER` runs the real app with a fictional sample and writes pictures to the
+/// folder. It uses a new application folder, and its windows are not remembered.
+final class SelfTest {
+    private let folder: URL
+    private let started = ProcessInfo.processInfo.systemUptime
+    private var isReady = false
+    private var failed = false
+
+    init(folder: URL) { self.folder = folder }
+
+    func ready(_ window: ProjectWindow) {
+        guard !isReady else { return }
+        isReady = true
+        let time = ProcessInfo.processInfo.systemUptime - started
+        print(String(format: "measure: page ready %.0f ms after main", time * 1000))
+    }
+
+    func start(_ app: App) {
+        Task { @MainActor in
+            NSApp.activate(ignoringOtherApps: true)
+            await run(app)
+            print(failed ? "FAILED" : "all checks passed")
+            fflush(stdout)
+            exit(failed ? 1 : 0)
+        }
+    }
+
+    @MainActor private func run(_ app: App) async {
+        guard let window = app.windows.first else { return check("a window", false) }
+        await wait("the page starts") { self.isReady }
+        await picture("start", window)
+        memory("blank")
+
+        let before = ProcessInfo.processInfo.systemUptime
+        window.command("river")
+        await wait("a sample opens") { !window.file.isEmpty && window.branches.count == 3 }
+        let time = ProcessInfo.processInfo.systemUptime - before
+        print(String(format: "measure: sample made in %.0f ms", time * 1000))
+        check("the title of the window", window.window?.title == window.state["title"] as? String)
+        await wait("commit and points can be used") { window.can("openPoints") }
+        await pause(1)
+        await picture("project", window)
+
+        window.command("toggle")
+        await wait("the sidebar hides") { window.state["sidebar"] as? Bool == false }
+        await pause(0.6)
+        await picture("no-sidebar", window)
+        window.command("toggle")
+        await wait("the sidebar returns") { window.state["sidebar"] as? Bool == true }
+
+        window.command("points:columns")
+        await wait("points open") { window.state["modal"] as? Bool == true }
+        await pause(1)
+        await picture("columns-web", window)
+        memory("columns in the page")
+        app.windows.forEach { $0.window?.makeKeyAndOrderFront(nil) }
+        _ = try? await window.page.evaluateJavaScript(
+            "document.querySelector('dialog[open]').close()")
+        await wait("points close") { window.can("openPoints") }
+
+        let native = ColumnsScreen.window(host: app.host, project: window)
+        native.makeKeyAndOrderFront(nil)
+        await pause(1.5)
+        await picture("columns-native", nil)
+        memory("columns in SwiftUI as well")
+        native.close()
+
+        // The room shows a copy, and nothing in it runs.
+        let html = "<section class=\"roomCopy\"><h2>Within 45 days</h2></section>"
+        app.room.publish(
+            html + "<script>document.title = 'ran'</script>", french: false,
+            operator: window.window?.screen)
+        await pause(1.5)
+        let words = try? await app.room.page?.evaluateJavaScript("document.body.innerText")
+        let title = try? await app.room.page?.evaluateJavaScript("document.title")
+        check("the room shows the copy", (words as? String)?.contains("Within 45 days") == true)
+        check("no script runs in the room", title as? String == "Room")
+        check("typing stays with the operator", app.room.window?.isKeyWindow == false)
+        await picture("room", nil)
+        app.room.clear()
+        await pause(1)
+        let empty = try? await app.room.page?.evaluateJavaScript("document.body.innerText")
+        check("the room is cleared", (empty as? String)?.isEmpty == true)
+        app.room.close()
+
+        // An ordinary file, as from the Finder.
+        let file = folder.appendingPathComponent("terms.md")
+        try? Data("# Terms\n\nPay in **30** days.\n".utf8).write(to: file)
+        app.application(NSApp, open: [file])
+        await wait("a file opens in its own window") {
+            app.windows.count == 2 && app.windows[1].state["ordinary"] as? Bool == true
+        }
+        await pause(0.8)
+        await picture("file", app.windows.last)
+        check("the file is not changed", (try? String(contentsOf: file, encoding: .utf8))
+            == "# Terms\n\nPay in **30** days.\n")
+
+        window.command("french")
+        await wait("the menus follow the language") {
+            NSApp.mainMenu?.item(at: 1)?.submenu?.title == "Fichier"
+        }
+        for window in app.windows { window.window?.performClose(nil) }
+        await wait("windows save and close") { app.windows.isEmpty }
+        app.host.finish()
+    }
+
+    private func check(_ name: String, _ ok: Bool) {
+        print((ok ? "ok: " : "NOT ok: ") + name)
+        fflush(stdout)
+        if !ok { failed = true }
+    }
+    @MainActor private func pause(_ seconds: Double) async {
+        try? await Task.sleep(nanoseconds: UInt64(seconds * 1e9))
+    }
+    @MainActor private func wait(_ name: String, until done: () -> Bool) async {
+        for _ in 0..<150 where !done() { await pause(0.1) }
+        check(name, done())
+    }
+
+    /// The page alone, and the whole screen where the system allows it.
+    @MainActor private func picture(_ name: String, _ window: ProjectWindow?) async {
+        if let image = try? await window?.page.takeSnapshot(configuration: nil),
+            let data = image.tiffRepresentation,
+            let png = NSBitmapImageRep(data: data)?.representation(using: .png, properties: [:])
+        {
+            try? png.write(to: folder.appendingPathComponent(name + "-page.png"))
+        }
+        let tool = Process()
+        tool.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+        tool.arguments = ["-x", folder.appendingPathComponent(name + ".png").path]
+        try? tool.run()
+        tool.waitUntilExit()
+    }
+
+    /// Resident memory with the helper processes of the web view. Shared pages count each time.
+    private func memory(_ what: String) {
+        let tool = Process()
+        let pipe = Pipe()
+        tool.executableURL = URL(fileURLWithPath: "/bin/ps")
+        tool.arguments = ["-axo", "rss=,comm="]
+        tool.standardOutput = pipe
+        try? tool.run()
+        let text = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        var total = 0
+        for line in text.split(separator: "\n") {
+            guard line.contains("com.apple.WebKit") || line.hasSuffix("/DocGit") else { continue }
+            total += Int(line.split(separator: " ").first ?? "") ?? 0
+        }
+        print("measure: \(what): \(total / 1024) MB resident in all processes")
+    }
+}

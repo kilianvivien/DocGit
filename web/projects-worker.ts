@@ -199,7 +199,7 @@ const actions: Record<string, (message: any) => Answer | Promise<Answer>> = {
       (await newFile()).slice(1);
     try {
       connect(file, "c");
-      return { ...buildSample(kind, fr, titles, call), file };
+      return { ...(await buildSample(kind, fr, titles, call)), file };
     } catch (error) {
       discard(file);
       return { error: error instanceof Error ? error.message : "storage" };

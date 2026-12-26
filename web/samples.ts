@@ -82,20 +82,20 @@ export function example(kind: Example, fr: boolean) {
 }
 
 type Answer = Record<string, any>;
-export function buildSample(
+export async function buildSample(
   kind: Example,
   fr: boolean,
   titles: string[],
-  call: (request: object, bytes?: ArrayBuffer) => Answer,
-): Answer {
+  call: (request: object, bytes?: ArrayBuffer) => Answer | Promise<Answer>,
+): Promise<Answer> {
   const { base, title: original, sources } = example(kind, fr);
   const taken = new Set(titles);
   let title = original;
   for (let i = 2; taken.has(title); i++) title = original + " (" + i + ")";
   const t = (en: string, french: string) => (fr ? french : en);
   let time = 1767600000;
-  const run = (action: string, data: object = {}, body?: string) => {
-    const answer = call(
+  const run = async (action: string, data: object = {}, body?: string) => {
+    const answer: Answer = await call(
       {
         do: action,
         who: t("Secretariat", "Secrétariat"),
@@ -110,26 +110,26 @@ export function buildSample(
     return answer;
   };
   const draft = t("Proposal", "Proposition");
-  const start = run(
+  const start = await run(
     "create",
     { title, file: draft + ".md", message: draft },
     base,
   );
   const from = start.history[0].id;
-  run("tag", { name: draft, commit: from });
+  await run("tag", { name: draft, commit: from });
   for (const [i, s] of sources.entries()) {
-    run("receive", { file: s.name + ".md" }, s.body);
+    await run("receive", { file: s.name + ".md" }, s.body);
     const input = { source: s.name, onto: s.name, from };
     if (kind === "river") {
-      const review = run("review", { from, answers: [] });
+      const review = await run("review", { from, answers: [] });
       if (review.open) throw new Error("placement");
-      run("import", {
+      await run("import", {
         ...input,
         message: t("Mandate", "Mandat") + " · " + s.name,
       });
     } else {
-      run("outline", { from });
-      run("contribute", {
+      await run("outline", { from });
+      await run("contribute", {
         ...input,
         receivedMessage: t("Original chapter", "Chapitre reçu"),
         message:
@@ -138,23 +138,26 @@ export function buildSample(
       });
     }
   }
-  const record = (data: object, message: string) => {
-    const preview = run("negotiate", { head: run("points").head, ...data });
-    run("finish", { token: preview.token, message });
+  const record = async (data: object, message: string) => {
+    const preview = await run("negotiate", {
+      head: (await run("points")).head,
+      ...data,
+    });
+    await run("finish", { token: preview.token, message });
     return preview.points;
   };
-  const points = record(
+  const points = await record(
     { mode: "take", sources: sources.map((s) => s.name) },
     t("Review positions", "Examiner les positions"),
   );
   if (kind === "river") {
     const key = points.find((p: Answer) => p.base.text.includes("12"))?.key;
     if (!key) throw new Error("placement");
-    record(
+    await record(
       { mode: "proposed", key, selected: [sources[0].name] },
       t("Propose 16 stations", "Proposer 16 stations"),
     );
-    record(
+    await record(
       {
         mode: "agreed",
         key,
@@ -165,7 +168,7 @@ export function buildSample(
       },
       t("Agree on 16 stations", "Accord sur 16 stations"),
     );
-    record(
+    await record(
       { mode: "close-session" },
       t("Session 1 · Two points open", "Séance 1 · Deux points ouverts"),
     );

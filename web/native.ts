@@ -1,0 +1,257 @@
+// The desktop app puts `docgitHost` in the page before it loads. Messages in both directions are
+// JSON text, the same on every system. In a browser none of this runs.
+import type { buildSample as Build } from "./samples.js";
+
+type Host = { platform: string; post(message: string): void };
+declare global {
+  interface Window {
+    docgitHost?: Host;
+    docgitReceive?: (message: string) => void;
+  }
+}
+const host = window.docgitHost;
+export const native = !!host;
+const mac = host?.platform === "mac";
+
+export const tell = (message: object) => host?.post(JSON.stringify(message));
+
+function encode(buffer: ArrayBuffer | Uint8Array) {
+  const bytes = new Uint8Array(buffer);
+  let text = "";
+  for (let i = 0; i < bytes.length; i += 0x8000)
+    text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(text);
+}
+const decode = (text: string) =>
+  Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
+
+let count = 0;
+const waiting = new Map<number, (reply: any) => void>();
+/** Ask the desktop host for something. It has the same actions as the worker, and a few more. */
+export function call(action: string, message: any = {}) {
+  return new Promise<any>((done) => {
+    waiting.set(++count, done);
+    const bytes = message.bytes && encode(message.bytes);
+    tell({ ...message, bytes, action, id: count });
+  });
+}
+
+/** Samples are made of ordinary requests, so the page makes them here too. */
+export async function sample(
+  build: typeof Build,
+  { kind, fr, titles }: { kind: string; fr: boolean; titles: string[] },
+) {
+  if (kind !== "river" && kind !== "plan") return { error: "unknown" };
+  let file: string | undefined;
+  try {
+    const made = await build(kind, fr, titles, async (request, bytes) => {
+      const sample = `${kind}-${fr ? "fr" : "en"}`;
+      const reply = file
+        ? await call("run", { file, request, bytes })
+        : await call("create", { sample, request, bytes });
+      file ??= reply.file;
+      return reply;
+    });
+    return { ...made, file };
+  } catch (error) {
+    if (file) await call("unlist", { file });
+    return { error: error instanceof Error ? error.message : "storage" };
+  }
+}
+
+export type Events = {
+  /** Something asked for by a menu, a shortcut or the system. */
+  command(name: string): void;
+  arrived(files: { file: string; name: string }[]): void;
+  /** Save everything before the window closes. */
+  close(): Promise<boolean>;
+};
+
+export function listen(events: Events) {
+  window.docgitReceive = async (text) => {
+    const message = JSON.parse(text);
+    if (message.id) {
+      const { reply } = message;
+      if (typeof reply.bytes === "string") reply.bytes = decode(reply.bytes);
+      waiting.get(message.id)?.(reply);
+      waiting.delete(message.id);
+    } else if (message.command) events.command(message.command);
+    else if (message.arrived) events.arrived(message.arrived);
+    else if (message.close)
+      tell({ action: "closed", ok: await events.close() });
+    // The system draws its own glass, and follows this setting for it.
+    else if ("opaque" in message)
+      document.documentElement.toggleAttribute("data-opaque", message.opaque);
+  };
+  document.documentElement.dataset.host = host!.platform;
+  // On a Mac the menu bar has these. Elsewhere the page is the only place for them.
+  if (!mac)
+    addEventListener("keydown", (event) => {
+      if (!event.ctrlKey || event.altKey || event.shiftKey) return;
+      const command = {
+        s: "save",
+        o: "openFile",
+        n: "newWindow",
+        Enter: "commit",
+      }[event.key];
+      if (!command) return;
+      event.preventDefault();
+      events.command(command);
+    });
+  // Menus and the toolbar of the window show the state of the page's own buttons.
+  let last = "";
+  let soon = false;
+  const report = () => {
+    soon = false;
+    const next = JSON.stringify(chrome());
+    if (next !== last) host!.post(next);
+    last = next;
+  };
+  const later = () => {
+    if (!soon) setTimeout(report, 30);
+    soon = true;
+  };
+  new MutationObserver(later).observe(document.documentElement, {
+    subtree: true,
+    attributes: true,
+    attributeFilter: [
+      "hidden",
+      "disabled",
+      "open",
+      "aria-pressed",
+      "lang",
+      "data-file",
+    ],
+  });
+  for (const id of ["bar", "branchList", "projectTitle", "moreMenu", "sidebar"])
+    new MutationObserver(later).observe(document.getElementById(id)!, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+    });
+  later();
+}
+
+/** Buttons that a menu or the window's toolbar can press. */
+const commands = [
+  ...["newProject", "openProject", "startDocument", "openFile", "saveFile"],
+  ...["saveFileAs", "keepHistory", "download", "exportWord", "deleteProject"],
+  ...["importDocument", "watchFolder", "reviewArrivals", "newBranch"],
+  ...["renameBranch", "deleteBranch", "commit", "undo", "redo", "openPoints"],
+  ...["write", "showTracks", "formatOpen", "strong", "em", "underline"],
+  ...["strike", "link", "note", "newTable", "row", "column", "headerRow"],
+  ...["dropRow", "dropColumn", "dropTable", "tracked", "findOpen", "pageLens"],
+  ...["upwards", "downwards", "guide", "examples", "resetSample", "back"],
+];
+function chrome() {
+  const el = (id: string) => document.getElementById(id)!;
+  const modal = !!document.querySelector("dialog[open]");
+  const state: Record<string, { on: boolean; pressed: boolean; text: string }> =
+    {};
+  for (const id of commands) {
+    const button = el(id) as HTMLButtonElement;
+    // The formatting tools work from the menu bar even when they are not shown.
+    const hidden = button.closest<HTMLElement>("[hidden]");
+    const away = hidden?.id === "format" ? el("formatOpen").hidden : !!hidden;
+    state[id] = {
+      on: !modal && !button.disabled && !away,
+      pressed: button.getAttribute("aria-pressed") === "true",
+      text: button.getAttribute("aria-label") ?? button.textContent!.trim(),
+    };
+  }
+  const branch = (button: Element) => ({
+    name: button.textContent!.trim(),
+    current: button.getAttribute("aria-current") === "true",
+  });
+  const open = !el("moreMenu").querySelector("#projectActions[hidden]");
+  return {
+    action: "chrome",
+    commands: state,
+    modal,
+    language: document.documentElement.lang,
+    theme: document.documentElement.dataset.theme ?? "auto",
+    file: el("project").dataset.file ?? "",
+    title: open ? el("projectTitle").textContent : "",
+    ordinary: !el("saveFile").hidden,
+    saved: el("saved").textContent,
+    branches: el("branchMenu").hidden
+      ? []
+      : [...el("branchChoices").children].map(branch),
+    sidebar: !el("sidebar").hidden,
+  };
+}
+
+/** What is different when projects are files on this computer. */
+export const words = {
+  en: {
+    welcomeText:
+      "Projects are files on this computer. DocGit sends them nowhere.",
+    unavailable:
+      "DocGit cannot use its folder on this computer. Check the free space and the access rights, then start DocGit again.",
+    download: "Save a copy of the project…",
+    exportOk: "Save .docx…",
+    bracketed: "Save with brackets…",
+    deleteHint:
+      "The file moves to the Trash with its text, every branch and the whole history. Remove it from the list to keep the file where it is.",
+    committed: "Changes committed.",
+    deleted: "Branch deleted. Undo in the Branch menu brings it back.",
+    readonly:
+      "A newer version of DocGit made this project, or its file is protected. You can read it and save a copy.",
+    nativeStorage:
+      "Projects are files on this computer. They are not encrypted by DocGit. Turn on the encryption of the disk to protect them.",
+  },
+  fr: {
+    welcomeText:
+      "Les projets sont des fichiers sur cet ordinateur. DocGit ne les envoie nulle part.",
+    unavailable:
+      "DocGit ne peut pas utiliser son dossier sur cet ordinateur. Vérifiez l’espace libre et les droits d’accès, puis relancez DocGit.",
+    download: "Enregistrer une copie du projet…",
+    exportOk: "Enregistrer le .docx…",
+    bracketed: "Enregistrer avec crochets…",
+    deleteHint:
+      "Le fichier va dans la corbeille avec son texte, toutes ses branches et tout l’historique. Retirez-le de la liste pour laisser le fichier à sa place.",
+    committed: "Modifications validées.",
+    deleted:
+      "Branche supprimée. Annuler, dans le menu Branche, permet de la rétablir.",
+    readonly:
+      "Ce projet vient d’une version plus récente de DocGit, ou son fichier est protégé. Vous pouvez le lire et en enregistrer une copie.",
+    nativeStorage:
+      "Les projets sont des fichiers sur cet ordinateur. DocGit ne les chiffre pas. Activez le chiffrement du disque pour les protéger.",
+  },
+};
+/** Only the Mac has a menu bar. */
+export const deletedElsewhere = {
+  en: "Branch deleted. To bring it back, open the ⋯ menu and undo the deletion.",
+  fr: "Branche supprimée. Pour la rétablir, ouvrez le menu ⋯ et annulez la suppression.",
+};
+export const hasMenuBar = mac;
+export const guideWords = {
+  en: {
+    warning: "Preview · Use only fictional or public texts.",
+    storage:
+      "Keep copies of important projects. DocGit does not make backups for you.",
+    backup: "Save a copy",
+    commit: "A commit saves a named version on this branch.",
+    project:
+      "A project is one file with the entire history and the originals. Only one window or computer can write to it at a time. In a synced folder, close it before opening it on another computer. If a different version arrives meanwhile, DocGit keeps yours in a file beside it. The project is not encrypted.",
+    markdown:
+      "UTF-8 up to 2 MiB. Code becomes text. Raw HTML and images are omitted. An ordinary Markdown file can be edited and saved. Underlined text, footnotes and numbered articles need Word or a project.",
+    system: "Ordinary files",
+    systemText:
+      "Open a Word or Markdown file to edit it without a project. It changes only when you save. The first time, DocGit says what the new file leaves out and keeps the file as it was beside it.",
+  },
+  fr: {
+    warning: "Aperçu · Utilisez uniquement des textes fictifs ou publics.",
+    storage:
+      "Gardez des copies des projets importants. DocGit ne fait pas de sauvegarde à votre place.",
+    backup: "Enregistrer une copie",
+    commit: "Valider enregistre une version nommée sur cette branche.",
+    project:
+      "Un projet est un seul fichier, avec tout l’historique et les originaux. Une seule fenêtre ou un seul ordinateur peut y écrire à la fois. Dans un dossier synchronisé, fermez-le avant de l’ouvrir ailleurs. Si une autre version arrive entre-temps, DocGit garde la vôtre dans un fichier voisin. Le projet n’est pas chiffré.",
+    markdown:
+      "UTF-8 jusqu’à 2 Mio. Le code devient du texte. Le HTML brut et les images sont omis. Un fichier Markdown ordinaire peut être modifié et enregistré. Le texte souligné, les notes et les articles numérotés demandent Word ou un projet.",
+    system: "Fichiers ordinaires",
+    systemText:
+      "Ouvrez un fichier Word ou Markdown pour le modifier sans projet. Il ne change que lorsque vous l’enregistrez. La première fois, DocGit indique ce que le nouveau fichier omet et garde le fichier d’origine à côté.",
+  },
+};

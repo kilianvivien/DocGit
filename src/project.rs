@@ -121,6 +121,7 @@ pub fn code(error: &Error) -> &'static str {
         Error::Document(formats::Error::Protected) => "protected",
         Error::Document(formats::Error::Unreadable) => "broken",
         Error::Document(formats::Error::TooLarge) => "file",
+        Error::Busy => "locked",
         Error::Storage(_) => "storage",
     }
 }
@@ -261,6 +262,17 @@ impl<B: Backend> Project<B> {
         self.store
             .receipt(receipt.to_string().into_bytes(), &who(request)?)?;
         Ok(file)
+    }
+
+    /// The text on screen as an ordinary file, for a document edited without a project.
+    /// The writers read their file again, and refuse what it cannot hold.
+    pub fn ordinary(&self, branch: &str, as_markdown: bool) -> Result<Vec<u8>> {
+        let doc = Document::read(&self.store.current(branch)?)?;
+        let written = match as_markdown {
+            true => formats::markdown::write(&doc.blocks),
+            false => formats::export::clean(&doc.blocks),
+        };
+        written.map_err(Error::Document)
     }
 
     fn answer(&mut self, request: &Value, file: &[u8]) -> Result<Value> {

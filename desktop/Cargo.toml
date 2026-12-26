@@ -1,0 +1,38 @@
+[package]
+name = "docgit-desktop"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+name = "docgit_desktop"
+# The Mac app links the static library. The Linux and Windows app and the tests use the crate.
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+docgit-core = { path = ".." }
+base64 = "0.22"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+wry = { version = "0.57", optional = true }
+tao = { version = "0.37.3", optional = true }
+rfd = { version = "0.17.2", default-features = false, features = ["gtk3"], optional = true }
+
+# The app for Linux and Windows. The Mac has its own, in mac/.
+[features]
+shell = ["dep:gtk", "dep:rfd", "dep:tao", "dep:windows-sys", "dep:wry"]
+
+[[example]]
+name = "bridge"
+
+[[bin]]
+name = "docgit"
+path = "src/bin/docgit/main.rs"
+required-features = ["shell"]
+
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = { version = "0.18", optional = true }
+
+[target."cfg(windows)".dependencies]
+windows-sys = { version = "0.101.0", features = ["Win32_UI_Shell"], optional = true }

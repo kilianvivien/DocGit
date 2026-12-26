@@ -1,0 +1,163 @@
+//! Files on the disk of a person. Nothing is ever half written, and no name is trusted.
+use base64::{Engine, engine::general_purpose::STANDARD};
+use serde_json::Value;
+use std::{
+    fs, io,
+    io::Write,
+    path::{Path, PathBuf},
+    time::SystemTime,
+};
+
+pub fn encode(bytes: &[u8]) -> String {
+    STANDARD.encode(bytes)
+}
+pub fn decode(value: &Value) -> Result<Vec<u8>, &'static str> {
+    let text = value.as_str().unwrap_or_default();
+    STANDARD.decode(text).map_err(|_| "storage")
+}
+
+/// Enough to notice that a file is not the one we last wrote.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Seen(Option<(u64, u64, Option<SystemTime>)>);
+
+impl Seen {
+    /// Only asks the system about the file. Opening it here would release SQLite's lock.
+    pub fn of(path: &Path) -> Self {
+        Self(fs::metadata(path).ok().map(|m| {
+            #[cfg(unix)]
+            let node = std::os::unix::fs::MetadataExt::ino(&m);
+            // Windows does not replace a file while it is open.
+            #[cfg(not(unix))]
+            let node = 0;
+            (node, m.len(), m.modified().ok())
+        }))
+    }
+}
+
+pub fn name(path: &Path) -> String {
+    path.file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned()
+}
+
+pub fn markdown(path: &Path) -> bool {
+    let end = path.extension().unwrap_or_default();
+    end.eq_ignore_ascii_case("md") || end.eq_ignore_ascii_case("markdown")
+}
+pub fn document(path: &Path) -> bool {
+    markdown(path) || (path.extension()).is_some_and(|end| end.eq_ignore_ascii_case("docx"))
+}
+
+/// Whether two paths lead to one file. A path that does not exist is compared by its folder.
+pub fn same(a: &Path, b: &Path) -> bool {
+    let whole = |path: &Path| {
+        path.canonicalize().ok().or_else(|| {
+            let folder = path.parent()?.canonicalize().ok()?;
+            Some(folder.join(path.file_name()?))
+        })
+    };
+    a == b || matches!((whole(a), whole(b)), (Some(a), Some(b)) if a == b)
+}
+
+/// A title as a file name that every system accepts, without an extension.
+pub fn safe_name(title: &str) -> String {
+    let clean: String = title
+        .chars()
+        .map(|c| match c {
+            '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|' => '-',
+            c if c.is_control() => '-',
+            c => c,
+        })
+        .take(80)
+        .collect();
+    let clean = clean.trim().trim_matches('.').trim();
+    let stem = clean.split('.').next().unwrap_or_default().trim();
+    let taken = ["con", "prn", "aux", "nul"].contains(&&*stem.to_lowercase())
+        || (stem.len() == 4
+            && ["com", "lpt"].iter().any(|port| {
+                stem.get(..3)
+                    .is_some_and(|start| start.eq_ignore_ascii_case(port))
+            }));
+    match clean {
+        "" => "DocGit".into(),
+        clean if taken => format!("_{clean}"),
+        clean => clean.to_owned(),
+    }
+}
+
+/// A free name in a folder, with a number if needed.
+pub fn unique(folder: &Path, name: &str) -> PathBuf {
+    let (stem, end) = name.rsplit_once('.').unwrap_or((name, ""));
+    (1..)
+        .map(|n| match n {
+            1 => folder.join(name),
+            n => folder.join(format!("{stem} ({n}).{end}")),
+        })
+        .find(|path| path.symlink_metadata().is_err())
+        .expect("a free number")
+}
+
+/// `Name.docx` becomes `Name (label).docx`, in the same folder.
+pub fn beside(path: &Path, label: &str) -> PathBuf {
+    let stem = path.file_stem().unwrap_or_default().to_string_lossy();
+    let end = path.extension().unwrap_or_default().to_string_lossy();
+    unique(
+        path.parent().unwrap_or(Path::new("")),
+        &format!("{stem} ({label}).{end}"),
+    )
+}
+
+/// Build a file under a temporary name in the same folder, then put it in place in one step.
+pub fn place(
+    path: &Path,
+    build: impl FnOnce(&Path) -> Result<(), &'static str>,
+) -> Result<(), &'static str> {
+    let folder = path.parent().ok_or("storage")?;
+    let new = folder.join(format!(".docgit-{}", crate::library::random()));
+    let journal = folder.join(format!("{}-journal", name(&new)));
+    let done = build(&new).and_then(|()| {
+        // What was there keeps its access rights, for example in a shared folder.
+        if let Ok(old) = fs::metadata(path) {
+            let _ = fs::set_permissions(&new, old.permissions());
+        }
+        (fs::File::options().write(true).open(&new))
+            .and_then(|file| file.sync_all())
+            .and_then(|()| fs::rename(&new, path))
+            .map_err(|_| "storage")
+    });
+    if done.is_err() {
+        let _ = fs::remove_file(&new);
+        let _ = fs::remove_file(&journal);
+    }
+    #[cfg(unix)]
+    if done.is_ok() {
+        // The new name is safe only once its folder is stored. Some disks refuse this.
+        let _ = fs::File::open(folder).and_then(|folder| folder.sync_all());
+    }
+    done
+}
+
+pub fn write(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    place(path, |new| {
+        (fs::File::create_new(new))
+            .and_then(|mut file| file.write_all(bytes))
+            .map_err(|_| "storage")
+    })
+    .map_err(|_| io::Error::other("not written"))
+}
+
+/// The largest document the core reads.
+const LARGEST: u64 = 20 << 20;
+
+/// Read a document of limited size, and only from a regular file.
+pub fn read(path: &Path) -> Result<Vec<u8>, &'static str> {
+    let about = fs::metadata(path).map_err(|_| "missing")?;
+    if !about.is_file() {
+        return Err("document");
+    }
+    if about.len() > LARGEST {
+        return Err("file");
+    }
+    fs::read(path).map_err(|_| "storage")
+}

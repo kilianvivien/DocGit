@@ -1,0 +1,484 @@
+//! The desktop host on real files: locks, sync conflicts, ordinary documents and watched folders.
+use base64::{Engine, engine::general_purpose::STANDARD};
+use docgit_core::{
+    formats::{docx, markdown},
+    project::Project,
+    store::{Sqlite, Store},
+};
+use docgit_desktop::Desk;
+use serde_json::{Value, json};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    sync::atomic::{AtomicU64, Ordering::Relaxed},
+};
+
+struct Place(PathBuf);
+impl Place {
+    fn new() -> Self {
+        static COUNT: AtomicU64 = AtomicU64::new(0);
+        let n = COUNT.fetch_add(1, Relaxed);
+        let path = std::env::temp_dir().join(format!("docgit-desk-{}-{n}", std::process::id()));
+        fs::create_dir_all(path.join("files")).unwrap();
+        Self(path.canonicalize().unwrap())
+    }
+    fn desk(&self) -> Desk {
+        Desk::new(&self.0.join("app")).unwrap()
+    }
+    fn at(&self, name: &str) -> PathBuf {
+        self.0.join("files").join(name)
+    }
+    fn names(&self) -> Vec<String> {
+        let mut names: Vec<_> = fs::read_dir(self.0.join("files"))
+            .unwrap()
+            .map(|f| f.unwrap().file_name().into_string().unwrap())
+            .collect();
+        names.sort();
+        names
+    }
+}
+impl Drop for Place {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+fn stamp(rest: Value) -> Value {
+    let mut out = json!({"who": "Ana", "time": 1767600000, "offset": 60, "seed": "0123456789abcdef0123456789abcdef"});
+    out.as_object_mut()
+        .unwrap()
+        .extend(rest.as_object().unwrap().clone());
+    out
+}
+/// Send a message, choose `path` in the dialog it asks for, and expect success.
+fn send(desk: &mut Desk, window: u64, message: Value, path: Option<&Path>) -> Value {
+    let answer = attempt(desk, window, message, path);
+    assert_eq!(answer["error"], Value::Null, "{answer}");
+    answer
+}
+fn attempt(desk: &mut Desk, window: u64, message: Value, path: Option<&Path>) -> Value {
+    let answer = desk.call(window, &message, None);
+    match path {
+        Some(path) => {
+            assert!(answer["ask"].is_object(), "{answer}");
+            desk.call(window, &message, Some(path))
+        }
+        None => {
+            assert!(answer["ask"].is_null(), "{answer}");
+            answer
+        }
+    }
+}
+fn create(desk: &mut Desk, window: u64, path: &Path) -> Value {
+    let request = stamp(json!({"title": "Traité", "text": "One\nTwo", "message": "First"}));
+    send(
+        desk,
+        window,
+        json!({"action": "create", "request": request}),
+        Some(path),
+    )
+}
+fn run(file: &Value, request: Value) -> Value {
+    json!({"action": "run", "file": file, "request": stamp(request)})
+}
+/// Change the last paragraph, as the page does.
+fn edit(desk: &mut Desk, window: u64, state: &Value, text: &str) -> Value {
+    let mut doc = state["doc"].clone();
+    *doc.as_array_mut()
+        .unwrap()
+        .last_mut()
+        .unwrap()
+        .get_mut("runs")
+        .unwrap() = json!([[text]]);
+    let save = json!({"do": "save", "branch": state["branch"], "doc": doc});
+    desk.call(window, &run(&state["file"], save), None)
+}
+fn text(path: &Path) -> String {
+    let mut project = Project::open(Sqlite::open(path).unwrap()).unwrap();
+    project.run(&json!({"do": "state"}))["doc"].to_string()
+}
+
+#[test]
+fn a_project_is_an_ordinary_file_with_one_writer() {
+    let place = Place::new();
+    let mut desk = place.desk();
+    let path = place.at("Traité.docgit");
+    let state = create(&mut desk, 1, &path);
+    assert_eq!(edit(&mut desk, 1, &state, "Deux")["uncommitted"], true);
+
+    // Another window or another program cannot write at the same time.
+    let other = desk.call(2, &run(&state["file"], json!({"do": "state"})), None);
+    assert_eq!(
+        (&other["error"], &other["window"]),
+        (&json!("elsewhere"), &json!(1))
+    );
+    let mut second = Desk::new(&place.0.join("app2")).unwrap();
+    let open = json!({"action": "openProject"});
+    let refused = attempt(&mut second, 1, open.clone(), Some(&path));
+    assert_eq!(refused["error"], "locked");
+
+    // Closing frees it, with everything in one file.
+    desk.leave(1);
+    assert_eq!(place.names(), ["Traité.docgit"]);
+    let there = send(&mut second, 1, open, Some(&path));
+    assert_eq!(there["history"], state["history"]);
+    assert!(there["doc"].to_string().contains("Deux"));
+    assert_eq!(there["damaged"], 0);
+}
+
+#[test]
+fn the_page_cannot_name_a_path() {
+    let place = Place::new();
+    let mut desk = place.desk();
+    let request = stamp(json!({"title": "../a/b:c", "text": "x", "message": "m"}));
+    let message = json!({"action": "create", "path": "/etc/passwd", "request": request});
+    let answer = desk.call(1, &message, None);
+    assert_eq!(
+        answer["ask"],
+        json!({"kind": "save", "name": "-a-b-c.docgit"})
+    );
+    for file in ["/etc/passwd", "../x"] {
+        let answer = desk.call(1, &json!({"action": "run", "file": file}), None);
+        assert_eq!(answer["error"], "unknown");
+    }
+}
+
+#[test]
+fn a_copy_has_the_same_history_and_never_lands_on_an_open_project() {
+    let place = Place::new();
+    let mut desk = place.desk();
+    let (a, b) = (place.at("a.docgit"), place.at("b.docgit"));
+    let state = create(&mut desk, 1, &a);
+    let export = json!({"action": "export", "file": state["file"]});
+    send(&mut desk, 1, export.clone(), Some(&b));
+    let head = |path: &Path| {
+        let store = Store::open(Sqlite::open(path).unwrap()).unwrap();
+        assert!(store.verify().unwrap().is_empty());
+        store.branches().unwrap()
+    };
+    let copied = head(&b);
+    assert_eq!(attempt(&mut desk, 1, export, Some(&a))["error"], "exists");
+    // The lock survives making the copy.
+    assert!(Sqlite::hold(&a).is_err());
+    desk.leave(1);
+    assert_eq!(head(&a), copied);
+}
+
+#[test]
+#[cfg(unix)]
+fn a_file_replaced_by_a_sync_service_keeps_both_versions() {
+    let place = Place::new();
+    let mut desk = place.desk();
+    let path = place.at("Plan.docgit");
+    let state = create(&mut desk, 1, &path);
+    let theirs = place.at("incoming");
+    send(
+        &mut desk,
+        1,
+        json!({"action": "export", "file": state["file"]}),
+        Some(&theirs),
+    );
+    edit(&mut desk, 1, &state, "Ours before");
+    fs::rename(&theirs, &path).unwrap();
+    // The next save goes to a copy beside it, and says so.
+    let saved = edit(&mut desk, 1, &state, "Ours after");
+    assert_eq!(saved["conflict"], "Plan (DocGit).docgit");
+    assert_eq!(saved["error"], Value::Null);
+    assert_eq!(
+        edit(&mut desk, 1, &state, "Ours last")["conflict"],
+        Value::Null
+    );
+    let list = desk.call(1, &json!({"action": "list"}), None);
+    assert_eq!(list["projects"].as_array().unwrap().len(), 2);
+    desk.leave(1);
+    assert!(text(&place.at("Plan (DocGit).docgit")).contains("Ours last"));
+    assert!(text(&path).contains("Two"));
+    assert_eq!(place.names(), ["Plan (DocGit).docgit", "Plan.docgit"]);
+}
+
+#[test]
+#[cfg(unix)]
+fn a_file_overwritten_in_place_is_never_written_again() {
+    let place = Place::new();
+    let mut desk = place.desk();
+    let path = place.at("Plan.docgit");
+    let state = create(&mut desk, 1, &path);
+    fs::write(&path, b"something else entirely").unwrap();
+    let saved = edit(&mut desk, 1, &state, "Ours");
+    // SQLite may still hold every page. Then a copy is safe. Otherwise the save is refused.
+    if saved["error"].is_null() {
+        assert!(saved["conflict"].is_string());
+    } else {
+        assert_eq!(saved["error"], "replaced");
+        assert_eq!(edit(&mut desk, 1, &state, "Again")["error"], "replaced");
+    }
+    assert_eq!(fs::read(&path).unwrap(), b"something else entirely");
+}
+
+#[test]
+fn an_absent_disk_loses_nothing() {
+    let place = Place::new();
+    let mut desk = place.desk();
+    let path = place.at("Plan.docgit");
+    let state = create(&mut desk, 1, &path);
+    let away = place.0.join("away");
+    if fs::rename(place.0.join("files"), &away).is_err() {
+        return; // Windows keeps the folder of an open file.
+    }
+    assert_eq!(edit(&mut desk, 1, &state, "Ours")["error"], "replaced");
+    fs::rename(&away, place.0.join("files")).unwrap();
+    assert_eq!(edit(&mut desk, 1, &state, "Ours")["uncommitted"], true);
+    desk.leave(1);
+    assert!(text(&path).contains("Ours"));
+}
+
+#[test]
+fn foreign_and_damaged_files_are_refused_unchanged() {
+    let place = Place::new();
+    let mut desk = place.desk();
+    let path = place.at("a.docgit");
+    create(&mut desk, 1, &path);
+    desk.leave(1);
+    let whole = fs::read(&path).unwrap();
+    let cut = place.at("cut.docgit");
+    for (bytes, errors) in [
+        (&b"not a project"[..], &["project"][..]),
+        (&[][..], &["project"][..]),
+        (&whole[..whole.len() / 2], &["damaged", "project"][..]),
+    ] {
+        fs::write(&cut, bytes).unwrap();
+        let answer = attempt(&mut desk, 1, json!({"action": "openProject"}), Some(&cut));
+        assert!(
+            errors.contains(&answer["error"].as_str().unwrap()),
+            "{answer}"
+        );
+        assert_eq!(fs::read(&cut).unwrap(), bytes);
+    }
+    let list = desk.call(1, &json!({"action": "list"}), None);
+    assert_eq!(list["projects"].as_array().unwrap().len(), 1);
+}
+
+#[test]
+fn deleting_goes_through_the_trash_and_the_list_is_kept() {
+    let place = Place::new();
+    let mut desk = place.desk();
+    let path = place.at("a.docgit");
+    let state = create(&mut desk, 1, &path);
+    let delete = json!({"action": "delete", "file": state["file"]});
+    let asked = desk.call(1, &delete, None);
+    assert_eq!(asked["ask"]["kind"], "trash");
+    assert!(path.exists());
+    // The person or the system said no: it is still there after a restart.
+    drop(desk);
+    let mut desk = place.desk();
+    let list = desk.call(1, &json!({"action": "list"}), None);
+    assert_eq!(list["projects"][0]["title"], "Traité");
+    fs::remove_file(asked["ask"]["path"].as_str().unwrap()).unwrap();
+    let list = desk.call(1, &json!({"action": "list"}), None);
+    assert_eq!(list["projects"][0]["error"], "missing");
+    assert_eq!(desk.call(1, &delete, None), json!({}));
+    let list = desk.call(1, &json!({"action": "list"}), None);
+    assert_eq!(list["projects"], json!([]));
+}
+
+fn open_file(desk: &mut Desk, path: &Path) -> Value {
+    let request = stamp(json!({"message": "Opened"}));
+    send(
+        desk,
+        1,
+        json!({"action": "openFile", "request": request}),
+        Some(path),
+    )
+}
+fn save(state: &Value, more: Value) -> Value {
+    let request = stamp(json!({"branch": "main", "message": "Saved"}));
+    let mut out = json!({"action": "saveFile", "file": state["file"], "request": request});
+    out.as_object_mut()
+        .unwrap()
+        .extend(more.as_object().unwrap().clone());
+    out
+}
+
+#[test]
+fn an_ordinary_markdown_file_changes_only_on_save() {
+    let place = Place::new();
+    let mut desk = place.desk();
+    let path = place.at("terms.md");
+    let original = "---\nauthor: x\n---\n# Terms\n\nPay in **30** days.\n";
+    fs::write(&path, original).unwrap();
+    let state = open_file(&mut desk, &path);
+    assert_eq!(
+        state["ordinary"],
+        json!({"name": "terms.md", "markdown": true})
+    );
+    assert_eq!(
+        edit(&mut desk, 1, &state, "Pay in 45 days.")["uncommitted"],
+        true
+    );
+    assert_eq!(fs::read_to_string(&path).unwrap(), original);
+
+    // What gets lost is said before anything is written.
+    let warned = desk.call(1, &save(&state, json!({})), None);
+    assert_eq!(
+        (&warned["error"], &warned["found"]),
+        (&json!("lossy"), &json!(["metadata"]))
+    );
+    assert_eq!(fs::read_to_string(&path).unwrap(), original);
+    let saved = send(&mut desk, 1, save(&state, json!({"accept": true})), None);
+    assert_eq!(saved["uncommitted"], false);
+    let after = fs::read_to_string(&path).unwrap();
+    assert_eq!(after, "# Terms\n\nPay in 45 days.\n");
+    let kept = place.at("terms (original).md");
+    assert_eq!(fs::read_to_string(&kept).unwrap(), original);
+
+    // Another program saves in between. Nothing is overwritten without an answer.
+    edit(&mut desk, 1, &saved, "Pay in 60 days.");
+    fs::write(&path, "Theirs\n").unwrap();
+    assert_eq!(
+        desk.call(1, &save(&state, json!({})), None)["error"],
+        "external"
+    );
+    assert_eq!(fs::read_to_string(&path).unwrap(), "Theirs\n");
+    send(&mut desk, 1, save(&state, json!({"replace": true})), None);
+    assert!(fs::read_to_string(&path).unwrap().contains("60"));
+    let theirs = place.at("terms (original) (2).md");
+    assert_eq!(fs::read_to_string(theirs).unwrap(), "Theirs\n");
+
+    // A clean document leaves nothing behind in the app.
+    desk.leave(1);
+    let list = desk.call(1, &json!({"action": "list"}), None);
+    assert_eq!(list["projects"], json!([]));
+    assert_eq!(fs::read_dir(place.0.join("app/Drafts")).unwrap().count(), 0);
+}
+
+#[test]
+fn unsaved_text_of_an_ordinary_file_survives_a_crash_and_a_reload() {
+    let place = Place::new();
+    let mut desk = place.desk();
+    let path = place.at("note.md");
+    fs::write(&path, "One\n").unwrap();
+    let state = open_file(&mut desk, &path);
+    edit(&mut desk, 1, &state, "Mine");
+    std::mem::forget(std::mem::replace(
+        &mut desk,
+        Desk::new(&place.0.join("none")).unwrap(),
+    ));
+    // The lock of a process that really crashed is gone. Here, copy the folder in its place.
+    let copied = place.0.join("again");
+    copy(&place.0.join("app"), &copied);
+    let list = fs::read_to_string(copied.join("projects.json")).unwrap();
+    let moved = |p: &Path| serde_json::to_string(&p.to_string_lossy()).unwrap();
+    let (from, to) = (moved(&place.0.join("app")), moved(&copied));
+    let list = list.replace(from.trim_matches('"'), to.trim_matches('"'));
+    fs::write(copied.join("projects.json"), list).unwrap();
+    let mut desk = Desk::new(&copied).unwrap();
+    fs::write(&path, "Theirs\n").unwrap();
+    let state = open_file(&mut desk, &path);
+    assert!(state["doc"].to_string().contains("Mine"));
+
+    let request = stamp(json!({"message": "Opened"}));
+    let reload = json!({"action": "reloadFile", "file": state["file"], "request": request});
+    let fresh = send(&mut desk, 1, reload, None);
+    assert!(fresh["doc"].to_string().contains("Theirs"));
+    let list = desk.call(1, &json!({"action": "list"}), None);
+    assert_eq!(list["projects"][0]["recovered"], true);
+    let mine = json!({"do": "state"});
+    let mine = send(&mut desk, 1, run(&list["projects"][0]["file"], mine), None);
+    assert!(mine["doc"].to_string().contains("Mine"));
+}
+
+fn copy(from: &Path, to: &Path) {
+    fs::create_dir_all(to).unwrap();
+    for item in fs::read_dir(from).unwrap() {
+        let item = item.unwrap();
+        let to = to.join(item.file_name());
+        match item.path().is_dir() {
+            true => copy(&item.path(), &to),
+            false => drop(fs::copy(item.path(), to).unwrap()),
+        }
+    }
+}
+
+#[test]
+fn a_word_file_can_be_saved_elsewhere_or_become_a_project() {
+    let place = Place::new();
+    let mut desk = place.desk();
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../fixtures/documents/");
+    let path = place.at("ferry.docx");
+    fs::copy(format!("{root}en-ferry-returned.docx"), &path).unwrap();
+    let before = fs::read(&path).unwrap();
+    let state = open_file(&mut desk, &path);
+    edit(&mut desk, 1, &state, "Last words");
+    let warned = desk.call(1, &save(&state, json!({"as": true})), None);
+    assert_eq!(warned["error"], "lossy");
+    let copy = place.at("copy.docx");
+    let as_other = save(&state, json!({"as": true, "accept": true}));
+    let saved = send(&mut desk, 1, as_other, Some(&copy));
+    assert_eq!(saved["ordinary"]["name"], "copy.docx");
+    assert_eq!(fs::read(&path).unwrap(), before);
+    let read = docx::read(&fs::read(&copy).unwrap()).unwrap();
+    assert_eq!(read.lines.last().unwrap(), "Last words");
+
+    let target = place.at("ferry.docgit");
+    let keep = json!({"action": "keepHistory", "file": state["file"]});
+    let project = send(&mut desk, 1, keep, Some(&target));
+    assert_eq!(project["ordinary"], Value::Null);
+    assert_eq!(project["history"].as_array().unwrap().len(), 2);
+    assert_eq!(
+        desk.call(1, &save(&state, json!({})), None)["error"],
+        "unknown"
+    );
+}
+
+#[test]
+fn markdown_refuses_to_drop_an_underline() {
+    let place = Place::new();
+    let mut desk = place.desk();
+    let path = place.at("a.md");
+    fs::write(&path, "One\n").unwrap();
+    let state = open_file(&mut desk, &path);
+    let mut doc = state["doc"].clone();
+    doc[0]["runs"] = json!([["One", "underline"]]);
+    let request = json!({"do": "save", "branch": "main", "doc": doc});
+    send(&mut desk, 1, run(&state["file"], request), None);
+    let refused = desk.call(1, &save(&state, json!({"accept": true})), None);
+    assert_eq!(refused["error"], "markdownSave");
+    assert_eq!(
+        markdown::read(&fs::read(&path).unwrap()).unwrap().lines,
+        ["One"]
+    );
+}
+
+#[test]
+fn a_watched_folder_offers_new_documents_once() {
+    let place = Place::new();
+    let mut desk = place.desk();
+    let state = create(&mut desk, 7, &place.0.join("p.docgit"));
+    fs::write(place.at("old.md"), "old").unwrap();
+    let watch = json!({"action": "watch", "file": state["file"]});
+    let answer = send(&mut desk, 7, watch, Some(&place.0.join("files")));
+    assert_eq!(answer["watch"], "files");
+    fs::write(place.at("Council.md"), "new").unwrap();
+    for name in ["~$Council.docx", ".hidden.md", "notes.txt"] {
+        fs::write(place.at(name), "x").unwrap();
+    }
+    // The file may still be growing at the first look.
+    assert!(desk.arrivals().is_empty());
+    let new = json!({"window": 7, "file": state["file"], "name": "Council.md"});
+    assert_eq!(desk.arrivals(), [new]);
+    assert!(desk.arrivals().is_empty());
+    let fetch = |name: &str| json!({"action": "arrival", "file": state["file"], "name": name});
+    let got = desk.call(7, &fetch("Council.md"), None);
+    assert_eq!(
+        STANDARD.decode(got["bytes"].as_str().unwrap()).unwrap(),
+        b"new"
+    );
+    for name in ["../p.docgit", "notes.txt", ""] {
+        assert_eq!(desk.call(7, &fetch(name), None)["error"], "missing");
+    }
+    // Our own exports are not arrivals.
+    let own = json!({"action": "saveAs", "name": "out.docx", "bytes": STANDARD.encode("x")});
+    send(&mut desk, 7, own, Some(&place.at("out.docx")));
+    assert!(desk.arrivals().is_empty());
+    assert!(desk.arrivals().is_empty());
+}

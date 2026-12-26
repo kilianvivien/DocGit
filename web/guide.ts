@@ -1,3 +1,5 @@
+import { guideWords, native } from "./native.js";
+
 const en = {
   warning: "Web prototype · Use only fictional or public texts.",
   storage:
@@ -155,6 +157,21 @@ const fr: typeof en = {
     ],
   ],
 };
+if (native)
+  for (const [g, w] of [
+    [en, guideWords.en],
+    [fr, guideWords.fr],
+  ] as const) {
+    const { project, markdown, system, systemText, ...rest } = w;
+    Object.assign(g, rest);
+    // The last three parts are Markdown, projects, and, after sharing, the browser.
+    const part = (start: string) =>
+      g.glossary.findIndex(([name]) => name.startsWith(start));
+    g.glossary[part("Markdown")][1] = markdown;
+    g.glossary[g.glossary.findIndex(([n]) => n.includes(".docgit"))][1] =
+      project;
+    g.glossary[g.glossary.length - 1] = [system, systemText];
+  }
 export const guide = (french: boolean) => (french ? fr : en);
 
 export function guideContent(french: boolean) {

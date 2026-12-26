@@ -65,7 +65,6 @@ dialog input {
 }
 .prime:active:enabled,
 .plain:active:enabled,
-.pinned button:active:enabled,
 .round:active,
 .tool:active {
   scale: 0.96;
@@ -362,24 +361,9 @@ small {
   margin-top: auto;
   position: sticky;
   bottom: 0;
-  padding: 14px 0 12px;
+  padding: 8px 0 10px;
+  border-top: 1px solid var(--line);
   background: var(--side);
-}
-.pinned button + button {
-  margin-top: 8px;
-}
-.pinned button {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  width: 100%;
-  height: 36px;
-  font-size: 13px;
-  white-space: nowrap;
-  border-radius: 99px;
-  background: var(--tint);
-  box-shadow: 0 0 0 1px var(--line);
 }
 main {
   position: relative;
@@ -1351,6 +1335,47 @@ dialog textarea,
   #lines div {
     left: 8px;
   }
+}
+/* On a Mac the window has a native toolbar and a menu bar, and its own glass behind the sidebar.
+   The page keeps its buttons for them, out of sight. Only the saved state still speaks. */
+[data-host="mac"] :is(#toggle, #projectViews, #brand) {
+  display: none;
+}
+[data-host="mac"] #bar {
+  visibility: hidden;
+  clip-path: inset(50%);
+}
+[data-host="mac"] #saved {
+  visibility: visible;
+}
+[data-host="mac"] main {
+  padding-top: 52px;
+}
+[data-host="mac"] #sidebar {
+  padding-top: 44px;
+}
+/* Nothing may scroll under a part that is see-through. */
+[data-host="mac"] .pinned {
+  position: static;
+}
+@media (min-width: 761px) {
+  [data-host="mac"]:not([data-opaque]) #window,
+  [data-host="mac"]:not([data-opaque]) body,
+  [data-host="mac"]:not([data-opaque]) #sidebar,
+  [data-host="mac"]:not([data-opaque]) .pinned {
+    background: none;
+  }
+  [data-host="mac"]:not([data-opaque]) #sidebar {
+    box-shadow: none;
+  }
+  [data-host="mac"] main {
+    background: var(--win);
+  }
+}
+[data-opaque] .glass {
+  background: var(--tint);
+  backdrop-filter: none;
+  box-shadow: 0 0 0 1px var(--dim);
 }
 @media (prefers-reduced-motion: reduce) {
   *,

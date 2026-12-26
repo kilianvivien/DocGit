@@ -1,0 +1,222 @@
+import AppKit
+import UserNotifications
+
+final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenuItemValidation,
+    UNUserNotificationCenterDelegate
+{
+    let host: Host
+    let room = Room()
+    private(set) var windows: [ProjectWindow] = []
+    private var columns: [NSWindow] = []
+    private var quitting = false
+    private var timer: Timer?
+    private let store = UserDefaults.standard
+    /// For the checks in CI. Nothing is remembered from them.
+    var checks: SelfTest?
+
+    init(host: Host) {
+        self.host = host
+        super.init()
+        let language = store.string(forKey: "language") ?? Locale.preferredLanguages.first
+        Words.french = language?.hasPrefix("fr") == true
+    }
+
+    // MARK: Start and end
+
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        NSApp.mainMenu = Menus.build(app: self)
+    }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        UNUserNotificationCenter.current().delegate = self
+        NSWorkspace.shared.notificationCenter.addObserver(
+            self, selector: #selector(displayOptions),
+            name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
+        if checks == nil { restore() }
+        if windows.isEmpty { newWindow(nil) }
+        timer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
+            self?.host.arrivals { self?.arrived($0) }
+        }
+        checks?.start(self)
+    }
+
+    func applicationShouldHandleReopen(_ app: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        if windows.isEmpty { newWindow(nil) }
+        return true
+    }
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        for url in urls where url.isFileURL {
+            let window = windows.first { $0.isUnused } ?? open()
+            window.open(url)
+            window.window?.makeKeyAndOrderFront(nil)
+        }
+    }
+
+    func applicationShouldTerminate(_ app: NSApplication) -> NSApplication.TerminateReply {
+        if quitting { return .terminateLater }
+        remember()
+        quitting = true
+        flush(windows)
+        return .terminateLater
+    }
+
+    /// One window after the other, so that at most one question is open.
+    private func flush(_ rest: [ProjectWindow]) {
+        guard let window = rest.first else {
+            room.close()
+            host.finish()
+            return NSApp.reply(toApplicationShouldTerminate: true)
+        }
+        window.flush { [weak self] ok in
+            guard let self else { return }
+            if ok { return self.flush(Array(rest.dropFirst())) }
+            self.quitting = false
+            NSApp.reply(toApplicationShouldTerminate: false)
+        }
+    }
+
+    // MARK: Windows
+
+    @discardableResult
+    func open(frame: NSRect? = nil) -> ProjectWindow {
+        let new = ProjectWindow(app: self)
+        windows.append(new)
+        if let frame, NSScreen.screens.contains(where: { $0.visibleFrame.intersects(frame) }) {
+            new.window?.setFrame(frame, display: false)
+        } else if let last = windows.dropLast().last?.window {
+            let corner = NSPoint(x: last.frame.minX + 24, y: last.frame.maxY - 24)
+            new.window?.setFrameTopLeftPoint(corner)
+        } else {
+            new.window?.center()
+        }
+        return new
+    }
+
+    @objc func newWindow(_ sender: Any?) {
+        open().window?.makeKeyAndOrderFront(nil)
+    }
+
+    func focus(_ number: UInt64) {
+        guard let window = windows.first(where: { $0.number == number })?.window else { return }
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    func closed(_ window: ProjectWindow) {
+        host.leave(window.number)
+        windows.removeAll { $0 === window }
+        remember()
+    }
+
+    func becameReady(_ window: ProjectWindow) { checks?.ready(window) }
+
+    /// The projects on screen come back at the next start, with their places and tabs.
+    func remember() {
+        guard !quitting, checks == nil else { return }
+        let open = windows.filter { !$0.file.isEmpty }
+        let list: [Message] = open.compactMap { controller in
+            guard let window = controller.window else { return nil }
+            let group = window.tabGroup?.windows ?? []
+            let first = open.firstIndex { other in
+                other === controller || other.window.map(group.contains) == true
+            }
+            // A window in full screen comes back as an ordinary one of that size.
+            return [
+                "file": controller.file, "frame": NSStringFromRect(window.frame),
+                "with": first ?? 0,
+            ]
+        }
+        store.set(list, forKey: "windows")
+    }
+
+    private func restore() {
+        var shown: [ProjectWindow] = []
+        for (index, item) in (store.array(forKey: "windows") as? [Message] ?? []).enumerated() {
+            guard let file = item["file"] as? String else { continue }
+            let new = open(frame: NSRectFromString(item["frame"] as? String ?? ""))
+            new.command("open:" + file)
+            shown.append(new)
+            if let with = item["with"] as? Int, with < index, shown.indices.contains(with),
+                let added = new.window
+            {
+                shown[with].window?.addTabbedWindow(added, ordered: .above)
+            }
+            new.window?.makeKeyAndOrderFront(nil)
+        }
+    }
+
+    // MARK: Menus
+
+    private var front: ProjectWindow? {
+        (NSApp.mainWindow ?? NSApp.keyWindow)?.windowController as? ProjectWindow
+    }
+
+    func use(french: Bool) {
+        guard french != Words.french else { return }
+        Words.french = french
+        if checks == nil { store.set(french ? "fr" : "en", forKey: "language") }
+        NSApp.mainMenu = Menus.build(app: self)
+    }
+
+    func menuNeedsUpdate(_ menu: NSMenu) { Menus.fillBranch(menu, for: front) }
+
+    func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        switch item.action {
+        case #selector(closeRoom): return room.isOpen
+        case #selector(openColumns): return front?.can("openPoints") == true
+        default: return true
+        }
+    }
+
+    @objc func closeRoom(_ sender: Any?) { room.close() }
+
+    @objc func openColumns(_ sender: Any?) {
+        guard let front else { return }
+        let window = ColumnsScreen.window(host: host, project: front)
+        columns.removeAll { !$0.isVisible }
+        columns.append(window)
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    @objc private func displayOptions() { windows.forEach { $0.tellOpacity() } }
+
+    // MARK: Watched folders
+
+    private func arrived(_ files: [Message]) {
+        let byWindow = Dictionary(grouping: files) { $0["window"] as? UInt64 ?? 0 }
+        for (number, files) in byWindow {
+            guard let window = windows.first(where: { $0.number == number }) else { continue }
+            window.send(["arrived": files])
+            if NSApp.isActive || checks != nil { continue }
+            notify(file: files[0]["file"] as? String ?? "")
+        }
+    }
+
+    /// Without the name of the file or of the project: the room may see it.
+    private func notify(file: String) {
+        let center = UNUserNotificationCenter.current()
+        center.requestAuthorization(options: [.alert]) { allowed, _ in
+            guard allowed else { return }
+            let content = UNMutableNotificationContent()
+            content.title = Words.now.arrived
+            content.body = Words.now.arrivedText
+            content.userInfo = ["file": file]
+            center.add(UNNotificationRequest(identifier: file, content: content, trigger: nil))
+        }
+    }
+
+    func userNotificationCenter(
+        _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+        withCompletionHandler done: @escaping () -> Void
+    ) {
+        let file = response.notification.request.content.userInfo["file"] as? String ?? ""
+        DispatchQueue.main.async {
+            if let window = self.windows.first(where: { $0.file == file }) {
+                self.focus(window.number)
+                window.command("review:" + file)
+            }
+            done()
+        }
+    }
+}

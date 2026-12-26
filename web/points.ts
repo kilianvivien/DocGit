@@ -1,5 +1,6 @@
 // The same sheet handles working branches and sources. Only a reviewed tree can be saved.
 import { show, type Block, type Change } from "./editor.js";
+import { native, tell } from "./native.js";
 
 const english = {
   title: "Points",
@@ -160,6 +161,7 @@ type Host = {
   author: string;
   locked: boolean;
   startLens?: string;
+  startView?: "points" | "columns" | "changes" | "session";
   workingDoc: Block[];
   edits: HTMLElement[];
   changeLine: (change: Change) => HTMLElement;
@@ -523,7 +525,9 @@ export function openPoints(host: Host) {
     lens: tr("Lens", "Loupe"),
     session: tr("Session", "Session"),
   };
-  let view: keyof typeof tabs = host.startLens ? "lens" : "points";
+  let view: keyof typeof tabs = host.startLens
+    ? "lens"
+    : (host.startView ?? "points");
   let selected = "",
     filter = "",
     article = host.startLens ?? "",
@@ -754,6 +758,15 @@ export function openPoints(host: Host) {
         button(
           tr("Show this to the room", "Projeter en salle"),
           () => {
+            if (native) {
+              // The app shows a copy of this in a window without scripts or access to anything.
+              tell({
+                action: "room",
+                html: preview.outerHTML,
+                language: host.french ? "fr" : "en",
+              });
+              return;
+            }
             // The window has no app scripts, opener, storage reader or live bindings.
             // Copy only the text nodes from the public preview, never the editable card.
             if (!room || room.closed) {
@@ -783,7 +796,8 @@ export function openPoints(host: Host) {
           true,
         ),
         button(tr("Clear room", "Effacer la projection"), () => {
-          if (room && !room.closed) room.document.body.replaceChildren();
+          if (native) tell({ action: "roomClear" });
+          else if (room && !room.closed) room.document.body.replaceChildren();
         }),
       ),
     );

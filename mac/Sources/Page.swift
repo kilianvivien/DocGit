@@ -1,0 +1,97 @@
+import UniformTypeIdentifiers
+import WebKit
+
+/// Gives the page its own files, from inside the app. Nothing else can be loaded.
+final class PageFiles: NSObject, WKURLSchemeHandler {
+    static let scheme = "docgit"
+    static let rules = """
+        default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'; \
+        base-uri 'none'; form-action 'none'
+        """
+    private static let kinds = [
+        "index.html": "text/html", "app.js": "text/javascript", "style.css": "text/css",
+        "editor.css": "text/css", "LICENSES.txt": "text/plain",
+    ]
+
+    static func read(_ name: String) -> Data? {
+        guard kinds[name] != nil, let folder = Bundle.main.resourceURL else { return nil }
+        return try? Data(contentsOf: folder.appendingPathComponent("page/" + name))
+    }
+
+    func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
+        let path = task.request.url?.path ?? ""
+        let name = path.isEmpty || path == "/" ? "index.html" : String(path.dropFirst())
+        let data = Self.read(name)
+        task.answer(data, kind: Self.kinds[name] ?? "text/plain", rules: Self.rules)
+    }
+    func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) {}
+}
+
+extension WKURLSchemeTask {
+    func answer(_ data: Data?, kind: String, rules: String) {
+        guard let url = request.url,
+            let response = HTTPURLResponse(
+                url: url, statusCode: data == nil ? 404 : 200, httpVersion: "HTTP/1.1",
+                headerFields: [
+                    "Content-Type": kind + "; charset=utf-8", "Content-Security-Policy": rules,
+                    "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store",
+                ])
+        else { return }
+        didReceive(response)
+        didReceive(data ?? Data())
+        didFinish()
+    }
+}
+
+/// The page. A project dropped on it opens where it is, instead of as a copy.
+final class PageView: WKWebView {
+    var openDropped: ((URL) -> Void)?
+
+    override func performDragOperation(_ info: NSDraggingInfo) -> Bool {
+        let dropped = info.draggingPasteboard.readObjects(
+            forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true])
+        if let files = dropped as? [URL], let file = files.first, files.count == 1, file.isProject {
+            openDropped?(file)
+            return true
+        }
+        return super.performDragOperation(info)
+    }
+}
+
+extension URL {
+    var isProject: Bool { pathExtension.lowercased() == "docgit" }
+}
+
+/// Dialogs the host asks for. The page can never name a path itself.
+enum Dialog {
+    static func types(_ name: String) -> [UTType] {
+        switch name {
+        case "docgit": return ["docgit"].compactMap { UTType(filenameExtension: $0) }
+        case "document":
+            return ["docx", "md", "markdown"].compactMap { UTType(filenameExtension: $0) }
+        default:
+            // The person may switch between Word and Markdown.
+            let end = (name as NSString).pathExtension
+            let other = ["docx": "md", "md": "docx", "markdown": "docx"][end]
+            return [end, other].compactMap { $0.flatMap { UTType(filenameExtension: $0) } }
+        }
+    }
+
+    static func show(_ ask: Message, on window: NSWindow, done: @escaping (URL?) -> Void) {
+        let name = ask["name"] as? String ?? ""
+        let panel: NSSavePanel
+        if ask["kind"] as? String == "save" {
+            panel = NSSavePanel()
+            panel.nameFieldStringValue = name
+            panel.allowedContentTypes = types(name)
+            panel.isExtensionHidden = false
+        } else {
+            let open = NSOpenPanel()
+            open.canChooseDirectories = ask["kind"] as? String == "folder"
+            open.canChooseFiles = !open.canChooseDirectories
+            if open.canChooseFiles { open.allowedContentTypes = types(name) }
+            panel = open
+        }
+        panel.beginSheetModal(for: window) { done($0 == .OK ? panel.url : nil) }
+    }
+}

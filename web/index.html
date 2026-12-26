@@ -143,22 +143,22 @@
           <ol id="outline"></ol>
         </nav>
         <div class="pinned">
-          <button id="backup" hidden>
+          <button id="backup" class="row" hidden>
             <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
               <path d="M9 2v10m-4-4 4 4 4-4M2 12v4h14v-4" /></svg
             ><span></span>
           </button>
-          <button id="openPoints" hidden>
+          <button id="openPoints" class="row" hidden>
             <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
               <path d="M2 4h2m3 0h9M2 9h2m3 0h9M2 14h2m3 0h9" /></svg
             ><span></span>
           </button>
-          <button id="importDocument" hidden>
+          <button id="importDocument" class="row" hidden>
             <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
               <use href="#i-into" /></svg
             ><span></span>
           </button>
-          <button id="openProject" class="" disabled>
+          <button id="openProject" class="row" disabled>
             <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
               <use href="#i-page" /></svg
             ><span></span>
@@ -215,17 +215,23 @@
                   <hr />
                   <button id="undo"></button><button id="redo"></button>
                   <hr />
+                  <button id="keepHistory" hidden></button>
+                  <button id="saveFileAs" hidden></button>
+                  <button id="watchFolder" hidden></button>
                   <button id="exportWord"></button>
                   <button id="download"></button>
                   <button id="deleteProject"></button>
                   <hr />
                 </div>
+                <button id="openFile" hidden></button>
+                <button id="newWindow" hidden></button>
                 <button id="settings"></button>
                 <button id="guide"></button>
                 <button id="examples" hidden></button>
                 <button id="resetSample" hidden></button>
               </div>
             </details>
+            <button id="saveFile" class="prime" hidden></button>
             <button id="commit" class="prime" hidden>
               <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
                 <use href="#i-commit" /></svg
@@ -239,6 +245,11 @@
           ><button id="dismissGuide" class="plain"></button>
         </div>
         <p id="notice" class="banner" role="alert" hidden></p>
+        <div id="arrivals" class="banner" role="status" hidden>
+          <span id="arrivalsText"></span
+          ><button id="reviewArrivals" class="plain"></button
+          ><button id="dismissArrivals" class="plain"></button>
+        </div>
         <div id="reading" class="banner" hidden>
           <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
             <use href="#i-history" /></svg
@@ -320,6 +331,7 @@
             <button id="startDocument" class="prime" disabled></button>
             <button id="startNew" class="plain" disabled></button>
             <button id="startOpen" class="plain" disabled></button>
+            <button id="startFile" class="plain" hidden></button>
             <section id="examplesSection" aria-labelledby="sampleTitle">
               <h2 id="sampleTitle"></h2>
               <div id="sampleGrid">

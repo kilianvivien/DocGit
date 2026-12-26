@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=DocGit
+Comment=Keep every version of your text
+Comment[fr]=Gardez chaque version de votre texte
+Exec=docgit %F
+Icon=docgit
+Terminal=false
+Categories=Office;WordProcessor;
+MimeType=application/x-docgit;application/vnd.openxmlformats-officedocument.wordprocessingml.document;text/markdown;
+StartupWMClass=docgit

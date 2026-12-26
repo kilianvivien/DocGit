@@ -13,6 +13,13 @@ pub type Sqlite = Database<Native>;
 
 impl From<rusqlite::Error> for Error {
     fn from(error: rusqlite::Error) -> Self {
+        use rusqlite::ErrorCode::{DatabaseBusy, DatabaseLocked};
+        if matches!(
+            error.sqlite_error_code(),
+            Some(DatabaseBusy | DatabaseLocked)
+        ) {
+            return Self::Busy;
+        }
         Error::Storage(error.to_string())
     }
 }
@@ -77,5 +84,49 @@ impl Sqlite {
             project.protect();
         }
         Ok(project)
+    }
+
+    /// Open a project for the desktop app, which must be its only writer. Another program that
+    /// has it open is reported, and no file is left beside it once it is closed.
+    pub fn hold(path: &Path) -> Result<Self> {
+        let mut project = Self::open(path)?;
+        if project.writable {
+            project.claim()?;
+        } else {
+            project.protect();
+        }
+        Ok(project)
+    }
+
+    /// Keep the write lock of a project until it is closed.
+    pub fn claim(&mut self) -> Result<()> {
+        // A write-ahead log leaves extra files and does not work on network drives.
+        for pragma in [
+            "locking_mode=EXCLUSIVE",
+            "journal_mode=DELETE",
+            // Only macOS knows the difference between handing data to the disk and storing it.
+            "fullfsync=ON",
+            "cache_size=-32000",
+        ] {
+            self.db.run(&format!("PRAGMA {pragma}"), &[])?;
+        }
+        self.db.run("BEGIN EXCLUSIVE", &[])?;
+        self.db.run("COMMIT", &[])?;
+        Ok(())
+    }
+
+    /// Write a complete copy to a new file. Reading the project file directly would release its
+    /// lock when the file is closed, so SQLite makes the copy.
+    pub fn copy_to(&self, path: &Path) -> Result<()> {
+        if path.symlink_metadata().is_ok() {
+            return Err(Error::Exists(path.display().to_string()));
+        }
+        (self.db.0).backup("main", path, None::<fn(rusqlite::backup::Progress)>)?;
+        Ok(())
+    }
+
+    /// Whether SQLite finds the file well formed.
+    pub fn sound(&self) -> Result<bool> {
+        Ok(self.db.run("PRAGMA quick_check", &[])? == [[Value::Text("ok".into())]])
     }
 }
