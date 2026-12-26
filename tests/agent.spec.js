@@ -282,6 +282,12 @@ test("an agent settles a point only after the person agrees", async ({
   );
   await still(page);
   await expect(page.locator('.tab[data-view="points"] .count')).toHaveText("1");
+  // The tabs are icons, in one low row, and still have their names.
+  await expect(
+    page.getByRole("button", { name: "Points", exact: true }),
+  ).toBeVisible();
+  const row = await page.locator(".reviewNav").boundingBox();
+  expect(row.height).toBeLessThan(44);
   const point =
     'call docgit_decide_point {"point":"@Ships","action":"propose","wording":"Ships sail at dawn."}';
   await ask(page, point);

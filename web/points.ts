@@ -1104,7 +1104,7 @@ export function createPoints(root: HTMLElement, host: Host) {
       if (page.isConnected) alert.textContent = String(e);
     }
   }
-  /** The tabs: an icon with its name, and how much waits there. */
+  /** The tabs: an icon, its name for those who need it, and how much waits there. */
   function switcher() {
     const wide = wideViews.includes(view);
     root.classList.toggle("full", wide);

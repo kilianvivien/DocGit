@@ -19,7 +19,7 @@ for name in checks desktop release; do gh api -X PUT "repos/kilianvivien/DocGit/
 ## Built last
 
 - **The [agent](AGENT_MODE.md)**, moved into V1 by the owner. Mistral Vibe, Codex or Antigravity works in the open project through 33 tools, in the desktop apps. The real programs of Vibe and Codex completed a conversation on Linux with a scripted model. **No real account and no real model was used, and Antigravity was never run.**
-- **The right pane** has an icon, a name and a count on each tab.
+- **The right pane** has an icon and a count on each tab. The name is a tooltip and is read by screen readers.
 - **Settings** are in seven categories. The part of **Updates** about the desktop app is shown disabled, because nothing is behind it yet.
 - **Undo and redo** reach comments, the page setup and the actions of the project, in the order they were done, from the keyboard and from the arrows. The keyboard stays in this session and on this branch. The arrows go further.
 

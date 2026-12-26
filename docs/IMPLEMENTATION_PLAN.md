@@ -316,7 +316,7 @@ On 26 December 2026, in this order until the owner says otherwise. The first thr
 10. **Builds on the owner’s Mac**: `sh mac/build.sh` checks the tools, says what is missing, then builds. **Written, not yet tried on a Mac.** GitHub’s runners are out of reach until early January 2027, so until then only the Linux app is built and tested, and changes to the Mac app stay unchecked.
 11. **One line of tools**, with the others behind a button, and a **menu on the right mouse button** in the text: **built**. The browser’s own menu, with its spelling, comes with Shift.
 12. **An agent for V1** is **built**, with Mistral Vibe, Codex and Antigravity. See [Phase 14](#phase-14-the-agent).
-13. **The right pane** has an icon, a name and a count on each tab: **built**.
+13. **The right pane** has an icon and a count on each tab, in one low row, with the name as a tooltip: **built**.
 14. **Undo and redo reach every action**: **built**. Comments, page setup and project actions share one order with the typing. Masking a text for good is the one exception. Undoing a commit or a merge returns its words to the working copy, as the [PRD](PRD.md#4-changes-and-saving-follow-git) says.
 15. **Desktop updates** in the settings are shown disabled until [step 4](#4-desktop-updates).
 

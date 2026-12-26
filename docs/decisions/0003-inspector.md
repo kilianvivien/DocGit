@@ -13,7 +13,7 @@ An inspector stands on the **right** of the text. The [PRD](../PRD.md#3-the-writ
 | **Comments** | Discussions at the selected place | [Phase 09](../IMPLEMENTATION_PLAN.md#phase-09-comments-suggestions-and-full-exchange) |
 | **Agent** | A conversation with Mistral Vibe, Codex or Antigravity, which works in the project | V1, in the desktop apps, off until the person agrees |
 
-Each tab has an icon above its name, and a number where something waits: unresolved points, open discussions, or “!” when the agent needs an answer. The left and right arrow keys go from tab to tab. **Agent** can be turned off in the settings. It is the only tab that also stays beside **Tracks**, so that a comparison and the conversation about it are visible together.
+Each tab is an icon alone, in one low row. Its name is the tooltip and what a screen reader says. It also carries a number where something waits: unresolved points, open discussions, or “!” when the agent needs an answer. The left and right arrow keys go from tab to tab. **Agent** can be turned off in the settings. It is the only tab that also stays beside **Tracks**, so that a comparison and the conversation about it are visible together.
 
 **The table (first called Columns), Changes and Session keep the full width.** They compare whole texts and do not fit in a narrow pane. They share one view, **Compare**, beside Write and Tracks in the switcher.
 

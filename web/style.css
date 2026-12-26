@@ -2356,22 +2356,27 @@ main.tight .seg button {
   display: flex;
   gap: 2px;
   margin-inline: -18px;
-  padding: 8px 12px;
+  padding: 4px 12px;
   border-bottom: 1px solid var(--line);
   background: var(--win);
 }
 .tab {
   position: relative;
-  flex: 1 1 auto;
+  flex: 1 1 0;
   display: grid;
-  justify-items: center;
-  gap: 3px;
-  padding: 7px 4px 6px;
-  border-radius: 10px;
+  place-items: center;
+  height: 32px;
+  border-radius: 9px;
   color: var(--dim);
-  font-size: 12px;
-  line-height: 1.25;
-  text-align: center;
+}
+/* The icon is enough beside the text. The name is there for screen readers and as a tooltip. */
+#points:not(.full) .tab > span:not(.count) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 .tab .ic {
   width: 19px;
@@ -2388,8 +2393,8 @@ main.tight .seg button {
 }
 .tab .count {
   position: absolute;
-  top: 3px;
-  left: calc(50% + 7px);
+  top: 1px;
+  left: calc(50% + 6px);
   min-width: 16px;
   padding: 0 4px;
   border-radius: 99px;
@@ -2413,6 +2418,7 @@ main.tight .seg button {
   display: flex;
   align-items: center;
   gap: 7px;
+  height: auto;
   padding: 7px 12px;
   font-size: 13.5px;
 }
