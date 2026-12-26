@@ -2,7 +2,7 @@
 
 [Français](#docgit-sur-votre-ordinateur) · [Build and test](#building)
 
-**Preview. Use only fictional or public texts.** [Download the alpha](https://github.com/kilianvivien/DocGit/releases). The Mac app has not been tried by hand on a real Mac, and the Windows app has never been used.
+**Preview. Use only fictional or public texts.** [Download the alpha](https://github.com/kilianvivien/DocGit/releases). The first alpha was tried on a real Mac, the latest one not yet. The Windows app has never been used.
 
 ## Install
 
@@ -34,7 +34,7 @@ Two branches of one project cannot be shown side by side yet. Returned files, ex
 
 ## DocGit sur votre ordinateur
 
-**Aperçu. Utilisez uniquement des textes fictifs ou publics.** [Télécharger la version alpha](https://github.com/kilianvivien/DocGit/releases). L’application Mac n’a pas été essayée à la main sur un vrai Mac, et l’application Windows n’a jamais été utilisée.
+**Aperçu. Utilisez uniquement des textes fictifs ou publics.** [Télécharger la version alpha](https://github.com/kilianvivien/DocGit/releases). La première alpha a été essayée sur un vrai Mac, pas encore la dernière. L’application Windows n’a jamais été utilisée.
 
 ### Installer
 
