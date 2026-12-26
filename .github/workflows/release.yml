@@ -1,0 +1,44 @@
+# Publishes the apps already built by the Desktop workflow for one commit. A new file in
+# docs/releases, named after the version, starts it. Its first line names the commit. A version that
+# already exists is never changed.
+name: Release
+on:
+  push:
+    paths: [docs/releases/*.md]
+permissions:
+  actions: read
+  contents: write
+concurrency: release
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v6
+      - name: Publish the versions that are not out yet
+        run: |
+          set -euo pipefail
+          for notes in docs/releases/*.md; do
+            tag=$(basename "$notes" .md)
+            if gh api "repos/$GH_REPO/releases/tags/$tag" --silent 2>/dev/null; then
+              echo "$tag is already out"
+              continue
+            fi
+            commit=$(sed -n '1s/^<!-- commit: \([0-9a-f]\{40\}\) -->$/\1/p' "$notes")
+            test -n "$commit"
+            run=$(gh api "repos/$GH_REPO/actions/workflows/desktop.yml/runs?head_sha=$commit&branch=main&status=success" \
+              -q '.workflow_runs[0].id // empty')
+            test -n "$run"
+            rm -rf built out && mkdir out
+            gh run download "$run" --dir built
+            (cd built/mac && sha256sum -c ./*.sha256)
+            (cd built/linux && sha256sum -c ./*.sha256)
+            (cd built/windows && tr -d '\r' <SHA256.txt | sha256sum -c -)
+            cp built/mac/*.zip built/linux/*.deb built/windows/*.zip built/windows/*.exe out/
+            (cd out && sha256sum -- * >SHA256SUMS.txt && cat SHA256SUMS.txt)
+            tail -n +2 "$notes" >body.md
+            gh release create "$tag" out/* --prerelease --target "$commit" \
+              --title "DocGit ${tag#v}" --notes-file body.md
+          done

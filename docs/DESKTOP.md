@@ -2,7 +2,7 @@
 
 [Français](#docgit-sur-votre-ordinateur) · [Build and test](#building)
 
-**Preview. Use only fictional or public texts.** No build has been published yet. The Mac app has not been tried by hand on a real Mac, and the Windows app has never been used.
+**Preview. Use only fictional or public texts.** [Download the alpha](https://github.com/kilianvivien/DocGit/releases). The Mac app has not been tried by hand on a real Mac, and the Windows app has never been used.
 
 ## Install
 
@@ -34,7 +34,7 @@ Two branches of one project cannot be shown side by side yet. Returned files, ex
 
 ## DocGit sur votre ordinateur
 
-**Aperçu. Utilisez uniquement des textes fictifs ou publics.** Aucune version n’est encore publiée. L’application Mac n’a pas été essayée à la main sur un vrai Mac, et l’application Windows n’a jamais été utilisée.
+**Aperçu. Utilisez uniquement des textes fictifs ou publics.** [Télécharger la version alpha](https://github.com/kilianvivien/DocGit/releases). L’application Mac n’a pas été essayée à la main sur un vrai Mac, et l’application Windows n’a jamais été utilisée.
 
 ### Installer
 
@@ -77,6 +77,8 @@ Each script makes its packages and checksums under `target/`. The [Desktop workf
 On Windows, `npm run build` needs a POSIX shell such as the one that comes with Git.
 
 `sh mac/build.sh test` also starts the app with a sample, checks windows, menus, room and saving, measures memory, and puts pictures in `target/mac/checks`. `DOCGIT_FOLDER` gives the Linux and Windows app another folder for its data.
+
+To publish, add the notes as `docs/releases/<version>.md`, with the commit on the first line. The [Release workflow](../.github/workflows/release.yml) takes the files built on `main` for that commit, checks them and creates a pre-release.
 
 ### To try on a real Mac
 

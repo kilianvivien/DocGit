@@ -28,7 +28,7 @@ DocGit is designed to keep all of it: each source’s text, each session, each d
 - **Drafting in the room.** Show one clause on the projector. The room sees only what you choose to show.
 - **Ordinary files.** Exchange Word (.docx), LibreOffice Writer (.odt) and Markdown (.md) files with people who don’t use DocGit.
 
-The web prototype keeps documents in your browser. [Apps for Mac, Linux and Windows](docs/DESKTOP.md) can be built from this repository for testing. None has been released. All of them in English and French.
+The web prototype keeps documents in your browser. [Apps for Mac, Linux and Windows](docs/DESKTOP.md) are available as an [alpha for testing](https://github.com/kilianvivien/DocGit/releases). All of them in English and French.
 
 ## Français
 
@@ -54,7 +54,7 @@ DocGit est conçu pour tout garder : le texte de chaque source, chaque séance, 
 - **Rédiger en séance.** Projetez une seule clause. La salle ne voit que ce que vous décidez de montrer.
 - **Fichiers courants.** Échangez des fichiers Word (.docx), LibreOffice Writer (.odt) et Markdown (.md) avec ceux qui n’utilisent pas DocGit.
 
-Le prototype web conserve les documents dans votre navigateur. Des [applications pour Mac, Linux et Windows](docs/DESKTOP.md#docgit-sur-votre-ordinateur) peuvent être construites à partir de ce dépôt pour des essais. Aucune n’est publiée. Toutes sont en français et en anglais.
+Le prototype web conserve les documents dans votre navigateur. Des [applications pour Mac, Linux et Windows](docs/DESKTOP.md#docgit-sur-votre-ordinateur) sont disponibles en [version alpha pour essai](https://github.com/kilianvivien/DocGit/releases). Toutes sont en français et en anglais.
 
 ## License / Licence
 
