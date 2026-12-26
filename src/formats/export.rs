@@ -128,8 +128,21 @@ enum Kind {
     Del,
 }
 
+pub(crate) type Revision = (&'static str, String, Option<Arc<Stamp>>);
+pub(crate) type Revisions = BTreeMap<String, Vec<Revision>>;
+
+pub(crate) fn runs(old: &Block, new: &Block, edits: &mut Revisions) -> Vec<Revision> {
+    edits.remove(&new.id).unwrap_or_else(|| {
+        compare(&old.text, &new.text)
+            .into_iter()
+            .map(|(kind, text)| (kind, text, None))
+            .collect()
+    })
+}
+
 /// A character of a paragraph. A footnote comes with its body, and with the earlier one.
 struct Piece<'a> {
+    author: Option<Arc<Stamp>>,
     char: char,
     marks: BTreeSet<Mark>,
     kind: Kind,
@@ -139,6 +152,7 @@ struct Piece<'a> {
 fn whole(block: &Block, kind: Kind) -> Vec<Piece<'_>> {
     let mut notes = block.notes.iter();
     let piece = |(char, marks)| Piece {
+        author: None,
         char,
         marks,
         kind,
@@ -151,17 +165,22 @@ fn whole(block: &Block, kind: Kind) -> Vec<Piece<'_>> {
 }
 
 /// The words that go, stay and come. What stays has the marks of the new text.
-fn both<'a>(old: &'a Block, new: &'a Block) -> Vec<Piece<'a>> {
+fn both<'a>(old: &'a Block, new: &'a Block, edits: &mut Revisions) -> Vec<Piece<'a>> {
     let (mut was, mut now) = (
         whole(old, Kind::Del).into_iter(),
         whole(new, Kind::Ins).into_iter(),
     );
     let mut out = Vec::new();
-    for (kind, run) in compare(&old.text, &new.text) {
+    for (kind, run, author) in runs(old, new, edits) {
         for _ in run.chars() {
             match kind {
-                "del" => out.extend(was.next()),
-                "ins" => out.extend(now.next()),
+                "del" | "ins" => {
+                    let source = if kind == "del" { &mut was } else { &mut now };
+                    out.extend(source.next().map(|piece| Piece {
+                        author: author.clone(),
+                        ..piece
+                    }));
+                }
                 _ => {
                     let before = was.next().and_then(|p| p.note);
                     out.extend(now.next().map(|p| Piece {
@@ -185,6 +204,7 @@ struct Parts {
     notes: String,
     count: usize,
     stamp: Option<Stamp>,
+    revisions: Revisions,
     /// The files of the pictures by their hash.
     pictures: BTreeMap<String, Arc<Vec<u8>>>,
     drawings: usize,
@@ -201,8 +221,13 @@ struct Parts {
 impl Parts {
     /// The element that says who added or removed something, still open.
     fn change(&mut self, kind: Kind) -> String {
-        let (name, Some(stamp)) = (if kind == Kind::Ins { "ins" } else { "del" }, &self.stamp)
-        else {
+        self.attributed(kind, None)
+    }
+    fn attributed(&mut self, kind: Kind, author: Option<&Stamp>) -> String {
+        let (name, Some(stamp)) = (
+            if kind == Kind::Ins { "ins" } else { "del" },
+            author.or(self.stamp.as_ref()),
+        ) else {
             return String::new();
         };
         self.changes += 1;
@@ -479,15 +504,24 @@ impl Parts {
             }
             let (open, close) = match piece.kind {
                 Kind::Same => (String::new(), ""),
-                Kind::Ins => (self.change(Kind::Ins) + ">", "</w:ins>"),
-                Kind::Del => (self.change(Kind::Del) + ">", "</w:del>"),
+                Kind::Ins => (
+                    self.attributed(Kind::Ins, piece.author.as_deref()) + ">",
+                    "</w:ins>",
+                ),
+                Kind::Del => (
+                    self.attributed(Kind::Del, piece.author.as_deref()) + ">",
+                    "</w:del>",
+                ),
             };
             if piece.char == NOTE {
                 let (note, before) = piece.note.ok_or(Error::Unreadable)?;
                 self.count += 1;
                 let id = self.count;
                 let body = match before {
-                    Some(before) => self.written(note, both(before, note), Kind::Same)?,
+                    Some(before) => {
+                        let pieces = both(before, note, &mut self.revisions);
+                        self.written(note, pieces, Kind::Same)?
+                    }
                     None => self.paragraph(note)?,
                 };
                 self.notes += &format!(r#"<w:footnote w:id="{id}">{body}</w:footnote>"#);
@@ -552,6 +586,7 @@ impl Parts {
                 next.char != NOTE
                     && next.marks == piece.marks
                     && next.kind == piece.kind
+                    && next.author == piece.author
                     && (step == 0 || edges.peek().is_none_or(|e| e.0 > at))
             }) {
                 run.push(next.char);
@@ -606,7 +641,7 @@ impl Parts {
             let wide = 1 + new[i + 1..].iter().take_while(left).count();
             let high = places[i].map_or(1, |(_, h)| h);
             let pieces = match old.and_then(|row| row.get(i)) {
-                Some(before) => both(before, cell),
+                Some(before) => both(before, cell, &mut self.revisions),
                 None => whole(cell, kind),
             };
             xml += "<w:tc><w:tcPr>";
@@ -742,8 +777,20 @@ pub fn tracked(
     stamp: Stamp,
     remarks: &[Remark],
 ) -> Result<Option<Vec<u8>>, Error> {
+    tracked_with(old, new, page, Some(stamp), remarks, Revisions::new())
+}
+
+pub(crate) fn tracked_with(
+    old: &[Block],
+    new: &[Block],
+    page: &Page,
+    stamp: Option<Stamp>,
+    remarks: &[Remark],
+    revisions: Revisions,
+) -> Result<Option<Vec<u8>>, Error> {
     let mut parts = Parts {
-        stamp: Some(stamp),
+        stamp,
+        revisions,
         ..Parts::default()
     };
     let (old, new): (&Vec<_>, &Vec<_>) = (
@@ -834,7 +881,10 @@ pub fn tracked(
             Step::Keep(old, new) if is_table(new) => {
                 parts.table(Some(old), new, Kind::Same, false)?
             }
-            Step::Keep(old, new) => parts.written(new, both(old, new), end)?,
+            Step::Keep(old, new) => {
+                let pieces = both(old, new, &mut parts.revisions);
+                parts.written(new, pieces, end)?
+            }
             Step::Del(b) if is_table(b) => parts.table(None, b, Kind::Del, false)?,
             Step::Ins(b) if is_table(b) => parts.table(None, b, Kind::Ins, false)?,
             Step::Del(b) => {
@@ -849,6 +899,9 @@ pub fn tracked(
         if body.len() > docx::LIMIT {
             return Err(Error::TooLarge);
         }
+    }
+    if !parts.revisions.is_empty() {
+        return Err(Error::Unreadable);
     }
     if parts.changes == 0 {
         return Ok(None);

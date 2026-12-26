@@ -423,6 +423,9 @@ const en = {
       "Edit only one cell per wording row. Review structural changes separately.",
     untracked: "Nothing here can be shown as a tracked change.",
     unresolved: "Resolve the open points or export a bracketed copy.",
+    originals:
+      "This history includes original files. Choose whether to remove all embedded originals before continuing.",
+    overlap: "These suggestions overlap. Export them separately.",
     anchor:
       "The place for this passage no longer exists. Review the order first.",
     uncommitted: "Commit your changes first.",
@@ -834,6 +837,9 @@ const fr: typeof en = {
     untracked: "Rien ici ne peut être montré comme une modification suivie.",
     unresolved:
       "Réglez les points ouverts ou exportez une copie avec crochets.",
+    originals:
+      "Cet historique contient des originaux. Choisissez de supprimer tous les originaux intégrés avant de continuer.",
+    overlap: "Ces suggestions se chevauchent. Exportez-les séparément.",
     anchor: "L’emplacement du passage n’existe plus. Vérifiez d’abord l’ordre.",
     uncommitted: "Validez d’abord vos modifications.",
     last: "Un projet doit garder au moins une branche.",
@@ -887,6 +893,7 @@ type State = {
   /** What was written since the last commit. */
   comments?: Thread[];
   changes: Change[];
+  masked?: boolean;
   hasPoints?: boolean;
   uncommitted: boolean;
   redo?: { kind: string; name: string };
@@ -3138,7 +3145,7 @@ el("pageSetupOpen").onclick = () => {
   );
 };
 el("print").onclick = () => {
-  if (!state) return;
+  if (!state || !shown || working) return;
   const commit = reading?.id;
   dialog(
     {
@@ -3155,7 +3162,7 @@ el("print").onclick = () => {
     },
   );
 };
-el("print").hidden = native;
+
 function exportName(title: string, commit?: string) {
   return commit && el<HTMLInputElement>("versionNames").checked
     ? title + " " + commit.slice(0, 12)
@@ -3223,12 +3230,17 @@ el("maintenance").onclick = () => {
   if (!state) return;
   const french = copy === fr;
   const title = copy.maintenance;
-  const update = async (literal?: string, confirm?: string) => {
+  const update = async (
+    literal?: string,
+    confirm?: string,
+    stripOriginals = false,
+  ) => {
     const reply = await askCore({
       ...stamp(),
       do: "cleanup",
       literal,
       confirm,
+      stripOriginals,
       prune: literal === undefined,
     });
     if (reply.error) return reply;
@@ -3243,26 +3255,56 @@ el("maintenance").onclick = () => {
       show(now);
       await refresh();
       notice = () =>
-        (confirm
+        reply.compacted === false
           ? french
-            ? "Commits réécrits"
-            : "Commits rewritten"
-          : french
-            ? "Objets supprimés"
-            : "Objects deleted") +
-        " · " +
-        reply.removed;
+            ? "Masquage enregistré. La reconstruction ou la vérification du fichier a échoué. Ne le partagez pas."
+            : "Masking saved. File rebuild or verification failed. Do not share this project."
+          : (confirm
+              ? french
+                ? "Occurrences masquées"
+                : "Matches masked"
+              : french
+                ? "Objets supprimés"
+                : "Objects deleted") +
+            " · " +
+            (reply.matches ?? reply.removed);
     }
     return reply;
   };
   dialog(
     {
       title,
-      hint: french
-        ? "Validez d’abord chaque branche. Le nettoyage conserve les objets inutilisés pendant au moins 90 jours. Pour masquer un texte exact dans tout l’historique, saisissez au moins quatre caractères. Seuls les projets sans fichiers originaux, images ou objets inutilisés en attente de nettoyage sont pris en charge."
-        : "Commit all branches first. Cleanup retains unused objects for at least 90 days. To mask exact text throughout history, enter at least four characters. Projects with originals, pictures or unused objects awaiting cleanup are unsupported.",
+      hint:
+        (state.masked
+          ? (french
+              ? "Du texte a déjà été masqué définitivement dans ce projet."
+              : "Text has previously been permanently masked in this project.") +
+            "\n"
+          : "") +
+        (french
+          ? "Le masquage couvre les commits et les copies de travail. Saisissez au moins quatre caractères. Les images et objets inutilisés bloquent le masquage. Le nettoyage nécessite de valider les branches et conserve les objets inutilisés au moins 90 jours."
+          : "Masking covers commits and working copies. Enter at least four characters. Pictures and unused objects block masking. Cleanup requires committed branches and keeps unused objects for at least 90 days."),
       fields: [
         { key: "literal", label: french ? "Texte exact" : "Exact text" },
+        {
+          key: "originals",
+          value: "keep",
+          label: french ? "Fichiers originaux intégrés" : "Embedded originals",
+          options: [
+            [
+              "keep",
+              french
+                ? "Arrêter si le projet en contient"
+                : "Stop if any are present",
+            ],
+            [
+              "strip",
+              french
+                ? "Supprimer tous les originaux intégrés"
+                : "Remove all embedded originals",
+            ],
+          ],
+        },
       ],
       ok: french ? "Examiner les commits" : "Review commits",
       extra: {
@@ -3276,26 +3318,49 @@ el("maintenance").onclick = () => {
         },
       },
     },
-    ({ literal }) =>
+    ({ literal, originals }) =>
       act(async () => {
-        const reply = await update(literal);
+        const strip = originals === "strip";
+        const reply = await update(literal, undefined, strip);
         if (reply.error) return reply.error;
-        const rows = reply.affected.map(
-          ({
-            id,
-            next,
-            files,
-          }: {
-            id: string;
-            next: string;
-            files: string[];
-          }) => {
-            const row = document.createElement("p");
-            row.textContent = id + " → " + next + " · " + files.join(", ");
-            row.style.overflowWrap = "anywhere";
-            return row;
-          },
-        );
+        const row = (text: string) => {
+          const p = document.createElement("p");
+          p.textContent = text;
+          p.style.overflowWrap = "anywhere";
+          return p;
+        };
+        const rows = [
+          row((french ? "Occurrences" : "Matches") + " · " + reply.matches),
+        ];
+        if (reply.originals)
+          rows.push(
+            row(
+              (french
+                ? "Suppression irréversible de tous les originaux intégrés, même sans correspondance"
+                : "Permanently remove every embedded original, even without a match") +
+                " · " +
+                reply.originals,
+            ),
+          );
+        for (const { id, next, files, places, message } of reply.affected) {
+          const labels = files.map((path: string) =>
+            places[path] ? path + " × " + places[path] : path,
+          );
+          if (message) labels.push("Message × " + message);
+          rows.push(row([id + " → " + next, ...labels].join(" · ")));
+        }
+        for (const { branch, file, count } of reply.working)
+          rows.push(
+            row(
+              (french ? "Copie de travail" : "Working copy") +
+                " · " +
+                branch +
+                " · " +
+                file +
+                " × " +
+                count,
+            ),
+          );
         ask.addEventListener(
           "close",
           () =>
@@ -3304,11 +3369,14 @@ el("maintenance").onclick = () => {
                 title,
                 preview: rows,
                 hint: french
-                  ? "Irréversible. Chaque occurrence exacte sera masquée par des blocs noirs, y compris dans les messages et discussions. Les anciennes copies, les notes locales et les textes différents restent intacts."
-                  : "Irreversible. Black squares will replace every exact match, including messages and discussions. Earlier copies, local notes and different wordings remain untouched.",
+                  ? "Irréversible. Les blocs noirs remplacent le texte exact. Les copies externes, les notes privées et les variantes restent intactes. Vérifiez le résultat avant tout partage."
+                  : "Irreversible. Black squares replace exact matches. External copies, private notes and other wordings remain untouched. Check the result before sharing.",
                 ok: french ? "Masquer définitivement" : "Permanently mask",
               },
-              () => act(async () => (await update(literal, reply.token)).error),
+              () =>
+                act(
+                  async () => (await update(literal, reply.token, strip)).error,
+                ),
             ),
           { once: true },
         );
@@ -3483,7 +3551,12 @@ function exportOffice(writer: boolean) {
       ...{ do: "export", branch, commit, bracketed },
       format: writer ? "odt" : "docx",
       since: since.startsWith("suggest:") ? undefined : since || undefined,
-      suggestion: since.startsWith("suggest:") ? since.slice(8) : undefined,
+      suggestion:
+        since === "suggest:all"
+          ? eligible.map((t) => t.id)
+          : since.startsWith("suggest:")
+            ? since.slice(8)
+            : undefined,
       comments: (!since.startsWith("suggest:") && talks()) || undefined,
       french: copy === fr,
     };
@@ -3514,6 +3587,17 @@ function exportOffice(writer: boolean) {
     about.replaceChildren();
     el("askFeedback").textContent = "";
     if (!since) return;
+    if (since === "suggest:all") {
+      about.replaceChildren(
+        paragraph(
+          copy === fr
+            ? "Modifications suivies, sans commentaires. Les suggestions qui se chevauchent doivent être exportées séparément."
+            : "Tracked changes without comments. Export overlapping suggestions separately.",
+        ),
+        ...eligible.map((t) => paragraph(t.quote + " → " + t.instead)),
+      );
+      return;
+    }
     if (since.startsWith("suggest:")) {
       about.textContent =
         copy === fr
@@ -3543,6 +3627,9 @@ function exportOffice(writer: boolean) {
   const has = !!state.hasPoints || !!reading;
   const since = () => el("askFields").querySelector("select")!.value;
   const open = (state.comments ?? []).filter((t) => t.state === "open");
+  const eligible = commit
+    ? []
+    : open.filter((t) => t.instead !== undefined && !t.lost && !t.changed);
   const talks = () =>
     !commit && el("askFields").querySelectorAll("select")[1]?.value === "open";
   dialog(
@@ -3559,16 +3646,23 @@ function exportOffice(writer: boolean) {
           label: copy.trackSince,
           options: [
             ["", copy.trackNothing],
-            ...(commit
-              ? []
-              : open
-                  .filter(
-                    (t) => t.instead !== undefined && !t.lost && !t.changed,
-                  )
-                  .map((t): [string, string] => [
-                    "suggest:" + t.id,
-                    "Suggestion · " + t.quote + " → " + t.instead,
-                  ])),
+            ...(eligible.length > 1
+              ? [
+                  [
+                    "suggest:all",
+                    (copy === fr
+                      ? "Suggestions disponibles"
+                      : "Eligible suggestions") +
+                      " (" +
+                      eligible.length +
+                      ")",
+                  ] as [string, string],
+                ]
+              : []),
+            ...eligible.map((t): [string, string] => [
+              "suggest:" + t.id,
+              "Suggestion · " + t.quote + " → " + t.instead,
+            ]),
             ...state.history
               .filter(({ id }) => id !== at)
               .map(({ id, message, time }): [string, string] => [

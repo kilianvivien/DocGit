@@ -66,6 +66,7 @@ enum Menus {
             page(w.pageSetup, "pageSetupOpen", "p", [.command, .shift]),
             page(w.exportWord, "exportWord", "e", [.command, .shift]),
             page(w.exportPdf, "exportPdf"),
+            page(w.printPages, "print", "p"),
             page(w.copyProject, "download"), page(w.deleteProject, "deleteProject"),
             line(), entry(w.close, #selector(NSWindow.performClose), "w"),
         ])

@@ -761,47 +761,91 @@ fn word_picture(blocks: &[Block], line: usize) -> bool {
     matches!(leaves(blocks).nth(line), Some(b) if matches!(b.style, Style::Image(_)))
 }
 
-/// Render a single proposal without accepting it on the branch or emitting
-/// a duplicate proposal comment. Never guess after a concurrent edit.
+/// Resolve every anchor against the same immutable text. A diff of the final wording
+/// could move a change between repeated words or give it the wrong author.
 pub(crate) fn proposed(
     files: &Files,
     doc: &Document,
-    id: &str,
-) -> Result<(Vec<Block>, crate::formats::export::Stamp)> {
-    let thread = load(files)?.remove(id).ok_or(Error::Unsupported)?;
-    let [place] = thread.places.as_slice() else {
-        return Err(Error::Unsupported);
-    };
-    let author = thread.events.first().ok_or(Error::Unsupported)?;
-    let instead = thread
-        .instead
-        .as_ref()
-        .filter(|_| thread.state() == "open")
-        .ok_or(Error::Unsupported)?;
-    let mut blocks = doc.blocks.clone();
-    for b in &mut blocks {
-        let target = if b.id == place.block {
-            Some(b)
-        } else {
-            b.rows.iter_mut().flatten().find(|c| c.id == place.block)
+    ids: &[&str],
+) -> Result<(Vec<Block>, crate::formats::export::Revisions)> {
+    use crate::formats::export::{Revisions, Stamp};
+    let invalid = || Error::Unknown("anchor".into());
+    let mut threads = load(files)?;
+    let mut pending = BTreeMap::<String, Vec<_>>::new();
+    for id in ids {
+        let thread = threads.remove(*id).ok_or_else(invalid)?;
+        let [place] = thread.places.as_slice() else {
+            return Err(invalid());
         };
-        if let Some(block) = target {
-            let range = place.at(&block.text).ok_or(Error::Unsupported)?;
-            if !block.notes.is_empty() || part(&block.text, range) != thread.quote {
-                return Err(Error::Unsupported);
+        if thread.state() != "open" || thread.differs() || place.whole {
+            return Err(invalid());
+        }
+        let author = thread.events.first().ok_or_else(invalid)?;
+        let stamp = Stamp {
+            who: author.who.clone(),
+            date: author.date(),
+        };
+        let instead = thread.instead.ok_or_else(invalid)?;
+        pending.entry(place.block.clone()).or_default().push((
+            place.clone(),
+            thread.quote,
+            instead,
+            stamp,
+        ));
+    }
+    if pending.is_empty() {
+        return Err(Error::NothingToCommit);
+    }
+    let mut blocks = doc.blocks.clone();
+    let mut revisions = Revisions::new();
+    for parent in &mut blocks {
+        let targets = if parent.style == Style::Table {
+            parent.rows.iter_mut().flatten().collect::<Vec<_>>()
+        } else {
+            vec![parent]
+        };
+        for block in targets {
+            let Some(changes) = pending.remove(&block.id) else {
+                continue;
+            };
+            if !block.notes.is_empty() {
+                return Err(invalid());
             }
-            let mut words = block.text.chars().take(range.0).collect::<String>();
-            words += instead;
-            words.extend(block.text.chars().skip(range.1));
+            let mut ranges = vec![];
+            for (place, quote, instead, stamp) in changes {
+                let range = place.at(&block.text).ok_or_else(invalid)?;
+                if part(&block.text, range) != quote {
+                    return Err(invalid());
+                }
+                ranges.push((range, quote, instead, std::sync::Arc::new(stamp)));
+            }
+            ranges.sort_by_key(|r| r.0);
+            let mut at = 0;
+            let mut runs = vec![];
+            let mut words = String::new();
+            for ((from, to), quote, instead, stamp) in ranges {
+                if from < at {
+                    return Err(Error::Unknown("overlap".into()));
+                }
+                let same = part(&block.text, (at, from));
+                words += &same;
+                words += &instead;
+                runs.push(("same", same, None));
+                runs.push(("del", quote, Some(stamp.clone())));
+                if !instead.is_empty() {
+                    runs.push(("ins", instead, Some(stamp)))
+                }
+                at = to;
+            }
+            let tail = block.text.chars().skip(at).collect::<String>();
+            words += &tail;
+            runs.push(("same", tail, None));
+            revisions.insert(block.id.clone(), runs);
             *block = block.carry(&words);
-            return Ok((
-                blocks,
-                crate::formats::export::Stamp {
-                    who: author.who.clone(),
-                    date: author.date(),
-                },
-            ));
         }
     }
-    Err(Error::Unsupported)
+    if !pending.is_empty() {
+        return Err(invalid());
+    }
+    Ok((blocks, revisions))
 }

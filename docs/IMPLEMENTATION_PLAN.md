@@ -225,7 +225,7 @@ On 26 December 2026, in this order until the owner says otherwise. The first thr
 ## Phase 09: Comments, suggestions and full exchange
 
 1. Anchor comments to a caret, range, block, cell or change. Send uncertain cases to **Needs placement**. Version discussions with the branch and keep private notes apart. Local private notes have separate history. Comments can capture an uncommitted passage change from Session. Deleted passages and structural changes need more work.
-2. Add suggestions inside the text, with author and state. **Built** for words of one passage.
+2. Add suggestions inside the text, with author and state. **Built** for words of one passage. DOCX and ODT export one or several non-overlapping suggestions with their authors.
 3. Complete the [editing checklist](PRD.md#essential-editing-in-v1).
 4. Extend DOCX to the V1 table and add ODT with its own reader and writer (first subset implemented, see the [handover](HANDOVER.md)). Exchange comments (**built** for DOCX), and tracked insertions and deletions. Run the reference scenario again with its original ODT file.
 
@@ -240,7 +240,7 @@ The [handover](HANDOVER.md) records the first implementation and the remaining g
 3. Choose what goes into a commit, and take one change from another branch.
 4. Add HTML reports for a session, for a comparison, and for the sources of a document, in either language, with no scripts and a warning about deleted text.
 5. Export a project to a Git repository. Private notes are left out unless the user asks for them.
-6. Clean up unused objects after the recovery period, and offer the permanent removal tested in phase 00, with a clear account of which commits change.
+6. Clean up unused objects after the recovery period, and offer the permanent removal tested in phase 00, with a clear account of which commits change. Exact masking now covers working copies and history with optional removal of all embedded originals. The wider [removal model](DEVELOPMENT.md#permanent-removal-experiment) remains open.
 
 **Gate.** The six-source fixture stays within the [performance budgets](PRD.md#proposed-performance-budgets). The exported repository passes `git fsck` and shows the same graph in `git log`. A removed text cannot be found in the project file or in backups made afterwards.
 
@@ -266,7 +266,7 @@ Plan automatic desktop updates through GitHub Releases for macOS, Windows and Li
 1. Add page settings and print, with lists, tables, footnotes and missing fonts.
 2. Compare pages: thumbnails, paired pages, overlay. Label a layout change as such and offer no text decision for it.
 
-**Progress.** Tracks offers paired thumbnails, highlighted pages and an adjustable overlay. Browser print uses named paper sizes. Chromium tests exercise margin reflow, a French wording edit and landscape Letter printing. Native printing and approved fixture comparisons remain open.
+**Progress.** Tracks offers paired thumbnails, highlighted pages and an adjustable overlay. Browser print uses named paper sizes. Chromium tests exercise margin reflow, a French wording edit and landscape Letter printing. Desktop print commands are wired. Native output checks and approved fixture comparisons remain open.
 
 **Gate.** Changing margins shows reflow and no text change. Print and PDF match the approved fixtures with pinned fonts. If page comparison is the last item open, apply D4 and release without it.
 

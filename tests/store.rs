@@ -811,6 +811,22 @@ fn interrupt_each_write_while_closing_a_session() {
     panic!("session never committed");
 }
 
+// Inspect raw pages as well as zlib streams, including stale data
+// that is no longer reachable through SQLite or the object graph.
+fn assert_absent_from_file(bytes: &[u8], needle: &[u8]) {
+    let absent = |data: &[u8]| !data.windows(needle.len()).any(|s| s == needle);
+    assert!(absent(bytes));
+    for (offset, header) in bytes.windows(2).enumerate() {
+        if header[0] == 0x78
+            && u16::from_be_bytes([header[0], header[1]]) % 31 == 0
+            && let Ok(data) =
+                miniz_oxide::inflate::decompress_to_vec_zlib_with_limit(&bytes[offset..], 1 << 20)
+        {
+            assert!(absent(&data), "found text in stream at byte {offset}");
+        }
+    }
+}
+
 #[test]
 fn removal_is_previewed_and_cleans_later_backups() {
     use docgit_core::project::Project;
@@ -852,7 +868,7 @@ fn removal_is_previewed_and_cleans_later_backups() {
     for file in [path, backup] {
         let bytes = std::fs::read(&file).unwrap();
         assert!(!bytes.windows(packed.len()).any(|s| s == packed));
-        assert!(!bytes.windows(11).any(|s| s == b"Secret-CODE"));
+        assert_absent_from_file(&bytes, b"Secret-CODE");
         let mut p = Project::open(Sqlite::open(&file).unwrap()).unwrap();
         let state = p.run(&json!({"do":"state"}));
         assert_eq!(state["doc"][0]["runs"][0][0], "Keep ███████████ here");
@@ -934,4 +950,64 @@ fn an_interrupted_join_adds_nothing() {
         assert_eq!((seen(ours.store()), exports(&ours)), before, "write {n}");
     }
     panic!("never joined");
+}
+
+#[test]
+fn masking_requires_consent_for_originals_and_rechecks_uncommitted_text() {
+    use docgit_core::project::Project;
+    use serde_json::json;
+    let folder = Folder::new("mask-originals");
+    let path = folder.file("plan.docgit");
+    let mut req = json!({"title":"Project","message":"First","file":"terms.md","seed":"12345678901234567890123456789012","who":"Chair","time":1700000000});
+    let source = b"A Secret-**CODE** here.";
+    let mut p = Project::from_document(Sqlite::create(&path).unwrap(), &req, source).unwrap();
+    let original = p.store().branches().unwrap()["main"];
+    let mut doc = p.run(&json!({"do":"state"}))["doc"].clone();
+    assert_eq!(doc[0]["runs"][1][0], "CODE");
+    req["do"] = json!("cleanup");
+    req["literal"] = json!("Secret-CODE");
+    assert_eq!(p.run(&req)["error"], "originals");
+    req["stripOriginals"] = json!(true);
+    let plan = p.run(&req);
+    assert_eq!(plan["originals"], 1, "{plan}");
+    assert_eq!(plan["matches"], 1);
+    assert_eq!(
+        p.original(&json!({"commit":original.to_string()})).unwrap(),
+        source
+    );
+    doc[0]["runs"][2][0] = json!(" plus Secret-CODE.");
+    assert!(p.run(&json!({"do":"save","doc":doc}))["error"].is_null());
+    req["confirm"] = plan["token"].clone();
+    assert_eq!(p.run(&req)["error"], "moved");
+    assert_eq!(p.store().branches().unwrap()["main"], original);
+    req["confirm"] = json!(null);
+    let plan = p.run(&req);
+    assert_eq!(plan["working"][0]["count"], 2, "{plan}");
+    req["confirm"] = plan["token"].clone();
+    let result = p.run(&req);
+    assert_eq!(result["compacted"], true, "{result}");
+    assert_eq!(result["matches"], 3);
+    let backup = folder.file("later.docgit");
+    p.store().backend().copy_to(&backup).unwrap();
+    drop(p);
+    for file in [&path, &backup] {
+        let bytes = std::fs::read(file).unwrap();
+        assert_absent_from_file(&bytes, b"Secret-CODE");
+        assert_absent_from_file(&bytes, source);
+    }
+    let mut p = Project::open(Sqlite::hold(&path).unwrap()).unwrap();
+    assert!(p.store().verify().unwrap().is_empty());
+    let head = p.store().branches().unwrap()["main"];
+    assert!(p.original(&json!({"commit":head.to_string()})).is_err());
+    let state = p.run(&json!({"do":"state"}));
+    assert_eq!(state["uncommitted"], true);
+    assert_eq!(state["masked"], true);
+    assert_eq!(state["doc"][0]["runs"][1][0], "████");
+    assert_eq!(state["doc"][0]["runs"][2][0], " plus ███████████.");
+    req["literal"] = json!("plus");
+    req["stripOriginals"] = json!(false);
+    req["confirm"] = json!(null);
+    let next = p.run(&req);
+    assert_eq!(next["originals"], 0, "{next}");
+    assert_eq!(next["matches"], 1);
 }

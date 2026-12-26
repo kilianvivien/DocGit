@@ -155,6 +155,22 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSToolbarDelega
             let parsed = try? JSONSerialization.jsonObject(with: Data(text.utf8)),
             let message = parsed as? Message
         else { return }
+        // Keep the print-only pages alive until AppKit has finished or cancelled.
+        if message["action"] as? String == "printPages", let id = message["id"] as? NSNumber {
+            let info = NSPrintInfo.shared.copy() as! NSPrintInfo
+            info.paperSize = message["paper"] as? String == "letter"
+                ? NSSize(width: 612, height: 792) : NSSize(width: 595.28, height: 841.89)
+            info.orientation = message["landscape"] as? Bool == true ? .landscape : .portrait
+            info.leftMargin = 0
+            info.rightMargin = 0
+            info.topMargin = 0
+            info.bottomMargin = 0
+            let operation = page.printOperation(with: info)
+            operation.showsPrintPanel = true
+            operation.run()
+            send(["id": id, "reply": Message()])
+            return
+        }
         if message["id"] is NSNumber { return answer(message, path: nil) }
         switch message["action"] as? String {
         case "ready":

@@ -1315,15 +1315,22 @@ test("permanent masking requires review and survives reopening", async ({
 }) => {
   await start(page);
   await create(page, "Plan", "A synthetic example");
+  await write(page, "A synthetic example revised");
+  await saved(page);
   await more(page, "Project maintenance");
   await page.getByLabel("Exact text").fill("synthetic");
   await page.locator("#askOk").click();
   await expect(page.locator("#askPreview")).toContainText("blocks/");
+  await expect(page.locator("#askPreview")).toContainText("Working copy");
   await page.locator("#askOk").click();
-  await expectText(page, "A █████████ example");
+  await expectText(page, "A █████████ example revised");
   await page.reload();
   await page.locator("#projectList button").first().click();
-  await expectText(page, "A █████████ example");
+  await expectText(page, "A █████████ example revised");
+  await more(page, "Project maintenance");
+  await expect(page.locator("#ask")).toContainText(
+    "previously been permanently masked",
+  );
 });
 
 test("reloading a new build keeps uncommitted text", async ({ page }) => {
@@ -1342,4 +1349,31 @@ test("reloading a new build keeps uncommitted text", async ({ page }) => {
   await page.locator("#projectList button").first().click();
   await expectText(page, longer);
   await saved(page);
+});
+
+test("masking imported text needs explicit consent to remove originals", async ({
+  page,
+}) => {
+  await start(page);
+  await choose(page, page.locator("#startDocument"), {
+    name: "fictional.md",
+    mimeType: "text/markdown",
+    buffer: Buffer.from("A synthetic example"),
+  });
+  await page.getByLabel("Your name").fill("Test writer");
+  await page.locator("#askOk").click();
+  await expectText(page, "A synthetic example");
+  await more(page, "Project maintenance");
+  await page.getByLabel("Exact text").fill("synthetic");
+  const originals = page.getByLabel("Embedded originals", { exact: true });
+  await expect(originals).toHaveValue("keep");
+  await page.locator("#askOk").click();
+  await expect(page.locator("#askFeedback")).toContainText("original files");
+  await originals.selectOption("strip");
+  await page.locator("#askOk").click();
+  await expect(page.locator("#askPreview")).toContainText(
+    "Permanently remove every embedded original",
+  );
+  await page.locator("#askOk").click();
+  await expectText(page, "A █████████ example");
 });

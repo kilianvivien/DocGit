@@ -15,7 +15,7 @@
 One Chromium run on the Linux cloud machine with the optimized WebAssembly build, two CPUs of quota and 8 GiB of memory. Run each benchmark separately after the browser suite.
 
 - `node bench/negotiation.js` completed all views with six sources and 200 points. Write took 1,138 ms, Points 300 ms, Lens 254 ms, Changes 1,525 ms, Table 416 ms, Session 553 ms and Tracks 114 ms. These timings include browser interaction and rendering.
-- `node bench/typing.js` **failed the 50 ms target**. The 150,000-word fixture opened in 954 ms. Across 576 input samples the 95th percentile was 191.8 ms and the slowest sample was 325.9 ms. The middle of the document was slowest at the 95th percentile (229.4 ms). Input and save checks passed. Profile rendering during typing with tracked changes enabled before rerunning on the reference machines.
+- `node bench/typing.js` initially measured 191.8 ms at the 95th percentile. After the numbering and heading optimizations the 150,000-word fixture opened in 909 ms. Across 576 samples the 95th percentile was 45.4 ms (start 38.9, middle 42.6, end 48.9, table cell 47.1). The slowest sample was 58.5 ms. Input checks and three saves passed. This single cloud run met the 50 ms target.
 - The [PRD budgets](PRD.md#proposed-performance-budgets) still require repeated measurements, the complete fixtures, memory, cancellation and native startup checks.
 
 ## Evidence by requirement
@@ -44,7 +44,7 @@ The [PRD](PRD.md#14-requirements-by-release) defines the acceptance criteria. Th
 | R18 | [Word revisions and tables](../tests/tracked.rs)                                          | Microsoft Word acceptance and rejection                             |
 | R19 | [Writer exchange](DEVELOPMENT.md#writer-exchange)                                         | Complex tables, structural revisions and images                     |
 | R20 | [Copies and column export](../tests/projects.spec.js)                                     | Inspect recipients’ files in Word and Writer                        |
-| R21 | [Suggestion acceptance and undo](../tests/comments.spec.js)                               | Concurrent suggestions and edited returns                           |
+| R21 | [Suggestion acceptance and undo](../tests/comments.spec.js)                               | Edited returns with multiple authors                                |
 | R22 | [Margin reflow, paired pages, overlay and print](../tests/editor.spec.js)                 | Native printing and approved pinned-font fixtures                   |
 | R23 | [English and French scenarios](../tests/release.spec.js)                                  | French speaker review of every surface                              |
 | R24 | [Keyboard and toolbar](../tests/editor.spec.js)                                           | WCAG 2.2 AA audit, screen readers and both key layouts              |
@@ -53,7 +53,7 @@ The [PRD](PRD.md#14-requirements-by-release) defines the acceptance criteria. Th
 | R27 | [Old projects](../tests/versions.rs), [joins](../tests/join.spec.js) and backup restore   | Actual sync conflicts, cross-device transfer and pre-upgrade backup |
 | R28 | [Typing](../bench/typing.js) and six-source timings                                       | Reference hardware, 30 runs, memory and cancellation                |
 | R29 | [Hostile inputs](../tests/documents.rs) and [offline recovery](../tests/release.spec.js)  | Native network and crash-log inspection                             |
-| R30 | [Removal experiment](DEVELOPMENT.md#permanent-removal-experiment)                         | Blocked by originals, split text and atomic replacement             |
+| R30 | [Removal experiment](DEVELOPMENT.md#permanent-removal-experiment)                         | Historical variants and raw inspection of project and backups       |
 | R31 | [Receipts and unmarked changes](../tests/documents.rs)                                    | Edited files from Microsoft Word                                    |
 | R32 | [Separate contribution](../tests/documents.rs)                                            | Timed chapter assembly in both languages                            |
 | R33 | [Ordered series](../tests/documents.spec.js)                                              | Check manual ordering with users                                    |

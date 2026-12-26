@@ -1,7 +1,7 @@
 //! A project in one SQLite file. The statements are the same on every platform.
 //! Only the way to reach SQLite differs.
 use super::{Backend, Edit, Edits, Error, Id, Kind, Move, Operation, Packed, Result};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Value {
@@ -174,11 +174,32 @@ impl<C: Sql> Backend for Database<C> {
     ) -> Result<serde_json::Value> {
         super::maintenance::run(self, request, who)
     }
+    fn compact(&self) -> Result<()> {
+        self.run("VACUUM", &[])?;
+        if self.db.run("PRAGMA quick_check", &[])? != [[Value::Text("ok".into())]] {
+            return Err(Error::Unsupported);
+        }
+        Ok(())
+    }
     fn writable(&self) -> bool {
         self.writable
     }
     fn newer(&self) -> bool {
         self.newer
+    }
+    fn removal_tokens(&self) -> Result<BTreeSet<Id>> {
+        let keys = self
+            .db
+            .run("SELECT key FROM cache WHERE key LIKE 'removed/%'", &[])?;
+        keys.into_iter()
+            .map(|row| {
+                row[0]
+                    .text()?
+                    .strip_prefix("removed/")
+                    .and_then(Id::parse)
+                    .ok_or(Error::Unsupported)
+            })
+            .collect()
     }
     fn removed(&self) -> Result<BTreeMap<Id, Id>> {
         let query = "SELECT value FROM cache WHERE key LIKE 'removed/%'";

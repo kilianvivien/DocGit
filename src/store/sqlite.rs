@@ -207,3 +207,37 @@ fn full_database_rolls_back_the_whole_save_and_accepts_a_retry() {
     assert_eq!(store.working("main").unwrap(), edits);
     assert!(store.backend().sound().unwrap());
 }
+
+#[test]
+fn interrupted_masking_restores_history_and_allows_retry() {
+    use crate::project::Project;
+    use serde_json::json;
+    let db = Sqlite::start(Native(Connection::open_in_memory().unwrap(), None)).unwrap();
+    let mut project = Project::create(
+        db,
+        &json!({
+            "title":"Plan","message":"First","text":"A synthetic example",
+            "seed":"12345678901234567890123456789012","who":"Chair","time":1700000000
+        }),
+    )
+    .unwrap();
+    let before = project.store().branches().unwrap();
+    let files = project.store().current("main").unwrap();
+    let mut req = json!({"do":"cleanup","literal":"synthetic","who":"Chair","time":1700000000});
+    req["confirm"] = project.run(&req)["token"].clone();
+    assert!(req["confirm"].is_string());
+    project.store().backend().db.run("CREATE TEMP TRIGGER fail_removal BEFORE DELETE ON object BEGIN SELECT RAISE(ABORT,'interrupted'); END",&[]).unwrap();
+    assert!(project.run(&req)["error"].is_string());
+    assert_eq!(project.store().branches().unwrap(), before);
+    assert_eq!(project.store().current("main").unwrap(), files);
+    assert!(project.store().verify().unwrap().is_empty());
+    project
+        .store()
+        .backend()
+        .db
+        .run("DROP TRIGGER fail_removal", &[])
+        .unwrap();
+    assert_eq!(project.run(&req)["compacted"], true);
+    assert_ne!(project.store().branches().unwrap(), before);
+    assert!(project.store().verify().unwrap().is_empty());
+}

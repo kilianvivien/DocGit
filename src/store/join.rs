@@ -11,6 +11,7 @@ pub(crate) struct Copy {
     working: BTreeMap<String, Edits>,
     /// Old identities of commits that were rewritten to remove a text.
     removed: BTreeSet<Id>,
+    masks: BTreeSet<Id>,
     objects: HashMap<Id, Packed>,
 }
 
@@ -79,6 +80,7 @@ impl Copy {
             references: BTreeMap::new(),
             working: BTreeMap::new(),
             removed: BTreeSet::new(),
+            masks: BTreeSet::new(),
             objects: HashMap::new(),
         };
         let mut read = || {
@@ -95,6 +97,9 @@ impl Copy {
                             _ => Some(data.field()?.to_vec()),
                         };
                         copy.working.entry(branch).or_default().insert(path, edit);
+                    }
+                    b'm' => {
+                        copy.masks.insert(data.id()?);
                     }
                     b'x' => {
                         copy.removed.insert(data.id()?);
@@ -174,6 +179,10 @@ impl<B: Backend> Store<B> {
             out.push(b'r');
             field(&mut out, name.as_bytes());
             out.extend(id.0);
+        }
+        for token in b.removal_tokens()? {
+            out.push(b'm');
+            out.extend(token.0);
         }
         for id in b.removed()?.keys() {
             out.push(b'x');
@@ -270,6 +279,10 @@ impl<B: Backend> Store<B> {
             return Err(Error::ReadOnly);
         }
         // An older copy still has the text that was removed here, or the other way round.
+        // A mask can change only a working copy, with no rewritten commit IDs.
+        if self.backend.removal_tokens()? != copy.masks {
+            return Err(Error::Unknown("removed".into()));
+        }
         let gone = self.backend.removed()?;
         if gone.keys().any(|id| copy.objects.contains_key(id)) {
             return Err(Error::Unknown("removed".into()));

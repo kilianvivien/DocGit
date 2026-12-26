@@ -2,7 +2,7 @@
 use super::{
     Error, Remark, Spot,
     docx::{self, Word},
-    export::{Stamp, escape},
+    export::{Revisions, Stamp, escape, runs},
     zip::Package,
 };
 use crate::document::{BREAK, Block, NOTE, Page, Style, leaves};
@@ -310,6 +310,7 @@ impl Writer {
         &mut self,
         b: &Block,
         tracking: Option<(&Block, &Stamp)>,
+        edits: &mut Revisions,
     ) -> Result<String, Error> {
         if !b.notes.is_empty() || matches!(b.style, Style::Contents | Style::Image(_)) {
             return Err(Error::Unreadable);
@@ -328,13 +329,13 @@ impl Writer {
         let mut out = open;
         let mut at = 0;
         let runs = match tracking {
-            Some((old, _)) => crate::compare(&old.text, &b.text),
-            None => vec![("same", b.text.clone())],
+            Some((old, _)) => runs(old, b, edits),
+            None => vec![("same", b.text.clone(), None)],
         };
-        for (kind, words) in runs {
+        for (kind, words, author) in runs {
             let mut end = String::new();
             if matches!(kind, "ins" | "del") {
-                let stamp = tracking.unwrap().1;
+                let stamp = author.as_deref().unwrap_or(tracking.unwrap().1);
                 self.next += 1;
                 let id = format!("ct{}", self.next);
                 let info = format!(
@@ -384,6 +385,14 @@ pub fn write(
     remarks: &[Remark],
     tracking: Option<(&[Block], &Stamp)>,
 ) -> Result<Vec<u8>, Error> {
+    write_with(blocks, remarks, tracking, Revisions::new())
+}
+pub(crate) fn write_with(
+    blocks: &[Block],
+    remarks: &[Remark],
+    tracking: Option<(&[Block], &Stamp)>,
+    mut edits: Revisions,
+) -> Result<Vec<u8>, Error> {
     let mut writer = Writer::default();
     for (i, r) in remarks.iter().enumerate() {
         let places = &r.parent.and_then(|p| remarks.get(p)).unwrap_or(r).places;
@@ -412,7 +421,7 @@ pub fn write(
             )),
             None => None,
         };
-        writer.paragraph(block, pair)
+        writer.paragraph(block, pair, &mut edits)
     };
     let mut body = String::new();
     for (i, b) in blocks.iter().enumerate() {
@@ -435,7 +444,10 @@ pub fn write(
         }
         body += "</table:table>"
     }
-    if old.is_some_and(|(mut i, _)| i.next().is_some()) || !writer.edges.is_empty() {
+    if !edits.is_empty()
+        || old.is_some_and(|(mut i, _)| i.next().is_some())
+        || !writer.edges.is_empty()
+    {
         return Err(Error::Unreadable);
     }
     let changes = if writer.next > 0 {
@@ -465,6 +477,15 @@ pub fn write(
     }
     let bytes = zip.finish().map_err(|_| Error::Unreadable)?.into_inner();
     let check = read(&bytes)?;
+    if let Some((before, _)) = tracking
+        && writer.next > 0
+        && check
+            .rejected
+            .as_ref()
+            .is_none_or(|lines| lines.iter().ne(leaves(before).map(|b| &b.text)))
+    {
+        return Err(Error::Unreadable);
+    }
     if check.lines.iter().ne(leaves(blocks).map(|b| &b.text)) {
         return Err(Error::Unreadable);
     }

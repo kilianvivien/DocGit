@@ -442,3 +442,24 @@ test("a picture is kept in the project file and shown again", async ({
   await page.locator("#projectList button").first().click();
   await drawn();
 });
+
+test("Ctrl+P prints the working text through the desktop page", async ({
+  page,
+  desk,
+}) => {
+  await create(page, desk, "Draft", "First wording", desk.at("Draft.docgit"));
+  await expectText(page, "First wording");
+  await write(page, "Latest wording");
+  await page.evaluate(() => {
+    window.print = () => {
+      window.printed = document.querySelector("#printPages")?.textContent;
+    };
+  });
+  await page.keyboard.press("Control+p");
+  await expect(page.locator("#askTitle")).toContainText("Print");
+  await page.locator("#askOk").click();
+  await expect
+    .poll(() => page.evaluate(() => window.printed))
+    .toContain("Latest wording");
+  await expect(page.locator("#printPages")).toHaveCount(0);
+});

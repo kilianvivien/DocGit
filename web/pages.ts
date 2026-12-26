@@ -1,5 +1,6 @@
 // The document as pages. The core cuts it, and the PDF is drawn from the same places, so what is
 // on screen is what will be printed.
+import { call } from "./native.js";
 import { source } from "./pictures.js";
 
 export type Page = {
@@ -515,7 +516,13 @@ export async function printPages(ask: Ask, request: object) {
   try {
     await document.fonts.ready;
     await new Promise((resolve) => requestAnimationFrame(resolve));
-    window.print();
+    if (window.docgitHost?.platform === "mac") {
+      const reply = await call("printPages", {
+        paper: sheets.page.paper,
+        landscape: sheets.page.landscape,
+      });
+      if (reply.error) return reply.error;
+    } else window.print();
   } finally {
     pages.remove();
   }

@@ -93,10 +93,18 @@ pub trait Backend {
     ) -> Result<serde_json::Value> {
         Err(Error::Unsupported)
     }
+    /// Rebuild the database after a committed rewrite, outside the write transaction.
+    fn compact(&self) -> Result<()> {
+        Err(Error::Unsupported)
+    }
     fn writable(&self) -> bool;
     /// A later version of DocGit made this project, so part of it could go unnoticed.
     fn newer(&self) -> bool {
         false
+    }
+    /// Includes masking confined to an uncommitted draft.
+    fn removal_tokens(&self) -> Result<BTreeSet<Id>> {
+        Ok(BTreeSet::new())
     }
     /// Commits that were rewritten to remove a text, each with the commit in its place.
     fn removed(&self) -> Result<BTreeMap<Id, Id>> {

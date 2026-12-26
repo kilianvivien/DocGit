@@ -117,6 +117,10 @@ fn put(files: &mut Files, path: String, value: &impl Serialize) -> Result<()> {
 fn decode<T: serde::de::DeserializeOwned>(bytes: &[u8]) -> Result<T> {
     serde_json::from_slice(bytes).map_err(|_| Error::Unsupported)
 }
+pub(crate) fn validate_book(files: &Files) -> Result<()> {
+    Book::load(files).map(drop)
+}
+
 impl Book {
     fn load(files: &Files) -> Result<Self> {
         let mut book = Self::default();

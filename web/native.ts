@@ -96,6 +96,7 @@ export function listen(events: Events) {
       if (!event.ctrlKey || event.altKey || event.shiftKey) return;
       const command = {
         s: "save",
+        p: "print",
         o: "openFile",
         n: "newWindow",
         "=": "zoomIn",
@@ -146,7 +147,14 @@ export function listen(events: Events) {
 const commands = [
   ...["newProject", "openProject", "startDocument", "openFile", "saveFile"],
   ...["saveFileAs", "keepHistory", "download", "exportWord", "exportPdf"],
-  ...["pageSetupOpen", "asText", "asPages", "asPairs", "deleteProject"],
+  ...[
+    "print",
+    "pageSetupOpen",
+    "asText",
+    "asPages",
+    "asPairs",
+    "deleteProject",
+  ],
   ...["importDocument", "watchFolder", "reviewArrivals", "newBranch"],
   ...["renameBranch", "deleteBranch", "commit", "undo", "redo", "openPoints"],
   ...[

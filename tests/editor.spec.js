@@ -1077,7 +1077,9 @@ test("margin reflow can be compared without a text decision", async ({
   await page.getByLabel("Margins (cm), Left").fill("5");
   await page.locator("#setupOk").click();
   await page.locator("#commit").click();
+  await expect(page.locator("#askPreview")).toHaveText("Page setup · Margins");
   await page.locator("#askOk").click();
+  await expect(page.locator("#ask")).toBeHidden();
   await page.locator("#showTracks").click();
   await page.locator("#stations button").nth(1).click();
   await expect(page.locator("#changed")).toHaveText("Page setup · Margins");

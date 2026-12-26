@@ -401,3 +401,20 @@ fn random_copies_lose_nothing_in_either_direction() {
     }
     assert!(arrived > 20, "{arrived}");
 }
+
+#[test]
+fn masking_only_a_draft_also_blocks_older_copies() {
+    let folder = Folder::new("masked-draft");
+    let mut ours = folder.start('a');
+    edit(&mut ours, "main", 0, "Secret-CODE");
+    let mut old = folder.copy(&ours, "before.docgit");
+    let mut req = json!({"do":"cleanup","literal":"Secret-CODE"});
+    let plan = run(&mut ours, req.clone());
+    assert_eq!(plan["affected"], json!([]));
+    req["confirm"] = plan["token"].clone();
+    run(&mut ours, req);
+    assert_eq!(look(&mut ours, &bundle(&old))["error"], "removed");
+    assert_eq!(look(&mut old, &bundle(&ours))["error"], "removed");
+    let later = folder.copy(&ours, "after.docgit");
+    assert!(look(&mut ours, &bundle(&later))["error"].is_null());
+}

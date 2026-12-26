@@ -6,7 +6,7 @@ Follow the [repository instructions](../AGENTS.md) to fetch and verify main befo
 
 See the [qualification record](QUALIFICATION.md) for all 35 requirements, the three scenario checks, remaining evidence and a bilingual tester notice. No candidate is frozen. Verify four downloaded packages with `npm run verify:release -- DIRECTORY` using a trusted checksum manifest. All four published alpha 2 packages matched their checksums. Neither the installers nor the apps were run.
 
-The Linux run passed 158 Rust tests, 92 Chromium tests, Clippy, the web build and the Writer ODT round trip. Six sources and 200 points worked across all views. **Typing missed the 50 ms target** with a 95th percentile of 191.8 ms on the 150,000-word fixture. See [measurements](QUALIFICATION.md#performance-observations).
+The Linux run passed 158 Rust tests, 92 Chromium tests, Clippy, the web build and the Writer ODT round trip. Six sources and 200 points worked across all views. After caching numbering and avoiding unnecessary heading scans, the typing 95th percentile fell from 191.8 ms to 45.4 ms in one cloud run on the 150,000-word fixture. See [measurements](QUALIFICATION.md#performance-observations).
 
 **The GitHub workflows are turned off.** The owner asked for it on 26 December 2026. GitHub was not starting their jobs for this account, and marked every one as failed after two seconds. The red marks on earlier commits say nothing about the code. Checks, Desktop and Release are disabled in the Actions settings of the repository, and their files are unchanged. Until they are back, run the [checks](#build-and-check) by hand. To turn them on again, use **Enable workflow** on the page of each one, or:
 
@@ -17,10 +17,10 @@ for name in checks desktop release; do gh api -X PUT "repos/kilianvivien/DocGit/
 **What to do next.** Without a Mac, Word or a decision from the owner:
 
 1. Run the keyboard checks on available platforms and record the results against R24.
-2. Finish the permanent removal of a text, as described under [Phase 10](#phase-10). It blocks that gate.
+2. Test the wider [Phase 10](#phase-10) removal model against the application, including multiple historical wordings and raw backup inspection.
 3. Test several suggestions at once and edited returns, in both languages, for the gate of [Phase 09](#phase-09).
 4. Build the recoverable copy that must precede a storage upgrade, before the format first changes.
-5. Profile tracked typing, especially in the middle of the document. Measure the [performance budgets](PRD.md#proposed-performance-budgets) on the large fixture. Results from a cloud machine do not close the gate.
+5. Repeat tracked typing and measure the [performance budgets](PRD.md#proposed-performance-budgets) on the large fixture. Results from a cloud machine do not close the gate.
 
 With the owner:
 
@@ -34,21 +34,21 @@ With the owner:
 - Browser and desktop exports now suggest names that avoid Windows device names and leave room for extensions on disks with byte limits. The project title stays intact. Desktop recovery stops on filename lookup errors and leaves a failed copy attempt alone. Check the destination for incomplete files after disk errors.
 - In Tracks, select two versions under Changes and choose **Compare pages**. The [page viewer](../web/pages.ts) pairs pages by number at the same scale. Orange and blue mark differing drawing items, including text moved by reflow. A new page can shift all following pairs. The overlay has a keyboard-adjustable opacity slider. Page setup changes alone offer no text decision.
 - Browser print requests the document’s paper and orientation. Chromium printed a landscape Letter fixture with the expected dimensions and page count. The Linux workspace tests, Clippy, web build and nine focused Chromium cases passed, including a French wording change, a margin-only commit and a project transfer through native SQLite.
-- Neither gate is closed. Test actual systems, removable media, assistive technology and keyboard layouts. Signed desktop updates, pre-upgrade backups and native printing remain open. Compare approved print and PDF fixtures with pinned fonts, including missing-font cases.
+- Neither gate is closed. Test actual systems, removable media, assistive technology and keyboard layouts. Desktop printing now uses the page view through the system print dialog, with a WKWebView print operation on macOS. Verify native output on each platform. Signed desktop updates and pre-upgrade backups remain open. Compare approved print and PDF fixtures with pinned fonts, including missing-font cases.
 
 ## Phase 09
 
 - The editor supports fonts, colours, spacing, numbered clauses, contents, signature blocks, tables, pictures, headers, footers, page numbers and side-by-side pages. Unequal column widths pass through DOCX. New documents can have default paper and text sizes. An optional setting adds a short version ID to exported filenames.
-- The guide includes a worked negotiation. Browser printing uses the page view. The PDF has basic tags for text and figures. Check semantic structure, reading order and screen readers. Desktop printing, pictures inside cells and headers, richer export preferences and another usability pass remain on [the owner’s list](IMPLEMENTATION_PLAN.md#asked-for-by-the-owner).
+- The guide includes a worked negotiation. Browser printing uses the page view. The PDF has basic tags for text and figures. Check semantic structure, reading order and screen readers. Native print verification, pictures inside cells and headers, richer export preferences and another usability pass remain on [the owner’s list](IMPLEMENTATION_PLAN.md#asked-for-by-the-owner).
 - Public comments and suggestions follow the text through commits and merges. Uncertain anchors need placement. Session can attach a discussion to an uncommitted passage edit. Deleted passages and structural changes still need anchors. Private notes have separate history in local storage on this device. They stay out of copies, Git and the room. Clearing site data loses these notes.
-- Export one eligible suggestion as a tracked change, or send open comments. Check multiple simultaneous suggestions and edited returns in both languages before closing the gate.
+- Export one or all eligible suggestions as tracked changes in DOCX or ODT. Overlaps require separate exports. Tests check repeated wording, authors and unchanged returns. Check edited returns in both languages before closing the gate.
 - [ODT](../src/formats/odt.rs) supports paragraphs, headings, basic lists, simple tables, annotations and tracked text changes within corresponding paragraphs. The reference negotiation uses a Writer contribution. LibreOfficeDev 26.8 reopened and saved a bilingual tracked sample and DocGit recovered both readings. See [Development](DEVELOPMENT.md). Formatting and layout can change. Complex tables, pictures, footnotes, contents and structural revisions need further work. Keep originals.
 
 ## Phase 10
 
 - Review and reorder files before importing them as successive commits. Use partial commits to choose what to keep, or take an individual change from Compare. The six-source test with 200 open points passed in the core and in Chromium across all views. Run the [browser check](DEVELOPMENT.md#six-source-negotiation) after building. Exercise every view on the large fixture and measure the [performance budgets](PRD.md#proposed-performance-budgets) on reference hardware.
 - [HTML reports](../src/report.rs) cover committed session points, a comparison and the last first-parent change to each passage. Reports can disclose deleted text. [Git export](../src/store/git.rs) creates a zipped bare SHA-256 repository with reachable branch and tag history, including any committed originals. Private notes are always excluded. The store test checks the graph with Git and runs `git fsck --strict`.
-- [Cleanup](../src/store/maintenance.rs) counts at least 90 days from first observing an unused object. Exact masking previews changed files and commit IDs before rewriting a fully committed project. It refuses embedded originals, pictures and unused objects awaiting cleanup. A store test checks a later backup. **Do not rely on this to sanitize a project.** Finish the [removal model](DEVELOPMENT.md#permanent-removal-experiment), including a fresh replacement file, original-file handling, occurrence review, interruption tests and checks for text split across formatting. Older backups and private notes remain separate.
+- [Cleanup](../src/store/maintenance.rs) counts at least 90 days from first observing an unused object. Exact masking previews occurrences in history and working copies. It stops on pictures or unused objects. Embedded originals require separate consent to remove all of them. A stale preview or failed rewrite leaves history intact. Rebuilding the SQLite file happens after commit and can fail independently. **Do not rely on this to sanitize a project.** The [removal model](DEVELOPMENT.md#permanent-removal-experiment) covers more historical variants. Older backups and private notes remain separate.
 
 ## Phase 11
 

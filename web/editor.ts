@@ -13,6 +13,7 @@ import {
   toggleMark,
 } from "prosemirror-commands";
 import { closeHistory, history, redo, undo } from "prosemirror-history";
+import { ReplaceStep } from "prosemirror-transform";
 import { keymap } from "prosemirror-keymap";
 import {
   Fragment,
@@ -645,6 +646,30 @@ const hasRef = (() => {
   };
 })();
 
+// A closed text replacement inside one textblock cannot add or move IDs.
+// Keep the full pass for structural edits, references and the footnote bodies.
+function textOnly(tr: Transaction) {
+  const [step] = tr.steps;
+  if (
+    tr.steps.length !== 1 ||
+    !(step instanceof ReplaceStep) ||
+    step.slice.openStart ||
+    step.slice.openEnd
+  )
+    return false;
+  const from = tr.before.resolve(step.from);
+  if (
+    !from.parent.isTextblock ||
+    from.parent.type === type.note ||
+    !from.sameParent(tr.before.resolve(step.to))
+  )
+    return false;
+  return (
+    !hasRef(from.parent) &&
+    step.slice.content.content.every((node) => node.isText)
+  );
+}
+
 /**
  * Every block has one ID, and no two share it. The first holder keeps it, so a split keeps the ID
  * on the first part. Each footnote has its text at the end, in the order of the references.
@@ -654,7 +679,8 @@ const identities = () => {
   const known = new Map<string, Fragment>();
   return new Plugin({
     appendTransaction(transactions, _, state) {
-      if (!transactions.some((tr) => tr.docChanged)) return null;
+      if (!transactions.some((tr) => tr.docChanged && !textOnly(tr)))
+        return null;
       const seen = new Set<string>();
       const refs: string[] = [];
       const { tr } = state;
@@ -804,14 +830,26 @@ function quick(set: DecorationSet) {
 // ---- numbers ----
 
 /** Articles, clauses, numbered lists and footnotes count by themselves. */
+type Numbered = { pos: number; size: number; n: string; id: string };
+// ProseMirror documents are immutable. The toolbar, labels and contents share a pass.
+const labelsByDoc = new WeakMap<Node, Numbered[]>();
 function numbersOf(doc: Node) {
-  const found: { pos: number; size: number; n: string; id: string }[] = [];
+  const cached = labelsByDoc.get(doc);
+  if (cached) return cached;
+  const found: Numbered[] = [];
   const next = counter();
   let notes = 0;
   const add = (node: Node, pos: number, n: string) =>
     found.push({ pos, size: node.nodeSize, n, id: node.attrs.id });
   doc.forEach((node, pos) => {
-    const label = next({ ...node.attrs, kind: node.type.name });
+    const { level, numbered, ordered, form } = node.attrs;
+    const label = next({
+      kind: node.type.name,
+      level,
+      numbered,
+      ordered,
+      form,
+    });
     if (label) add(node, pos, label.text);
     if (node.type === type.notes)
       node.forEach((note, at, i) => add(note, pos + 1 + at, String(i + 1)));
@@ -820,17 +858,24 @@ function numbersOf(doc: Node) {
         if (ref.type === type.ref) add(ref, pos + 1 + at, String(++notes));
       });
   });
+  labelsByDoc.set(doc, found);
   return found;
 }
-type Heading = { id: string; level: number; label: string; text: string };
+type Heading = {
+  index: number;
+  id: string;
+  level: number;
+  label: string;
+  text: string;
+};
 function headingsOf(doc: Node): Heading[] {
   const labels = new Map(numbersOf(doc).map(({ pos, n }) => [pos, n]));
   const found: Heading[] = [];
-  doc.forEach((node, pos) => {
+  doc.forEach((node, pos, index) => {
     if (node.type !== type.heading) return;
     const { id, level } = node.attrs;
     const text = node.textBetween(0, node.content.size, "", " ").trim();
-    found.push({ id, level, label: labels.get(pos) ?? "", text });
+    found.push({ index, id, level, label: labels.get(pos) ?? "", text });
   });
   return found;
 }
@@ -2350,11 +2395,9 @@ export class Editor {
   outline() {
     const { doc, selection } = this.#view.state;
     const here = Math.min(selection.$head.index(0), count(doc) - 1);
-    const at = (id: string) =>
-      doc.children.findIndex((node) => node.attrs.id === id);
-    const found = headingsOf(doc).map((heading) => ({
+    const found = headingsOf(doc).map(({ index, ...heading }) => ({
       ...heading,
-      current: at(heading.id) <= here,
+      current: index <= here,
     }));
     const last = found.filter(({ current }) => current).length - 1;
     found.forEach((heading, i) => (heading.current = i === last));

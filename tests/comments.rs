@@ -667,3 +667,66 @@ fn writer_annotation_retains_its_range() {
     assert_eq!(returned.remarks[0].quote, "parties");
     assert_eq!(returned.remarks[0].text, "Les deux parties ?");
 }
+
+#[test]
+fn proposals_share_a_paragraph_without_changing_authors_or_accepting_edits() {
+    use std::io::{Cursor, Read};
+    let mut p = project("Échéance 30 days, puis 30 days.");
+    let original = doc(&mut p, "main");
+    for (nth, who, words) in [(1, "Ana", "60"), (0, "Zoé", "45")] {
+        run(
+            &mut p,
+            json!({"do":"discuss","act":"start","places":place(&original,0,"30",nth),"instead":words,"who":who}),
+        );
+    }
+    commit(&mut p, "main");
+    let ids: Vec<_> = all(&mut p, "main")
+        .into_iter()
+        .map(|t| t["id"].clone())
+        .collect();
+    for (format, path) in [("docx", "word/document.xml"), ("odt", "content.xml")] {
+        let bytes = p
+            .export(&stamped(
+                json!({"branch":"main","who":"Chair","suggestion":ids,"format":format}),
+                7,
+            ))
+            .unwrap();
+        let word = if format == "docx" {
+            docgit_core::formats::docx::read(&bytes)
+        } else {
+            docgit_core::formats::odt::read(&bytes)
+        }
+        .unwrap();
+        assert_eq!(word.lines, ["Échéance 45 days, puis 60 days."]);
+        assert_eq!(word.rejected.unwrap(), ["Échéance 30 days, puis 30 days."]);
+        assert!(word.remarks.is_empty());
+        let mut content = String::new();
+        zip::ZipArchive::new(Cursor::new(&bytes))
+            .unwrap()
+            .by_name(path)
+            .unwrap()
+            .read_to_string(&mut content)
+            .unwrap();
+        assert!(content.find("Zoé").unwrap() < content.find("Ana").unwrap());
+        assert!(
+            p.run_with(
+                &json!({"do":"receive","file":format!("return.{format}")}),
+                &bytes
+            )["already"]
+                .is_string()
+        );
+    }
+    run(
+        &mut p,
+        json!({"do":"discuss","act":"start","places":place(&original,0,"30 days",0),"instead":"six semaines","who":"Jean"}),
+    );
+    commit(&mut p, "main");
+    let ids: Vec<_> = all(&mut p, "main")
+        .into_iter()
+        .map(|t| t["id"].clone())
+        .collect();
+    assert!(
+        matches!(p.export(&stamped(json!({"branch":"main","who":"Chair","suggestion":ids}),8)),Err(docgit_core::store::Error::Unknown(s)) if s=="overlap")
+    );
+    assert_eq!(doc(&mut p, "main"), original);
+}

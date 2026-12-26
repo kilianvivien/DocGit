@@ -123,6 +123,8 @@ pub fn code(error: &Error) -> &'static str {
         Error::Damaged(_) | Error::Missing(_) | Error::NotACommit(_) => "damaged",
         Error::Unknown(key) if key == "unresolved" => "unresolved",
         Error::Unknown(key) if key == "tableEdit" => "tableEdit",
+        Error::Unknown(key) if key == "originals" => "originals",
+        Error::Unknown(key) if key == "overlap" => "overlap",
         Error::Unknown(key) if key == "anchor" => "anchor",
         Error::Unknown(key) if key == "unrelated" => "unrelated",
         Error::Unknown(key) if key == "removed" => "removed",
@@ -317,7 +319,7 @@ impl<B: Backend> Project<B> {
             return Err(Error::Unsupported);
         }
         let mut since = Value::Null;
-        let (bytes, marked) = if let Some(thread) = request["suggestion"].as_str() {
+        let (bytes, marked) = if request.get("suggestion").is_some_and(|s| !s.is_null()) {
             if pdf
                 || columns.is_object()
                 || request["since"].is_string()
@@ -326,12 +328,31 @@ impl<B: Backend> Project<B> {
                 return Err(Error::Unsupported);
             }
             crate::points::export(&files, &mut doc, false)?;
-            let (proposed, stamp) = crate::comments::proposed(&files, &doc, thread)?;
-            since = json!({"suggestion":thread,"who":stamp.who,"date":stamp.date});
+            let ids = match &request["suggestion"] {
+                Value::String(id) => vec![id.as_str()],
+                Value::Array(ids) => ids
+                    .iter()
+                    .map(|id| id.as_str().ok_or(Error::Unsupported))
+                    .collect::<Result<Vec<_>>>()?,
+                _ => return Err(Error::Unsupported),
+            };
+            let (proposed, edits) = crate::comments::proposed(&files, &doc, &ids)?;
+            let stamp = edits
+                .values()
+                .flatten()
+                .find_map(|r| r.2.as_deref())
+                .ok_or(Error::NothingToCommit)?
+                .clone();
+            since = json!({"suggestion":request["suggestion"]});
+            if ids.len() == 1 {
+                since["who"] = json!(stamp.who);
+                since["date"] = json!(stamp.date);
+            }
             let copy = if writer {
-                formats::odt::write(&proposed, &[], Some((&doc.blocks, &stamp))).map(Some)
+                formats::odt::write_with(&proposed, &[], Some((&doc.blocks, &stamp)), edits)
+                    .map(Some)
             } else {
-                formats::export::tracked(&doc.blocks, &proposed, &doc.page, stamp, &[])
+                formats::export::tracked_with(&doc.blocks, &proposed, &doc.page, None, &[], edits)
             };
             (
                 Ok(copy
@@ -542,7 +563,16 @@ impl<B: Backend> Project<B> {
                     .ok_or_else(|| Error::Moved(branch.clone()))?;
                 preview.finish(&mut self.store, &branch, request, &who(request)?)?;
             }
-            "cleanup" => return self.store.maintain(request, &who(request)?),
+            "cleanup" => {
+                let result = self.store.maintain(request, &who(request)?)?;
+                if result["removed"].is_number() {
+                    self.candidate = None;
+                    self.joining = None;
+                    self.received = None;
+                    self.negotiation = None;
+                }
+                return Ok(result);
+            }
             "state" => {}
             "save" => {
                 let before = self.store.current(&branch)?;
@@ -812,7 +842,7 @@ impl<B: Backend> Project<B> {
                     if let Some(data) = record?
                         && let Ok(entry) = serde_json::from_slice::<Value>(&data)
                         && entry["sha256"] == digest
-                        && entry["tracked"]["suggestion"].is_string()
+                        && !entry["tracked"]["suggestion"].is_null()
                     {
                         return Ok(json!({"already":entry["commit"]}));
                     }
@@ -1335,6 +1365,9 @@ impl<B: Backend> Project<B> {
             "undo": undo.map(describe),
             "readonly": !self.store.backend().writable(),
         });
+        if !self.store.backend().removal_tokens()?.is_empty() {
+            state["masked"] = json!(true);
+        }
         if now.page != Page::default() {
             state["page"] = now.page.json();
         }

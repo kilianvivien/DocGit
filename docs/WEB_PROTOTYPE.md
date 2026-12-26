@@ -14,12 +14,12 @@ Use **⋯ → Reset sample** to open a fresh copy. The previous version stays in
 
 ## Supported files and limits
 
-| File | What works | Limits |
-|---|---|---|
-| Writer `.odt` | Text, headings, simple tables, annotations and tracked wording within aligned paragraphs | Same size limits as Word. Check styles, lists and page layout. Use Word for pictures and footnotes |
-| Word `.docx` | Start a project, import a return, export a clean or bracketed copy, tracked changes since a version, or a landscape table | 20 MiB per file, 32 MiB per unpacked part, 10,000 package entries, 2 MiB of text |
-| Markdown `.md`, `.markdown` | Start a project or import a contribution | UTF-8, up to 2 MiB. Code becomes text. Raw HTML is omitted and image descriptions become text |
-| DocGit `.docgit` | Download and reopen the project with history, originals and working edits | Limited by available memory and browser storage. Treat the whole file as private |
+| File                        | What works                                                                                                                | Limits                                                                                             |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| Writer `.odt`               | Text, headings, simple tables, annotations and tracked wording within aligned paragraphs                                  | Same size limits as Word. Check styles, lists and page layout. Use Word for pictures and footnotes |
+| Word `.docx`                | Start a project, import a return, export a clean or bracketed copy, tracked changes since a version, or a landscape table | 20 MiB per file, 32 MiB per unpacked part, 10,000 package entries, 2 MiB of text                   |
+| Markdown `.md`, `.markdown` | Start a project or import a contribution                                                                                  | UTF-8, up to 2 MiB. Code becomes text. Raw HTML is omitted and image descriptions become text      |
+| DocGit `.docgit`            | Download and reopen the project with history, originals and working edits                                                 | Limited by available memory and browser storage. Treat the whole file as private                   |
 
 One MiB is 1,048,576 bytes. Password-protected Word documents, legacy `.doc` and PDF import are unsupported. New Word copies keep the styles, numbers, fonts, spacing and page setup, and pictures. Open comments go along when you choose so in the export dialog. The revision history never does. Review the visible text before sending. Returned Word files are compared as text, their new comments are added, and other pictures in them are pointed out, not taken in. For a returned column table keep the headings and row numbers intact and edit just one wording cell per row. The [format notes](DEVELOPMENT.md#word-documents) describe other simplifications.
 
@@ -29,7 +29,7 @@ Check HTML reports before sharing. They can include deleted text. A Git archive 
 
 **Join another copy…**, in the project menu, brings the branches of another copy of the same project beside yours, with their uncommitted text. The sheet lists what will be added first. Nothing is merged, and one Undo takes it all away. A copy made before a text was masked is refused, because it would bring that text back.
 
-**Project maintenance** can clean up unused objects after a recovery period of at least 90 days. Exact masking lists the files and commit IDs that will change. It permanently rewrites committed history. It cannot handle projects with embedded originals, images or unused objects. Wording split across formatting, variants, local notes, older backups and earlier exports can still contain the text. Do not rely on masking to prepare a project for publication.
+**Project maintenance** can clean up unused objects after at least 90 days. Exact masking lists matches in committed history and working copies, including text across formatting within a paragraph. Review the files and commit IDs before confirming. This is irreversible. If the project contains original files, you must explicitly agree to remove **all embedded originals**, even unrelated ones. Pictures and unused objects block masking. Variants, private notes, external files and old backups remain. Check the result before sharing.
 
 ## Browser storage and recovery
 
@@ -55,12 +55,12 @@ Choisissez **Plan climat régional** pour assembler des contributions. Ouvrez le
 
 ## Formats et limites
 
-| Fichier | Fonctions | Limites |
-|---|---|---|
-| Writer `.odt` | Texte, titres, tableaux simples, annotations et révisions dans les mêmes paragraphes | Mêmes limites de taille que Word. Vérifiez les styles, les listes et la mise en page. Utilisez Word pour les images et notes |
-| Word `.docx` | Créer un projet, importer une copie renvoyée, exporter une copie propre ou avec crochets, les modifications suivies depuis une version, ou un tableau paysage | 20 Mio par fichier, 32 Mio par partie décompressée, 10 000 entrées, 2 Mio de texte |
-| Markdown `.md`, `.markdown` | Créer un projet ou importer une contribution | UTF-8, jusqu’à 2 Mio. Le code devient du texte. Le HTML brut est omis et les descriptions d’images deviennent du texte |
-| DocGit `.docgit` | Télécharger et rouvrir le projet avec l’historique, les originaux et les modifications en cours | Selon la mémoire et le stockage disponibles. Traitez le fichier entier comme confidentiel |
+| Fichier                     | Fonctions                                                                                                                                                     | Limites                                                                                                                      |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Writer `.odt`               | Texte, titres, tableaux simples, annotations et révisions dans les mêmes paragraphes                                                                          | Mêmes limites de taille que Word. Vérifiez les styles, les listes et la mise en page. Utilisez Word pour les images et notes |
+| Word `.docx`                | Créer un projet, importer une copie renvoyée, exporter une copie propre ou avec crochets, les modifications suivies depuis une version, ou un tableau paysage | 20 Mio par fichier, 32 Mio par partie décompressée, 10 000 entrées, 2 Mio de texte                                           |
+| Markdown `.md`, `.markdown` | Créer un projet ou importer une contribution                                                                                                                  | UTF-8, jusqu’à 2 Mio. Le code devient du texte. Le HTML brut est omis et les descriptions d’images deviennent du texte       |
+| DocGit `.docgit`            | Télécharger et rouvrir le projet avec l’historique, les originaux et les modifications en cours                                                               | Selon la mémoire et le stockage disponibles. Traitez le fichier entier comme confidentiel                                    |
 
 Un Mio vaut 1 048 576 octets. Les documents Word protégés par mot de passe, les anciens fichiers `.doc` et l’import de PDF ne sont pas pris en charge. Les nouvelles copies Word gardent les styles, les numéros, les polices, les espacements, le format, les marges, l’en-tête, le pied de page et les images. Les commentaires ouverts sont joints si vous le choisissez à l’export. L’historique des révisions est toujours omis. Vérifiez le texte avant l’envoi. Le texte des copies renvoyées est comparé et leurs nouveaux commentaires sont ajoutés. Leurs autres images sont signalées, mais pas reprises. Dans un tableau de retour, conservez les en-têtes et les numéros de ligne. Modifiez une seule cellule de texte par ligne.
 
@@ -70,7 +70,7 @@ Vérifiez les rapports HTML avant de les partager. Ils peuvent contenir du texte
 
 **Réunir avec une autre copie…**, dans le menu du projet, ajoute les branches d’une autre copie du même projet à côté des vôtres, avec leur texte non validé. La fenêtre liste d’abord ce qui sera ajouté. Rien n’est fusionné, et une seule annulation retire le tout. Une copie antérieure au masquage d’un texte est refusée, car elle le ferait revenir.
 
-**Entretien du projet** permet de supprimer les objets inutilisés après un délai de récupération d’au moins 90 jours. Le masquage d’un texte exact liste les fichiers et identifiants de commit qui vont changer. Il réécrit définitivement l’historique validé. Il ne fonctionne pas si le projet contient des originaux, des images ou des objets inutilisés. Un changement de style au milieu du texte, des variantes, les notes locales, les anciennes sauvegardes et les copies déjà exportées peuvent laisser subsister le texte. Ne vous fiez pas au masquage pour publier un projet.
+**Entretien du projet** permet de supprimer les objets inutilisés après au moins 90 jours. Le masquage liste les occurrences exactes dans l’historique et les copies de travail, même si le style change dans un paragraphe. Vérifiez les fichiers et les identifiants de commit avant de confirmer. Cette opération est irréversible. Si le projet contient des originaux, vous devez accepter explicitement de supprimer **tous les originaux intégrés**, même ceux qui ne contiennent pas le texte. Les images et les objets inutilisés bloquent le masquage. Les variantes, les notes privées, les fichiers externes et les anciennes sauvegardes restent intacts. Vérifiez le résultat avant tout partage.
 
 ## Stockage et récupération
 

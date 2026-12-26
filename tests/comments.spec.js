@@ -192,3 +192,27 @@ test("open comments go to Word when asked, and come back once", async ({
   await page.locator("#askOk").click();
   await expect(marks(page)).toHaveText("30 days");
 });
+
+test("export both eligible suggestions as tracked changes", async ({
+  page,
+}) => {
+  await create(page);
+  await suggest(page, "450", [1, 13, 1, 16]);
+  await suggest(page, "45", [0, 18, 0, 20]);
+  await saved(page);
+  await page.locator("#commit").click();
+  await page.getByLabel("What changed?").fill("Two proposals");
+  await page.locator("#askOk").click();
+  await expect(page.locator("#ask")).toBeHidden();
+  await page.locator("#more").click();
+  await page.locator("#exportWord").click();
+  await page.locator("#askFields select").first().selectOption("suggest:all");
+  await expect(page.locator("#askPreview")).toContainText("400 → 450");
+  await expect(page.locator("#askPreview")).toContainText("30 → 45");
+  const [file] = await Promise.all([
+    page.waitForEvent("download"),
+    page.locator("#askOk").click(),
+  ]);
+  expect(await file.failure()).toBeNull();
+  await expectText(page, lines.join("\n"));
+});
