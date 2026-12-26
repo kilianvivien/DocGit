@@ -26,7 +26,7 @@ Do this only with a file whose checksum matches the published one. [Apple’s ex
 - **Each project is open in one window.** Opening it again brings that window forward.
 - **Watch a folder.** Choose it from the menu of a project. DocGit offers to import the Word and Markdown files that arrive while it runs.
 - **The room screen** fills the second display. If that display is unplugged, the room disappears and never moves to your own screen. It returns with the same text. On a Mac, choose **Extend** and not **Mirror** in the display settings.
-- **Synced folders.** Close a project before opening it on another computer. If another version replaces the file while it is open, DocGit saves yours in a file beside it and tells you. It cannot join the two histories yet.
+- **Synced folders.** Close a project before opening it on another computer. If another version replaces the file while it is open, DocGit saves yours in a file beside it and tells you. To bring the two together, open one and choose **Join another copy…** in the project menu, then pick the other file. Its branches appear beside yours, with their uncommitted text. Nothing is merged, and the other file is only read.
 
 ## Limits
 
@@ -58,7 +58,7 @@ Faites-le uniquement si la somme de contrôle du fichier est celle qui a été p
 - **Chaque projet est ouvert dans une seule fenêtre.** L’ouvrir de nouveau ramène cette fenêtre au premier plan.
 - **Surveiller un dossier.** Choisissez-le dans le menu d’un projet. DocGit propose d’importer les fichiers Word et Markdown qui arrivent pendant qu’il fonctionne.
 - **L’écran de la salle** occupe le second écran. Si cet écran est débranché, la projection disparaît et ne passe jamais sur le vôtre. Elle revient avec le même texte. Sur Mac, choisissez d’étendre le bureau et non de le recopier dans les réglages des moniteurs.
-- **Dossiers synchronisés.** Fermez un projet avant de l’ouvrir sur un autre ordinateur. Si une autre version remplace le fichier pendant qu’il est ouvert, DocGit enregistre la vôtre dans un fichier voisin et vous le dit. Il ne sait pas encore réunir les deux historiques.
+- **Dossiers synchronisés.** Fermez un projet avant de l’ouvrir sur un autre ordinateur. Si une autre version remplace le fichier pendant qu’il est ouvert, DocGit enregistre la vôtre dans un fichier voisin et vous le dit. Pour réunir les deux, ouvrez l’un et choisissez **Réunir avec une autre copie…** dans le menu du projet, puis l’autre fichier. Ses branches apparaissent à côté des vôtres, avec leur texte non validé. Rien n’est fusionné et l’autre fichier est seulement lu.
 
 ### Limites
 
@@ -105,7 +105,7 @@ To publish, add the notes as `docs/releases/<version>.md`, with the commit on th
 - [ ] Typing with accents, spelling and dictation. VoiceOver and full keyboard access
 - [ ] Tabs, full screen, and windows restored after quitting and after a restart
 - [ ] Room on a projector. Unplug it and plug it back in during a session
-- [ ] A project in iCloud Drive, changed from a second Mac
+- [ ] A project in iCloud Drive, changed from a second Mac, then **Join another copy…** with the file beside it
 - [ ] A notification from a watched folder, with DocGit in the background
 - [ ] A project downloaded from the web prototype
 - [ ] Budgets on the reference Mac

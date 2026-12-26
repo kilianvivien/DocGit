@@ -87,7 +87,7 @@ const en = {
   review: "Review",
   dismiss: "Not now",
   conflict:
-    "Another program or computer changed the project file. Your version is now in this file beside it, and nothing was merged:",
+    "Another program or computer changed the project file, and nothing was merged. To bring the two together, choose Join another copy… in the ⋯ menu. Your version is now in this file beside it:",
   projects: "My projects",
   project: "Project",
   newProject: "New project",
@@ -136,6 +136,7 @@ const en = {
   redo: "Redo",
   redoActions: {
     merge: "Redo merge",
+    join: "Redo joining the copy",
     session: "Redo point action",
     commit: "Redo commit",
     branch: "Redo new branch",
@@ -244,6 +245,22 @@ const en = {
   commit: "Commit",
   commitTo: "Commit to",
   exportWord: "Export Word copy…",
+  joinCopy: "Join another copy…",
+  joinTitle: "Join another copy of this project",
+  joinHint:
+    "These branches will appear beside yours. Nothing of yours changes and nothing is merged. Undo takes them away again.",
+  joinNothing: "Everything in that copy is already here.",
+  joinOk: "Add",
+  joinSuffix: "copy",
+  joinDone:
+    "Added from the other copy. Open Compare to read the differences, or Points to merge a branch.",
+  joinCommits: (n: number) => (n === 1 ? "1 new commit" : `${n} new commits`),
+  joinTyped: "text not committed yet",
+  joinTag: "Tag",
+  joinExports: (n: number) =>
+    n === 1 ? "1 record of an exported file" : `${n} records of exported files`,
+  joinKnown: "Already here",
+  undoJoin: "Undo joining the copy",
   maintenance: "Project maintenance…",
   privateNotes: "Private notes…",
   exportReport: "Export HTML report…",
@@ -380,6 +397,10 @@ const en = {
     "The browser may clear your projects. Download them to keep a copy.",
   errors: {
     cancelled: "",
+    unrelated:
+      "This file is not a copy of the open project: they have no commit in common. Use Open project to see it.",
+    removed:
+      "A text was permanently removed from one of the two copies. Joining them would bring it back, so nothing was added.",
     elsewhere: "This project is open in another window.",
     locked:
       "Another program or computer has this project open. Close it there first.",
@@ -469,7 +490,7 @@ const fr: typeof en = {
   review: "Examiner",
   dismiss: "Plus tard",
   conflict:
-    "Un autre programme ou ordinateur a changé le fichier du projet. Votre version est maintenant dans ce fichier voisin, et rien n’a été fusionné\u00a0:",
+    "Un autre programme ou ordinateur a changé le fichier du projet, et rien n’a été fusionné. Pour réunir les deux, choisissez Réunir avec une autre copie… dans le menu ⋯. Votre version est maintenant dans ce fichier voisin\u00a0:",
   projects: "Mes projets",
   project: "Projet",
   newProject: "Nouveau projet",
@@ -518,6 +539,7 @@ const fr: typeof en = {
   redo: "Rétablir",
   redoActions: {
     merge: "Rétablir la fusion",
+    join: "Rétablir la réunion des copies",
     session: "Rétablir la modification du point",
     commit: "Rétablir le commit",
     branch: "Rétablir la création de branche",
@@ -628,6 +650,25 @@ const fr: typeof en = {
   commit: "Valider",
   commitTo: "Valider sur",
   exportWord: "Exporter une copie Word…",
+  joinCopy: "Réunir avec une autre copie…",
+  joinTitle: "Réunir avec une autre copie de ce projet",
+  joinHint:
+    "Ces branches apparaîtront à côté des vôtres. Rien ne change dans les vôtres et rien n’est fusionné. Annuler les retire.",
+  joinNothing: "Tout ce que contient cette copie est déjà ici.",
+  joinOk: "Ajouter",
+  joinSuffix: "copie",
+  joinDone:
+    "Ajouté depuis l’autre copie. Ouvrez Comparer pour lire les différences, ou Points pour fusionner une branche.",
+  joinCommits: (n: number) =>
+    n < 2 ? `${n} nouveau commit` : `${n} nouveaux commits`,
+  joinTyped: "texte pas encore validé",
+  joinTag: "Étiquette",
+  joinExports: (n: number) =>
+    n < 2
+      ? `${n} trace de fichier exporté`
+      : `${n} traces de fichiers exportés`,
+  joinKnown: "Déjà ici",
+  undoJoin: "Annuler la réunion des copies",
   maintenance: "Entretien du projet…",
   privateNotes: "Notes privées…",
   exportReport: "Exporter un rapport HTML…",
@@ -766,6 +807,10 @@ const fr: typeof en = {
     "Le navigateur peut effacer vos projets. Téléchargez-les pour en garder une copie.",
   errors: {
     cancelled: "",
+    unrelated:
+      "Ce fichier n’est pas une copie du projet ouvert\u00a0: ils n’ont aucun commit en commun. Utilisez Ouvrir un projet pour le lire.",
+    removed:
+      "Un texte a été retiré définitivement de l’une des deux copies. Les réunir le ferait revenir, donc rien n’a été ajouté.",
     elsewhere: "Ce projet est ouvert dans une autre fenêtre.",
     locked:
       "Un autre programme ou ordinateur a ouvert ce projet. Fermez-le d’abord là-bas.",
@@ -934,6 +979,7 @@ const buttons = [
   "exportGit",
   "exportReport",
   "privateNotes",
+  "joinCopy",
   "maintenance",
   "download",
   "tag",
@@ -1541,12 +1587,15 @@ el("newProject").onclick = () =>
   );
 el("openProject").onclick = el("startOpen").onclick = () => {
   if (native) openWith("openProject");
-  else picker.click();
+  else {
+    joins = false;
+    picker.click();
+  }
 };
 el("startNew").onclick = () => el("newProject").click();
 picker.onchange = async () => {
   const chosen = picker.files?.[0];
-  if (chosen) await openProject(chosen);
+  if (chosen) await (joins ? joinCopy(chosen) : openProject(chosen));
   // Choosing the same file again must still count as a change.
   picker.value = "";
 };
@@ -1570,6 +1619,94 @@ async function openProject(chosen: File) {
         `${copy.damagedCommits}: ${reply.damaged}. ${copy.damagedHint}`;
   });
   // The message is shown next to the project, or in the sidebar without one.
+}
+
+// ---- Another copy of the project on screen ----
+
+/** The file that is chosen next joins this project, in place of opening. */
+let joins = false;
+type Joining = {
+  branches: {
+    from: string;
+    name: string;
+    commits: number;
+    uncommitted: boolean;
+    who: string;
+    time: number;
+  }[];
+  tags: { from: string; name: string }[];
+  known: string[];
+  exports: number;
+};
+el("joinCopy").onclick = () => {
+  if (!state) return;
+  if (native) return void joinCopy();
+  joins = true;
+  picker.click();
+};
+/** Show what the other copy would add. The core keeps it until the answer. */
+async function joinCopy(chosen?: File) {
+  let plan: Joining | undefined;
+  await act(async () => {
+    const bytes = await chosen?.arrayBuffer().catch(() => undefined);
+    if (chosen && !bytes) return "storage";
+    const request = { ...stamp(), suffix: copy.joinSuffix };
+    const message = { file, request, bytes };
+    const reply = await send("join", message, bytes ? [bytes] : []);
+    if (reply.error) return reply.error;
+    plan = reply;
+  });
+  if (plan) reviewJoin(plan);
+}
+function reviewJoin({ branches, tags, known, exports }: Joining) {
+  const day = new Intl.DateTimeFormat(copy === en ? "en" : "fr", {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+  const named = (from: string, name: string) =>
+    from === name ? name : `${from} → ${name}`;
+  const lines = [
+    ...branches.map(({ from, name, commits, uncommitted, who, time }) =>
+      [
+        named(from, name),
+        ...(commits ? [copy.joinCommits(commits)] : []),
+        ...(uncommitted ? [copy.joinTyped] : []),
+        `${who}, ${day.format(time * 1000)}`,
+      ].join(" · "),
+    ),
+    ...tags.map(({ from, name }) => `${copy.joinTag} · ${named(from, name)}`),
+    ...(exports ? [copy.joinExports(exports)] : []),
+  ];
+  const some = lines.length > 0;
+  if (some && known.length)
+    lines.push(`${copy.joinKnown} · ${known.join(", ")}`);
+  const preview = lines.map((text) => {
+    const line = document.createElement("p");
+    line.textContent = text;
+    line.style.overflowWrap = "anywhere";
+    return line;
+  });
+  const title = copy.joinTitle;
+  if (!some) return dialog({ title, hint: copy.joinNothing });
+  let added = false;
+  dialog({ title, hint: copy.joinHint, preview, ok: copy.joinOk }, () =>
+    act(async () => {
+      const error = await change({ do: "join", confirm: true });
+      if (error) return error;
+      added = true;
+      notice = () => copy.joinDone;
+    }),
+  );
+  // The other copy can be large. Without an answer, the core need not keep it.
+  const project = file;
+  ask.addEventListener(
+    "close",
+    () => {
+      if (!added && file === project)
+        void send("run", { file, request: { do: "forget" } });
+    },
+    { once: true },
+  );
 }
 
 // ---- Word and Markdown documents ----
@@ -3760,6 +3897,7 @@ function render() {
     "exportGit",
     "exportReport",
     "privateNotes",
+    "joinCopy",
     "maintenance",
     "exportPdf",
     "print",
@@ -3866,6 +4004,7 @@ function render() {
     session: copy.undoSession,
     merge: copy.undoMerge,
     import: copy.undoImport,
+    join: copy.undoJoin,
   };
   set(el("undo"), undo[state?.undo?.kind ?? ""] ?? copy.undo);
   set(el("redo"), copy.redoActions[state?.redo?.kind ?? ""] ?? copy.redo);
@@ -4101,6 +4240,7 @@ function renderDesktop(ready: boolean) {
       "exportGit",
       "exportReport",
       "privateNotes",
+      "joinCopy",
       "maintenance",
       "download",
       "deleteProject",

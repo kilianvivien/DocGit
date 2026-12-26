@@ -262,7 +262,7 @@ export const guideWords = {
       "Keep copies of important projects. DocGit does not make backups for you.",
     backup: "Save a copy",
     project:
-      "A project is one file with the entire history and the originals. Only one window or computer can write to it at a time. In a synced folder, close it before opening it on another computer. If a different version arrives meanwhile, DocGit keeps yours in a file beside it. The project is not encrypted.",
+      "A project is one file with the entire history and the originals. Only one window or computer can write to it at a time. In a synced folder, close it before opening it on another computer. If a different version arrives meanwhile, DocGit keeps yours in a file beside it. Join another copy, in the project menu, brings the two together. The project is not encrypted.",
     markdown:
       "UTF-8 up to 2 MiB. Code becomes text. Raw HTML and images are omitted. An ordinary Markdown file can be edited and saved. Underlined text, footnotes and numbered articles need Word or a project.",
     system: "Ordinary files",
@@ -275,7 +275,7 @@ export const guideWords = {
       "Gardez des copies des projets importants. DocGit ne fait pas de sauvegarde à votre place.",
     backup: "Enregistrer une copie",
     project:
-      "Un projet est un seul fichier, avec tout l’historique et les originaux. Une seule fenêtre ou un seul ordinateur peut y écrire à la fois. Dans un dossier synchronisé, fermez-le avant de l’ouvrir ailleurs. Si une autre version arrive entre-temps, DocGit garde la vôtre dans un fichier voisin. Le projet n’est pas chiffré.",
+      "Un projet est un seul fichier, avec tout l’historique et les originaux. Une seule fenêtre ou un seul ordinateur peut y écrire à la fois. Dans un dossier synchronisé, fermez-le avant de l’ouvrir ailleurs. Si une autre version arrive entre-temps, DocGit garde la vôtre dans un fichier voisin. Réunir avec une autre copie, dans le menu du projet, rassemble les deux. Le projet n’est pas chiffré.",
     markdown:
       "UTF-8 jusqu’à 2 Mio. Le code devient du texte. Le HTML brut et les images sont omis. Un fichier Markdown ordinaire peut être modifié et enregistré. Le texte souligné, les notes et les articles numérotés demandent Word ou un projet.",
     system: "Fichiers ordinaires",

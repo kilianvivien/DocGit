@@ -1,7 +1,7 @@
 # DocGit implementation plan
 
 **Scope:** [PRD 0.4](PRD.md), from the web prototype to desktop V1. Technical choices are in the [architecture](ARCHITECTURE.md)  
-**Status:** Phase 00 experiments, the Phase 01 window, the Phase 02 history, with its browser storage and map, the Phase 03 editor, and Phase 04 Word and Markdown import, verified Word copies, export receipts, queued files and separate contributions have started. The Phase 05 Points panel supports taking in sources, proposing and settling wording, merging working branches and inspecting clause history. Phase 06 adds linked review views, session checkpoints, partial commits, a room window and landscape Word tables. The project log supports undo and redo across sessions. Phase 07 adds two bilingual samples, first-use help, [published limits](WEB_PROTOTYPE.md) and automated release scenarios. Phase 08 has a Mac app, and Phase 11 a first Linux and Windows app, all over one [desktop host](ARCHITECTURE.md#desktop-host). The Mac preview gate is not passed: it needs a real Mac and a projector. See [development and evidence](DEVELOPMENT.md).
+**Status:** Phase 00 experiments, the Phase 01 window, the Phase 02 history, with its browser storage and map, the Phase 03 editor, and Phase 04 Word and Markdown import, verified Word copies, export receipts, queued files and separate contributions have started. The Phase 05 Points panel supports taking in sources, proposing and settling wording, merging working branches and inspecting clause history. Phase 06 adds linked review views, session checkpoints, partial commits, a room window and landscape Word tables. The project log supports undo and redo across sessions. Phase 07 adds two bilingual samples, first-use help, [published limits](WEB_PROTOTYPE.md) and automated release scenarios. Phase 08 has a Mac app, and Phase 11 a first Linux and Windows app, all over one [desktop host](ARCHITECTURE.md#desktop-host), and joins two copies of a project. The Mac preview gate is not passed: it needs a real Mac and a projector. See [development and evidence](DEVELOPMENT.md).
 
 The hardest promise in the PRD is that nothing is flattened: every position, session and decision stays separate and can be found again. So the plan builds the history first, then import, and the toolbar later. The first useful build lets someone import two returned files, settle some points, commit with the others still open, close the browser and carry on the next day.
 
@@ -250,12 +250,14 @@ Plan automatic desktop updates through GitHub Releases for macOS, Windows and Li
 
 **Started early.** One app serves both systems. A Debian package, a Windows zip and an installer are built on every push. The Linux app was run on a virtual display. The Windows app has not been tried by a person.
 
+**State.** Two copies of one project can be [joined](ARCHITECTURE.md#9-the-file-on-disk), on the web and in the apps. A project from each published release opens with the same commits, in the core and in Chromium. To do: desktop updates, which need a signing key and a decision on who holds it, moves between real Windows, Linux and Mac machines, removable disks, and step 4.
+
 1. Package Windows and Linux with the same core and each platform’s conventions. Build all three systems in CI from 08 on, so surprises come early.
 2. Move projects between systems in both directions. Test file names, locks, removable disks and missing assets. Open two conflicting copies of one project and join their histories.
 3. Test backup, restore, upgrades from every earlier project version, and refusal of a newer one.
 4. Test keyboard and screen reader use on each system, on AZERTY and QWERTY. Have a French speaker review every surface.
 
-**Progress.** Browser and desktop filename suggestions handle Windows device names and long Unicode titles. Desktop recovery distinguishes missing names from lookup failures. The browser transfer test checks a reserved filename and verifies project integrity with native SQLite. Cross-platform qualification and joining divergent histories remain open.
+**Progress.** Browser and desktop filename suggestions handle Windows device names and long Unicode titles. Desktop recovery distinguishes missing names from lookup failures. The browser transfer test checks a reserved filename and verifies project integrity with native SQLite. Cross-platform qualification remains open.
 
 **Review beta gate.** The three PRD scenarios pass in both languages on each platform, and the finished project opens on another with the same hashes.
 

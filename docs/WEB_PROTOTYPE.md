@@ -27,6 +27,8 @@ One MiB is 1,048,576 bytes. Password-protected Word documents, legacy `.doc` and
 
 Check HTML reports before sharing. They can include deleted text. A Git archive includes reachable history, original files and public discussions. Unzip it and run `git -C project.git fsck --strict` to check the repository. Treat the whole archive as confidential.
 
+**Join another copy…**, in the project menu, brings the branches of another copy of the same project beside yours, with their uncommitted text. The sheet lists what will be added first. Nothing is merged, and one Undo takes it all away. A copy made before a text was masked is refused, because it would bring that text back.
+
 **Project maintenance** can clean up unused objects after a recovery period of at least 90 days. Exact masking lists the files and commit IDs that will change. It permanently rewrites committed history. It cannot handle projects with embedded originals, images or unused objects. Wording split across formatting, variants, local notes, older backups and earlier exports can still contain the text. Do not rely on masking to prepare a project for publication.
 
 ## Browser storage and recovery
@@ -65,6 +67,8 @@ Un Mio vaut 1 048 576 octets. Les documents Word protégés par mot de passe, le
 ## Partage et entretien
 
 Vérifiez les rapports HTML avant de les partager. Ils peuvent contenir du texte supprimé. L’archive Git contient l’historique accessible, les originaux et les discussions publiques. Après décompression, lancez `git -C project.git fsck --strict` pour vérifier le dépôt. Traitez toute l’archive comme confidentielle.
+
+**Réunir avec une autre copie…**, dans le menu du projet, ajoute les branches d’une autre copie du même projet à côté des vôtres, avec leur texte non validé. La fenêtre liste d’abord ce qui sera ajouté. Rien n’est fusionné, et une seule annulation retire le tout. Une copie antérieure au masquage d’un texte est refusée, car elle le ferait revenir.
 
 **Entretien du projet** permet de supprimer les objets inutilisés après un délai de récupération d’au moins 90 jours. Le masquage d’un texte exact liste les fichiers et identifiants de commit qui vont changer. Il réécrit définitivement l’historique validé. Il ne fonctionne pas si le projet contient des originaux, des images ou des objets inutilisés. Un changement de style au milieu du texte, des variantes, les notes locales, les anciennes sauvegardes et les copies déjà exportées peuvent laisser subsister le texte. Ne vous fiez pas au masquage pour publier un projet.
 

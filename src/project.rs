@@ -7,7 +7,7 @@ use crate::{
     picture::{Bytes, Picture},
     received::{self, Answers, Share},
     store::{Backend, Candidate, Commit, Error, Files, Folders, Id, ONCE, Operation, Result},
-    store::{Signature, Store},
+    store::{Copy, Plan, Signature, Store},
 };
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -29,6 +29,8 @@ pub struct Project<B> {
     candidate: Option<Candidate>,
     /// The document under review. Nothing of it is written before its commit.
     received: Option<Received>,
+    /// Another copy of this project, and what the screen says it would add.
+    joining: Option<(Copy, String, Plan)>,
 }
 
 struct Received {
@@ -122,6 +124,8 @@ pub fn code(error: &Error) -> &'static str {
         Error::Unknown(key) if key == "unresolved" => "unresolved",
         Error::Unknown(key) if key == "tableEdit" => "tableEdit",
         Error::Unknown(key) if key == "anchor" => "anchor",
+        Error::Unknown(key) if key == "unrelated" => "unrelated",
+        Error::Unknown(key) if key == "removed" => "removed",
         Error::Unknown(_) => "unknown",
         Error::Exists(_) => "exists",
         Error::InvalidName(_) => "name",
@@ -224,6 +228,7 @@ impl<B: Backend> Project<B> {
             store: Store::open(backend)?,
             candidate: None,
             received: None,
+            joining: None,
         })
     }
 
@@ -255,6 +260,9 @@ impl<B: Backend> Project<B> {
         }
         if request["asset"].is_string() {
             return self.store.asset(commit(&request["asset"])?);
+        }
+        if request["do"] == "bundle" {
+            return self.store.bundle();
         }
         let id = commit(&request["commit"])?;
         for ext in ["docx", "md", "odt"] {
@@ -831,7 +839,42 @@ impl<B: Backend> Project<B> {
                 return Ok(crate::contribution::outline(&base, &new.word.blocks));
             }
             "review" => return self.review(request),
+            "join" if request["confirm"] == true => {
+                let (copy, suffix, plan) =
+                    (self.joining.take()).ok_or_else(|| Error::Moved(branch.clone()))?;
+                self.store.join(&copy, &suffix, &plan, &who(request)?)?;
+            }
+            "join" => {
+                self.joining = None;
+                let copy = Copy::read(file)?;
+                let suffix = text(request, "suffix")?.to_owned();
+                let plan = self.store.joining(&copy, &suffix)?;
+                let mut branches = Vec::new();
+                let texts = self.store.arriving(&copy, &plan)?;
+                for (new, (last, files)) in plan.branches.iter().zip(texts) {
+                    // A text that this version cannot read must not arrive.
+                    Document::read(&files)?;
+                    branches.push(json!({
+                        "from": new.from,
+                        "name": new.name,
+                        "commits": new.commits,
+                        "uncommitted": new.uncommitted,
+                        "who": last.committer.name,
+                        "time": last.committer.time,
+                    }));
+                }
+                let tags = plan.tags.iter();
+                let answer = json!({
+                    "branches": branches,
+                    "tags": tags.map(|t| json!({"from": t.from, "name": t.name})).collect::<Vec<_>>(),
+                    "known": plan.known,
+                    "exports": plan.exports,
+                });
+                self.joining = (!plan.is_empty()).then_some((copy, suffix, plan));
+                return Ok(answer);
+            }
             "forget" => {
+                self.joining = None;
                 self.received = None;
                 return Ok(json!({}));
             }

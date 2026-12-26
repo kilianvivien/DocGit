@@ -150,6 +150,9 @@ const names = (): string[] =>
     .filter((name: string) => name.endsWith(".docgit"))
     .sort();
 
+/** Where another copy of a project is read. The name keeps it out of the list of projects. */
+const visitor = "/visitor";
+
 function discard(file: string) {
   close();
   pool.unlink(file);
@@ -241,6 +244,31 @@ const actions: Record<string, (message: any) => Answer | Promise<Answer>> = {
     if (state.error) discard(file);
     return { ...state, file };
   },
+  // Another copy of the open project. It is read from a place of its own, and never listed.
+  async join({ file, bytes, request }) {
+    const start = String.fromCharCode(...new Uint8Array(bytes.slice(0, 15)));
+    if (start !== "SQLite format 3") return { error: "project" };
+    await newFile();
+    let other: Answer;
+    try {
+      pool.importDb(visitor, bytes);
+      connect(visitor, "w");
+      other = call({ do: "open" });
+      if (!other.error && db.selectValue("PRAGMA quick_check") !== "ok")
+        other = { error: "damaged" };
+      if (!other.error) other = call({ do: "bundle" });
+    } catch {
+      other = { error: "damaged" };
+    } finally {
+      discard(visitor);
+    }
+    if (other.error === "storage") other.error = "damaged";
+    if (other.error) return { error: other.error };
+    const found = use(file);
+    if (found.error) return found;
+    const copy = (other.bytes as Uint8Array).buffer as ArrayBuffer;
+    return call({ ...request, do: "join" }, copy);
+  },
   delete({ file }) {
     if (!names().includes(file)) return { error: "unknown" };
     discard(file);
@@ -310,6 +338,8 @@ async function start() {
   }
   startup = "core instance";
   close();
+  // The tab closed while it was reading a copy.
+  if (pool.getFileNames().includes(visitor)) discard(visitor);
   self.postMessage({ status: "ready" });
 }
 

@@ -126,7 +126,10 @@ pub extern "C" fn project_run() -> *const u8 {
                 kind => {
                     return match open {
                         Some(project)
-                            if matches!(kind, Some("original" | "export" | "font" | "asset")) =>
+                            if matches!(
+                                kind,
+                                Some("original" | "export" | "font" | "asset" | "bundle")
+                            ) =>
                         {
                             let output = if kind == Some("export") {
                                 project.export(&request)
