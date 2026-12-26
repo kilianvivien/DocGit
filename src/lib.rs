@@ -12,6 +12,7 @@ pub mod picture;
 mod points;
 pub mod project;
 mod received;
+mod report;
 pub mod store;
 mod words;
 pub use matching::{Match, pair};

@@ -18,6 +18,7 @@ import {
   Fragment,
   type Mark,
   type MarkSpec,
+  type DOMOutputSpec,
   Node,
   type NodeSpec,
   Schema,
@@ -86,6 +87,7 @@ export type Block = Layout &
     bare?: boolean;
     /** The cell that covers this one is on this side. */
     join?: "left" | "up";
+    column?: number;
     runs?: Run[];
     rows?: Block[][];
   };
@@ -178,6 +180,13 @@ const named = (tag: string, rest: NodeSpec): NodeSpec => ({
   attrs: { id: { default: null }, ...rest.attrs },
   toDOM: (node) => [tag, placed(node), 0],
 });
+function columnWidths(table: Node): number[] {
+  const widths: number[] = [];
+  table.firstChild?.forEach((cell) =>
+    widths.push(...(cell.attrs.colwidth ?? Array(cell.attrs.colspan).fill(0))),
+  );
+  return widths;
+}
 const tables = tableNodes({
   tableGroup: "block",
   cellContent: "cell",
@@ -266,18 +275,36 @@ const nodes: Record<string, NodeSpec> = {
   ...tables,
   table: {
     ...tables.table,
-    attrs: { id: { default: null }, bare: { default: false } },
+    attrs: {
+      id: { default: null },
+      bare: { default: false },
+      columns: { default: "" },
+    },
     parseDOM: [
       {
         tag: "table",
         getAttrs: (dom) => ({ bare: "bare" in dom.dataset }),
       },
     ],
-    toDOM: ({ attrs }) => [
-      "table",
-      attrs.bare ? { "data-bare": "" } : {},
-      ["tbody", 0],
-    ],
+    toDOM: (node) => {
+      const widths = columnWidths(node);
+      const total = widths.reduce((sum, w) => sum + (w || 2000), 0);
+      const group: DOMOutputSpec = [
+        "colgroup",
+        ...widths.map(
+          (w): DOMOutputSpec => [
+            "col",
+            { style: "width:" + (100 * (w || 2000)) / total + "%" },
+          ],
+        ),
+      ];
+      return [
+        "table",
+        node.attrs.bare ? { "data-bare": "" } : {},
+        group,
+        ["tbody", 0],
+      ];
+    },
   },
   image: {
     group: "block",
@@ -494,13 +521,18 @@ function toDocument(blocks: Block[]): Node {
                 .slice(r, r + rowspan)
                 .flatMap((row) => row.slice(c, c + colspan));
               const covered = all.slice(1).map((cell) => cell.id);
-              const spans = { colspan, rowspan, covered };
+              const values = row
+                .slice(c, c + colspan)
+                .map((cell) => cell.column ?? 0);
+              const spans = {
+                colspan,
+                rowspan,
+                covered,
+                colwidth: values.some(Boolean) ? values : null,
+              };
               const kind = cell.header ? type.table_header : type.table_cell;
               const content = inline(cell.runs, notes);
-              return kind.create(
-                covered.length ? spans : null,
-                type.cell.create(cell, content),
-              );
+              return kind.create(spans, type.cell.create(cell, content));
             }),
           ),
         ),
@@ -559,7 +591,11 @@ function toBlock(node: Node, bodies: Map<string, Node>): Block {
         const cell = node.nodeAt(at)!;
         const first = map.indexOf(at);
         const [top, left] = [Math.floor(first / width), first % width];
-        const header = cell.type === type.table_header && { header: true };
+        const column = cell.attrs.colwidth?.[c - left];
+        const header = {
+          ...(cell.type === type.table_header && { header: true }),
+          ...(column && { column }),
+        };
         const inner = cell.firstChild!;
         if (r === top && c === left)
           return {
@@ -626,6 +662,13 @@ const identities = () => {
       for (const [id, body] of bodies) known.set(id, body.content);
       state.doc.descendants((node, pos) => {
         if (node.type === type.notes) return false;
+        // The table owns the colgroup, so a change in a cell must redraw it.
+        if (node.type === type.table) {
+          const widths = columnWidths(node);
+          const columns = widths.some(Boolean) ? widths.join() : "";
+          if (node.attrs.columns !== columns)
+            tr.setNodeAttribute(pos, "columns", columns);
+        }
         if ("covered" in node.attrs) {
           // Each place of the table has an ID, also under a joined cell.
           const { colspan, rowspan, covered } = node.attrs;
@@ -1616,7 +1659,12 @@ const join: Command = (state, dispatch) => {
   for (const at of places.slice(1).sort((a, b) => b - a))
     tr.delete(tableStart + at, tableStart + at + table.nodeAt(at)!.nodeSize);
   const whole = first.type.create(
-    { colspan: right - left, rowspan: bottom - top, covered },
+    {
+      colspan: right - left,
+      rowspan: bottom - top,
+      covered,
+      colwidth: columnWidths(table).slice(left, right),
+    },
     type.cell.create(first.firstChild!.attrs, parts),
   );
   const start = tableStart + places[0];
@@ -1646,7 +1694,31 @@ const insertNote: Command = (state, dispatch) => {
   return true;
 };
 
+const resizeColumn =
+  (factor: number): Command =>
+  (state, dispatch) => {
+    if (!isInTable(state)) return false;
+    const { map, table, tableStart, left } = selectedRect(state);
+    if (map.width < 2) return false;
+    const width = columnWidths(table)[left] || 2000;
+    const next = Math.max(360, Math.min(65535, Math.round(width * factor)));
+    if (next === width) return false;
+    if (!dispatch) return true;
+    const tr = state.tr;
+    for (const pos of new Set(map.map)) {
+      const box = map.findCell(pos);
+      if (left < box.left || left >= box.right) continue;
+      const old = table.nodeAt(pos)!.attrs.colwidth;
+      const widths = old ? [...old] : Array(box.right - box.left).fill(0);
+      widths[left - box.left] = next;
+      tr.setNodeAttribute(tableStart + pos, "colwidth", widths);
+    }
+    dispatch(tr);
+    return true;
+  };
 const commands: Record<string, Command> = {
+  wider: resizeColumn(1.25),
+  narrower: resizeColumn(0.8),
   undo,
   redo,
   table: insertTable,
@@ -1685,6 +1757,8 @@ export type CommandName =
   | "note"
   | "row"
   | "column"
+  | "wider"
+  | "narrower"
   | "dropRow"
   | "dropColumn"
   | "headerRow"

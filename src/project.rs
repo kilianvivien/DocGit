@@ -39,6 +39,10 @@ struct Received {
     candidate: Option<Candidate>,
 }
 
+fn odt(name: &str) -> bool {
+    name.to_ascii_lowercase().ends_with(".odt")
+}
+
 fn markdown(name: &str) -> bool {
     name.rsplit_once('.').is_some_and(|(_, ext)| {
         ext.eq_ignore_ascii_case("md") || ext.eq_ignore_ascii_case("markdown")
@@ -53,6 +57,8 @@ fn received(request: &Value, file: &[u8]) -> Result<Received> {
     }
     let word = if markdown(name) {
         formats::markdown::read(file)
+    } else if odt(name) {
+        formats::odt::read(file)
     } else {
         docx::read(file)
     }
@@ -82,7 +88,13 @@ impl Received {
         record["found"] = json!(self.word.found);
         record["tracked"] = json!(self.word.rejected.is_some());
         record["reader"] = json!(2);
-        let ext = if markdown(&self.name) { "md" } else { "docx" };
+        let ext = if markdown(&self.name) {
+            "md"
+        } else if odt(&self.name) {
+            "odt"
+        } else {
+            "docx"
+        };
         files.insert(format!("{ONCE}/original.{ext}"), self.file.clone());
         files.insert(
             format!("{ONCE}/record.json"),
@@ -179,7 +191,10 @@ impl<B: Backend> Project<B> {
     pub fn create(backend: B, request: &Value) -> Result<Self> {
         let title = title(request)?;
         let mut ids = Ids::new(text(request, "seed")?)?;
-        let first = Document::new(title, body(request)?, &mut ids);
+        let mut first = Document::new(title, body(request)?, &mut ids);
+        if request["page"].is_object() {
+            first.page = Page::parse(&request["page"]).ok_or(Error::Unsupported)?;
+        }
         Self::start(backend, &first.files(), request, text(request, "message")?)
     }
 
@@ -242,7 +257,7 @@ impl<B: Backend> Project<B> {
             return self.store.asset(commit(&request["asset"])?);
         }
         let id = commit(&request["commit"])?;
-        for ext in ["docx", "md"] {
+        for ext in ["docx", "md", "odt"] {
             if let Some(bytes) = self.store.file(id, &format!("{ONCE}/original.{ext}"))? {
                 return Ok(bytes);
             }
@@ -252,6 +267,9 @@ impl<B: Backend> Project<B> {
 
     /// Only a stable, committed version can be identified later by a receipt.
     pub fn export(&mut self, request: &Value) -> Result<Vec<u8>> {
+        if request["format"] == "git" {
+            return self.store.git_archive(text(request, "branch")?);
+        }
         if request["draft"] == true && request["format"] == "pdf" {
             // An ordinary file has no commits.
             let mut doc = Document::read(&self.store.current(text(request, "branch")?)?)?;
@@ -268,6 +286,15 @@ impl<B: Backend> Project<B> {
             }
             self.head(branch)?
         };
+        if request["format"] == "html" {
+            return crate::report::report(
+                &self.store,
+                id,
+                text(request, "report")?,
+                request["since"].as_str().and_then(Id::parse),
+                request["french"] == true,
+            );
+        }
         let files = self.store.files(id)?;
         let mut doc = Document::read(&files)?;
         self.fill(&mut doc)?;
@@ -277,14 +304,44 @@ impl<B: Backend> Project<B> {
         };
         let columns = &request["columns"];
         let pdf = request["format"] == "pdf";
+        let writer = request["format"] == "odt";
+        if writer && columns.is_object() {
+            return Err(Error::Unsupported);
+        }
         let mut since = Value::Null;
-        let (bytes, marked) = if request["since"].is_string() && !pdf {
+        let (bytes, marked) = if let Some(thread) = request["suggestion"].as_str() {
+            if pdf
+                || columns.is_object()
+                || request["since"].is_string()
+                || request["comments"] == true
+            {
+                return Err(Error::Unsupported);
+            }
+            crate::points::export(&files, &mut doc, false)?;
+            let (proposed, stamp) = crate::comments::proposed(&files, &doc, thread)?;
+            since = json!({"suggestion":thread,"who":stamp.who,"date":stamp.date});
+            let copy = if writer {
+                formats::odt::write(&proposed, &[], Some((&doc.blocks, &stamp))).map(Some)
+            } else {
+                formats::export::tracked(&doc.blocks, &proposed, &doc.page, stamp, &[])
+            };
+            (
+                Ok(copy
+                    .map_err(Error::Document)?
+                    .ok_or(Error::NothingToCommit)?),
+                false,
+            )
+        } else if request["since"].is_string() && !pdf {
             let from = commit(&request["since"])?;
             let marked = crate::points::export(&files, &mut doc, request["bracketed"] == true)?;
             let stamp = self.stamp(id)?;
             since = json!({"from": from.to_string(), "who": stamp.who, "date": stamp.date});
             let old = self.sent(from)?.blocks;
-            let copy = formats::export::tracked(&old, &doc.blocks, &doc.page, stamp, &talk);
+            let copy = if writer {
+                formats::odt::write(&doc.blocks, &talk, Some((&old, &stamp))).map(Some)
+            } else {
+                formats::export::tracked(&old, &doc.blocks, &doc.page, stamp, &talk)
+            };
             let copy = copy.map_err(Error::Document)?;
             (Ok(copy.ok_or(Error::NothingToCommit)?), marked)
         } else if columns.is_object() {
@@ -305,12 +362,13 @@ impl<B: Backend> Project<B> {
             let copy = match pdf {
                 true => formats::pdf::write(&mut layout(&doc), &doc.title)
                     .ok_or(formats::Error::Unreadable),
+                false if writer => formats::odt::write(&doc.blocks, &talk, None),
                 false => formats::export::commented(&doc.blocks, &doc.page, &talk),
             };
             (copy, marked)
         };
         let file = bytes.map_err(Error::Document)?;
-        let mut receipt = json!({"commit":id.to_string(),"sha256":hash(&file),"format":if pdf { "pdf" } else { "docx" },"clean":!marked,"lines":doc.lines()});
+        let mut receipt = json!({"commit":id.to_string(),"sha256":hash(&file),"format":if pdf { "pdf" } else if writer {"odt"} else { "docx" },"clean":!marked,"lines":doc.lines()});
         if columns.is_object() {
             receipt["columns"] = columns.clone();
         }
@@ -391,7 +449,7 @@ impl<B: Backend> Project<B> {
 
     /// Our own tracked changes come back in a returned file. They are not its author's.
     fn own(&self, new: &mut Received) -> Result<()> {
-        if new.word.rejected.is_none() || markdown(&new.name) {
+        if new.word.rejected.is_none() || markdown(&new.name) || odt(&new.name) {
             return Ok(());
         }
         let mut tried = BTreeSet::new();
@@ -421,6 +479,13 @@ impl<B: Backend> Project<B> {
             }
         }
         Ok(())
+    }
+
+    pub fn ordinary_odt(&self, branch: &str) -> Result<Vec<u8>> {
+        let files = self.store.current(branch)?;
+        let doc = Document::read(&files)?;
+        let talk = crate::comments::remarks(&files, &doc, true, false)?.0;
+        formats::odt::write(&doc.blocks, &talk, None).map_err(Error::Document)
     }
 
     /// The text on screen as an ordinary file, for a document edited without a project.
@@ -469,6 +534,7 @@ impl<B: Backend> Project<B> {
                     .ok_or_else(|| Error::Moved(branch.clone()))?;
                 preview.finish(&mut self.store, &branch, request, &who(request)?)?;
             }
+            "cleanup" => return self.store.maintain(request, &who(request)?),
             "state" => {}
             "save" => {
                 let before = self.store.current(&branch)?;
@@ -522,6 +588,12 @@ impl<B: Backend> Project<B> {
                 let before = self.store.current(&branch)?;
                 let doc = Document::read(&before)?;
                 let head = self.head(&branch)?.to_string();
+                if let Some(change) = request.get("change")
+                    && (!self.typed(&branch, &doc)?.contains(change)
+                        || request["places"][0]["block"] != change["id"])
+                {
+                    return Err(Error::Moved(branch));
+                }
                 let edits = crate::comments::discuss(&before, &doc, request, &who(request)?, head)?;
                 self.store.save(&branch, &edits)?;
                 let files = self.store.current(&branch)?;
@@ -660,12 +732,85 @@ impl<B: Backend> Project<B> {
                 let to = self.side(&request["to"])?.ok_or(Error::Unsupported)?;
                 return Ok(json!({"changes": differences(from.as_ref(), &to)}));
             }
+            "series" => {
+                let from = self.head(&branch)?;
+                if request["head"] != from.to_string() {
+                    return Err(Error::Moved(branch));
+                }
+                let who = who(request)?;
+                let mut author = who.clone();
+                author.name = text(request, "source")?.trim().into();
+                let mut ids = Ids::new(text(request, "seed")?)?;
+                let mut previous = Document::read(&self.store.files(from)?)?;
+                let mut versions = Vec::new();
+                let mut data = file;
+                let mut seen = BTreeSet::new();
+                let entries = request["versions"].as_array().ok_or(Error::Unsupported)?;
+                if file.len() > 40 << 20 || entries.len() > 100 {
+                    return Err(Error::TooLarge);
+                }
+                for entry in entries {
+                    let n = entry["size"]
+                        .as_u64()
+                        .and_then(|n| usize::try_from(n).ok())
+                        .ok_or(Error::Unsupported)?;
+                    let (part, rest) = data.split_at_checked(n).ok_or(Error::Unsupported)?;
+                    data = rest;
+                    if !seen.insert(hash(part)) {
+                        return Err(Error::NothingToCommit);
+                    }
+                    let new = received(entry, part)?;
+                    let matched =
+                        received::review(&new.word, &previous, None, &Answers::default(), &mut ids)
+                            .ok_or(Error::Unsupported)?;
+                    // Each file supplies its own formatting and pictures. Only reuse
+                    // line identities that the comparison could establish.
+                    let mut doc = Document::found(&previous.title, &new.word.blocks, &mut ids);
+                    doc.page = new.word.page.clone();
+                    let mut names = matched.lines.iter();
+                    for block in &mut doc.blocks {
+                        if block.style == Style::Table {
+                            for cell in block.rows.iter_mut().flatten() {
+                                cell.id = names.next().ok_or(Error::Unsupported)?.clone();
+                            }
+                        } else {
+                            block.id = names.next().ok_or(Error::Unsupported)?.clone();
+                        }
+                    }
+                    let mut files = doc.files();
+                    crate::comments::arrive(
+                        &mut files,
+                        &Files::new(),
+                        &new.word,
+                        &matched.lines,
+                        "",
+                        &who,
+                    )?;
+                    new.keep(&mut files, json!({"series":true,"unanswered":matched.open}));
+                    versions.push((files, format!("{}\n\n{IMPORT}\n", new.name)));
+                    previous = doc;
+                }
+                if !data.is_empty() {
+                    return Err(Error::Unsupported);
+                }
+                self.store
+                    .series(text(request, "onto")?, from, versions, &author, &who)?;
+            }
             "receive" => {
                 self.received = None;
                 let mut new = received(request, file)?;
+                let digest = hash(file);
+                for record in self.store.receipts()? {
+                    if let Some(data) = record?
+                        && let Ok(entry) = serde_json::from_slice::<Value>(&data)
+                        && entry["sha256"] == digest
+                        && entry["tracked"]["suggestion"].is_string()
+                    {
+                        return Ok(json!({"already":entry["commit"]}));
+                    }
+                }
                 self.own(&mut new)?;
                 let mut answer = received::describe(&new.word);
-                let digest = hash(file);
                 if let Some(id) = self.known(&digest)? {
                     return Ok(json!({"already": id.to_string()}));
                 }
@@ -840,7 +985,8 @@ impl<B: Backend> Project<B> {
             let Ok(id) = commit(&record["commit"]) else {
                 continue;
             };
-            if !reachable.contains(&id) || record["format"] != "docx" {
+            if !reachable.contains(&id) || (record["format"] != "docx" && record["format"] != "odt")
+            {
                 continue;
             }
             let Some(lines) = record["lines"].as_array() else {

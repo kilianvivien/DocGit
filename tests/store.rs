@@ -403,7 +403,7 @@ fn git_accepts_the_same_history() {
         let _ = act(&mut s, &mut dice, step);
     }
     // Objects are already in Git's encoding, so an export copies them.
-    let repo = folder.file("export.git");
+    let repo = folder.file("project.git");
     let git = |args: &[&str]| {
         let mut command = Command::new("git");
         let out = command.arg("-C").arg(&repo).args(args).output().unwrap();
@@ -414,24 +414,12 @@ fn git_accepts_the_same_history() {
         );
         String::from_utf8(out.stdout).unwrap()
     };
-    std::fs::create_dir(&repo).unwrap();
-    git(&[
-        "init",
-        "-q",
-        "--bare",
-        "--object-format=sha256",
-        "--initial-branch=main",
-    ]);
-    for id in s.backend().object_ids().unwrap() {
-        let hex = id.to_string();
-        let dir = repo.join("objects").join(&hex[..2]);
-        std::fs::create_dir_all(&dir).unwrap();
-        let object = s.backend().object(id).unwrap().unwrap();
-        std::fs::write(dir.join(&hex[2..]), object.data).unwrap();
-    }
-    for (name, id) in s.backend().references().unwrap() {
-        git(&["update-ref", &name, &id.to_string()]);
-    }
+    let branches = s.branches().unwrap();
+    let bytes = s.git_archive(branches.keys().next().unwrap()).unwrap();
+    zip::ZipArchive::new(std::io::Cursor::new(bytes))
+        .unwrap()
+        .extract(&folder.0)
+        .unwrap();
     git(&["fsck", "--strict", "--no-progress"]);
     let heads: Vec<_> = s.backend().references().unwrap().into_values().collect();
     let ours: BTreeMap<_, _> = (s.history(&heads).unwrap().into_iter())
@@ -821,4 +809,71 @@ fn interrupt_each_write_while_closing_a_session() {
         assert_eq!(now, initial);
     }
     panic!("session never committed");
+}
+
+#[test]
+fn removal_is_previewed_and_cleans_later_backups() {
+    use docgit_core::project::Project;
+    use serde_json::json;
+    let dir = Folder::new("remove");
+    let path = dir.file("original.docgit");
+    let backup = dir.file("backup.docgit");
+    let mut req = json!({"title":"Project","message":"First","text":"Keep Secret-CODE here","seed":"12345678901234567890123456789012","who":"Chair","time":1700000000});
+    let mut p = Project::create(Sqlite::create(&path).unwrap(), &req).unwrap();
+    let before = p.store().branches().unwrap();
+    let packed = p
+        .store()
+        .backend()
+        .object_ids()
+        .unwrap()
+        .into_iter()
+        .map(|id| p.store().backend().object(id).unwrap().unwrap().data)
+        .find(|bytes| {
+            miniz_oxide::inflate::decompress_to_vec_zlib(bytes)
+                .unwrap()
+                .windows(11)
+                .any(|s| s == b"Secret-CODE")
+        })
+        .unwrap();
+    req["do"] = json!("cleanup");
+    req["literal"] = json!("Secret-CODE");
+    let plan = p.run(&req);
+    assert!(plan["token"].is_string(), "{plan}");
+    assert_eq!(before, p.store().branches().unwrap());
+    req["confirm"] = json!("stale");
+    assert_eq!(p.run(&req)["error"], "moved");
+    assert_eq!(before, p.store().branches().unwrap());
+    req["confirm"] = plan["token"].clone();
+    let answer = p.run(&req);
+    assert_eq!(answer["removed"], 1, "{answer}");
+    assert!(p.store().verify().unwrap().is_empty());
+    p.store().backend().copy_to(&backup).unwrap();
+    drop(p);
+    for file in [path, backup] {
+        let bytes = std::fs::read(&file).unwrap();
+        assert!(!bytes.windows(packed.len()).any(|s| s == packed));
+        assert!(!bytes.windows(11).any(|s| s == b"Secret-CODE"));
+        let mut p = Project::open(Sqlite::open(&file).unwrap()).unwrap();
+        let state = p.run(&json!({"do":"state"}));
+        assert_eq!(state["doc"][0]["runs"][0][0], "Keep ███████████ here");
+    }
+}
+
+#[test]
+fn unused_objects_wait_for_recovery() {
+    use docgit_core::project::Project;
+    use serde_json::json;
+    let dir = Folder::new("recover-objects");
+    let path = dir.file("p.docgit");
+    let mut s = Store::create(Sqlite::create(&path).unwrap(), &draft(), &chair(), "First").unwrap();
+    let loose = s.keep(b"unused picture").unwrap();
+    let mut p = Project::open(s.into_backend()).unwrap();
+    for (day, count) in [(0, 0), (89, 0), (91, 1)] {
+        let request =
+            json!({"do":"cleanup","who":"Chair","time":1_700_000_000+day*86400,"prune":true});
+        let answer = p.run(&request);
+        assert_eq!(answer["removed"], count, "{answer}");
+        assert_eq!(p.store().has(loose).unwrap(), count == 0);
+        assert!(p.store().verify().unwrap().is_empty());
+    }
 }

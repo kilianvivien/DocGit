@@ -470,3 +470,30 @@ test("the French queue allows skipping a bad file and cancelling a contribution"
   await expect(page.locator("#branchList button")).toHaveCount(1);
   await expect(page.locator("#quickUndo")).toBeDisabled();
 });
+
+test("confirming a series keeps the working branch and the chosen order", async ({
+  page,
+}) => {
+  await start(page, path("terms.md"));
+  const earlier = await page.locator("#writing").innerText();
+  await receive(
+    page,
+    ["later", "first"].map((s) => ({
+      name: s + ".md",
+      mimeType: "text/markdown",
+      buffer: Buffer.from(s),
+    })),
+  );
+  await page.getByRole("button", { name: "Move up first.md" }).click();
+  await page.locator("#series").click();
+  await page.getByLabel("New branch", { exact: true }).fill("versions");
+  await page.getByLabel("Version author").fill("Writer");
+  await page.locator("#askOk").click();
+  await expect(page.locator("#ask")).toBeHidden();
+  expect(await page.locator("#writing").innerText()).toBe(earlier);
+  await page
+    .locator("#branchList button")
+    .filter({ hasText: "versions" })
+    .click();
+  await expectText(page, "later");
+});

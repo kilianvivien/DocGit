@@ -56,6 +56,8 @@ pub(crate) struct Thread {
     pub places: Vec<Place>,
     /// The words it was first about, and the version they were in.
     pub quote: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub change: Option<Value>,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub commit: String,
     /// The words proposed in place of the quote.
@@ -156,6 +158,9 @@ impl Thread {
         if state == "open" && places.is_empty() {
             out["lost"] = json!(true);
             out["near"] = json!(near);
+        }
+        if let Some(change) = &self.change {
+            out["change"] = change.clone();
         }
         if self.differs() {
             out["differs"] = json!(true);
@@ -395,6 +400,7 @@ pub(crate) fn discuss(
             places,
             quote,
             commit,
+            change: request.get("change").cloned(),
             instead: instead.map(str::to_owned),
             events: vec![Event::new(&mut ids, "say", who, text)],
         };
@@ -714,6 +720,7 @@ pub(crate) fn arrive(
                     places,
                     quote: remark.quote.clone(),
                     commit: commit.to_owned(),
+                    change: None,
                     instead: None,
                     events: vec![event("say", &remark.text, own_name.clone())],
                 };
@@ -752,4 +759,49 @@ pub(crate) fn arrive(
 
 fn word_picture(blocks: &[Block], line: usize) -> bool {
     matches!(leaves(blocks).nth(line), Some(b) if matches!(b.style, Style::Image(_)))
+}
+
+/// Render a single proposal without accepting it on the branch or emitting
+/// a duplicate proposal comment. Never guess after a concurrent edit.
+pub(crate) fn proposed(
+    files: &Files,
+    doc: &Document,
+    id: &str,
+) -> Result<(Vec<Block>, crate::formats::export::Stamp)> {
+    let thread = load(files)?.remove(id).ok_or(Error::Unsupported)?;
+    let [place] = thread.places.as_slice() else {
+        return Err(Error::Unsupported);
+    };
+    let author = thread.events.first().ok_or(Error::Unsupported)?;
+    let instead = thread
+        .instead
+        .as_ref()
+        .filter(|_| thread.state() == "open")
+        .ok_or(Error::Unsupported)?;
+    let mut blocks = doc.blocks.clone();
+    for b in &mut blocks {
+        let target = if b.id == place.block {
+            Some(b)
+        } else {
+            b.rows.iter_mut().flatten().find(|c| c.id == place.block)
+        };
+        if let Some(block) = target {
+            let range = place.at(&block.text).ok_or(Error::Unsupported)?;
+            if !block.notes.is_empty() || part(&block.text, range) != thread.quote {
+                return Err(Error::Unsupported);
+            }
+            let mut words = block.text.chars().take(range.0).collect::<String>();
+            words += instead;
+            words.extend(block.text.chars().skip(range.1));
+            *block = block.carry(&words);
+            return Ok((
+                blocks,
+                crate::formats::export::Stamp {
+                    who: author.who.clone(),
+                    date: author.date(),
+                },
+            ));
+        }
+    }
+    Err(Error::Unsupported)
 }

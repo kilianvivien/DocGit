@@ -24,3 +24,21 @@ const licences = [...new Set(names)]
   );
 licences.push(`DocGit Serif\n\n${readFileSync("fonts/LICENSE", "utf8")}`);
 writeFileSync("dist/LICENSES.txt", licences.join("\n\n"));
+
+// A running tab needs its own build identity even if a deployment happens
+// before its first network check.
+import { createHash } from "node:crypto";
+const app = readFileSync("dist/app.js", "utf8");
+const hash = createHash("sha256");
+for (const path of [
+  "dist/app.js",
+  "dist/projects-worker.js",
+  "web/index.html",
+  "web/style.css",
+  "package-lock.json",
+  "target/wasm32-unknown-unknown/release/docgit_core.wasm",
+])
+  hash.update(readFileSync(path));
+const version = hash.digest("hex");
+writeFileSync("dist/version.txt", version);
+writeFileSync("dist/app.js", app.replaceAll("__DOCGIT_BUILD__", version));

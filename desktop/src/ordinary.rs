@@ -128,14 +128,16 @@ impl Desk {
             }
         }
         let open = self.open.get_mut(id).ok_or("unknown")?;
-        let bytes = open
-            .project
-            .ordinary(branch, markdown)
-            .map_err(|e| match e {
-                Error::Document(_) if markdown => "markdownSave",
-                Error::Document(_) => "exportFailed",
-                error => short(error),
-            })?;
+        let bytes = if files::odt(&path) {
+            open.project.ordinary_odt(branch)
+        } else {
+            open.project.ordinary(branch, markdown)
+        }
+        .map_err(|e| match e {
+            Error::Document(_) if markdown => "markdownSave",
+            Error::Document(_) => "exportFailed",
+            error => short(error),
+        })?;
         files::write(&path, &bytes).map_err(disk)?;
         let path = path.canonicalize().map_err(disk)?;
         // A commit in the recovery copy marks what is in the file.

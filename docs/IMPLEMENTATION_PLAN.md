@@ -209,12 +209,12 @@ On 26 December 2026, in this order until the owner says otherwise. The first thr
 1. **Built.** Write a compromise in its cell of **Compare → Columns**, and read a version in **Tracks**. A disabled **Agent** tab holds the place of the assistant in the right pane.
 2. **A stronger editor**, which also decides what Word and Writer files can keep. Bring the [editing checklist](PRD.md#essential-editing-in-v1) forward. Each part arrives with its reading and writing in DOCX, then ODT.
    - **Built:** fonts, size, colour, highlighting, superscript and subscript, code, alignment, indentation, spacing, page breaks, merged cells, tables without lines, and pictures. They are saved, compared and carried by Word copies in both directions.
-   - Left: column widths, pictures in headers and tables.
+   - Column widths now round-trip through Word. Pictures in headers and tables remain open.
    - **Fonts**, built: the desktop apps offer every font installed on the computer. The browser offers the built-in one and what it can name. A Word copy keeps the font’s name. Pages and PDF measure the real font and put it inside the file, unless its licence flags forbid it. Where a font is missing, DocGit says so and shows a substitute.
    - For formal documents: headers, footers, page numbers, page format, margins, a table of contents, clause numbers such as 1.1, a) or i), and signature blocks are **built**, and kept in Word copies.
-3. **PDF export** is **built**, moved up from Phase 12, in the browser and in the apps, with footnotes and page numbers. Left: printing, tagged PDF for screen readers. Page comparison stays in Phase 12.
-4. **A real guide**: **a first version is built**, with a drawing for each of six ideas and the glossary below. Left: a deeper one, with worked examples of a negotiation.
-5. **Better settings**: name, language, appearance, storage and a list of shortcuts are **built**. Left: page and text size for new documents, export defaults. The owner has not chosen the list yet.
+3. **PDF export** is **built**, moved up from Phase 12, in the browser and in the apps, with footnotes and page numbers. Browser printing and basic PDF tags are implemented. Verify reading order, semantic structure and desktop printing. Page comparison stays in Phase 12.
+4. **A real guide**: **a first version is built**, with a drawing for each of six ideas and the glossary below. A worked negotiation is included. Extend it after user trials.
+5. **Better settings**: name, language, appearance, storage and a list of shortcuts are **built**. Page and text size for new documents are available. A setting adds version IDs to exported filenames. Further export defaults remain open. The owner has not chosen the list yet.
 6. **Zoom** and **two pages side by side** are **built**, on the same pages as the PDF.
 7. A **GitHub** button beside Help and Settings is **built**.
 8. **Compare without preparation** is **built**. The owner could not get a table out of a new project. **Compare → Table** now shows at once how the branches differ, and an empty view names the next step with its button. The table of points stays the place to settle them.
@@ -224,14 +224,16 @@ On 26 December 2026, in this order until the owner says otherwise. The first thr
 
 ## Phase 09: Comments, suggestions and full exchange
 
-1. Anchor comments to a caret, range, block, cell or change. Send uncertain cases to **Needs placement**. Version discussions with the branch and keep private notes apart. **Built**, except private notes and comments on a change.
+1. Anchor comments to a caret, range, block, cell or change. Send uncertain cases to **Needs placement**. Version discussions with the branch and keep private notes apart. Local private notes have separate history. Comments can capture an uncommitted passage change from Session. Deleted passages and structural changes need more work.
 2. Add suggestions inside the text, with author and state. **Built** for words of one passage.
 3. Complete the [editing checklist](PRD.md#essential-editing-in-v1).
-4. Extend DOCX to the V1 table and add ODT with its own reader and writer (**not started**, moved to the next stretch by agreement). Exchange comments (**built** for DOCX), and tracked insertions and deletions. Run the reference scenario again with its original ODT file.
+4. Extend DOCX to the V1 table and add ODT with its own reader and writer (first subset implemented, see the [handover](HANDOVER.md)). Exchange comments (**built** for DOCX), and tracked insertions and deletions. Run the reference scenario again with its original ODT file.
 
 **Gate.** The PRD duplicate-phrase test passes with splits, moves and deletions. A tracked document goes to Word and Writer and back in both languages, and no suggestion is counted twice.
 
 ## Phase 10: Larger negotiations
+
+The [handover](HANDOVER.md) records the first implementation and the remaining gate checks. Keep this phase open until full removal and the performance measurements pass.
 
 1. Bring every view to six sources and 200 open points, on the large fixture.
 2. Import a series of versions as history, with an order the user confirms.
@@ -243,6 +245,8 @@ On 26 December 2026, in this order until the owner says otherwise. The first thr
 **Gate.** The six-source fixture stays within the [performance budgets](PRD.md#proposed-performance-budgets). The exported repository passes `git fsck` and shows the same graph in `git log`. A removed text cannot be found in the project file or in backups made afterwards.
 
 ## Phase 11: Windows, Linux and portable projects
+
+Plan automatic desktop updates through GitHub Releases for macOS, Windows and Linux. Check the selected release channel, show release notes and let the user defer. Verify the signed manifest and platform package before installation, save work before restarting and recover the previous version on failure. Test offline startup, invalid signatures and interrupted downloads.
 
 **Started early.** One app serves both systems. A Debian package, a Windows zip and an installer are built on every push. The Linux app was run on a virtual display. The Windows app has not been tried by a person.
 

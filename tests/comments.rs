@@ -620,3 +620,50 @@ fn a_comment_goes_to_word_and_back_once() {
     assert!(review["comments"].is_null(), "{review}");
     assert_eq!(all(&mut p, "council").len(), 4);
 }
+
+#[test]
+fn track_one_proposal_without_a_duplicate_comment() {
+    let mut p = project("We pay in 30 days.");
+    let start = doc(&mut p, "main");
+    let there = place(&start, 0, "30", 0);
+    let talk = run(
+        &mut p,
+        json!({"do":"discuss","act":"start","places":there,"instead":"45","who":"Zoé"}),
+    );
+    commit(&mut p, "main");
+    let req = stamped(
+        json!({"branch":"main","who":"Chair","suggestion":talk["comments"][0]["id"]}),
+        7,
+    );
+    let bytes = p.export(&req).unwrap();
+    let returned = docgit_core::formats::docx::read(&bytes).unwrap();
+    assert!(returned.remarks.is_empty());
+    assert_eq!(returned.lines, ["We pay in 45 days."]);
+    assert_eq!(returned.rejected.unwrap(), ["We pay in 30 days."]);
+    assert_eq!(doc(&mut p, "main"), start);
+    assert!(
+        p.run_with(&json!({"do":"receive","file":"returned.docx"}), &bytes)["already"].is_string()
+    );
+}
+
+#[test]
+fn writer_annotation_retains_its_range() {
+    let mut p = project("Les parties acceptent.");
+    let start = doc(&mut p, "main");
+    comment(
+        &mut p,
+        "main",
+        &place(&start, 0, "parties", 0),
+        "Les deux parties ?",
+    );
+    commit(&mut p, "main");
+    let bytes = p
+        .export(&stamped(
+            json!({"branch":"main","who":"Chair","format":"odt","comments":true}),
+            7,
+        ))
+        .unwrap();
+    let returned = docgit_core::formats::odt::read(&bytes).unwrap();
+    assert_eq!(returned.remarks[0].quote, "parties");
+    assert_eq!(returned.remarks[0].text, "Les deux parties ?");
+}

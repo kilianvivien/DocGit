@@ -91,7 +91,7 @@ fn too_deep(document: &Document) -> bool {
 }
 
 /// Document types and entities are refused by the parser.
-fn parse(xml: &str) -> Result<Document<'_>, Error> {
+pub(super) fn parse(xml: &str) -> Result<Document<'_>, Error> {
     let options = ParsingOptions {
         nodes_limit: 4_000_000,
         ..ParsingOptions::default()
@@ -980,6 +980,16 @@ impl<'a> Reader<'a> {
         if !self.room(blanks.saturating_mul(64)) {
             return;
         }
+        let widths: Vec<_> = child(node, "tblGrid")
+            .into_iter()
+            .flat_map(|grid| grid.children())
+            .filter(|n| name(*n) == "gridCol")
+            .map(|n| {
+                value(n, "w")
+                    .and_then(|v| v.parse::<u16>().ok())
+                    .filter(|w| *w > 0)
+            })
+            .collect();
         for row in &mut table.rows {
             let last = Block::found(
                 row[0].style.clone(),
@@ -988,6 +998,13 @@ impl<'a> Reader<'a> {
                 Vec::new(),
             );
             row.resize(wide, last);
+            // Equal columns already use the full available width. Keep
+            // their canonical form independent of the source paper size.
+            if widths.windows(2).any(|w| w[0] != w[1]) {
+                for (cell, width) in row.iter_mut().zip(&widths) {
+                    cell.layout.column = *width
+                }
+            }
         }
         if !table.rows.is_empty() {
             self.blocks.push(table.tidy());

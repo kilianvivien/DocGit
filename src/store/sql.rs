@@ -164,6 +164,13 @@ impl<C: Sql> Database<C> {
 }
 
 impl<C: Sql> Backend for Database<C> {
+    fn maintenance(
+        &mut self,
+        request: &serde_json::Value,
+        who: &super::Signature,
+    ) -> Result<serde_json::Value> {
+        super::maintenance::run(self, request, who)
+    }
     fn writable(&self) -> bool {
         self.writable
     }

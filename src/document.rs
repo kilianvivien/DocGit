@@ -274,6 +274,8 @@ pub struct Layout {
     /// A table without lines.
     pub bare: bool,
     pub join: Join,
+    /// Preferred column width in twentieths of a point.
+    pub column: Option<u16>,
 }
 
 impl Layout {
@@ -320,6 +322,7 @@ impl Layout {
                 Value::Null => false,
                 value => value.as_bool()?,
             },
+            column: number("column", 1, 65535)?.map(|w| w as u16),
             join: match name("join")? {
                 "" => Join::Alone,
                 "left" => Join::Left,
@@ -337,6 +340,7 @@ impl Layout {
             form: Form::Usual,
             bare: false,
             join: Join::Alone,
+            column: None,
             ..self
         };
         // A list and a quotation have an indentation of their own.
@@ -354,6 +358,7 @@ impl Layout {
             Style::Cell { .. } => Self {
                 align: self.align,
                 join: self.join,
+                column: self.column,
                 ..none
             },
             Style::Contents => Self {
@@ -412,6 +417,7 @@ fn head(style: &Style, layout: Layout) -> Map<String, Value> {
         Form::Letter => Some("letter"),
         Form::Roman => Some("roman"),
     };
+    put("column", layout.column.map(Value::from));
     put("form", form.map(Value::from));
     put("bare", layout.bare.then_some(Value::Bool(true)));
     let join = match layout.join {

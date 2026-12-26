@@ -112,6 +112,7 @@ fn a_document_becomes_pages() {
     let doc = sample();
     let mut pages = layout(&doc);
     let file = pdf::write(&mut pages, &doc.title).unwrap();
+    assert!(String::from_utf8_lossy(&file).contains("/StructTreeRoot"));
     if let Some(to) = std::env::var_os("DOCGIT_PDF") {
         std::fs::write(&to, &file).unwrap();
         // The same document for Word and Writer.
@@ -612,4 +613,18 @@ fn odd_layouts_are_refused() {
     ] {
         assert!(start.edited(&json!([block]), 1000).is_err(), "{block}");
     }
+}
+
+#[test]
+fn unequal_columns_survive_word_and_reopening() {
+    let mut table = cells(json!([["one", "two"], ["a", "b"]]));
+    for row in table["rows"].as_array_mut().unwrap() {
+        row[0]["column"] = json!(1800);
+        row[1]["column"] = json!(3600);
+    }
+    let doc = document(json!([table]), Page::default());
+    let file = export::clean(&doc.blocks, &doc.page).unwrap();
+    let word = docx::read(&file).unwrap();
+    assert_eq!(word.blocks[0].rows[1][1].layout.column, Some(3600));
+    assert_eq!(Document::read(&doc.files()).unwrap().json(), doc.json());
 }

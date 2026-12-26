@@ -586,7 +586,7 @@ fn partial_commit_leaves_unchecked_text_in_the_working_copy() {
 }
 
 #[test]
-fn three_sessions_with_word_mandates_and_a_late_return() {
+fn three_sessions_with_word_and_writer_mandates_and_a_late_return() {
     use docgit_core::{
         document::{Block, Style},
         formats::export,
@@ -596,8 +596,18 @@ fn three_sessions_with_word_mandates_and_a_late_return() {
     let mandate = |p: &mut P, source: &str, days: u32, review: &str, from: &Value, known: bool| {
         let blocks = ["River Marel", &format!("Report within {days} days"), review]
             .map(|s| Block::new(fresh(), Style::Paragraph, s));
-        let file = export::clean(&blocks, &Page::default()).unwrap();
-        let reply = p.run_with(&json!({"do":"receive","file":"mandate.docx"}), &file);
+        let (name, file) = if source == "Assembly" {
+            (
+                "mandate.odt",
+                docgit_core::formats::odt::write(&blocks, &[], None).unwrap(),
+            )
+        } else {
+            (
+                "mandate.docx",
+                export::clean(&blocks, &Page::default()).unwrap(),
+            )
+        };
+        let reply = p.run_with(&json!({"do":"receive","file":name}), &file);
         assert!(reply["error"].is_null());
         run(
             p,
@@ -858,4 +868,91 @@ fn the_lines_and_the_joined_cells_of_a_table_merge_with_edits_of_its_text() {
     keep(&mut p, "main", &tall);
     let merged = save(&mut p, "main", json!({"mode":"merge","sources":["other"]}));
     assert_eq!(merged["points"].as_array().unwrap().len(), 1);
+}
+
+#[test]
+fn one_change_keeps_its_source_without_merging() {
+    let mut p = project("Pay 30\nReturn 10");
+    branch(&mut p, "a");
+    edit(&mut p, "a", "Pay 45\nReturn 15");
+    let live = run(&mut p, json!({"do":"differ"}));
+    let pos = &live["points"][0];
+    let version = &pos["options"][0]["commit"];
+    let next = save(
+        &mut p,
+        "main",
+        json!({"mode":"pick","source":"a","key":pos["key"],"version":version}),
+    );
+    assert_eq!(text(&next), "Pay 45\nReturn 10");
+    let head = p.store().branches().unwrap()["main"];
+    let c = p.store().commit_at(head).unwrap();
+    assert_eq!(c.parents.len(), 1);
+    assert!(c.message.contains(version.as_str().unwrap()));
+}
+#[test]
+fn ordered_series_is_atomic() {
+    let mut p = project("Pay 30");
+    let head = panel(&mut p, "main")["head"].clone();
+    let req = stamp(
+        json!({"do":"series","head":head,"onto":"versions","source":"Author","versions":[{"file":"b.md","size":6},{"file":"a.md","size":6}]}),
+    );
+    assert!(p.run_with(&req, b"Pay 40Pay")["error"].is_string());
+    assert_eq!(p.store().branches().unwrap().len(), 1);
+    let reply = p.run_with(&req, b"Pay 40Pay 50");
+    assert_eq!(text(&reply), "Pay 30");
+    let versions = run(&mut p, json!({"do":"state","branch":"versions"}));
+    assert_eq!(text(&versions), "Pay 50");
+    assert_eq!(versions["history"].as_array().unwrap().len(), 3);
+    assert_eq!(
+        p.original(&json!({"commit":versions["history"][1]["id"]}))
+            .unwrap(),
+        b"Pay 40"
+    );
+}
+
+#[test]
+fn static_reports_escape_text() {
+    let mut p = project("Début");
+    let from = panel(&mut p, "main")["head"].clone();
+    edit(&mut p, "main", "<script>alert(1)</script>");
+    for kind in ["comparison", "session", "sources"] {
+        let file = p
+            .export(
+                &json!({"branch":"main","format":"html","report":kind,"since":from,"french":true}),
+            )
+            .unwrap();
+        let html = String::from_utf8(file).unwrap();
+        assert!(html.contains("texte supprimé"));
+        assert!(!html.contains("<script>"));
+        if kind != "session" {
+            assert!(html.contains("&lt;script&gt;"));
+        }
+    }
+}
+
+#[test]
+fn six_parties_with_two_hundred_open_points() {
+    let wording = |party: usize| {
+        (0..200)
+            .map(|i| format!("Clause {i} — payment in {} days", 30 + party))
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    let mut p = project(&wording(0));
+    let names: Vec<_> = (1..=6)
+        .map(|party| {
+            let name = format!("party-{party}");
+            branch(&mut p, &name);
+            edit(&mut p, &name, &wording(party));
+            name
+        })
+        .collect();
+    let result = save(&mut p, "main", json!({"mode":"take","sources":names}));
+    let points = result["points"].as_array().unwrap();
+    assert_eq!(points.len(), 200);
+    assert!(
+        points
+            .iter()
+            .all(|pt| pt["decision"].is_null() && pt["options"].as_array().unwrap().len() == 6)
+    );
 }

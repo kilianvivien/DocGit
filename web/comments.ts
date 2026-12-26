@@ -12,6 +12,7 @@ type Event = {
   text?: string;
 };
 export type Thread = {
+  change?: import("./editor.js").Change;
   id: string;
   state: "open" | "resolved" | "accepted" | "rejected";
   places: Spot[];
@@ -49,6 +50,7 @@ type Host = {
 
 /** What was written and not yet sent. It outlasts the pane. */
 const drafts = new Map<string, string>();
+export const hasCommentDrafts = () => drafts.size > 0;
 
 function node<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -290,6 +292,12 @@ export function createTalk(host: Host) {
         ? node("blockquote", "", cut(quoted(quote)))
         : wording(quote, instead),
     );
+    if (thread.change) {
+      const diff = node("p", "proposal");
+      for (const [kind, text] of thread.change.runs)
+        diff.append(node(kind === "same" ? "span" : kind, "", text));
+      head.prepend(diff);
+    }
     box.append(head);
     if (thread.lost)
       box.append(

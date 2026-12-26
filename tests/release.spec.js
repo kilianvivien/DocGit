@@ -263,3 +263,18 @@ test("keyboard help lists both language editions and preserves a sample across a
   await page.keyboard.press("Escape");
   expect(await read(page)).toBe(original);
 });
+
+test("a new deployment waits for the writer", async ({ page }) => {
+  await page.route("**/version.txt", (route) =>
+    route.fulfill({ body: "b".repeat(64) }),
+  );
+  await start(page);
+  await expect(page.locator("#upgrade")).toContainText("new version");
+  await useFrench(page);
+  await expect(page.locator("#upgrade")).toContainText("nouvelle version");
+  await page.locator("#upgrade").getByText("Plus tard").click();
+  await page.evaluate(() =>
+    document.dispatchEvent(new Event("visibilitychange")),
+  );
+  await expect(page.locator("#upgrade")).toHaveCount(0);
+});

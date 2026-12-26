@@ -433,8 +433,18 @@ impl Setter {
         const BORDER: u32 = 0x9a9a9f;
         let block = &block.tidy();
         let grid = block.grid();
-        let columns = block.rows.first().map_or(1, Vec::len).max(1);
-        let column = width / columns as f32;
+        let widths = block
+            .rows
+            .first()
+            .into_iter()
+            .flatten()
+            .map(|c| f32::from(c.layout.column.unwrap_or(2000)))
+            .collect::<Vec<_>>();
+        let total: f32 = widths.iter().sum();
+        let mut edges = vec![0.0];
+        for w in widths {
+            edges.push(edges.last().unwrap() + width * w / total);
+        }
         let bare = block.layout.bare;
         let size = self.body - 1.0;
         let titled = |row: &Vec<Block>| row.iter().all(|c| c.style == Style::Cell { header: true });
@@ -449,8 +459,8 @@ impl Setter {
                 let bold = cell.style == Style::Cell { header: true };
                 let glyphs = self.glyphs(cell, size, bold, true);
                 let shape = Shape {
-                    left: i as f32 * column + PAD,
-                    width: *wide as f32 * column - 2.0 * PAD,
+                    left: edges[i] + PAD,
+                    width: (edges[i + wide] - edges[i] - 2.0 * PAD).max(1.0),
                     align: cell.layout.align,
                     first: 0.0,
                     line: LINE,
@@ -513,7 +523,7 @@ impl Setter {
                 let row = &block.rows[r];
                 for (i, cell) in row.iter().enumerate().filter(|_| !bare) {
                     if cell.style == (Style::Cell { header: true }) {
-                        rect(i as f32 * column, 0.0, column, height, 0xf0f0f2);
+                        rect(edges[i], 0.0, edges[i + 1] - edges[i], height, 0xf0f0f2);
                     }
                 }
                 let join = |r: usize, c: usize| {
@@ -521,7 +531,8 @@ impl Setter {
                     cell.map(|cell| cell.layout.join)
                 };
                 for (i, cell) in row.iter().enumerate().filter(|_| !bare) {
-                    let x = i as f32 * column;
+                    let x = edges[i];
+                    let column = edges[i + 1] - x;
                     // Under a wide cell, the left one says whether the whole is joined upwards.
                     let up = |r: usize| {
                         let from = (0..=i).rev().find(|c| join(r, *c) != Some(Join::Left));

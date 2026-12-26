@@ -89,6 +89,14 @@ const en = {
       "Restore adds an old version as a new commit. The project arrows undo or redo recent actions. Undoing a commit keeps your text on the page.",
     ],
     [
+      "A deadline in two versions",
+      "Commit “30 days” on main. Make a Council branch, replace 30 with 45 and commit. Return to main and open Compare → Table. Take just the deadline or bring the positions into Points. Record the agreed wording and check the room preview before showing it.",
+    ],
+    [
+      "Writer (.odt)",
+      "Exchange text, headings, simple tables, annotations and tracked wording in unchanged paragraphs. Check formatting against the original. Use Word for pictures and footnotes.",
+    ],
+    [
       "Word (.docx)",
       "Up to 20 MiB per file, 32 MiB per unpacked part and 2 MiB of text. Returned copies are compared as text, and their new comments are added. Export asks whether open comments go along. Drawings are omitted.",
     ],
@@ -102,7 +110,7 @@ const en = {
     ],
     [
       "Sharing",
-      "Export a clean or bracketed Word copy, or a landscape table from Compare. Tables include visible source names. Check the preview before publishing to the room. ODT, PDF and legacy .doc files are unsupported.",
+      "Export a clean or bracketed Word copy, or a landscape table from Compare. Tables include visible source names. Check the preview before publishing to the room. For a fixed layout export a PDF. HTML reports can include deleted words. A Git export contains the history and originals.",
     ],
     [
       "Browser",
@@ -200,6 +208,14 @@ const fr: typeof en = {
       "Restaurer ajoute une ancienne version sous forme de nouveau commit. Les flèches du projet annulent ou rétablissent les actions récentes. Annuler un commit conserve le texte sur la page.",
     ],
     [
+      "Un délai en deux versions",
+      "Validez « 30 jours » sur main. Créez une branche Conseil, remplacez 30 par 45 et validez. Revenez sur main et ouvrez Comparer → Tableau. Reprenez le délai seul ou intégrez les positions aux points. Notez le texte convenu et vérifiez l’aperçu avant de le projeter.",
+    ],
+    [
+      "Writer (.odt)",
+      "Échangez le texte, les titres, les tableaux simples, les annotations et les révisions dans les mêmes paragraphes. Vérifiez la présentation avec l’original. Utilisez Word pour les images et les notes.",
+    ],
+    [
       "Word (.docx)",
       "20 Mio par fichier, 32 Mio par partie décompressée et 2 Mio de texte. Le texte des copies renvoyées est comparé et leurs nouveaux commentaires sont ajoutés. L’export demande s’il faut joindre les commentaires ouverts. Les dessins sont omis.",
     ],
@@ -213,7 +229,7 @@ const fr: typeof en = {
     ],
     [
       "Diffusion",
-      "Exportez une copie Word propre ou avec crochets, ou un tableau en paysage depuis Comparer. Le tableau contient les noms des sources visibles. Vérifiez l’aperçu avant de projeter en salle. ODT, PDF et l’ancien format .doc ne sont pas pris en charge.",
+      "Exportez une copie Word propre ou avec crochets, ou un tableau en paysage depuis Comparer. Le tableau contient les noms des sources visibles. Vérifiez l’aperçu avant de projeter en salle. Pour figer la mise en page, exportez un PDF. Un rapport HTML peut révéler des mots supprimés. Un dépôt Git contient l’historique et les originaux.",
     ],
     [
       "Navigateur",

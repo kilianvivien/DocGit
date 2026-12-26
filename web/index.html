@@ -302,7 +302,7 @@
         <input
           id="documentPicker"
           type="file"
-          accept=".docx,.md,.markdown"
+          accept=".docx,.odt,.md,.markdown"
           hidden
         />
       </aside>
@@ -361,7 +361,13 @@
                   <button id="watchFolder" hidden></button>
                   <button id="pageSetupOpen"></button>
                   <button id="exportWord"></button>
+                  <button id="exportWriter"></button>
+                  <button id="exportGit"></button>
+                  <button id="exportReport"></button>
+                  <button id="privateNotes"></button>
+                  <button id="maintenance"></button>
                   <button id="exportPdf"></button>
+                  <button id="print"></button>
                   <button id="download" class="twin"></button>
                   <button id="deleteProject"></button>
                   <hr />
@@ -540,6 +546,8 @@
             <div class="menu glass">
               <button id="row"></button>
               <button id="column"></button>
+              <button id="wider"></button>
+              <button id="narrower"></button>
               <button id="headerRow"></button>
               <button id="join"></button>
               <button id="split"></button>
@@ -739,8 +747,33 @@
         <button id="light"></button>
         <button id="dark"></button>
       </div>
+      <h3 id="defaultsTitle"></h3>
+      <label
+        ><span id="paperLabel"></span
+        ><select id="defaultPaper">
+          <option value="a4">A4</option>
+          <option value="letter">Letter</option>
+        </select></label
+      >
+      <label
+        ><span id="textLabel"></span
+        ><select id="defaultText">
+          <option value="20">10 pt</option>
+          <option value="22" selected>11 pt</option>
+          <option value="24">12 pt</option>
+          <option value="28">14 pt</option>
+        </select></label
+      >
+      <label
+        ><input id="versionNames" type="checkbox" /><span
+          id="versionNamesTitle"
+        ></span
+      ></label>
       <h3 id="storageTitle"></h3>
       <p id="storage"></p>
+      <label
+        ><input id="updates" type="checkbox" /><span id="updatesTitle"></span
+      ></label>
       <h3 id="keysTitle"></h3>
       <dl id="keys" class="keys"></dl>
       <form method="dialog"><button id="done"></button></form>
@@ -750,6 +783,7 @@
       <p id="queueInfo"></p>
       <div id="queueList"></div>
       <p role="alert" id="queueFeedback"></p>
+      <button id="series"></button>
       <button class="plain" id="queueClose"></button>
     </dialog>
     <dialog id="incoming" aria-labelledby="incomingTitle">

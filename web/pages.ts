@@ -484,3 +484,37 @@ export function setupPages(
   dialog.showModal();
   void draw();
 }
+
+/** Printing cannot reuse the on-screen view: it only draws nearby pages. */
+export async function printPages(ask: Ask, request: object) {
+  const sheets = (await ask(request)) as Sheets;
+  if (sheets.error) return sheets.error;
+  await loadFonts(ask, fontsOn(sheets));
+  const pictures = new Set(
+    sheets.pages.flatMap((p) =>
+      p.items.flatMap((item) => (item.length === 6 ? [item[4]] : [])),
+    ),
+  );
+  for (const asset of pictures) {
+    const url = await source(asset);
+    if (!url) return "exportFailed";
+    const image = new Image();
+    image.src = url;
+    try {
+      await image.decode();
+    } catch {
+      return "exportFailed";
+    }
+  }
+  const pages = document.createElement("section");
+  pages.id = "printPages";
+  for (let i = 0; i < sheets.pages.length; i++) pages.append(sheet(sheets, i));
+  document.body.append(pages);
+  try {
+    await document.fonts.ready;
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    window.print();
+  } finally {
+    pages.remove();
+  }
+}

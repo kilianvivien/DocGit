@@ -1,24 +1,24 @@
 # Handover
 
-Written on 26 December 2026, at the end of the first stretch of [Phase 09](IMPLEMENTATION_PLAN.md#phase-09-comments-suggestions-and-full-exchange). Bring it up to date, or replace it, at the end of each stretch.
+Updated during [Phase 09](IMPLEMENTATION_PLAN.md#phase-09-comments-suggestions-and-full-exchange) and [Phase 10](IMPLEMENTATION_PLAN.md#phase-10-larger-negotiations). Both gates are open. Update this file at the end of each stretch. The latest published desktop build at the start of this work was [alpha 2](https://github.com/kilianvivien/DocGit/releases/tag/v0.1.0-alpha.2).
 
-## Where things stand
+## Phase 09
 
-Everything below is on `main`. The last release, [alpha 2](https://github.com/kilianvivien/DocGit/releases/tag/v0.1.0-alpha.2), was made before it.
+- The editor supports fonts, colours, spacing, numbered clauses, contents, signature blocks, tables, pictures, headers, footers, page numbers and side-by-side pages. Unequal column widths pass through DOCX. New documents can have default paper and text sizes. An optional setting adds a short version ID to exported filenames.
+- The guide includes a worked negotiation. Browser printing uses the page view. The PDF has basic tags for text and figures. Check semantic structure, reading order and screen readers. Desktop printing, pictures inside cells and headers, richer export preferences and another usability pass remain on [the owner’s list](IMPLEMENTATION_PLAN.md#asked-for-by-the-owner).
+- Public comments and suggestions follow the text through commits and merges. Uncertain anchors need placement. Session can attach a discussion to an uncommitted passage edit. Deleted passages and structural changes still need anchors. Private notes have separate history in local storage on this device. They stay out of copies, Git and the room. Clearing site data loses these notes.
+- Export one eligible suggestion as a tracked change, or send open comments. Check multiple simultaneous suggestions and edited returns in both languages before closing the gate.
+- [ODT](../src/formats/odt.rs) supports paragraphs, headings, basic lists, simple tables, annotations and tracked text changes within corresponding paragraphs. The reference negotiation uses a Writer contribution. LibreOfficeDev 26.8 reopened and saved a bilingual tracked sample and DocGit recovered both readings. See [Development](DEVELOPMENT.md). Formatting and layout can change. Complex tables, pictures, footnotes, contents and structural revisions need further work. Keep originals.
 
-- **Editor:** fonts, size, colours, spacing, clause numbers, contents, signature blocks, merged cells, pictures, headers and footers, page numbers.
-- **Pages:** page view, two pages side by side, zoom, PDF export.
-- **Compare:** a table without any preparation, and compromises written in their cell.
-- **Comments and suggestions:** they follow their words, need a place when those are gone, and are committed and merged with the text. Open comments go to Word and come back once.
-- **Window:** one line of tools with the others behind **⋯**, a menu on the right mouse button in the text, a guide with drawings, a name and shortcuts in the settings.
+## Phase 10
 
-## Not built yet
+- Review and reorder files before importing them as successive commits. Use partial commits to choose what to keep, or take an individual change from Compare. The six-source test with 200 open points passed in the core and in Chromium across all views. Run the [browser check](DEVELOPMENT.md#six-source-negotiation) after building. Exercise every view on the large fixture and measure the [performance budgets](PRD.md#proposed-performance-budgets) on reference hardware.
+- [HTML reports](../src/report.rs) cover committed session points, a comparison and the last first-parent change to each passage. Reports can disclose deleted text. [Git export](../src/store/git.rs) creates a zipped bare SHA-256 repository with reachable branch and tag history, including any committed originals. Private notes are always excluded. The store test checks the graph with Git and runs `git fsck --strict`.
+- [Cleanup](../src/store/maintenance.rs) counts at least 90 days from first observing an unused object. Exact masking previews changed files and commit IDs before rewriting a fully committed project. It refuses embedded originals, pictures and unused objects awaiting cleanup. A store test checks a later backup. **Do not rely on this to sanitize a project.** Finish the [removal model](DEVELOPMENT.md#permanent-removal-experiment), including a fresh replacement file, original-file handling, occurrence review, interruption tests and checks for text split across formatting. Older backups and private notes remain separate.
 
-1. **ODT**, reading and writing, with the reference scenario. This is the largest part left of Phase 09.
-2. Private notes, and comments on a change.
-3. A suggestion as a tracked change in Word. It goes as a comment with the proposed words.
-4. Column widths, pictures in tables and headers, printing, tagged PDF.
-5. A deeper guide, more settings, and a second pass over each screen. See [the owner’s list](IMPLEMENTATION_PLAN.md#asked-for-by-the-owner).
+## Updates
+
+The [web demo](WEB_PROTOTYPE.md) checks a same-origin build ID on startup, return to the tab and every five minutes while visible. Reload saves pending document edits and warns about discussion drafts. Later dismisses that build for the tab. Settings can turn checks off. Tabs running older code need a manual refresh once. Desktop updates through signed GitHub Releases are [planned for Phase 11](IMPLEMENTATION_PLAN.md#phase-11-windows-linux-and-portable-projects).
 
 ## Not checked
 
@@ -60,4 +60,4 @@ npx playwright test
 1. Build on the Mac and go through the [trial list](DESKTOP.md). Fix what does not compile.
 2. Open a Word copy with comments and one with tracked changes in Microsoft Word.
 3. Once the runners are back, check that `checks.yml` and `desktop.yml` pass on `main`, then publish alpha 3.
-4. Start ODT.
+4. Finish the exchange and removal cases above and record the large-fixture results before closing the gates.

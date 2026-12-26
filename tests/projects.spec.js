@@ -130,6 +130,7 @@ test("the browser answers the shared scenario like the desktop", async ({
 test("a worker stopped at any moment leaves a complete project", async ({
   page,
 }) => {
+  test.setTimeout(90000);
   await bare(page);
   const result = await page.evaluate(async () => {
     const base = { seed: "0".repeat(32), who: "Chair", time: 1, offset: 0 };
@@ -150,6 +151,9 @@ test("a worker stopped at any moment leaves a complete project", async ({
     let stopped = 0;
     for (let round = 0; round < 25; round++) {
       let running = true;
+      // Anchor some cuts to actual progress even on slow machines.
+      let reached;
+      const progress = new Promise((resolve) => (reached = resolve));
       const work = (async () => {
         for (let n = known + 1; running; n++) {
           const seed = crypto.randomUUID();
@@ -157,14 +161,18 @@ test("a worker stopped at any moment leaves a complete project", async ({
             send({ action: "run", file, request: { ...base, ...request } });
           const doc = blocks(body(n));
           await run({ do: "save", doc, seed });
+          if (round % 3 === 1) reached();
           await run({ do: "prepare" });
           const done = await run({ do: "commit", message: String(n) });
           if (done.error) throw new Error(done.error);
           known = n;
+          reached();
         }
       })();
       work.catch(() => {});
-      await new Promise((done) => setTimeout(done, 20 + round * 7));
+      if (round % 3) await Promise.race([progress, work]);
+      if (round % 3 !== 1)
+        await new Promise((done) => setTimeout(done, 20 + round * 7));
       running = false;
       worker.terminate();
       await connect();
@@ -1270,4 +1278,68 @@ test("Compare leads from one version to a table that is settled", async ({
   await sheet.getByRole("button", { name: "Commit to main" }).click();
   await expect(sheet.locator(".startCompare")).toHaveCount(0);
   await expect(sheet.locator("td .wording").first()).toBeVisible();
+});
+
+test("private notes stay out of HTML, Git and Writer copies", async ({
+  page,
+}) => {
+  await start(page);
+  await create(page);
+  await more(page, "Private notes");
+  await page.locator("#askFields textarea").fill("Private-Zebra-17");
+  await page.locator("#askOk").click();
+  await more(page, "Private notes");
+  await expect(page.locator("#askFields textarea")).toHaveValue(
+    "Private-Zebra-17",
+  );
+  await page.locator("#askCancel").click();
+  for (const [label, ext] of [
+    ["Export HTML report", ".html"],
+    ["Export Git repository", ".zip"],
+    ["Export Writer copy", ".odt"],
+  ]) {
+    await more(page, label);
+    const [download] = await Promise.all([
+      page.waitForEvent("download"),
+      page.locator("#askOk").click(),
+    ]);
+    expect(download.suggestedFilename()).toMatch(new RegExp(ext + "$"));
+    const bytes = readFileSync(await download.path());
+    expect(bytes.includes(Buffer.from("Private-Zebra-17"))).toBe(false);
+    if (ext === ".html") expect(bytes.toString()).not.toContain("<script");
+  }
+});
+
+test("permanent masking requires review and survives reopening", async ({
+  page,
+}) => {
+  await start(page);
+  await create(page, "Plan", "A synthetic example");
+  await more(page, "Project maintenance");
+  await page.getByLabel("Exact text").fill("synthetic");
+  await page.locator("#askOk").click();
+  await expect(page.locator("#askPreview")).toContainText("blocks/");
+  await page.locator("#askOk").click();
+  await expectText(page, "A █████████ example");
+  await page.reload();
+  await page.locator("#projectList button").first().click();
+  await expectText(page, "A █████████ example");
+});
+
+test("reloading a new build keeps uncommitted text", async ({ page }) => {
+  await start(page);
+  await create(page);
+  await page.route("**/version.txt", (route) =>
+    route.fulfill({ body: "c".repeat(64) }),
+  );
+  await page.evaluate(() =>
+    document.dispatchEvent(new Event("visibilitychange")),
+  );
+  const reload = page.locator("#upgrade").getByText("Reload");
+  await expect(reload).toBeVisible();
+  await write(page, longer);
+  await Promise.all([page.waitForEvent("load"), reload.click()]);
+  await page.locator("#projectList button").first().click();
+  await expectText(page, longer);
+  await saved(page);
 });

@@ -141,6 +141,10 @@ pub fn write(pages: &mut Pages, title: &str) -> Option<Vec<u8>> {
     let catalog = file.reserve();
     let tree = file.reserve();
     let shared = file.reserve();
+    let structure = file.reserve();
+    let document = file.reserve();
+    let mut paragraphs = String::new();
+    let mut parent_tree = String::new();
     type Used = (GlyphRemapper, BTreeMap<u16, (char, f32)>);
     let mut used: Vec<Used> = (pages.fonts.all.iter())
         .map(|_| (GlyphRemapper::new(), BTreeMap::new()))
@@ -154,7 +158,27 @@ pub fn write(pages: &mut Pages, title: &str) -> Option<Vec<u8>> {
     for (sheet, number) in pages.sheets.iter().zip(&numbers) {
         let mut out = String::new();
         let mut links = Vec::new();
+        let mut elements = String::new();
+        let mut mcid = 0;
         for item in &sheet.items {
+            let tag = match item {
+                Item::Text { .. } => Some(("Span", String::new())),
+                Item::Picture { picture, .. } => {
+                    Some(("Figure", format!("/Alt {}", words(&picture.alt))))
+                }
+                _ => None,
+            };
+            if let Some((role, alt)) = &tag {
+                let element = file.add(&format!(
+                    "<</Type/StructElem/S/{role}/P {document} 0 R/Pg {number} 0 R/K {mcid}{alt}>>"
+                ));
+                elements += &format!("{element} 0 R ");
+                out += &format!("/{role} <</MCID {mcid}>> BDC\n");
+                mcid += 1;
+            } else if matches!(item, Item::Rect { .. }) {
+                out += "/Artifact BMC\n";
+            }
+
             match item {
                 Item::Rect { x, y, w, h, color } => {
                     let bottom = height - y - h;
@@ -224,11 +248,17 @@ pub fn write(pages: &mut Pages, title: &str) -> Option<Vec<u8>> {
                     links.push(format!("<</Type/Annot/Subtype/Link/Border[0 0 0]/Rect[{x:.2} {low:.2} {right:.2} {high:.2}]/A<</S/URI/URI({to})>>>>"));
                 }
             }
+            if tag.is_some() || matches!(item, Item::Rect { .. }) {
+                out += "EMC\n";
+            }
         }
+        let index = kids.len();
+        paragraphs += &elements;
+        parent_tree += &format!("{index} [{elements}] ");
         let content = file.stream("", out.as_bytes());
         kids.push(*number);
         file.put(*number, &format!(
-            "<</Type/Page/Parent {tree} 0 R/MediaBox[0 0 {:.2} {height:.2}]/Resources {shared} 0 R/Contents {content} 0 R/Annots[{}]>>",
+            "<</Type/Page/StructParents {index}/Tabs/S/Parent {tree} 0 R/MediaBox[0 0 {:.2} {height:.2}]/Resources {shared} 0 R/Contents {content} 0 R/Annots[{}]>>",
             pages.width,
             links.concat()
         ));
@@ -322,6 +352,14 @@ pub fn write(pages: &mut Pages, title: &str) -> Option<Vec<u8>> {
         &format!("<</Type/Pages/Count {}/Kids[{list}]>>", kids.len()),
     );
 
+    file.put(
+        document,
+        &format!("<</Type/StructElem/S/Document/P {structure} 0 R/K[{paragraphs}]>>"),
+    );
+    file.put(
+        structure,
+        &format!("<</Type/StructTreeRoot/K[{document} 0 R]/ParentTree<</Nums[{parent_tree}]>>>>"),
+    );
     let outline = bookmarks(&mut file, pages, &kids);
     let outline = outline.map_or(String::new(), |id| {
         format!("/Outlines {id} 0 R/PageMode/UseOutlines")
@@ -329,7 +367,7 @@ pub fn write(pages: &mut Pages, title: &str) -> Option<Vec<u8>> {
     file.put(
         catalog,
         &format!(
-            "<</Type/Catalog/Pages {tree} 0 R/ViewerPreferences<</DisplayDocTitle true>>{outline}>>"
+            "<</Type/Catalog/MarkInfo<</Marked true>>/StructTreeRoot {structure} 0 R/Pages {tree} 0 R/ViewerPreferences<</DisplayDocTitle true>>{outline}>>"
         ),
     );
     let info = file.add(&format!(

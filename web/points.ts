@@ -259,6 +259,7 @@ type Draft = {
   condition: string;
 };
 const drafts = new Map<string, Draft>();
+export const hasPointDrafts = () => drafts.size > 0;
 /** A line break inside a paragraph, which only the table of positions can write. */
 const BREAK = "\u2028";
 
@@ -1400,8 +1401,31 @@ export function createPoints(root: HTMLElement, host: Host) {
     for (const p of live.points) {
       const row = body.insertRow();
       row.insertCell().append(node("p", wording(p.base, p.key.split(".")[1])));
-      for (const name of live.sources)
-        row.insertCell().append(variant(p, name));
+      for (const name of live.sources) {
+        const cell = row.insertCell();
+        cell.append(variant(p, name));
+        const source = p.options.find((o) => o.source === name);
+        if (
+          source &&
+          name !== host.branch &&
+          !panel.points.some((pt) => pt.key === p.key)
+        ) {
+          const label = tr("Take this change", "Reprendre ce changement");
+          const take = button(label, () =>
+            preview(
+              {
+                mode: "pick",
+                source: name,
+                key: p.key,
+                version: source.commit,
+              },
+              label + " · " + name,
+            ),
+          );
+          take.disabled = host.locked();
+          cell.append(take);
+        }
+      }
     }
     wrap.append(table);
     box.append(wrap);

@@ -46,7 +46,9 @@ pub fn markdown(path: &Path) -> bool {
     end.eq_ignore_ascii_case("md") || end.eq_ignore_ascii_case("markdown")
 }
 pub fn document(path: &Path) -> bool {
-    markdown(path) || (path.extension()).is_some_and(|end| end.eq_ignore_ascii_case("docx"))
+    markdown(path)
+        || odt(path)
+        || (path.extension()).is_some_and(|end| end.eq_ignore_ascii_case("docx"))
 }
 
 /// Whether two paths lead to one file. A path that does not exist is compared by its folder.
@@ -160,4 +162,9 @@ pub fn read(path: &Path) -> Result<Vec<u8>, &'static str> {
         return Err("file");
     }
     fs::read(path).map_err(|_| "storage")
+}
+
+pub fn odt(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("odt"))
 }

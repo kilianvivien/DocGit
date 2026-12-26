@@ -23,7 +23,7 @@ const REL: &str = "http://schemas.openxmlformats.org/package/2006/relationships"
 const DRAWING: &str = "http://schemas.openxmlformats.org/drawingml/2006";
 const PICTURE: &str = "http://schemas.openxmlformats.org/drawingml/2006/picture";
 
-fn escape(s: &str) -> String {
+pub(super) fn escape(s: &str) -> String {
     s.replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")
@@ -649,8 +649,12 @@ impl Parts {
             xml = xml.replace(r#""0000" w:firstRow="0""#, r#""0020" w:firstRow="1""#);
         }
         let wide = |b: &Block| b.rows.first().map(Vec::len).ok_or(Error::Unreadable);
-        for _ in 0..wide(new)?.max(old.map_or(Ok(0), wide)?) {
-            xml += "<w:gridCol/>";
+        for i in 0..wide(new)?.max(old.map_or(Ok(0), wide)?) {
+            if let Some(width) = new.rows[0].get(i).and_then(|c| c.layout.column) {
+                xml += &format!(r#"<w:gridCol w:w="{width}"/>"#);
+            } else {
+                xml += "<w:gridCol/>";
+            }
         }
         xml += "</w:tblGrid>";
         let none = Vec::new();

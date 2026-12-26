@@ -2,6 +2,11 @@ import { native, tell } from "./native.js";
 import { describeStorage, setLanguage, startProjects } from "./projects.js";
 
 const en = {
+  versionNamesTitle: "Add the version ID to Word, Writer and PDF file names",
+  updatesTitle: "Check for web updates",
+  defaultsTitle: "New documents",
+  paperLabel: "Paper",
+  textLabel: "Text size",
   settings: "Settings…",
   heading: "Settings",
   nameTitle: "Sign commits and comments as",
@@ -31,6 +36,12 @@ const en = {
   repository: "DocGit on GitHub",
 };
 const fr: typeof en = {
+  versionNamesTitle:
+    "Ajouter l’identifiant de version aux noms des fichiers Word, Writer et PDF",
+  updatesTitle: "Rechercher les mises à jour web",
+  defaultsTitle: "Nouveaux documents",
+  paperLabel: "Papier",
+  textLabel: "Corps du texte",
   settings: "Réglages…",
   heading: "Réglages",
   nameTitle: "Signer les commits et les commentaires",
@@ -70,6 +81,29 @@ function keep(key: string, value?: string) {
     return null;
   }
 }
+for (const id of ["defaultPaper", "defaultText"]) {
+  const input = el<HTMLSelectElement>(id);
+  const saved = keep(id);
+  if (
+    saved &&
+    [...Array.from(input.options)].some((option) => option.value === saved)
+  )
+    input.value = saved;
+  input.onchange = () => {
+    keep(id, input.value);
+  };
+}
+const versionNames = el<HTMLInputElement>("versionNames");
+versionNames.checked = keep("versionNames") === "on";
+versionNames.onchange = () => {
+  keep("versionNames", versionNames.checked ? "on" : "off");
+};
+const updates = el<HTMLInputElement>("updates");
+updates.parentElement!.hidden = native;
+updates.checked = keep("updates") !== "off";
+updates.onchange = () => {
+  keep("updates", updates.checked ? "on" : "off");
+};
 const dialog = document.querySelector<HTMLDialogElement>("#preferences")!;
 let copy = (keep("language") ?? navigator.language).startsWith("fr") ? fr : en;
 
@@ -95,6 +129,11 @@ function render() {
     "heading",
     "nameTitle",
     "keysTitle",
+    "defaultsTitle",
+    "paperLabel",
+    "textLabel",
+    "updatesTitle",
+    "versionNamesTitle",
     "languageTitle",
     "lookTitle",
     "auto",

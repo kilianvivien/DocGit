@@ -595,8 +595,9 @@ test("a document has pages, a header and page numbers, and becomes a PDF", async
   await file.saveAs(info.outputPath("ferry.pdf"));
   const bytes = readFileSync(info.outputPath("ferry.pdf")).toString("latin1");
   expect(bytes.startsWith("%PDF-1.7")).toBe(true);
-  expect(bytes.match(/\/Type\/Page\/Parent/g)).toHaveLength(count);
+  expect(bytes.match(/\/Type\/Page\//g)).toHaveLength(count);
 
+  expect(bytes.match(/\/StructParents /g)).toHaveLength(count);
   // An old version has the pages it had.
   await page.locator("#showTracks").click();
   await page.locator("#stations button").first().click();
@@ -999,4 +1000,66 @@ test("the name in the settings signs what comes next", async ({ page }) => {
   await saved(page);
   await page.locator("#commit").click();
   await expect(page.getByLabel("Your name")).toHaveValue("Secretary");
+});
+
+test("column widths survive reopening and printing includes the working text", async ({
+  page,
+}) => {
+  await create(page, "Fares");
+  await select(page, 0, undefined);
+  await page.locator("#insertTools").click();
+  await page.locator("#newTable").click();
+  await page.keyboard.type("Adult");
+  await page.locator("#tableTools").click();
+  await page.locator("#wider").click();
+  const widths = () =>
+    surface(page)
+      .locator("th")
+      .evaluateAll((cells) =>
+        cells.map((c) => c.getBoundingClientRect().width),
+      );
+  const [first, second] = await widths();
+  expect(first).toBeGreaterThan(second);
+  await saved(page);
+  await page.reload();
+  await page.locator("#projectList button").first().click();
+  await expect(surface(page).locator("th")).toHaveCount(2);
+  expect(await widths()).toEqual([first, second]);
+  await page.evaluate(() => {
+    window.print = () => {
+      window.printed = document.querySelector("#printPages")?.textContent;
+    };
+  });
+  await page.locator("#more").click();
+  await page.locator("#print").click();
+  await page.locator("#askOk").click();
+  await expect
+    .poll(() => page.evaluate(() => window.printed))
+    .toContain("Adult");
+  await expect(page.locator("#printPages")).toHaveCount(0);
+});
+
+test("export names and update preferences persist on this device", async ({
+  page,
+}) => {
+  await create(page, "Fares");
+  await page.locator("#quickSettings").click();
+  await page.locator("#versionNames").check();
+  await page.locator("#updates").uncheck();
+  await page.keyboard.press("Escape");
+  let checks = 0;
+  await page.route("**/version.txt", (route) => {
+    checks++;
+    return route.fulfill({ body: "b".repeat(64) });
+  });
+  await page.reload();
+  await page.locator("#projectList button").first().click();
+  await page.locator("#more").click();
+  await page.locator("#exportWord").click();
+  const [copy] = await Promise.all([
+    page.waitForEvent("download"),
+    page.locator("#askOk").click(),
+  ]);
+  expect(copy.suggestedFilename()).toMatch(/^Ferry [0-9a-f]{12}\.docx$/);
+  expect(checks).toBe(0);
 });

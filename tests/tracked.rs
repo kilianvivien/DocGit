@@ -341,7 +341,7 @@ fn edited(file: &[u8], change: impl Fn(&str) -> String) -> Vec<u8> {
         let mut part = from.by_index(i).unwrap();
         let mut data = String::new();
         part.read_to_string(&mut data).unwrap();
-        if part.name() == "word/document.xml" {
+        if matches!(part.name(), "word/document.xml" | "content.xml") {
             data = change(&data);
         }
         let options = zip::write::SimpleFileOptions::default()
@@ -350,4 +350,59 @@ fn edited(file: &[u8], change: impl Fn(&str) -> String) -> Vec<u8> {
         to.write_all(data.as_bytes()).unwrap();
     }
     to.finish().unwrap().into_inner()
+}
+
+#[test]
+fn writer_exchange() {
+    use docgit_core::formats::odt;
+    let (mut p, from, to) = versions(
+        &json!([
+            paragraph(A, "Délai : 30 jours"),
+            paragraph(B, "Time & cost")
+        ]),
+        &json!([
+            paragraph(A, "Délai : 45 jours"),
+            paragraph(B, "Time & cost")
+        ]),
+    );
+    let req = stamp(
+        json!({"do":"export","format":"odt","commit":to,"since":from}),
+        1_700_001_000,
+    );
+    let bytes = p.export(&req).unwrap();
+    let word = odt::read(&bytes).unwrap();
+    assert_eq!(word.lines, ["Délai : 45 jours", "Time & cost"]);
+    assert_eq!(word.rejected.unwrap(), ["Délai : 30 jours", "Time & cost"]);
+    assert!(odt::read(&bytes[..bytes.len() / 2]).is_err());
+    let formatting = edited(&bytes, |s| {
+        s.replace("text:insertion", "text:format-change")
+    });
+    let before = odt::read(&formatting).unwrap().rejected.unwrap();
+    assert!(before[0].contains("45"));
+    let repeated = edited(&bytes, |s| {
+        s.replace("</office:text>", r#"<table:table><table:table-row table:number-rows-repeated="2"><table:table-cell><text:p>Test</text:p></table:table-cell></table:table-row></table:table></office:text>"#)
+    });
+    assert!(odt::read(&repeated).is_err());
+    if let Some(folder) = std::env::var_os("DOCGIT_ODT") {
+        let path = std::path::Path::new(&folder);
+        std::fs::write(path.join("review.odt"), &bytes).unwrap();
+        if let Ok(saved) = std::fs::read(path.join("returned/review.odt")) {
+            let returned = odt::read(&saved).unwrap();
+            assert_eq!(returned.lines, word.lines);
+            assert_eq!(
+                returned.rejected.unwrap(),
+                ["Délai : 30 jours", "Time & cost"]
+            );
+        }
+    }
+    let req = stamp(
+        json!({"file":"réponse.odt","title":"Test","message":"Writer"}),
+        1_700_001_001,
+    );
+    let q = Project::from_document(Memory::default(), &req, &bytes).unwrap();
+    let id = q.store().branches().unwrap()["main"];
+    assert_eq!(
+        q.original(&json!({"commit":id.to_string()})).unwrap(),
+        bytes
+    );
 }

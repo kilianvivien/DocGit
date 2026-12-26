@@ -1,4 +1,9 @@
-import { createTalk, type Talk, type Thread } from "./comments.js";
+import {
+  hasCommentDrafts,
+  createTalk,
+  type Talk,
+  type Thread,
+} from "./comments.js";
 import { add as addPicture, bring, connect } from "./pictures.js";
 import { guide, guideContent } from "./guide.js";
 import * as desktop from "./native.js";
@@ -20,10 +25,17 @@ import {
   show as showDocument,
 } from "./editor.js";
 import { type Item, contextMenus } from "./context.js";
-import { createPoints, wideViews, type Points, type View } from "./points.js";
+import {
+  hasPointDrafts,
+  createPoints,
+  wideViews,
+  type Points,
+  type View,
+} from "./points.js";
 import {
   type Page,
   Pages,
+  printPages,
   missingText,
   pageNotes,
   setPagesLanguage,
@@ -45,7 +57,7 @@ const en = {
   pictureOptions: "Image options…",
   openFile: "Open a file…",
   newWindow: "New window",
-  startFile: "Edit a Word or Markdown file",
+  startFile: "Edit a Word, Writer or Markdown file",
   keepHistory: "Keep its history in a project…",
   saveFile: "Save",
   saveFileAs: "Save as…",
@@ -90,7 +102,7 @@ const en = {
   welcomeText:
     "Projects stay in this browser. Clearing its data erases them, so download a copy of what matters.",
   startNew: "Write a new text",
-  startDocument: "Start from Word or Markdown",
+  startDocument: "Start from Word, Writer or Markdown",
   openPoints: "Points and lens",
   showCompare: "Compare",
   paneWidth: "Width of the pane",
@@ -135,7 +147,7 @@ const en = {
   } as Record<string, string>,
   projectHistory: "Project history",
   undoImport: "Undo import",
-  fromDocument: "From Word or Markdown…",
+  fromDocument: "From Word, Writer or Markdown…",
   incomingTitle: "A returned copy of your document",
   asItIs: "The original file is kept as it is.",
   started: "Started from",
@@ -179,6 +191,7 @@ const en = {
     "The text is kept with its styles, numbers, tables, footnotes, links, fonts, colours, spacing and page setup.",
   accepted: "The project starts with its tracked changes accepted.",
   found: {
+    odt: "ODT keeps text, headings and simple tables. Formatting, numbering, page settings and complex revisions can change. Pictures and footnotes require Word export.",
     metadata: "Front matter stays in the original Markdown file.",
     unsafeLink:
       "Some links were kept as text. Only web and email links are active.",
@@ -230,6 +243,12 @@ const en = {
   commit: "Commit",
   commitTo: "Commit to",
   exportWord: "Export Word copy…",
+  maintenance: "Project maintenance…",
+  privateNotes: "Private notes…",
+  exportReport: "Export HTML report…",
+  exportGit: "Export Git repository…",
+  exportWriter: "Export Writer copy…",
+  print: "Print…",
   exportPdf: "Export PDF…",
   pdfHint:
     "The committed text, as in the page view. No history, comment or author is inside.",
@@ -393,9 +412,9 @@ const en = {
       "This version cannot show the content of this project. You can download it.",
     limit: "The text is too long. The limit is 2 MB.",
     markdown: "Choose a nonempty UTF-8 Markdown file up to 2 MB.",
-    exportFailed:
-      "DocGit could not verify the Word copy. No file was downloaded.",
-    document: "This file is not a Word document (.docx).",
+    exportFailed: "DocGit could not verify this copy. No file was downloaded.",
+    document:
+      "This file is not a Word document (.docx) or a Writer document (.odt).",
     protected:
       "This document is protected by a password or uses the old .doc format. In Word, save it as .docx without a password.",
     broken:
@@ -418,7 +437,7 @@ const fr: typeof en = {
   pictureOptions: "Options de l’image…",
   openFile: "Ouvrir un fichier…",
   newWindow: "Nouvelle fenêtre",
-  startFile: "Modifier un fichier Word ou Markdown",
+  startFile: "Modifier un fichier Word, Writer ou Markdown",
   keepHistory: "Garder l’historique dans un projet…",
   saveFile: "Enregistrer",
   saveFileAs: "Enregistrer sous…",
@@ -465,7 +484,7 @@ const fr: typeof en = {
   welcomeText:
     "Les projets restent dans ce navigateur. Effacer ses données les supprime : téléchargez une copie de ce qui compte.",
   startNew: "Écrire un nouveau texte",
-  startDocument: "Partir d’un fichier Word ou Markdown",
+  startDocument: "Partir d’un fichier Word, Writer ou Markdown",
   openPoints: "Points et loupe",
   showCompare: "Comparer",
   paneWidth: "Largeur du volet",
@@ -510,7 +529,7 @@ const fr: typeof en = {
   } as Record<string, string>,
   projectHistory: "Historique du projet",
   undoImport: "Annuler l’import",
-  fromDocument: "À partir de Word ou Markdown…",
+  fromDocument: "À partir de Word, Writer ou Markdown…",
   incomingTitle: "Une copie renvoyée de votre document",
   asItIs: "Le fichier d’origine est conservé tel quel.",
   started: "Version de départ",
@@ -556,6 +575,7 @@ const fr: typeof en = {
     "Le texte est conservé avec ses styles, numéros, tableaux, notes, liens, polices, couleurs, espacements et sa mise en page.",
   accepted: "Le projet commence avec ses modifications suivies acceptées.",
   found: {
+    odt: "Le format ODT conserve le texte, les titres et les tableaux simples. Les styles, la numérotation, la mise en page et les révisions complexes peuvent changer. Utilisez Word pour les images et les notes.",
     metadata: "Les métadonnées restent dans le fichier Markdown d’origine.",
     unsafeLink:
       "Certains liens restent en texte simple. Seuls les liens web et les adresses électroniques sont actifs.",
@@ -607,6 +627,12 @@ const fr: typeof en = {
   commit: "Valider",
   commitTo: "Valider sur",
   exportWord: "Exporter une copie Word…",
+  maintenance: "Entretien du projet…",
+  privateNotes: "Notes privées…",
+  exportReport: "Exporter un rapport HTML…",
+  exportGit: "Exporter le dépôt Git…",
+  exportWriter: "Exporter une copie Writer…",
+  print: "Imprimer…",
   exportPdf: "Exporter en PDF…",
   pdfHint:
     "Le texte validé, comme dans la vue en pages. Le fichier ne contient ni historique, ni commentaire, ni auteur.",
@@ -773,8 +799,8 @@ const fr: typeof en = {
     limit: "Le texte est trop long. La limite est de 2 Mo.",
     markdown: "Choisissez un fichier Markdown UTF-8 non vide de 2 Mo maximum.",
     exportFailed:
-      "DocGit n’a pas pu vérifier la copie Word. Aucun fichier n’a été téléchargé.",
-    document: "Ce fichier n’est pas un document Word (.docx).",
+      "DocGit n’a pas pu vérifier cette copie. Aucun fichier n’a été téléchargé.",
+    document: "Ce fichier n’est pas un document Word (.docx) ou Writer (.odt).",
     protected:
       "Ce document est protégé par un mot de passe ou utilise l’ancien format .doc. Dans Word, enregistrez-le en .docx sans mot de passe.",
     broken:
@@ -903,6 +929,11 @@ const buttons = [
   "deleteBranch",
   "undo",
   "exportWord",
+  "exportWriter",
+  "exportGit",
+  "exportReport",
+  "privateNotes",
+  "maintenance",
   "download",
   "tag",
   "restore",
@@ -1478,7 +1509,18 @@ el("newProject").onclick = () =>
     ({ title, who, text }) =>
       act(async () => {
         if (new TextEncoder().encode(text).length > 2 * 2 ** 20) return "limit";
-        const request = { ...stamp(who), title, text, message: copy.first };
+        const page = {
+          ...usualPage,
+          paper: el<HTMLSelectElement>("defaultPaper").value,
+          text: Number(el<HTMLSelectElement>("defaultText").value),
+        };
+        const request = {
+          ...stamp(who),
+          title,
+          text,
+          page,
+          message: copy.first,
+        };
         const reply = await send("create", { request });
         if (reply.error) return reply.error;
         remember(who);
@@ -1758,7 +1800,55 @@ function pointsHost(): Parameters<typeof createPoints>[1] {
         : "Secretariat"
       : remembered(),
     locked: () => !!state?.uncommitted,
-    edits: () => state!.changes.filter(worthListing).map(line),
+    edits: () =>
+      state!.changes.filter(worthListing).map((change) => {
+        const row = line(change);
+        if (
+          !change.page &&
+          !change.after &&
+          change.style?.kind !== "table" &&
+          state!.doc.some(
+            (b) =>
+              b.id === change.id ||
+              b.rows?.some((r) => r.some((c) => c.id === change.id)),
+          )
+        ) {
+          const button = document.createElement("button");
+          button.textContent =
+            copy === fr ? "Commenter le changement" : "Comment on change";
+          button.onclick = () =>
+            dialog(
+              {
+                title: button.textContent!,
+                preview: [line(change)],
+                fields: [
+                  {
+                    key: "text",
+                    label: copy === fr ? "Commentaire" : "Comment",
+                    rows: 3,
+                  },
+                  { key: "who", label: copy.name, value: remembered() },
+                ],
+                ok: copy === fr ? "Ajouter" : "Add",
+              },
+              async ({ text, who }) => {
+                const error = await talkHost().send(
+                  {
+                    act: "start",
+                    change,
+                    text,
+                    places: [{ block: change.id, whole: true, from: 0, to: 0 }],
+                  },
+                  who,
+                );
+                if (error) return "moved";
+                openPane("comments");
+              },
+            );
+          row.append(button);
+        }
+        return row;
+      }),
     outline: () => editor.outline(),
     talk,
     reveal(block, scroll) {
@@ -1836,6 +1926,64 @@ async function openDocuments(files: File[], starts: boolean) {
   pending = files;
   showQueue();
 }
+el("series").onclick = () => {
+  if (!state) return;
+  const files = [...pending];
+  const french = copy === fr;
+  const head = state.history[0].id;
+  const branch = state.branch;
+  queue.close();
+  const rows = files.map((f, i) => {
+    const row = document.createElement("p");
+    row.textContent = i + 1 + " · " + f.name;
+    return row;
+  });
+  dialog(
+    {
+      title: french ? "Importer comme historique" : "Import as history",
+      preview: rows,
+      hint: french
+        ? "Vérifiez l’ordre, du plus ancien au plus récent. Un commit par fichier sur une nouvelle branche. Les révisions sont acceptées et les passages ambigus reçoivent un nouvel identifiant. Les styles et images peuvent changer. Les originaux sont conservés."
+        : "Confirm oldest to newest. One commit per file on a new branch. Tracked edits are accepted and ambiguous passages get new identities. Formatting and pictures may change. Originals are kept.",
+      fields: [
+        { key: "onto", label: french ? "Nouvelle branche" : "New branch" },
+        {
+          key: "source",
+          label: french ? "Auteur des versions" : "Version author",
+        },
+        { key: "who", label: copy.name, value: remembered() },
+      ],
+      ok: french ? "Confirmer l’ordre" : "Confirm order",
+    },
+    ({ who, onto, source }) =>
+      act(async () => {
+        if (files.reduce((n, f) => n + f.size, 0) > 40 * 2 ** 20) return "file";
+        const versions = files.map((f) => ({ file: f.name, size: f.size }));
+        const bytes = await new Blob(files).arrayBuffer();
+        const request = {
+          do: "series",
+          branch,
+          head,
+          versions,
+          onto,
+          source,
+          ...stamp(who),
+        };
+        const reply = await send("run", { file, request, bytes });
+        if (reply.error) return reply.error;
+        pending = [];
+        show(reply);
+        if (view === "tracks") await loadMap();
+      }),
+  );
+  ask.addEventListener(
+    "close",
+    () => {
+      if (pending.length) showQueue();
+    },
+    { once: true },
+  );
+};
 function showQueue(feedback = "") {
   if (!pending.length) {
     queue.close();
@@ -1843,6 +1991,10 @@ function showQueue(feedback = "") {
   }
   set(el("queueTitle"), copy.queueTitle + " (" + pending.length + ")");
   set(el("queueInfo"), copy.queueInfo);
+  set(
+    el("series"),
+    copy === fr ? "Importer comme historique…" : "Import as history…",
+  );
   set(el("queueClose"), copy.close);
   set(el("queueFeedback"), feedback);
   el("queueList").replaceChildren(
@@ -1871,7 +2023,19 @@ function showQueue(feedback = "") {
         showQueue();
         el("queueList").querySelector("button")?.focus();
       };
-      row.append(name, review, remove);
+      const up = button("↑");
+      up.setAttribute(
+        "aria-label",
+        (copy === fr ? "Monter " : "Move up ") + doc.name,
+      );
+      up.disabled = index === 0;
+      up.onclick = () => {
+        pending.splice(index, 1);
+        pending.splice(index - 1, 0, doc);
+        showQueue();
+        el("queueList").children[index - 1].querySelector("button")?.focus();
+      };
+      row.append(name, up, review, remove);
       return row;
     }),
   );
@@ -1900,9 +2064,11 @@ async function bytesOf(chosen: File) {
 const bare = (name: string) => name.replace(/\.[^.]*$/, "") || name;
 const about = (document: Described | Omit<Described, "doc">, name = "") => [
   "doc" in document
-    ? markdown(name)
-      ? copy.markdownStructure
-      : copy.structure
+    ? name.toLowerCase().endsWith(".odt")
+      ? ""
+      : markdown(name)
+        ? copy.markdownStructure
+        : copy.structure
     : copy.onlyText,
   ...document.found
     // These have nothing to do with a comparison of texts.
@@ -2676,6 +2842,10 @@ el("deleteProject").onclick = () => {
     leave();
     file = state = undefined;
     editor.forget(gone);
+    if (action === "delete")
+      try {
+        localStorage.removeItem("docgit-notes:" + gone);
+      } catch {}
     saveError = "";
     shown = false;
     notice =
@@ -2803,6 +2973,30 @@ el("pageSetupOpen").onclick = () => {
     }),
   );
 };
+el("print").onclick = () => {
+  if (!state) return;
+  const commit = reading?.id;
+  dialog(
+    {
+      title: copy.print,
+      hint:
+        copy === fr
+          ? "Vérifiez le format du papier et les marges dans l’aperçu. Le texte affiché sera imprimé sans les discussions."
+          : "Check the paper size and margins in print preview. This prints the displayed text without discussions.",
+      ok: copy.print,
+    },
+    async () => {
+      ask.close();
+      return act(() => printPages(askCore, { do: "pages", commit }));
+    },
+  );
+};
+el("print").hidden = native;
+function exportName(title: string, commit?: string) {
+  return commit && el<HTMLInputElement>("versionNames").checked
+    ? title + " " + commit.slice(0, 12)
+    : title;
+}
 el("exportPdf").onclick = () => {
   if (!state) return;
   const { branch, title, ordinary } = state;
@@ -2814,7 +3008,11 @@ el("exportPdf").onclick = () => {
     const request = { ...stamp(), do: "export", format: "pdf", ...what };
     const reply = await send("run", { file, request });
     if (reply.error) return reply.error as string;
-    const name = title + (bracketed ? " []" : "");
+    const name =
+      exportName(
+        title,
+        commit ?? (ordinary ? undefined : state?.history[0]?.id),
+      ) + (bracketed ? " []" : "");
     offer(reply.bytes, name, ".pdf", "application/pdf");
   };
   const has = !ordinary && (!!state.hasPoints || !!reading);
@@ -2857,26 +3055,284 @@ function commitFirst(what: string) {
     },
   );
 }
-el("exportWord").onclick = () => {
+el("maintenance").onclick = () => {
+  if (!state) return;
+  const french = copy === fr;
+  const title = copy.maintenance;
+  const update = async (literal?: string, confirm?: string) => {
+    const reply = await askCore({
+      ...stamp(),
+      do: "cleanup",
+      literal,
+      confirm,
+      prune: literal === undefined,
+    });
+    if (reply.error) return reply;
+    if (reply.removed !== undefined) {
+      const now = await askCore({ do: "state" });
+      if (now.error) return now;
+      if (confirm) {
+        editor.forget(file);
+        forget();
+        view = "write";
+      }
+      show(now);
+      await refresh();
+      notice = () =>
+        (confirm
+          ? french
+            ? "Commits réécrits"
+            : "Commits rewritten"
+          : french
+            ? "Objets supprimés"
+            : "Objects deleted") +
+        " · " +
+        reply.removed;
+    }
+    return reply;
+  };
+  dialog(
+    {
+      title,
+      hint: french
+        ? "Validez d’abord chaque branche. Le nettoyage conserve les objets inutilisés pendant au moins 90 jours. Pour masquer un texte exact dans tout l’historique, saisissez au moins quatre caractères. Seuls les projets sans fichiers originaux, images ou objets inutilisés en attente de nettoyage sont pris en charge."
+        : "Commit all branches first. Cleanup retains unused objects for at least 90 days. To mask exact text throughout history, enter at least four characters. Projects with originals, pictures or unused objects awaiting cleanup are unsupported.",
+      fields: [
+        { key: "literal", label: french ? "Texte exact" : "Exact text" },
+      ],
+      ok: french ? "Examiner les commits" : "Review commits",
+      extra: {
+        label: french
+          ? "Nettoyer les objets inutilisés"
+          : "Clean up unused objects",
+        run: async () => {
+          const error = await act(async () => (await update()).error);
+          if (error) el("askFeedback").textContent = errorText(error);
+          else ask.close();
+        },
+      },
+    },
+    ({ literal }) =>
+      act(async () => {
+        const reply = await update(literal);
+        if (reply.error) return reply.error;
+        const rows = reply.affected.map(
+          ({
+            id,
+            next,
+            files,
+          }: {
+            id: string;
+            next: string;
+            files: string[];
+          }) => {
+            const row = document.createElement("p");
+            row.textContent = id + " → " + next + " · " + files.join(", ");
+            row.style.overflowWrap = "anywhere";
+            return row;
+          },
+        );
+        ask.addEventListener(
+          "close",
+          () =>
+            dialog(
+              {
+                title,
+                preview: rows,
+                hint: french
+                  ? "Irréversible. Chaque occurrence exacte sera masquée par des blocs noirs, y compris dans les messages et discussions. Les anciennes copies, les notes locales et les textes différents restent intacts."
+                  : "Irreversible. Black squares will replace every exact match, including messages and discussions. Earlier copies, local notes and different wordings remain untouched.",
+                ok: french ? "Masquer définitivement" : "Permanently mask",
+              },
+              () => act(async () => (await update(literal, reply.token)).error),
+            ),
+          { once: true },
+        );
+      }),
+  );
+};
+el("privateNotes").onclick = () => {
+  if (!state) return;
+  const key = "docgit-notes:" + file;
+  const french = copy === fr;
+  let history: { time: number; text: string }[] = [];
+  try {
+    history = JSON.parse(localStorage.getItem(key) ?? "[]");
+  } catch {
+    return dialog({ title: errorText("storage") });
+  }
+  const previous = history.map((entry) => {
+    const row = document.createElement("details");
+    const summary = document.createElement("summary");
+    summary.textContent = new Date(entry.time).toLocaleString(
+      french ? "fr" : "en",
+    );
+    const note = document.createElement("p");
+    note.textContent = entry.text;
+    row.append(summary, note);
+    return row;
+  });
+  dialog(
+    {
+      title: copy.privateNotes,
+      hint: french
+        ? "Sur cet appareil uniquement, hors des commits, des copies et de la salle. Effacer l’historique supprime toutes les notes locales de ce projet."
+        : "Only on this device. Notes stay out of commits, copies and the room. Clearing history removes all local notes for this project.",
+      fields: [
+        {
+          key: "note",
+          label: french ? "Note" : "Note",
+          rows: 5,
+          value: history[0]?.text ?? "",
+        },
+      ],
+      preview: previous,
+      ok: french ? "Enregistrer" : "Save",
+      extra: history.length
+        ? {
+            label: french ? "Effacer l’historique" : "Clear history",
+            run: () => {
+              if (
+                !confirm(
+                  french
+                    ? "Supprimer toutes ces notes ?"
+                    : "Delete all these notes?",
+                )
+              )
+                return;
+              localStorage.removeItem(key);
+              ask.close();
+            },
+          }
+        : undefined,
+    },
+    async ({ note }) => {
+      if (note === history[0]?.text) return;
+      try {
+        localStorage.setItem(
+          key,
+          JSON.stringify([{ time: Date.now(), text: note }, ...history]),
+        );
+      } catch {
+        return "storage";
+      }
+    },
+  );
+};
+
+el("exportReport").onclick = () => {
+  if (!state) return;
+  const french = copy === fr;
+  const { history, title } = state;
+  const at = reading?.id ?? history[0].id;
+  const versions = history.map(({ id, message }): [string, string] => [
+    id,
+    subject({ message }) + " · " + id.slice(0, 8),
+  ]);
+  dialog(
+    {
+      title: copy.exportReport,
+      hint: french
+        ? "Ce rapport peut révéler du texte supprimé. Seuls les commits sont inclus."
+        : "This report may reveal deleted text. Only committed versions are included.",
+      fields: [
+        {
+          key: "report",
+          label: french ? "Rapport" : "Report",
+          options: [
+            ["session", "Session"],
+            ["sources", "Sources"],
+            ["comparison", french ? "Comparaison" : "Comparison"],
+          ],
+          value: "session",
+        },
+        {
+          key: "since",
+          label: french ? "De (comparaison)" : "From (comparison)",
+          options: versions,
+          value: versions.find(([id]) => id !== at)?.[0] ?? at,
+        },
+        {
+          key: "commit",
+          label: french ? "À" : "To",
+          options: versions,
+          value: at,
+        },
+        {
+          key: "language",
+          label: french ? "Langue" : "Language",
+          options: [
+            ["fr", "Français"],
+            ["en", "English"],
+          ],
+          value: french ? "fr" : "en",
+        },
+      ],
+      ok: "HTML",
+    },
+    ({ language, ...options }) =>
+      act(async () => {
+        const reply = await askCore({
+          do: "export",
+          format: "html",
+          french: language === "fr",
+          ...options,
+        });
+        if (reply.error) return reply.error;
+        offer(reply.bytes, title, ".html", "text/html");
+      }),
+  );
+};
+el("exportGit").onclick = () => {
   if (!state) return;
   const { branch, title } = state;
+  dialog(
+    {
+      title: copy.exportGit,
+      hint:
+        copy === en
+          ? "All branches and tags include their full history, deleted text, comments and original files. Unsaved drafts and private notes are excluded."
+          : "Toutes les branches et étiquettes incluent leur historique, les textes supprimés, commentaires et fichiers originaux. Les brouillons et notes privées sont exclus.",
+      ok: "Git (.zip)",
+    },
+    () =>
+      act(async () => {
+        const reply = await askCore({ do: "export", branch, format: "git" });
+        if (reply.error) return reply.error;
+        offer(reply.bytes, title, ".zip", "application/zip");
+      }),
+  );
+};
+const odtType = "application/vnd.oasis.opendocument.text";
+el("exportWord").onclick = () => exportOffice(false);
+el("exportWriter").onclick = () => exportOffice(true);
+function exportOffice(writer: boolean) {
+  if (!state) return;
+  const label = writer ? copy.exportWriter : copy.exportWord;
+  const { branch, title } = state;
   const commit = reading?.id;
-  if (!commit && (dirty() || state.uncommitted))
-    return commitFirst(copy.exportWord);
+  if (!commit && (dirty() || state.uncommitted)) return commitFirst(label);
   const at = commit ?? state.history[0].id;
   const download = async (since: string, bracketed?: boolean) => {
     const request = {
       ...stamp(),
       ...{ do: "export", branch, commit, bracketed },
-      since: since || undefined,
-      comments: talks() || undefined,
+      format: writer ? "odt" : "docx",
+      since: since.startsWith("suggest:") ? undefined : since || undefined,
+      suggestion: since.startsWith("suggest:") ? since.slice(8) : undefined,
+      comments: (!since.startsWith("suggest:") && talks()) || undefined,
       french: copy === fr,
     };
     const reply = await send("run", { file, request });
     if (reply.error === "nothing") return "untracked";
     if (reply.error) return reply.error;
-    const name = title + (since ? ` ${copy.trackedName}` : "");
-    offer(reply.bytes, name + (bracketed ? " []" : ""), ".docx", wordType);
+    const name = exportName(title, at) + (since ? ` ${copy.trackedName}` : "");
+    offer(
+      reply.bytes,
+      name + (bracketed ? " []" : ""),
+      writer ? ".odt" : ".docx",
+      writer ? odtType : wordType,
+    );
   };
   const day = new Intl.DateTimeFormat(copy === en ? "en" : "fr", {
     dateStyle: "medium",
@@ -2894,6 +3350,13 @@ el("exportWord").onclick = () => {
     about.replaceChildren();
     el("askFeedback").textContent = "";
     if (!since) return;
+    if (since.startsWith("suggest:")) {
+      about.textContent =
+        copy === fr
+          ? "Seule cette suggestion sera suivie. Les commentaires sont exclus."
+          : "Only this suggestion will be tracked. Comments are excluded.";
+      return;
+    }
     const request = { do: "tracking", commit: at, since };
     const reply = await send("run", { file, request });
     if (turn !== asked || !ask.open) return;
@@ -2920,10 +3383,11 @@ el("exportWord").onclick = () => {
     !commit && el("askFields").querySelectorAll("select")[1]?.value === "open";
   dialog(
     {
-      title:
-        copy.exportWord.replace("…", "") + " · " + (reading?.title ?? branch),
-      hint: copy.exportHint + (has ? "\n" + copy.bracketHint : ""),
-      ok: copy.exportOk,
+      title: label.replace("…", "") + " · " + (reading?.title ?? branch),
+      hint:
+        (writer ? copy.found.odt : copy.exportHint) +
+        (has ? "\n" + copy.bracketHint : ""),
+      ok: writer ? "Writer (.odt)" : copy.exportOk,
       preview: [],
       fields: [
         {
@@ -2931,6 +3395,16 @@ el("exportWord").onclick = () => {
           label: copy.trackSince,
           options: [
             ["", copy.trackNothing],
+            ...(commit
+              ? []
+              : open
+                  .filter(
+                    (t) => t.instead !== undefined && !t.lost && !t.changed,
+                  )
+                  .map((t): [string, string] => [
+                    "suggest:" + t.id,
+                    "Suggestion · " + t.quote + " → " + t.instead,
+                  ])),
             ...state.history
               .filter(({ id }) => id !== at)
               .map(({ id, message, time }): [string, string] => [
@@ -2967,7 +3441,7 @@ el("exportWord").onclick = () => {
     },
     ({ since }) => act(() => download(since)),
   );
-};
+}
 const original = (commit: string, name: string) =>
   act(async () => {
     const request = { do: "original", commit };
@@ -2980,6 +3454,8 @@ const original = (commit: string, name: string) =>
         name.slice(name.lastIndexOf(".")),
         "text/markdown",
       );
+    else if (name.toLowerCase().endsWith(".odt"))
+      offer(reply.bytes, bare(name), ".odt", odtType);
     else offer(reply.bytes, bare(name), ".docx", wordType);
   });
 /** One row for each branch, in the sidebar and in the menu that replaces it. */
@@ -3042,6 +3518,8 @@ contextMenus((button) => {
       { label: copy.open, run: () => void first(), off: current },
       "line",
       ...here("exportWord"),
+      ...here("exportWriter"),
+      ...here("exportGit"),
       ...here("exportPdf"),
       ...here("download"),
       "line",
@@ -3251,7 +3729,13 @@ function render() {
     "commit",
     "download",
     "exportWord",
+    "exportWriter",
+    "exportGit",
+    "exportReport",
+    "privateNotes",
+    "maintenance",
     "exportPdf",
+    "print",
     "workingBranches",
     "welcome",
     "welcomeText",
@@ -3584,7 +4068,16 @@ function renderDesktop(ready: boolean) {
   }
   for (const id of [
     ...["newBranch", "renameBranch", "deleteBranch", "undo", "redo"],
-    ...["exportWord", "download", "deleteProject"],
+    ...[
+      "exportWord",
+      "exportWriter",
+      "exportGit",
+      "exportReport",
+      "privateNotes",
+      "maintenance",
+      "download",
+      "deleteProject",
+    ],
   ])
     el(id).hidden = !!ordinary;
   el("watchFolder").hidden = !project || state!.readonly;
@@ -3893,6 +4386,7 @@ export async function describeStorage() {
 
 export function setLanguage(french: boolean) {
   copy = french ? fr : en;
+  translateUpdate?.();
   toolbar.setLanguage(french);
   setPagesLanguage(french);
   render();
@@ -3904,6 +4398,7 @@ export function startProjects() {
     return render();
   }
   try {
+    watchBuild();
     worker = new Worker("projects-worker.js", { type: "module" });
     worker.onerror = lost;
     worker.onmessage = async ({ data }) => {
@@ -3920,4 +4415,88 @@ export function startProjects() {
     lost();
   }
   render();
+}
+
+let translateUpdate: (() => void) | undefined;
+function watchBuild() {
+  const bar = document.createElement("aside");
+  bar.id = "upgrade";
+  bar.setAttribute("role", "status");
+  const message = document.createElement("span");
+  const reload = document.createElement("button");
+  const later = document.createElement("button");
+  bar.append(message, reload, later);
+  const setting = el<HTMLInputElement>("updates");
+  setting.addEventListener("change", () => {
+    if (setting.checked) void check();
+    else bar.remove();
+  });
+  translateUpdate = () => {
+    const french = copy === fr;
+    message.textContent = french
+      ? "Une nouvelle version de DocGit est disponible."
+      : "A new version of DocGit is available.";
+    reload.textContent = french ? "Recharger" : "Reload";
+    later.textContent = french ? "Plus tard" : "Later";
+  };
+  let busy = false;
+  let dismissed = "";
+  let current = "";
+  later.onclick = () => {
+    dismissed = current;
+    bar.remove();
+  };
+  reload.onclick = async () => {
+    if (
+      working ||
+      document.querySelector("dialog[open]") ||
+      (dirty() && !(await flush())) ||
+      dirty() ||
+      working
+    ) {
+      message.textContent =
+        copy === fr
+          ? "Terminez et enregistrez votre travail avant de recharger."
+          : "Finish and save your work before reloading.";
+      return;
+    }
+    if (
+      (hasCommentDrafts() || hasPointDrafts()) &&
+      !confirm(
+        copy === fr
+          ? "Les brouillons de discussion ou de négociation seront perdus. Recharger quand même ?"
+          : "Discussion or negotiation drafts will be lost. Reload anyway?",
+      )
+    )
+      return;
+    location.reload();
+  };
+  async function check() {
+    if (document.hidden || busy || bar.isConnected || !setting.checked) return;
+    busy = true;
+    try {
+      const response = await fetch("version.txt", {
+        cache: "no-store",
+        credentials: "omit",
+      });
+      if (!response.ok) return;
+      current = (await response.text()).trim();
+      if (
+        !/^[a-f0-9]{64}$/.test(current) ||
+        !setting.checked ||
+        current === "__DOCGIT_BUILD__" ||
+        current === dismissed
+      )
+        return;
+      translateUpdate?.();
+      document.body.append(bar);
+    } catch {
+      /* Offline editing continues. */
+    } finally {
+      busy = false;
+    }
+  }
+  document.addEventListener("visibilitychange", check);
+  setInterval(check, 300000);
+  void check();
 }

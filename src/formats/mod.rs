@@ -3,6 +3,7 @@
 pub mod docx;
 pub mod export;
 pub mod markdown;
+pub mod odt;
 pub mod pdf;
 mod zip;
 

@@ -1,5 +1,7 @@
 //! The history of a project: objects, references, an operation log and working copies.
 //! This module knows paths and bytes. It does not know what a paragraph is.
+mod git;
+mod maintenance;
 mod memory;
 mod object;
 mod sql;
@@ -82,6 +84,13 @@ pub struct Operation {
 
 /// What a platform provides. All writes happen between `begin` and `commit`.
 pub trait Backend {
+    fn maintenance(
+        &mut self,
+        _request: &serde_json::Value,
+        _who: &Signature,
+    ) -> Result<serde_json::Value> {
+        Err(Error::Unsupported)
+    }
     fn writable(&self) -> bool;
     fn begin(&mut self) -> Result<()>;
     fn commit(&mut self) -> Result<()>;
@@ -872,6 +881,61 @@ impl<B: Backend> Store<B> {
             "merge"
         };
         self.add(kind, &next, who, who, message)
+    }
+
+    /// Publish an entire chronological import with one reversible branch creation.
+    pub(crate) fn series(
+        &mut self,
+        branch: &str,
+        from: Id,
+        versions: Vec<(Files, String)>,
+        author: &Signature,
+        who: &Signature,
+    ) -> Result<()> {
+        author.check()?;
+        who.check()?;
+        if versions.is_empty() {
+            return Err(Error::NothingToCommit);
+        }
+        self.change(|b| {
+            read_commit(b, from)?;
+            let mut parent = from;
+            for (files, message) in versions {
+                let mut draft = Draft::new(&*b);
+                let mut edits = Edits::new();
+                for (path, data) in files {
+                    check_path(&path)?;
+                    edits.insert(path, Some(data));
+                }
+                let changes = edits
+                    .iter()
+                    .map(|(p, e)| (p.as_str(), e))
+                    .collect::<Vec<_>>();
+                let tree = draft.edit(None, &changes)?.ok_or(Error::NothingToCommit)?;
+                let commit = Commit {
+                    tree,
+                    parents: vec![parent],
+                    author: author.clone(),
+                    committer: who.clone(),
+                    message,
+                };
+                parent = draft.put(Kind::Commit, &commit.write());
+                for (id, object) in draft.new {
+                    b.add_object(id, &object)?;
+                }
+            }
+            record(
+                b,
+                "import",
+                who,
+                &[Move {
+                    name: head_name(branch),
+                    before: None,
+                    after: Some(parent),
+                }],
+            )?;
+            Ok(())
+        })
     }
 
     /// Commit a received document. Only its branch changes, and `undo` takes all of it back.

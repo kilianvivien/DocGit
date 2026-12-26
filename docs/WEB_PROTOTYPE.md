@@ -16,15 +16,24 @@ Use **⋯ → Reset sample** to open a fresh copy. The previous version stays in
 
 | File | What works | Limits |
 |---|---|---|
+| Writer `.odt` | Text, headings, simple tables, annotations and tracked wording within aligned paragraphs | Same size limits as Word. Check styles, lists and page layout. Use Word for pictures and footnotes |
 | Word `.docx` | Start a project, import a return, export a clean or bracketed copy, tracked changes since a version, or a landscape table | 20 MiB per file, 32 MiB per unpacked part, 10,000 package entries, 2 MiB of text |
 | Markdown `.md`, `.markdown` | Start a project or import a contribution | UTF-8, up to 2 MiB. Code becomes text. Raw HTML is omitted and image descriptions become text |
 | DocGit `.docgit` | Download and reopen the project with history, originals and working edits | Limited by available memory and browser storage. Treat the whole file as private |
 
-One MiB is 1,048,576 bytes. Password-protected Word documents, legacy `.doc`, ODT and PDF are unsupported. New Word copies keep the styles, numbers, fonts, spacing and page setup, and pictures. Open comments go along when you choose so in the export dialog. The revision history never does. Review the visible text before sending. Returned Word files are compared as text, their new comments are added, and other pictures in them are pointed out, not taken in. For a returned column table keep the headings and row numbers intact and edit just one wording cell per row. The [format notes](DEVELOPMENT.md#word-documents) describe other simplifications.
+One MiB is 1,048,576 bytes. Password-protected Word documents, legacy `.doc` and PDF import are unsupported. New Word copies keep the styles, numbers, fonts, spacing and page setup, and pictures. Open comments go along when you choose so in the export dialog. The revision history never does. Review the visible text before sending. Returned Word files are compared as text, their new comments are added, and other pictures in them are pointed out, not taken in. For a returned column table keep the headings and row numbers intact and edit just one wording cell per row. The [format notes](DEVELOPMENT.md#word-documents) describe other simplifications.
+
+## Sharing and maintenance
+
+Check HTML reports before sharing. They can include deleted text. A Git archive includes reachable history, original files and public discussions. Unzip it and run `git -C project.git fsck --strict` to check the repository. Treat the whole archive as confidential.
+
+**Project maintenance** can clean up unused objects after a recovery period of at least 90 days. Exact masking lists the files and commit IDs that will change. It permanently rewrites committed history. It cannot handle projects with embedded originals, images or unused objects. Wording split across formatting, variants, local notes, older backups and earlier exports can still contain the text. Do not rely on masking to prepare a project for publication.
 
 ## Browser storage and recovery
 
 Use a recent Chromium browser in a regular window. WebAssembly, Web Locks and origin-private file storage are required. Firefox and WebKit have separate [compatibility checks](https://github.com/kilianvivien/DocGit/actions/workflows/checks.yml). A WebKit run does not establish support for Safari on Apple devices. Use one editing tab at a time.
+
+The web app checks the same site for a new build on startup, every five minutes while visible and when you return to the tab. Choose **Reload** or **Later**. Turn checks off under **Settings**. The check sends no project information. Finish any drafts in the side pane before reloading. Private notes live in this browser profile and stay out of project backups.
 
 DocGit requests persistent storage. Check **Settings**, at the bottom of the sidebar, for the browser’s response. Clearing site data or losing a profile can remove all local projects. A commit records a version inside the project. **Download backup**, beside it, saves a separate file. Keep a copy elsewhere and test **Open project** before clearing storage. DocGit does not encrypt these files. Use disk encryption and protect downloaded copies. Word exports cannot restore project history.
 
@@ -46,14 +55,23 @@ Choisissez **Plan climat régional** pour assembler des contributions. Ouvrez le
 
 | Fichier | Fonctions | Limites |
 |---|---|---|
+| Writer `.odt` | Texte, titres, tableaux simples, annotations et révisions dans les mêmes paragraphes | Mêmes limites de taille que Word. Vérifiez les styles, les listes et la mise en page. Utilisez Word pour les images et notes |
 | Word `.docx` | Créer un projet, importer une copie renvoyée, exporter une copie propre ou avec crochets, les modifications suivies depuis une version, ou un tableau paysage | 20 Mio par fichier, 32 Mio par partie décompressée, 10 000 entrées, 2 Mio de texte |
 | Markdown `.md`, `.markdown` | Créer un projet ou importer une contribution | UTF-8, jusqu’à 2 Mio. Le code devient du texte. Le HTML brut est omis et les descriptions d’images deviennent du texte |
 | DocGit `.docgit` | Télécharger et rouvrir le projet avec l’historique, les originaux et les modifications en cours | Selon la mémoire et le stockage disponibles. Traitez le fichier entier comme confidentiel |
 
-Un Mio vaut 1 048 576 octets. Les documents Word protégés par mot de passe, les anciens fichiers `.doc`, ODT et PDF ne sont pas pris en charge. Les nouvelles copies Word gardent les styles, les numéros, les polices, les espacements, le format, les marges, l’en-tête, le pied de page et les images. Les commentaires ouverts sont joints si vous le choisissez à l’export. L’historique des révisions est toujours omis. Vérifiez le texte avant l’envoi. Le texte des copies renvoyées est comparé et leurs nouveaux commentaires sont ajoutés. Leurs autres images sont signalées, mais pas reprises. Dans un tableau de retour, conservez les en-têtes et les numéros de ligne. Modifiez une seule cellule de texte par ligne.
+Un Mio vaut 1 048 576 octets. Les documents Word protégés par mot de passe, les anciens fichiers `.doc` et l’import de PDF ne sont pas pris en charge. Les nouvelles copies Word gardent les styles, les numéros, les polices, les espacements, le format, les marges, l’en-tête, le pied de page et les images. Les commentaires ouverts sont joints si vous le choisissez à l’export. L’historique des révisions est toujours omis. Vérifiez le texte avant l’envoi. Le texte des copies renvoyées est comparé et leurs nouveaux commentaires sont ajoutés. Leurs autres images sont signalées, mais pas reprises. Dans un tableau de retour, conservez les en-têtes et les numéros de ligne. Modifiez une seule cellule de texte par ligne.
+
+## Partage et entretien
+
+Vérifiez les rapports HTML avant de les partager. Ils peuvent contenir du texte supprimé. L’archive Git contient l’historique accessible, les originaux et les discussions publiques. Après décompression, lancez `git -C project.git fsck --strict` pour vérifier le dépôt. Traitez toute l’archive comme confidentielle.
+
+**Entretien du projet** permet de supprimer les objets inutilisés après un délai de récupération d’au moins 90 jours. Le masquage d’un texte exact liste les fichiers et identifiants de commit qui vont changer. Il réécrit définitivement l’historique validé. Il ne fonctionne pas si le projet contient des originaux, des images ou des objets inutilisés. Un changement de style au milieu du texte, des variantes, les notes locales, les anciennes sauvegardes et les copies déjà exportées peuvent laisser subsister le texte. Ne vous fiez pas au masquage pour publier un projet.
 
 ## Stockage et récupération
 
 Utilisez un navigateur Chromium récent en navigation normale. WebAssembly, Web Locks et le stockage privé du site sont nécessaires. Firefox et WebKit ont leurs propres [tests de compatibilité](https://github.com/kilianvivien/DocGit/actions/workflows/checks.yml). Les essais WebKit ne suffisent pas à confirmer la compatibilité avec Safari sur les appareils Apple. Travaillez dans un seul onglet à la fois.
+
+L’application vérifie sur le même site si une version est disponible au démarrage, toutes les cinq minutes quand la page est visible et au retour sur l’onglet. Choisissez **Recharger** ou **Plus tard**. Les **Réglages** permettent de désactiver la vérification. Elle ne transmet aucune information du projet. Terminez les brouillons du volet avant de recharger. Les notes privées restent dans ce profil de navigateur et sont exclues des copies du projet.
 
 DocGit demande un stockage persistant. Vérifiez la réponse dans **Réglages**, en bas du volet latéral. Effacer les données du site ou perdre le profil peut supprimer tous les projets locaux. Un commit enregistre une version dans le projet. À côté, **Télécharger une copie** crée un fichier distinct. Conservez une copie ailleurs et testez **Ouvrir un projet** avant d’effacer les données. DocGit ne chiffre pas ces fichiers. Activez le chiffrement du disque et protégez les copies téléchargées. Un export Word ne permet pas de restaurer l’historique.

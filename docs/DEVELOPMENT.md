@@ -84,6 +84,22 @@ After `npm run build`, run `npx playwright test tests/release.spec.js`. The two 
 
 The default suite uses Chromium. To run the compatibility jobs locally, install the Playwright engines with `npx playwright install --with-deps firefox webkit`, then prefix the release test command with `DOCGIT_ENGINE=firefox` or `DOCGIT_ENGINE=webkit`. CI runs Firefox on Linux and WebKit on macOS. Playwright WebKit on Ubuntu 24.04 failed to initialize project storage, including with a fresh persistent profile. Native Safari remains unverified.
 
+## Six-source negotiation
+
+After `npm run build`, run `node bench/negotiation.js`. It creates a disposable Chromium profile, commits six alternative versions of 200 passages, and checks writing, points, lens, changes, table, session and history. Times include Playwright interaction and two animation frames. This single run is a smoke test. The [reference benchmark](PRD.md#proposed-performance-budgets) requires larger fixtures, 30 runs and memory measurements.
+
+## Writer exchange
+
+[OpenDocument text](../src/formats/odt.rs) uses a separate reader and writer. The test below verifies both readings of a bilingual text after LibreOffice saves it again. It requires `soffice` on the path.
+
+```bash
+export DOCGIT_ODT="$(mktemp -d)"
+mkdir "$DOCGIT_ODT/returned"
+cargo test --locked --test tracked writer_exchange
+soffice "-env:UserInstallation=file://$DOCGIT_ODT/profile" --headless --convert-to odt --outdir "$DOCGIT_ODT/returned" "$DOCGIT_ODT/review.odt"
+test -s "$DOCGIT_ODT/returned/review.odt" && cargo test --locked --test tracked writer_exchange
+```
+
 ## Markdown and Word copies
 
 [Markdown import](../src/formats/markdown.rs) accepts UTF-8 up to 2 MB, with limits on nesting, events and expanded marks. Headings use three levels and lists four. Paragraphs, quotes, emphasis, links and pipe tables become editor blocks. Code becomes ordinary text. Image descriptions remain as text. Raw HTML, horizontal rules and YAML front matter stay in the original file. The preview reports simplifications. Only HTTP, HTTPS and email links can be active.
@@ -100,7 +116,7 @@ The project records generated copies under `refs/docgit/exports`, independently 
 
 ## Pages and PDF
 
-[`src/pages.rs`](../src/pages.rs) cuts a document into pages: paper, margins, header, footer and page numbers, justified lines, tables whose titles come again on each page, and footnotes that go on with the next page when they are long. No heading, and no first or last line of a paragraph, stands alone. The [PDF writer](../src/formats/pdf.rs) and the [page view](../web/pages.ts) both draw that one layout, so the screen and the file agree on every system. The PDF has its fonts inside, its text can be searched, and headings become bookmarks. It is not a tagged PDF yet, so screen readers get plain text without structure.
+[`src/pages.rs`](../src/pages.rs) cuts a document into pages: paper, margins, header, footer and page numbers, justified lines, tables whose titles come again on each page, and footnotes that go on with the next page when they are long. No heading, and no first or last line of a paragraph, stands alone. The [PDF writer](../src/formats/pdf.rs) and the [page view](../web/pages.ts) both draw that one layout, so the screen and the file agree on every system. The PDF has its fonts inside, its text can be searched, and headings become bookmarks. The PDF now tags text spans and figures with alternate text and marks decorative rules as artifacts. Semantic headings, table structure and screen-reader testing are still needed.
 
 - The page setup is the file `page` of a version, written only when it is not the usual one (A4, 2.5 cm). It is saved, compared, committed or left out, restored, and merged part by part. Where two branches change the same part, the branch that takes the other in keeps its own, and the preview says so.
 - Word copies carry it, and a Word file brings it when it starts a project. A header is one line in three places, without formatting. One document has one page size. Anything else is reported. A returned copy never changes the setup.
@@ -317,7 +333,7 @@ Run `python3 -B docs/experiments/removal_model.py`. It is part of `npm test`. Th
 - Exact copies of a wording are also removed from other clauses, discussions, notes and commit messages. A short wording such as “30 days” would disappear from everywhere. The app must list every place before it acts.
 - A paraphrase, a partial quote or an image of the text is not found. Neither are earlier backups, exported files, or what a disk keeps of a replaced file.
 
-This is a model in Python. The Rust store and the browser’s file storage must pass the same checks.
+The Rust SQLite store supports a narrower operation for an exact string in a fully committed project without embedded originals, pictures or unused objects awaiting cleanup. The preview lists changed files and commit IDs. Confirmation checks the preview again in a write transaction. SQLite secure deletion is enabled for the rewrite. The store retains an ID map under `removed/` in the cache. See `removal_is_previewed_and_cleans_later_backups` in [the store tests](../tests/store.rs). The broader model above is still the target. Do not rely on the current operation to sanitize a project for publication.
 
 ## Phase 00 evidence
 

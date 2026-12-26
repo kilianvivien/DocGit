@@ -1012,13 +1012,19 @@ impl Preview {
         if message.is_empty() {
             return Err(Error::InvalidName("message".into()));
         }
-        let parents: Set<_> = self
+        let mut parents: Set<_> = self
             .inputs
             .values()
             .copied()
             .filter(|id| *id != self.head)
             .collect();
         let mut message = format!("{message}\n\nDocGit-Kind: {}\n", self.mode);
+        if self.mode == "pick" {
+            for id in &parents {
+                message += &format!("DocGit-Source: {id}\n");
+            }
+            parents.clear();
+        }
         for id in &parents {
             message += &format!("DocGit-Taken: {id}\n");
         }
@@ -1130,7 +1136,27 @@ pub(crate) fn preview<B: Backend>(
     let original = Document::read(&before)?;
     let (mut doc, mut book) = (Document::read(&before)?, Book::load(&before)?);
     let mut comments = crate::comments::load(&before)?;
-    if matches!(mode, "merge" | "take") {
+    if mode == "pick" {
+        let source = required(request, "source")?;
+        let key = required(request, "key")?;
+        let id = *refs
+            .get(source)
+            .ok_or_else(|| Error::Unknown(source.into()))?;
+        if source == branch || request["version"] != id.to_string() {
+            return Err(Error::Moved(source.into()));
+        }
+        let base = bases(store, &refs.values().copied().collect::<Vec<_>>())?[0];
+        let start = Document::read(&store.files(base)?)?;
+        let from = Document::read(&store.files(id)?)?;
+        let position = diff(&start, &from)
+            .remove(key)
+            .ok_or(Error::NothingToCommit)?;
+        if book.points.contains_key(key) {
+            return Err(Error::Unsupported);
+        }
+        apply(&mut doc, key, &position.value, &position.base)?;
+        inputs.insert(source.into(), id);
+    } else if matches!(mode, "merge" | "take") {
         for source in request["sources"].as_array().ok_or(Error::Unsupported)? {
             let name = source.as_str().ok_or(Error::Unsupported)?;
             if name == branch {
@@ -1218,6 +1244,15 @@ pub(crate) fn preview<B: Backend>(
     let doc = doc.edited(&doc.json(), limit)?;
     let mut files = book.write(&doc)?;
     crate::comments::put(&mut files, &comments);
+    if mode == "pick" {
+        for (path, edit) in crate::comments::settle(&before, &original, &doc)? {
+            if let Some(data) = edit {
+                files.insert(path, data);
+            } else {
+                files.remove(&path);
+            }
+        }
+    }
     if files == before && !matches!(mode, "merge" | "close-session") {
         return Err(Error::NothingToCommit);
     }
