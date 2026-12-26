@@ -16,6 +16,8 @@ unicode-segmentation = "1"
 similar = "2"
 sha2 = "0.10"
 miniz_oxide = "0.8"
+ttf-parser = "0.25"
+unicode-normalization = "0.1"
 roxmltree = { version = "0.21.3", default-features = false, features = ["std"] }
 pulldown-cmark = { version = "0.13", default-features = false }
 zip = { version = "2.4", default-features = false }

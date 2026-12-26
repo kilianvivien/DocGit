@@ -4,7 +4,7 @@ use super::{
     Error,
     docx::{Found, Word},
 };
-use crate::document::{BREAK, Block, Mark, Marks, NOTE, Style, leaves};
+use crate::document::{BREAK, Block, Mark, Marks, NOTE, Page, Style, leaves};
 use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
 
 #[derive(Default)]
@@ -202,6 +202,7 @@ pub fn read(file: &[u8]) -> Result<Word, Error> {
     Ok(Word {
         lines: leaves(&blocks).map(Block::bare).collect(),
         blocks,
+        page: Page::default(),
         found,
         rejected: None,
     })

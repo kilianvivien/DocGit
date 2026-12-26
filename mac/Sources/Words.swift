@@ -4,6 +4,7 @@ import Foundation
 struct Words {
     var about, settings, services, hide, hideOthers, showAll, quit: String
     var file, newWindow, newTab, newProject, openProject, openFile, save, saveAs, keepHistory: String
+    var pageSetup, exportPdf, asText, asPages, asPairs: String
     var importDocument, watchFolder, exportWord, copyProject, deleteProject, close: String
     var edit, undo, redo, cut, copy, paste, selectAll, find: String
     var raised, lowered, plain, alignLeft, alignCenter, alignRight, justify, newPage: String
@@ -27,6 +28,8 @@ struct Words {
         file: "File", newWindow: "New Window", newTab: "New Tab", newProject: "New Project…",
         openProject: "Open Project…", openFile: "Open Word or Markdown…", save: "Save",
         saveAs: "Save As…", keepHistory: "Keep History in a Project…",
+        pageSetup: "Page Setup…", exportPdf: "Export to PDF…", asText: "Continuous Text", asPages: "Pages",
+        asPairs: "Two Pages",
         importDocument: "Import Documents…", watchFolder: "Watch a Folder…",
         exportWord: "Export to Word…", copyProject: "Save a Copy of the Project…",
         deleteProject: "Delete Project…", close: "Close",
@@ -75,6 +78,8 @@ struct Words {
         newProject: "Nouveau projet…", openProject: "Ouvrir un projet…",
         openFile: "Ouvrir un fichier Word ou Markdown…", save: "Enregistrer",
         saveAs: "Enregistrer sous…", keepHistory: "Garder l’historique dans un projet…",
+        pageSetup: "Mise en page…", exportPdf: "Exporter en PDF…", asText: "Texte continu",
+        asPages: "Pages", asPairs: "Deux pages",
         importDocument: "Importer des documents…", watchFolder: "Surveiller un dossier…",
         exportWord: "Exporter vers Word…", copyProject: "Enregistrer une copie du projet…",
         deleteProject: "Supprimer le projet…", close: "Fermer",

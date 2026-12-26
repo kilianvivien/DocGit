@@ -22,4 +22,5 @@ const licences = [...new Set(names)]
     (name) =>
       `${name}\n\n${readFileSync(`node_modules/${name}/LICENSE`, "utf8")}`,
   );
+licences.push(`DocGit Serif\n\n${readFileSync("fonts/LICENSE", "utf8")}`);
 writeFileSync("dist/LICENSES.txt", licences.join("\n\n"));

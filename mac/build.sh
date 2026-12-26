@@ -1,17 +1,64 @@
 #!/bin/sh
-# Build DocGit.app for Apple silicon and sign it ad hoc. Needs Xcode or its command line tools,
-# Rust and Node. The glass of macOS 26 needs its SDK. An older one builds the older look.
-#   sh mac/build.sh        build
-#   sh mac/build.sh test   build, then run the app's own checks
+# Build DocGit.app for Apple silicon and sign it ad hoc. It first checks the tools it needs, and
+# names each one that is missing with the way to get it.
+#   sh mac/build.sh          build
+#   sh mac/build.sh check    only check the tools
+#   sh mac/build.sh open     build, then open the app
+#   sh mac/build.sh install  build, then put the app in /Applications
+#   sh mac/build.sh test     build, then run the app's own checks
 set -eu
 cd "$(dirname "$0")/.."
 export MACOSX_DEPLOYMENT_TARGET=15.0
+what=${1:-build}
+case $what in
+build | check | open | install | test) ;;
+*)
+  echo "Unknown: $what. Use check, open, install or test, or nothing to build." >&2
+  exit 2
+  ;;
+esac
+
+missing=0
+need() {
+  missing=1
+  printf 'Missing: %s\n  %s\n' "$1" "$2" >&2
+}
+[ "$(uname -s)" = Darwin ] || need "macOS" "The Mac app can only be built on a Mac."
+if ! xcrun --sdk macosx --show-sdk-version >/dev/null 2>&1; then
+  need "Apple's command line tools" "xcode-select --install"
+else
+  sdk=$(xcrun --sdk macosx --show-sdk-version)
+  # The glass of macOS 26 needs its SDK. An older one builds the older look.
+  [ "${sdk%%.*}" -ge 26 ] || echo "Note: macOS SDK $sdk. The app gets the look from before macOS 26."
+fi
+# A window opened before the installation does not know Rust yet.
+[ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"
+command -v rustup >/dev/null || need "Rust" "Install it from https://rustup.rs"
+if ! command -v node >/dev/null || ! command -v npm >/dev/null; then
+  need "Node 24" "Install it from https://nodejs.org, or with: brew install node@24"
+else
+  node=$(node -p 'process.versions.node')
+  [ "${node%%.*}" -ge 22 ] || need "Node 24 (this is $node)" "Install it from https://nodejs.org"
+  [ "${node%%.*}" = 24 ] || echo "Note: Node $node. The project is tested with Node 24."
+fi
+if [ $missing = 1 ]; then
+  echo "Install what is missing, then run this again." >&2
+  exit 1
+fi
+echo "All the tools are here."
+[ "$what" = check ] && exit 0
 target=aarch64-apple-darwin
 out=target/mac
 app=$out/DocGit.app
 
+# The packages of the page, again only when their list has changed.
+if [ ! -d node_modules ] || [ package-lock.json -nt node_modules/.package-lock.json ]; then
+  npm ci
+fi
+# The pinned version of Rust, with what it needs for the page and for the app.
+rustup show active-toolchain >/dev/null 2>&1 || rustup toolchain install
+rustup target add wasm32-unknown-unknown $target
 npm run build
-rustup target add $target
 cargo build --locked --release -p docgit-desktop --lib --target $target
 
 rm -rf "$app"
@@ -40,7 +87,18 @@ codesign --verify --strict "$app"
   shasum -a 256 DocGit-mac-arm64.zip >DocGit-mac-arm64.zip.sha256)
 echo "Built $app"
 
-if [ "${1:-}" = test ]; then
+case $what in
+open) open "$app" ;;
+install)
+  # An older copy goes to the trash first, never a project: those are in Documents.
+  if [ -d /Applications/DocGit.app ]; then
+    mv /Applications/DocGit.app "$HOME/.Trash/DocGit $(date +%Y%m%d-%H%M%S).app"
+  fi
+  ditto "$app" /Applications/DocGit.app
+  echo "Installed in /Applications"
+  ;;
+test)
   rm -rf "$out/checks" && mkdir -p "$out/checks"
   "$app/Contents/MacOS/DocGit" --self-test "$PWD/$out/checks"
-fi
+  ;;
+esac

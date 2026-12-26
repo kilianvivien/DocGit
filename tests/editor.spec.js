@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { readFileSync } from "node:fs";
 import {
   choose,
   expectText,
@@ -513,4 +514,88 @@ test("the button for GitHub names its page in both languages", async ({
   await expect(
     page.getByRole("link", { name: "DocGit sur GitHub" }),
   ).toBeVisible();
+});
+
+test("a document has pages, a header and page numbers, and becomes a PDF", async ({
+  page,
+}, info) => {
+  await create(
+    page,
+    "Boats leave at noon.\n\n" + "A long line of text. ".repeat(900),
+  );
+  await page.locator("#more").click();
+  await page.locator("#pageSetupOpen").click();
+  const dialog = page.locator("#pageSetup");
+  await expect(dialog.locator("#setupPreview svg")).toHaveCount(2);
+  await dialog.getByLabel("Header, left").fill("Ferry rules");
+  await dialog.locator("#addNumber").click();
+  await expect(dialog.getByLabel("Footer, centre")).toHaveValue(
+    "{page} / {pages}",
+  );
+  // Margins that leave no room are refused before anything is saved.
+  await dialog.getByLabel("Margins (cm), Left").fill("25");
+  await expect(page.locator("#setupFeedback")).toContainText("no room");
+  await expect(page.locator("#setupOk")).toBeDisabled();
+  await dialog.getByLabel("Margins (cm), Left").fill("3,5");
+  await expect(page.locator("#setupOk")).toBeEnabled();
+  await page.locator("#setupOk").click();
+  await expect(dialog).toBeHidden();
+  await expect(page.locator("#saved")).toContainText("not committed");
+
+  await page.locator("#asPages").click();
+  const leaves = page.locator("#pages .leaf");
+  await expect(leaves.nth(2)).toBeAttached();
+  const count = await leaves.count();
+  expect(count).toBeGreaterThan(2);
+  await expect(leaves.first()).toContainText("Ferry rules");
+  await expect(leaves.first()).toContainText(`1 / ${count}`);
+  await expect(page.locator("#writing")).toBeHidden();
+  await expect(page.locator("#format")).toBeHidden();
+  // Each line is as long as the core measured it.
+  const off = await leaves.first().evaluate((leaf) =>
+    [...leaf.querySelectorAll("text")].map((text) => {
+      const wanted = Number(text.getAttribute("textLength"));
+      text.removeAttribute("textLength");
+      return Math.abs(text.getComputedTextLength() - wanted);
+    }),
+  );
+  expect(Math.max(...off)).toBeLessThan(1);
+  await page.locator("#asPairs").click();
+  const [a, b] = [
+    await leaves.nth(0).boundingBox(),
+    await leaves.nth(1).boundingBox(),
+  ];
+  expect(b.y).toBe(a.y);
+  expect(b.x).toBeGreaterThan(a.x + a.width);
+
+  // A passage leads back to its text.
+  await leaves.first().getByText("Boats leave").dblclick();
+  await expect(surface(page)).toBeVisible();
+  await expect(page.locator(".pointed")).toHaveText("Boats leave at noon.");
+
+  await page.locator("#commit").click();
+  await expect(page.locator("#askPreview")).toHaveText(
+    "Page setup · Margins, Header, Footer",
+  );
+  await page.locator("#askOk").click();
+  await expect(page.locator("#ask")).toBeHidden();
+  await page.locator("#more").click();
+  await page.locator("#exportPdf").click();
+  const [file] = await Promise.all([
+    page.waitForEvent("download"),
+    page.locator("#askOk").click(),
+  ]);
+  expect(file.suggestedFilename()).toBe("Ferry.pdf");
+  await file.saveAs(info.outputPath("ferry.pdf"));
+  const bytes = readFileSync(info.outputPath("ferry.pdf")).toString("latin1");
+  expect(bytes.startsWith("%PDF-1.7")).toBe(true);
+  expect(bytes.match(/\/Type\/Page\/Parent/g)).toHaveLength(count);
+
+  // An old version has the pages it had.
+  await page.locator("#showTracks").click();
+  await page.locator("#stations button").first().click();
+  await page.locator("#read").click();
+  await page.locator("#asPages").click();
+  await expect(leaves.first()).toContainText("Boats leave");
+  await expect(leaves.first()).not.toContainText("Ferry rules");
 });

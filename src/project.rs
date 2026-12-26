@@ -1,8 +1,9 @@
 //! What the screens can ask of a project. Requests and answers are JSON, the same everywhere.
 use crate::{
-    document::{Block, Change, Document, Ids, changes, leaves},
+    document::{Block, Document, Ids, Page, changes, differences, leaves},
     formats::{self, docx, docx::Word, export::Stamp},
     map,
+    pages::{FONTS, layout},
     received::{self, Answers, Share},
     store::{Backend, Candidate, Commit, Error, Files, Folders, Id, ONCE, Operation, Result},
     store::{Signature, Store},
@@ -182,7 +183,8 @@ impl<B: Backend> Project<B> {
     pub fn from_document(backend: B, request: &Value, file: &[u8]) -> Result<Self> {
         let new = received(request, file)?;
         let mut ids = Ids::new(text(request, "seed")?)?;
-        let first = Document::found(title(request)?, &new.word.blocks, &mut ids);
+        let mut first = Document::found(title(request)?, &new.word.blocks, &mut ids);
+        first.page = new.word.page.clone();
         let mut files = first.files();
         new.keep(&mut files, json!({}));
         let message = format!("{}\n\n{IMPORT}\n", text(request, "message")?.trim());
@@ -222,8 +224,13 @@ impl<B: Backend> Project<B> {
             .unwrap_or_else(|error| json!({"error": code(&error)}))
     }
 
-    /// The document that a commit brought, exactly as it was received.
+    /// The document that a commit brought, exactly as it was received. Or a font of the pages,
+    /// which the screen draws with.
     pub fn original(&self, request: &Value) -> Result<Vec<u8>> {
+        if let Some(font) = request["font"].as_u64() {
+            let font = FONTS.get(font as usize);
+            return font.map_or_else(|| Err(Error::Unknown("font".into())), |f| Ok(f.to_vec()));
+        }
         let id = commit(&request["commit"])?;
         for ext in ["docx", "md"] {
             if let Some(bytes) = self.store.file(id, &format!("{ONCE}/original.{ext}"))? {
@@ -235,6 +242,11 @@ impl<B: Backend> Project<B> {
 
     /// Only a stable, committed version can be identified later by a receipt.
     pub fn export(&mut self, request: &Value) -> Result<Vec<u8>> {
+        if request["draft"] == true && request["format"] == "pdf" {
+            // An ordinary file has no commits.
+            let doc = Document::read(&self.store.current(text(request, "branch")?)?)?;
+            return Ok(formats::pdf::write(&mut layout(&doc), &doc.title));
+        }
         let id = if request["commit"].is_string() {
             commit(&request["commit"])?
         } else {
@@ -247,24 +259,39 @@ impl<B: Backend> Project<B> {
         let files = self.store.files(id)?;
         let mut doc = Document::read(&files)?;
         let columns = &request["columns"];
+        let pdf = request["format"] == "pdf";
         let mut since = Value::Null;
-        let (bytes, marked) = if request["since"].is_string() {
+        let (bytes, marked) = if request["since"].is_string() && !pdf {
             let from = commit(&request["since"])?;
             let marked = crate::points::export(&files, &mut doc, request["bracketed"] == true)?;
             let stamp = self.stamp(id)?;
             since = json!({"from": from.to_string(), "who": stamp.who, "date": stamp.date});
-            let copy = formats::export::tracked(&self.sent(from)?.blocks, &doc.blocks, stamp);
+            let old = self.sent(from)?.blocks;
+            let copy = formats::export::tracked(&old, &doc.blocks, &doc.page, stamp);
             let copy = copy.map_err(Error::Document)?;
             (Ok(copy.ok_or(Error::NothingToCommit)?), marked)
         } else if columns.is_object() {
             doc = crate::points::columns(&files, &doc, columns)?;
-            (formats::export::write_copy(&doc.blocks, true), true)
+            doc.page = Page {
+                landscape: true,
+                margins: [720; 4],
+                ..Page::default()
+            };
+            let copy = match pdf {
+                true => Ok(formats::pdf::write(&mut layout(&doc), &doc.title)),
+                false => formats::export::table(&doc.blocks, &doc.page),
+            };
+            (copy, true)
         } else {
             let marked = crate::points::export(&files, &mut doc, request["bracketed"] == true)?;
-            (formats::export::clean(&doc.blocks), marked)
+            let copy = match pdf {
+                true => Ok(formats::pdf::write(&mut layout(&doc), &doc.title)),
+                false => formats::export::clean(&doc.blocks, &doc.page),
+            };
+            (copy, marked)
         };
         let file = bytes.map_err(Error::Document)?;
-        let mut receipt = json!({"commit":id.to_string(),"sha256":hash(&file),"format":"docx","clean":!marked,"lines":doc.lines()});
+        let mut receipt = json!({"commit":id.to_string(),"sha256":hash(&file),"format":if pdf { "pdf" } else { "docx" },"clean":!marked,"lines":doc.lines()});
         if columns.is_object() {
             receipt["columns"] = columns.clone();
         }
@@ -308,6 +335,9 @@ impl<B: Backend> Project<B> {
             })
             .collect();
         let mut untracked = Vec::new();
+        if old.page != new.page {
+            untracked.push(json!({"what": "page", "text": "", "count": 1}));
+        }
         let mut tracked = 0;
         for change in &changes {
             let json = change.json();
@@ -367,8 +397,10 @@ impl<B: Backend> Project<B> {
     pub fn ordinary(&self, branch: &str, as_markdown: bool) -> Result<Vec<u8>> {
         let doc = Document::read(&self.store.current(branch)?)?;
         let written = match as_markdown {
+            // Markdown has no pages.
+            true if doc.page != Page::default() => Err(formats::Error::Unreadable),
             true => formats::markdown::write(&doc.blocks),
-            false => formats::export::clean(&doc.blocks),
+            false => formats::export::clean(&doc.blocks, &doc.page),
         };
         written.map_err(Error::Document)
     }
@@ -428,6 +460,25 @@ impl<B: Backend> Project<B> {
                 let uncommitted = !self.store.working(&branch)?.is_empty();
                 let changes = self.typed(&branch, &next)?;
                 return Ok(json!({"uncommitted": uncommitted, "changes": changes}));
+            }
+            "page" => {
+                let before = self.store.current(&branch)?;
+                let mut next = Document::read(&before)?;
+                next.page = Page::parse(&request["page"]).ok_or(Error::Unsupported)?;
+                self.store.save(&branch, &next.edits(&before))?;
+            }
+            "pages" => {
+                let mut doc = match request["commit"].is_string() {
+                    true => Document::read(&self.store.files(commit(&request["commit"])?)?)?,
+                    false => Document::read(&self.store.current(&branch)?)?,
+                };
+                // What the page is about to save can be looked at first.
+                if request["page"].is_object() {
+                    doc.page = Page::parse(&request["page"]).ok_or(Error::Unsupported)?;
+                }
+                let mut answer = layout(&doc).json();
+                answer["page"] = doc.page.json();
+                return Ok(answer);
             }
             "prepare" => {
                 let next = self.store.candidate(&branch, &[])?;
@@ -836,7 +887,12 @@ impl<B: Backend> Project<B> {
         .ok_or_else(|| Error::Unknown("line".into()));
         let ready = found.and_then(|found| {
             let answered: Vec<_> = answers.iter().map(|(i, j)| json!([i, j])).collect();
-            let mut files = found.text.files();
+            let mut text = found.text;
+            // The setup of the pages is not compared. The branch keeps its own.
+            if let Some(last) = &last {
+                text.page = last.page.clone();
+            }
+            let mut files = text.files();
             new.keep(
                 &mut files,
                 json!({
@@ -863,23 +919,20 @@ impl<B: Backend> Project<B> {
                     &original,
                     &start,
                     &sent,
-                    &found.text,
+                    &text,
                     prior.as_ref(),
                     &mut files,
                 )?;
             } else {
-                crate::points::positions(&start, &found.text, prior.as_ref(), &mut files)?;
+                crate::points::positions(&start, &text, prior.as_ref(), &mut files)?;
             }
             let next = self.store.arrival(onto, from, &files)?;
-            Ok((found, next))
+            Ok(((found.changes, found.left, found.open), next))
         });
-        let ready = ready.map(|(found, next)| {
+        let ready = ready.map(|((changes, left, open), next)| {
             new.candidate = Some(next);
-            let mut result =
-                json!({"changes": found.changes, "left": found.left, "open": found.open});
-            if !found.changes.is_empty()
-                && new.word.lines.iter().any(|line| line.contains(['[', ']']))
-            {
+            let mut result = json!({"changes": changes, "left": left, "open": open});
+            if !changes.is_empty() && new.word.lines.iter().any(|line| line.contains(['[', ']'])) {
                 result["brackets"] = json!(true);
             }
             result
@@ -958,6 +1011,9 @@ impl<B: Backend> Project<B> {
             "undo": undo.map(describe),
             "readonly": !self.store.backend().writable(),
         });
+        if now.page != Page::default() {
+            state["page"] = now.page.json();
+        }
         if let Some(redo) = redo {
             state["redo"] = describe(redo);
         }
@@ -1054,8 +1110,4 @@ impl<B: Backend> Project<B> {
             false => Ok(changes),
         }
     }
-}
-
-fn differences(old: Option<&Document>, new: &Document) -> Vec<Value> {
-    changes(old, new).iter().map(Change::json).collect()
 }

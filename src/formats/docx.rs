@@ -1,7 +1,9 @@
 //! The text of a Word document with its structure: headings, lists, tables, emphasis, links and
 //! footnotes. Whatever else it holds is named, so that the person can be told what is missing.
 use super::{Error, export::Stamp, zip::Package};
-use crate::document::{Align, BREAK, Block, HIGHLIGHTS, Layout, Mark, Marks, NOTE, Style, leaves};
+use crate::document::{
+    Align, BREAK, Block, HIGHLIGHTS, Layout, Mark, Marks, NOTE, Page, Style, leaves,
+};
 use roxmltree::{Document, Node, ParsingOptions};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -21,6 +23,7 @@ pub type Found = BTreeSet<&'static str>;
 pub struct Word {
     /// The document as if every tracked change were accepted. Blocks have no ID yet.
     pub blocks: Vec<Block>,
+    pub page: Page,
     /// The text of each paragraph, item and cell of `blocks`, without footnotes.
     pub lines: Vec<String>,
     /// The text as if every one were rejected. Only when the file has some.
@@ -555,7 +558,7 @@ impl<'a> Reader<'a> {
                 }
                 "altChunk" => drop(self.found.insert("objects")),
                 "oMath" => drop(self.found.insert("equations")),
-                "sectPr" => self.section(node),
+                "sectPr" => self.formatting(Some(node)),
                 _ => {}
             }
         }
@@ -656,14 +659,6 @@ impl<'a> Reader<'a> {
         cell
     }
 
-    fn section(&mut self, node: Node) {
-        let kinds = ["headerReference", "footerReference"];
-        if node.children().any(|n| kinds.contains(&name(n))) {
-            self.found.insert("headers");
-        }
-        self.formatting(Some(node));
-    }
-
     /// The style of a paragraph, and the look of its text.
     fn styled(&mut self, properties: Option<Node>) -> (Style, Look) {
         let own = properties.and_then(|p| child(p, "pStyle"));
@@ -715,7 +710,7 @@ impl<'a> Reader<'a> {
         let properties = child(node, "pPr");
         let mark = properties.and_then(|p| child(p, "rPr"));
         if let Some(section) = properties.and_then(|p| child(p, "sectPr")) {
-            self.section(section);
+            self.formatting(Some(section));
         }
         self.formatting(properties);
         self.formatting(mark);
@@ -904,6 +899,212 @@ fn notes(
     Ok(tracked)
 }
 
+/// The words of a header or a footer, in its three places. What cannot be kept is reported.
+fn around(xml: &str, found: &mut Found) -> Result<[String; 3], Error> {
+    /// The place, the texts, and the field being read with whether its result follows.
+    struct Words<'a> {
+        at: usize,
+        texts: [String; 3],
+        field: Option<(String, bool)>,
+        found: &'a mut Found,
+    }
+    impl Words<'_> {
+        fn number(&mut self, instruction: &str) {
+            match instruction.split_whitespace().next() {
+                Some("PAGE") => self.texts[self.at] += "{page}",
+                Some("NUMPAGES" | "SECTIONPAGES") => self.texts[self.at] += "{pages}",
+                _ => drop(self.found.insert("headers")),
+            }
+        }
+        fn read(&mut self, parent: Node) {
+            for node in parent.children().filter(Node::is_element) {
+                match name(node) {
+                    "t" if self.field.is_none() => {
+                        let text = node.text().unwrap_or_default();
+                        let kept = text.chars().filter(|c| !c.is_control());
+                        self.texts[self.at].extend(kept);
+                    }
+                    "instrText" => {
+                        if let Some((instruction, false)) = &mut self.field {
+                            *instruction += node.text().unwrap_or_default();
+                        }
+                    }
+                    "fldChar" => match value(node, "fldCharType") {
+                        Some("begin") => self.field = Some((String::new(), false)),
+                        Some("separate") => {
+                            if let Some(field) = &mut self.field {
+                                field.1 = true;
+                            }
+                        }
+                        _ => {
+                            if let Some((instruction, _)) = self.field.take() {
+                                self.number(&instruction);
+                            }
+                        }
+                    },
+                    "fldSimple" => {
+                        let instruction = value(node, "instr").unwrap_or_default();
+                        self.number(instruction);
+                    }
+                    "tab" if name(parent) == "r" => match self.at {
+                        2 => drop(self.found.insert("headers")),
+                        _ => self.at += 1,
+                    },
+                    "ptab" => {
+                        self.at = match value(node, "alignment") {
+                            Some("center") => 1,
+                            Some("right") => 2,
+                            _ => 0,
+                        }
+                    }
+                    "rPr" => {
+                        let plain = ["rStyle", "sz", "szCs", "lang", "noProof", "rFonts"];
+                        let mut inner = node.children().filter(Node::is_element);
+                        if inner.any(|n| !plain.contains(&name(n))) {
+                            self.found.insert("headers");
+                        }
+                    }
+                    "tbl" | "drawing" | "pict" | "object" | "br" => {
+                        self.found.insert("headers");
+                    }
+                    "del" | "moveFrom" | "pPr" | "t" => {}
+                    _ => self.read(node),
+                }
+            }
+        }
+    }
+    let document = parse(xml)?;
+    let mut paragraphs = Vec::new();
+    gather(document.root_element(), "p", &mut paragraphs);
+    let mut out: Option<[String; 3]> = None;
+    for paragraph in paragraphs {
+        let start = match align(child(paragraph, "pPr")) {
+            Some(Align::Center) => 1,
+            Some(Align::End) => 2,
+            _ => 0,
+        };
+        let mut words = Words {
+            at: start,
+            texts: Default::default(),
+            field: None,
+            found: &mut *found,
+        };
+        words.read(paragraph);
+        let texts = words.texts.map(|text| {
+            let text = text.trim();
+            text.chars().take(200).collect::<String>()
+        });
+        if texts.iter().all(String::is_empty) {
+            continue;
+        }
+        match &mut out {
+            None => out = Some(texts),
+            // More lines than one do not fit. Those that use another place can stay.
+            Some(out) => {
+                for (old, new) in out.iter_mut().zip(texts) {
+                    if old.is_empty() {
+                        *old = new;
+                    } else if !new.is_empty() {
+                        found.insert("headers");
+                    }
+                }
+            }
+        }
+    }
+    if name(document.root_element()) != "hdr" && name(document.root_element()) != "ftr" {
+        found.insert("headers");
+    }
+    Ok(out.unwrap_or_default())
+}
+
+/// The setup of the pages. DocGit has one for the whole document.
+fn setup(
+    body: Node,
+    load: &impl Fn(&str) -> Result<Option<String>, Error>,
+    found: &mut Found,
+) -> Result<Page, Error> {
+    let mut sections = Vec::new();
+    for node in body.children() {
+        match name(node) {
+            "sectPr" => sections.push(node),
+            "p" => {
+                let section = child(node, "pPr").and_then(|p| child(p, "sectPr"));
+                sections.extend(section);
+            }
+            _ => {}
+        }
+    }
+    let mut page = Page::default();
+    let mut sizes = BTreeSet::new();
+    // A section without a header of its own has that of the one before.
+    let mut parts: BTreeMap<(&str, &str), &str> = BTreeMap::new();
+    for section in &sections {
+        let number = |node: &str, key: &str| -> Option<u16> {
+            let number = value(child(*section, node)?, key)?.trim_start_matches('-');
+            Some(number.parse::<f64>().ok()?.min(65535.0) as u16)
+        };
+        if let (Some(w), Some(h)) = (number("pgSz", "w"), number("pgSz", "h")) {
+            sizes.insert((w, h));
+            page.landscape = w > h;
+            let near = |letter| {
+                let (a, b) = (Page {
+                    letter,
+                    ..page.clone()
+                })
+                .size();
+                a.abs_diff(w) <= 30 && b.abs_diff(h) <= 30
+            };
+            let (letter, a4) = (near(true), near(false));
+            page.letter = letter;
+            if !letter && !a4 {
+                found.insert("paper");
+            }
+        }
+        let usual = Page::default().margins;
+        page.margins = [("top", 0), ("right", 1), ("bottom", 2), ("left", 3)]
+            .map(|(key, i)| number("pgMar", key).unwrap_or(usual[i]));
+        page.cover = on(child(*section, "titlePg"));
+        for node in section.children() {
+            let kind = name(node);
+            if let ("headerReference" | "footerReference", Some(id)) = (kind, value(node, "id")) {
+                let key = (kind, value(node, "type").unwrap_or("default"));
+                if parts.insert(key, id).is_some_and(|old| old != id) {
+                    found.insert("headers");
+                }
+            }
+        }
+    }
+    if sizes.len() > 1 {
+        found.insert("paper");
+    }
+    if !page.fits() {
+        page.margins = Page::default().margins;
+        found.insert("paper");
+    }
+    let mut all = BTreeMap::new();
+    for ((kind, which), id) in parts {
+        // The first page only has its own when the section says so.
+        if which == "first" && !page.cover {
+            continue;
+        }
+        if let Some(xml) = load(id)? {
+            all.insert((kind, which), around(&xml, found)?);
+        }
+    }
+    let none = <[String; 3]>::default();
+    for (kind, to) in [
+        ("headerReference", &mut page.header),
+        ("footerReference", &mut page.footer),
+    ] {
+        let get = |which| all.get(&(kind, which)).unwrap_or(&none);
+        *to = get("default").clone();
+        if get("first") != &none || (get("even") != &none && get("even") != to) {
+            found.insert("headers");
+        }
+    }
+    Ok(page)
+}
+
 pub fn read(file: &[u8]) -> Result<Word, Error> {
     read_after(file, None)
 }
@@ -975,9 +1176,20 @@ pub fn read_after(file: &[u8], settled: Option<&Stamp>) -> Result<Word, Error> {
     }
     let (rejected, other, more) = reading(false)?;
     found.extend(more);
+    let load = |id: &str| -> Result<Option<String>, Error> {
+        let Some(link) = near.iter().find(|l| l.id == id && !l.outside) else {
+            return Ok(None);
+        };
+        package
+            .get(&inside(folder, &link.to))?
+            .map(text)
+            .transpose()
+    };
+    let page = setup(body, &load, &mut found)?;
     let lines = |blocks: &[Block]| leaves(blocks).map(Block::bare).collect();
     Ok(Word {
         lines: lines(&blocks),
+        page,
         rejected: (one || other).then(|| lines(&rejected)),
         blocks,
         found,

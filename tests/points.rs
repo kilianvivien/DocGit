@@ -1,4 +1,5 @@
 use docgit_core::{
+    document::Page,
     formats::docx,
     project::Project,
     store::{Error, Memory},
@@ -595,7 +596,7 @@ fn three_sessions_with_word_mandates_and_a_late_return() {
     let mandate = |p: &mut P, source: &str, days: u32, review: &str, from: &Value, known: bool| {
         let blocks = ["River Marel", &format!("Report within {days} days"), review]
             .map(|s| Block::new(fresh(), Style::Paragraph, s));
-        let file = export::clean(&blocks).unwrap();
+        let file = export::clean(&blocks, &Page::default()).unwrap();
         let reply = p.run_with(&json!({"do":"receive","file":"mandate.docx"}), &file);
         assert!(reply["error"].is_null());
         run(
@@ -660,7 +661,7 @@ fn three_sessions_with_word_mandates_and_a_late_return() {
     table.blocks[0].rows[1][4].text = "Report within 50 days".into();
     let mut conflicting = table.blocks.clone();
     conflicting[0].rows[1][2].text = "Report within 15 days".into();
-    let ambiguous = export::write_copy(&conflicting, true).unwrap();
+    let ambiguous = export::table(&conflicting, &wide()).unwrap();
     let receipt = p.run_with(&json!({"do":"receive","file":"two-cells.docx"}), &ambiguous);
     assert_eq!(
         p.run(&stamp(
@@ -669,7 +670,7 @@ fn three_sessions_with_word_mandates_and_a_late_return() {
         "tableEdit"
     );
     assert_eq!(panel(&mut p, "main"), third);
-    let edited = export::write_copy(&table.blocks, true).unwrap();
+    let edited = export::table(&table.blocks, &wide()).unwrap();
     let answer = p.run_with(&json!({"do":"receive","file":"table.docx"}), &edited);
     assert_eq!(answer["from"], third["head"]);
     let review = run(
@@ -798,4 +799,12 @@ fn branches_are_compared_without_making_points() {
         run(&mut p, json!({"do":"state"}))["history"],
         before["history"]
     );
+}
+
+fn wide() -> Page {
+    Page {
+        landscape: true,
+        margins: [720; 4],
+        ..Page::default()
+    }
 }

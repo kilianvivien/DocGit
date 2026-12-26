@@ -209,15 +209,17 @@ On 26 December 2026, in this order until the owner says otherwise. The first thr
 1. **Built.** Write a compromise in its cell of **Compare → Columns**, and read a version in **Tracks**. A disabled **Agent** tab holds the place of the assistant in the right pane.
 2. **A stronger editor**, which also decides what Word and Writer files can keep. Bring the [editing checklist](PRD.md#essential-editing-in-v1) forward. Each part arrives with its reading and writing in DOCX, then ODT.
    - **Built:** size, colour, highlighting, superscript and subscript, alignment, page breaks. They are saved, compared and carried by Word copies in both directions.
-   - Left: images, indentation and spacing, font, code, merged cells.
-   - For formal documents: headers, footers and page numbers, page format and margins, a table of contents, clause numbers such as 1.1 or a), and signature blocks. Headers, footers and page numbers come with the page layout of the PDF export, and are kept in Word copies.
-3. **PDF export**, moved up from Phase 12, in the browser and in the apps, with footnotes and page numbers. Page comparison stays in Phase 12.
+   - Left: images, indentation and spacing, code, merged cells.
+   - **Fonts:** the desktop apps offer every font installed on the computer. The browser offers the built-in one and what it can name. A Word copy keeps the font’s name. Pages and PDF measure the real font and put it inside the file, unless its licence flags forbid it. Where a font is missing, DocGit says so and shows a substitute.
+   - For formal documents: headers, footers, page numbers, page format and margins are **built**, and kept in Word copies. Left: a table of contents, clause numbers such as 1.1 or a), and signature blocks.
+3. **PDF export** is **built**, moved up from Phase 12, in the browser and in the apps, with footnotes and page numbers. Left: printing, tagged PDF for screen readers. Page comparison stays in Phase 12.
 4. **A real guide**, with a picture for each idea: versions, branches, positions, points, taking in, exchange with Word. In both languages, readable without a project.
 5. **Better settings**: name and initials, page and text size, language and appearance, autosave and storage, export defaults, shortcuts. The owner has not chosen the list yet.
-6. **Zoom** on the page is **built**. **Two pages side by side** on a wide window needs the text cut into real pages first, so it comes with the page layout of the PDF export.
+6. **Zoom** and **two pages side by side** are **built**, on the same pages as the PDF.
 7. A **GitHub** button beside Help and Settings is **built**.
 8. **Compare without preparation** is **built**. The owner could not get a table out of a new project. **Compare → Table** now shows at once how the branches differ, and an empty view names the next step with its button. The table of points stays the place to settle them.
 9. **A sweep of the whole interface** once this phase is done: simplify each screen, and walk the way from a new project to an exported document to make each step clear. Wherever a person can be stuck, one short line says what to do and a button does it. Then everything goes to `main`.
+10. **Builds on the owner’s Mac**: `sh mac/build.sh` checks the tools, says what is missing, then builds. **Written, not yet tried on a Mac.** GitHub’s runners are out of reach until early January 2027, so until then only the Linux app is built and tested, and changes to the Mac app stay unchecked.
 
 ## Phase 09: Comments, suggestions and full exchange
 

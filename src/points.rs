@@ -1,7 +1,7 @@
 //! Versioned negotiation data. A choice owns the complete blocks it refers to.
 //! It is never resolved by looking up the current head of a source branch.
 use crate::{
-    document::{Block, Document, Style, leaves, steady},
+    document::{Block, Document, Page, Style, leaves, steady},
     store::{Backend, Error, Files, Id, Result, Signature, Store},
 };
 use serde::{Deserialize, Serialize};
@@ -728,7 +728,8 @@ struct Side {
     delta: Positions,
 }
 
-fn merge<B: Backend>(store: &Store<B>, sides: &mut [Side]) -> Result<(Document, Book)> {
+/// The answer also says whether the sides want different page setups. The first one stays.
+fn merge<B: Backend>(store: &Store<B>, sides: &mut [Side]) -> Result<(Document, Book, bool)> {
     let ids: Vec<_> = sides.iter().map(|s| s.head).collect();
     let ancestors = bases(store, &ids)?;
     let files = store.files(ancestors[0])?;
@@ -755,6 +756,9 @@ fn merge<B: Backend>(store: &Store<B>, sides: &mut [Side]) -> Result<(Document, 
     }
     presence_conflicts(&base, sides)?;
     let mut doc = base.with(base.blocks.clone());
+    let wanted: Vec<_> = sides.iter().map(|s| &s.doc.page).collect();
+    let (page, clash) = Page::merge(&base.page, &wanted);
+    doc.page = page;
     let mut keys: Set<_> = uncertain
         .keys()
         .chain(book.points.keys())
@@ -945,7 +949,7 @@ fn merge<B: Backend>(store: &Store<B>, sides: &mut [Side]) -> Result<(Document, 
     for (key, value, prior) in pending {
         apply(&mut doc, &key, &value, &prior)?;
     }
-    Ok((doc, book))
+    Ok((doc, book, clash))
 }
 
 fn side<B: Backend>(store: &Store<B>, name: &str, head: Id) -> Result<Side> {
@@ -1103,6 +1107,7 @@ pub(crate) fn preview<B: Backend>(
     }
     let mode = required(request, "mode")?;
     let mut inputs = Map::new();
+    let mut clash = false;
     let before = store.files(head)?;
     let original = Document::read(&before)?;
     let (mut doc, mut book) = (Document::read(&before)?, Book::load(&before)?);
@@ -1128,7 +1133,7 @@ pub(crate) fn preview<B: Backend>(
                 return Err(Error::NothingToCommit);
             }
             sources.insert(0, side(store, branch, head)?);
-            (doc, book) = merge(store, &mut sources)?;
+            (doc, book, clash) = merge(store, &mut sources)?;
         } else {
             for source in sources {
                 let mut positions = source.book.positions;
@@ -1196,12 +1201,12 @@ pub(crate) fn preview<B: Backend>(
     if files == before && !matches!(mode, "merge" | "close-session") {
         return Err(Error::NothingToCommit);
     }
-    let changes = crate::document::changes(Some(&original), &doc)
-        .iter()
-        .map(crate::document::Change::json)
-        .collect::<Vec<_>>();
+    let changes = crate::document::differences(Some(&original), &doc);
     let token = required(request, "seed")?.to_owned();
-    let response = json!({"points":book.list(&doc)?,"changes":changes,"token":token,"doc":doc.json(),"inputs":inputs.keys().collect::<Vec<_>>()});
+    let mut response = json!({"points":book.list(&doc)?,"changes":changes,"token":token,"doc":doc.json(),"inputs":inputs.keys().collect::<Vec<_>>()});
+    if clash {
+        response["pageClash"] = json!(true);
+    }
     Ok((
         Preview {
             branch: branch.into(),
@@ -1489,6 +1494,8 @@ pub(crate) fn partial<B: Backend>(
             }
         }
     }
+    let skipped = skip.iter().any(|k| k == "page");
+    next.page = if skipped { &base } else { &edited }.page.clone();
     let mut output = Book::load(&files)?.write(&next)?;
     if files.keys().any(|k| k.starts_with("positions/")) {
         positions(&base, &next, Some(&files), &mut output)?;

@@ -43,6 +43,12 @@
           d="M10.500 2.500H5A1 1 0 0 0 4 3.500v11a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V6zM10.500 2.500V6H14"
         />
       </symbol>
+      <symbol id="i-flow" viewBox="0 0 18 18">
+        <path d="M3 4.500h12M3 9h12M3 13.500h8" />
+      </symbol>
+      <symbol id="i-pair" viewBox="0 0 18 18">
+        <path d="M2.500 3.500h5.500v11H2.500zM10 3.500h5.500v11H10z" />
+      </symbol>
       <symbol id="i-side" viewBox="0 0 18 18">
         <rect x="2" y="3" width="14" height="12" rx="2.5" />
         <path d="M7 3v12" />
@@ -316,7 +322,9 @@
                   <button id="keepHistory" hidden></button>
                   <button id="saveFileAs" hidden></button>
                   <button id="watchFolder" hidden></button>
+                  <button id="pageSetupOpen"></button>
                   <button id="exportWord"></button>
+                  <button id="exportPdf"></button>
                   <button id="download" class="twin"></button>
                   <button id="deleteProject"></button>
                   <hr />
@@ -531,8 +539,25 @@
             <div id="writing"></div>
             <div id="old" hidden></div>
           </div>
+          <div id="pages" hidden></div>
         </section>
         <div id="zoom" class="glass" role="group" hidden>
+          <button id="asText" class="round">
+            <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
+              <use href="#i-flow" />
+            </svg>
+          </button>
+          <button id="asPages" class="round">
+            <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
+              <use href="#i-page" />
+            </svg>
+          </button>
+          <button id="asPairs" class="round">
+            <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
+              <use href="#i-pair" />
+            </svg>
+          </button>
+          <i></i>
           <button id="zoomOut" class="round">−</button>
           <button id="zoomReset"></button>
           <button id="zoomIn" class="round">+</button>
@@ -664,6 +689,41 @@
           <span id="stays"></span>
           <button type="button" id="incomingCancel" class="plain"></button>
           <button id="incomingOk" class="prime"></button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="pageSetup" aria-labelledby="setupTitle">
+      <h2 id="setupTitle"></h2>
+      <form autocomplete="off">
+        <div>
+          <div class="line">
+            <label
+              ><span id="paperLabel"></span
+              ><select id="paper"></select
+            ></label>
+            <div class="pair" role="group">
+              <button type="button" id="portrait"></button
+              ><button type="button" id="landscape"></button>
+            </div>
+          </div>
+          <h3 id="marginsLabel"></h3>
+          <div id="margins" class="four"></div>
+          <h3 id="headerLabel"></h3>
+          <div id="header" class="three"></div>
+          <div class="line">
+            <h3 id="footerLabel"></h3>
+            <button type="button" id="addNumber" class="plain"></button>
+          </div>
+          <div id="footer" class="three"></div>
+          <label class="check"
+            ><input type="checkbox" id="cover" /><span id="coverLabel"></span
+          ></label>
+          <p id="setupFeedback" role="alert"></p>
+        </div>
+        <div id="setupPreview" role="img"></div>
+        <div class="do">
+          <button type="button" id="setupCancel" class="plain"></button>
+          <button id="setupOk" class="prime"></button>
         </div>
       </form>
     </dialog>

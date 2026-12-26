@@ -145,7 +145,8 @@ export function listen(events: Events) {
 /** Buttons that a menu or the window's toolbar can press. */
 const commands = [
   ...["newProject", "openProject", "startDocument", "openFile", "saveFile"],
-  ...["saveFileAs", "keepHistory", "download", "exportWord", "deleteProject"],
+  ...["saveFileAs", "keepHistory", "download", "exportWord", "exportPdf"],
+  ...["pageSetupOpen", "asText", "asPages", "asPairs", "deleteProject"],
   ...["importDocument", "watchFolder", "reviewArrivals", "newBranch"],
   ...["renameBranch", "deleteBranch", "commit", "undo", "redo", "openPoints"],
   ...[

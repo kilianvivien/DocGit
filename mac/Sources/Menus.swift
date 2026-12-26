@@ -63,7 +63,9 @@ enum Menus {
             page(w.keepHistory, "keepHistory"),
             line(), page(w.importDocument, "importDocument", "i", [.command, .shift]),
             page(w.watchFolder, "watchFolder"),
+            page(w.pageSetup, "pageSetupOpen", "p", [.command, .shift]),
             page(w.exportWord, "exportWord", "e", [.command, .shift]),
+            page(w.exportPdf, "exportPdf"),
             page(w.copyProject, "download"), page(w.deleteProject, "deleteProject"),
             line(), entry(w.close, #selector(NSWindow.performClose), "w"),
         ])
@@ -116,6 +118,8 @@ enum Menus {
             line(), page(w.sidebar, "toggle", "s", [.command, .control]),
             page(w.pane, "openPoints", "i", [.command, .option]),
             page(w.formatting, "formatOpen"),
+            line(), page(w.asText, "asText"), page(w.asPages, "asPages"),
+            page(w.asPairs, "asPairs"),
             line(), page(w.zoomReset, "zoomReset", "0"), page(w.zoomIn, "zoomIn", "+"),
             page(w.zoomOut, "zoomOut", "-"),
             line(), own(w.nativeColumns, #selector(App.openColumns)),

@@ -88,7 +88,7 @@ The default suite uses Chromium. To run the compatibility jobs locally, install 
 
 [Markdown import](../src/formats/markdown.rs) accepts UTF-8 up to 2 MB, with limits on nesting, events and expanded marks. Headings use three levels and lists four. Paragraphs, quotes, emphasis, links and pipe tables become editor blocks. Code becomes ordinary text. Image descriptions remain as text. Raw HTML, horizontal rules and YAML front matter stay in the original file. The preview reports simplifications. Only HTTP, HTTPS and email links can be active.
 
-[Word export](../src/formats/export.rs) builds a fresh package from committed blocks. It includes visible text, links and footnotes. Check the content before sharing, especially hidden text that became visible on import. Original XML, comments, images, headers, revision history and author metadata are omitted. Layout, list numbering and styling may change. The app reads the package again and refuses a mismatch in text, structure or footnote text. Links in footnotes currently prevent export. Test in Microsoft Word and Writer before relying on fidelity.
+[Word export](../src/formats/export.rs) builds a fresh package from committed blocks. It includes visible text, links, footnotes and the page setup. Check the content before sharing, especially hidden text that became visible on import. Original XML, comments, images, revision history and author metadata are omitted. Layout, list numbering and styling may change. The app reads the package again and refuses a mismatch in text, structure, footnote text or page setup. Links in footnotes currently prevent export. Test in Microsoft Word and Writer before relying on fidelity.
 
 A copy with tracked changes compares two committed versions block by block. A moved passage is removed in one place and added in the other. New styles and formatting are written as they are now, and listed in the dialog because Word cannot track them here. When the last paragraph is added or removed, refusing the changes can leave it with the style of its neighbour. The text is exact. `cargo test --test tracked` checks both readings. To check them in LibreOffice Writer too, which accepts and refuses every change of each copy:
 
@@ -97,6 +97,21 @@ mkdir -p /tmp/tracked && DOCGIT_TRACKED=/tmp/tracked cargo test --test tracked &
 ```
 
 The project records generated copies under `refs/docgit/exports`, independently of branch history. Each receipt holds the commit, format, clean option, SHA-256 digest and block text with IDs. The receipt records generation, even if the browser download is cancelled. There is no project identifier in the Word file.
+
+## Pages and PDF
+
+[`src/pages.rs`](../src/pages.rs) cuts a document into pages: paper, margins, header, footer and page numbers, justified lines, tables whose titles come again on each page, and footnotes that go on with the next page when they are long. No heading, and no first or last line of a paragraph, stands alone. The [PDF writer](../src/formats/pdf.rs) and the [page view](../web/pages.ts) both draw that one layout, so the screen and the file agree on every system. The PDF has its fonts inside, its text can be searched, and headings become bookmarks. It is not a tagged PDF yet, so screen readers get plain text without structure.
+
+- The page setup is the file `page` of a version, written only when it is not the usual one (A4, 2.5 cm). It is saved, compared, committed or left out, restored, and merged part by part. Where two branches change the same part, the branch that takes the other in keeps its own, and the preview says so.
+- Word copies carry it, and a Word file brings it when it starts a project. A header is one line in three places, without formatting. One document has one page size. Anything else is reported. A returned copy never changes the setup.
+- [DocGit Serif](../fonts/build.py) is Liberation Serif, whose letters are as wide as those of Times New Roman, without hinting and with the characters of European languages. A character it lacks shows as � and is named in the page view and before the export.
+- Word breaks lines and pages by its own rules, so its page numbers can differ from those here. Words are not hyphenated.
+
+`cargo test --test pages` covers the layout, the merge and the Word round trip. To look at a PDF with every kind of block:
+
+```bash
+DOCGIT_PDF=/tmp/pages.pdf cargo test --test pages
+```
 
 ## Word documents
 
@@ -107,7 +122,7 @@ The project records generated copies under `refs/docgit/exports`, independently 
 | Structure | Headings, from styles or outline levels, with numbered articles. Lists with four levels, quotes, tables, footnotes, links, bold, italic, underline, strikethrough. The paragraphs of a cell become lines of one text |
 | Simplified, and said so | Merged cells are split and nested tables become text. Endnotes become footnotes. Lists count 1, 2, 3 |
 | Tracked changes | Insertions, deletions, moves, joined and split paragraphs, table rows and cells. The file is read twice, with them accepted and rejected |
-| Not read, and said so | Fonts, colours, alignment, images, comments, headers, text boxes, equations, embedded objects |
+| Not read, and said so | Fonts, images, comments, text boxes, equations, embedded objects |
 | Refused | Passwords, the old `.doc` format, damaged packages, repeated part names, document types and entities, more than 20 MB, a text above 32 MB of XML or 2 MB of text |
 
 - **The original file** is kept byte for byte in `import/`, with a record of its hash, its starting version and the reason for it, the answers given and the unmarked changes. It belongs to its own commit: later commits do not repeat it.

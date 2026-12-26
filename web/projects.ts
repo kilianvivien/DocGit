@@ -19,6 +19,15 @@ import {
 } from "./editor.js";
 import { type Item, contextMenus } from "./context.js";
 import { createPoints, wideViews, type Points, type View } from "./points.js";
+import {
+  type Page,
+  Pages,
+  missingText,
+  pageNotes,
+  setPagesLanguage,
+  setupPages,
+  usualPage,
+} from "./pages.js";
 import { Toolbar, emptied, notesOf, worthListing } from "./toolbar.js";
 
 const en = {
@@ -167,7 +176,10 @@ const en = {
     notes: "Endnotes appear as footnotes.",
     lost: "Some footnotes have no text in the file and are left out.",
     comments: "Comments are not read.",
-    headers: "Headers and footers are not read.",
+    headers:
+      "A header or a footer is simpler here: one line of plain text, the same on every page.",
+    paper:
+      "This page size, or a change of page size, is replaced by A4 or Letter throughout.",
     boxes: "Text boxes are not read. Check them in the file.",
     equations: "Equations are not read. Check them in the file.",
     fields:
@@ -199,8 +211,16 @@ const en = {
   commit: "Commit",
   commitTo: "Commit to",
   exportWord: "Export Word copy…",
+  exportPdf: "Export PDF…",
+  pdfHint:
+    "The committed text, as in the page view. No history, comment or author is inside.",
+  pdfOk: native ? "Save .pdf…" : "Download .pdf",
+  pageSetup: "Page setup…",
+  asText: "Continuous text",
+  asPages: "Pages",
+  asPairs: "Two pages",
   exportHint:
-    "The copy has the committed text, links and footnotes. History, comments, images, headers and page layout are left out. Numbering and styles may change.",
+    "The copy has the committed text, links, footnotes and page setup. History, comments and images are left out. Numbering and styles may change.",
   exportOk: "Download .docx",
   trackSince: "Show the changes since",
   trackNothing: "None, a plain copy",
@@ -210,6 +230,7 @@ const en = {
     moved: "Moved, shown as removed and added",
     style: "New style, not tracked",
     marks: "New formatting, not tracked",
+    page: "New page setup, not tracked",
   },
   download: "Download project",
   newBranch: "New branch",
@@ -499,7 +520,10 @@ const fr: typeof en = {
     notes: "Les notes de fin apparaissent comme des notes de bas de page.",
     lost: "Certaines notes n’ont pas de texte dans le fichier et sont omises.",
     comments: "Les commentaires ne sont pas lus.",
-    headers: "Les en-têtes et pieds de page ne sont pas lus.",
+    headers:
+      "Un en-tête ou un pied de page est simplifié ici : une ligne de texte simple, la même sur chaque page.",
+    paper:
+      "Ce format de page, ou un changement de format, est remplacé par A4 ou Lettre US partout.",
     boxes: "Les zones de texte ne sont pas lues. Vérifiez-les dans le fichier.",
     equations: "Les équations ne sont pas lues. Vérifiez-les dans le fichier.",
     fields:
@@ -532,8 +556,16 @@ const fr: typeof en = {
   commit: "Valider",
   commitTo: "Valider sur",
   exportWord: "Exporter une copie Word…",
+  exportPdf: "Exporter en PDF…",
+  pdfHint:
+    "Le texte validé, comme dans la vue en pages. Le fichier ne contient ni historique, ni commentaire, ni auteur.",
+  pdfOk: native ? "Enregistrer le .pdf…" : "Télécharger le .pdf",
+  pageSetup: "Mise en page…",
+  asText: "Texte continu",
+  asPages: "Pages",
+  asPairs: "Deux pages",
   exportHint:
-    "La copie contient le texte validé, les liens et les notes. L’historique, les commentaires, les images, les en-têtes et la mise en page sont omis. La numérotation et les styles peuvent changer.",
+    "La copie contient le texte validé, les liens, les notes et la mise en page. L’historique, les commentaires et les images sont omis. La numérotation et les styles peuvent changer.",
   exportOk: "Télécharger le .docx",
   trackSince: "Montrer les modifications depuis",
   trackNothing: "Aucune, une copie simple",
@@ -543,6 +575,7 @@ const fr: typeof en = {
     moved: "Déplacé, indiqué comme supprimé et ajouté",
     style: "Nouveau style, non suivi",
     marks: "Nouvelle mise en forme, non suivie",
+    page: "Nouvelle mise en page, non suivie",
   },
   download: "Télécharger le projet",
   newBranch: "Nouvelle branche",
@@ -721,6 +754,8 @@ type State = {
   redo?: { kind: string; name: string };
   undo: { kind: string; name: string } | null;
   readonly: boolean;
+  /** Only when it is not the usual one. */
+  page?: Page;
 };
 /** A change found in a received document. Lines count from zero. */
 type Found = Change & {
@@ -1144,7 +1179,8 @@ function line(change: Change) {
     }
     block.append(part);
   }
-  for (const text of notesOf(change)) {
+  const setup = change.page && pageNotes(change.page.was, change.page.now);
+  for (const text of setup ? [setup] : notesOf(change)) {
     const note = document.createElement("small");
     note.textContent = text;
     block.append(note);
@@ -2163,17 +2199,21 @@ el("commit").onclick = async () => {
   const french = copy === fr;
   const skipped = new Set<string>();
   const key = (c: Change) =>
-    !common.has(c.id) || c.moved || c.inside || c.size ? "structure" : c.id;
+    c.page || (common.has(c.id) && !c.moved && !c.inside && !c.size)
+      ? c.id
+      : "structure";
   const suggest = () => {
     const kept = changes.filter((c) => !skipped.has(key(c)));
     const moved = kept.filter((c) => c.moved).length;
-    const edited = kept.length - moved;
+    const setup = kept.some((c) => c.page);
+    const edited = kept.length - moved - Number(setup);
     const count = (n: number, s: string) => n + " " + s + (n > 1 ? "s" : "");
     return [
       moved &&
         (french ? "Déplacement de " : "Moved ") + count(moved, "article"),
       edited &&
         (french ? "Modification de " : "Edited ") + count(edited, "passage"),
+      setup && (french ? "Mise en page" : "Page setup"),
     ]
       .filter(Boolean)
       .join(", ");
@@ -2250,6 +2290,8 @@ function newBranch(hint: string, at?: string) {
 }
 el("newBranch").onclick = () => newBranch(copy.branchHint);
 el("write").onclick = () => {
+  // A second press goes from the pages back to the text.
+  if (view === "write" && !reading) showLayout("text");
   view = "write";
   reading = undefined;
   render();
@@ -2505,24 +2547,112 @@ function offer(
 }
 const wordType =
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+/** What the pages show: the branch as it is typed, or the version that is read. */
+const askCore = (request: object) =>
+  send("run", { file, request: { branch: state!.branch, ...request } });
+let layout: "text" | "pages" | "pairs" = "text";
+function showLayout(next: typeof layout) {
+  layout = next;
+  if (next === "text") pages.close();
+  render();
+  el("project").scrollTop = 0;
+}
+const pages = new Pages(el("pages"), (block) => {
+  if (reading) return;
+  showLayout("text");
+  editor.point(block);
+  editor.focus();
+});
+for (const [id, next] of [
+  ["asText", "text"],
+  ["asPages", "pages"],
+  ["asPairs", "pairs"],
+] as const)
+  el(id).onclick = () => act(async () => showLayout(next));
+/** Draw them again when the text or the setup has changed. */
+function renderPages() {
+  if (layout === "text" || !shown || !state || view !== "write") return;
+  if (dirty() || working) return;
+  const commit = reading?.id;
+  const key = [file, commit ?? state.branch, commit ? "" : revision].join("\n");
+  void pages
+    .show(`${key}\n${copy === fr}`, askCore, { do: "pages", commit })
+    .then((error) => {
+      if (!error) return;
+      notice = () => errorText(error);
+      layout = "text";
+      render();
+    });
+}
+el("pageSetupOpen").onclick = () => {
+  if (!state || state.readonly) return;
+  void act(async () => {}).then(() =>
+    setupPages(state!.page ?? usualPage, askCore, async (page) => {
+      const error = await act(() => change({ do: "page", page }));
+      return error && errorText(error);
+    }),
+  );
+};
+el("exportPdf").onclick = () => {
+  if (!state) return;
+  const { branch, title, ordinary } = state;
+  const commit = reading?.id;
+  if (!ordinary && !commit && (dirty() || state.uncommitted))
+    return commitFirst(copy.exportPdf);
+  const download = async (bracketed?: boolean) => {
+    const what = { branch, commit, bracketed, draft: !!ordinary };
+    const request = { ...stamp(), do: "export", format: "pdf", ...what };
+    const reply = await send("run", { file, request });
+    if (reply.error) return reply.error as string;
+    const name = title + (bracketed ? " []" : "");
+    offer(reply.bytes, name, ".pdf", "application/pdf");
+  };
+  const has = !ordinary && (!!state.hasPoints || !!reading);
+  dialog(
+    {
+      title:
+        copy.exportPdf.replace("…", "") + " · " + (reading?.title ?? branch),
+      hint: copy.pdfHint + (has ? "\n" + copy.bracketHint : ""),
+      ok: copy.pdfOk,
+      extra: has
+        ? {
+            label: copy.bracketed,
+            run: async () => {
+              const error = await act(() => download(true));
+              if (error) el("askFeedback").textContent = errorText(error);
+              else ask.close();
+            },
+          }
+        : undefined,
+    },
+    () => act(() => download()),
+  );
+  // A character that the file cannot show is named before it is written.
+  void askCore({ do: "pages", commit }).then(({ missing }) => {
+    if (missing && ask.open)
+      el("askFeedback").textContent = missingText(missing);
+  });
+};
+/** Exports are made of a commit, so that a returned file can be recognised. */
+function commitFirst(what: string) {
+  dialog(
+    {
+      title: what.replace("…", ""),
+      hint: copy.errors.uncommitted,
+      ok: copy.commit,
+    },
+    async () => {
+      ask.close();
+      el("commit").click();
+    },
+  );
+}
 el("exportWord").onclick = () => {
   if (!state) return;
   const { branch, title } = state;
   const commit = reading?.id;
-  if (!commit && (dirty() || state.uncommitted)) {
-    dialog(
-      {
-        title: copy.exportWord.replace("…", ""),
-        hint: copy.errors.uncommitted,
-        ok: copy.commit,
-      },
-      async () => {
-        ask.close();
-        el("commit").click();
-      },
-    );
-    return;
-  }
+  if (!commit && (dirty() || state.uncommitted))
+    return commitFirst(copy.exportWord);
   const at = commit ?? state.history[0].id;
   const download = async (since: string, bracketed?: boolean) => {
     const request = {
@@ -2684,6 +2814,7 @@ contextMenus((button) => {
       { label: copy.open, run: () => void first(), off: current },
       "line",
       ...here("exportWord"),
+      ...here("exportPdf"),
       ...here("download"),
       "line",
       ...here("deleteProject"),
@@ -2794,6 +2925,7 @@ function render() {
     "commit",
     "download",
     "exportWord",
+    "exportPdf",
     "workingBranches",
     "welcome",
     "welcomeText",
@@ -2825,6 +2957,13 @@ function render() {
   ] as const)
     set(el(key), copy[key]);
   set(el("restoreOld"), copy.restore);
+  set(el("pageSetupOpen"), copy.pageSetup);
+  // Markdown has no pages.
+  el("pageSetupOpen").hidden = !!state?.ordinary?.markdown;
+  el<HTMLButtonElement>("pageSetupOpen").disabled =
+    !shown || !state || state.readonly || !!reading;
+  for (const key of ["asText", "asPages", "asPairs"] as const)
+    iconName(key, copy[key]);
   editor.name(copy.writing, copy.startWriting);
   // The buttons stay enabled while working, because disabling one drops the focus.
   const ready = status === "ready";
@@ -2917,7 +3056,18 @@ function render() {
   lens.hidden = pane || !writes || !state?.hasPoints || state.readonly;
   lens.disabled = !ready;
   lens.textContent = copy === fr ? "Loupe" : "Lens";
-  const canFormat = shown && writes && view === "write" && !state!.readonly;
+  const flat = layout === "text";
+  for (const [id, kind] of [
+    ["asText", "text"],
+    ["asPages", "pages"],
+    ["asPairs", "pairs"],
+  ])
+    el(id).setAttribute("aria-pressed", String(layout === kind));
+  document.querySelector<HTMLElement>("#project .paper")!.hidden = !flat;
+  el("pages").hidden = flat;
+  el("pages").classList.toggle("pairs", layout === "pairs");
+  const canFormat =
+    shown && writes && view === "write" && flat && !state!.readonly;
   el("formatOpen").hidden = !canFormat;
   const { classList } = el("window");
   const wants =
@@ -2927,7 +3077,7 @@ function render() {
   el("formatOpen").setAttribute("aria-expanded", String(wants));
   el("formatOpen").setAttribute("aria-label", copy.formatting);
   el("formatOpen").title = copy.formatting;
-  if (shown && writes && view === "write") toolbar.render();
+  if (shown && writes && view === "write" && flat) toolbar.render();
   else {
     toolbar.closeFind();
     el("outlinePart").hidden = true;
@@ -2975,6 +3125,7 @@ function render() {
   el("tracks").hidden = !shown || !state || view !== "tracks";
   renderDesktop(ready);
   renderPoints();
+  renderPages();
   if (shown && state && map && view === "tracks") renderTracks(editable);
 }
 
@@ -3416,6 +3567,7 @@ export async function describeStorage() {
 export function setLanguage(french: boolean) {
   copy = french ? fr : en;
   toolbar.setLanguage(french);
+  setPagesLanguage(french);
   render();
 }
 

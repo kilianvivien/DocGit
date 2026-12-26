@@ -234,6 +234,23 @@ test("an ordinary file is edited, warned about and saved", async ({
   await page.locator("#startFile").click();
   await expectText(page, "Terms\nPay in 30 days.");
   await expect(page.locator("#saved")).toHaveText("Saved in terms.md");
+  // Its pages are drawn with the fonts of the host, and make a PDF without a project.
+  await page.locator("#asPages").click();
+  await expect(page.locator("#pages .leaf")).toContainText("Terms");
+  expect(
+    await page.evaluate(() => document.fonts.check('11px "DocGit 1"')),
+  ).toBe(true);
+  desk.choices.push(desk.at("terms.pdf"));
+  await page.locator("#more").click();
+  // Markdown cannot keep a page setup.
+  await expect(page.locator("#pageSetupOpen")).toBeHidden();
+  await page.locator("#exportPdf").click();
+  await page.locator("#askOk").click();
+  await expect
+    .poll(() => fs.existsSync(desk.at("terms.pdf")) && desk.asked.at(-1).name)
+    .toBe("terms.pdf");
+  expect(fs.readFileSync(desk.at("terms.pdf"), "latin1")).toMatch(/^%PDF-1.7/);
+  await page.locator("#asText").click();
   // No history is offered, but a project is.
   for (const id of ["commit", "projectViews", "openPoints", "branchPart"])
     await expect(page.locator("#" + id)).toBeHidden();

@@ -565,9 +565,121 @@ impl Block {
 
 pub struct Document {
     pub title: String,
+    pub page: Page,
     /// The section before the first heading. The others have the ID of their heading.
     opening: String,
     pub blocks: Vec<Block>,
+}
+
+/// The paper that a document is written for, and what stands on every page of it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Page {
+    pub letter: bool,
+    pub landscape: bool,
+    /// Top, right, bottom and left, in twentieths of a point as in Word.
+    pub margins: [u16; 4],
+    /// At the left, in the middle and at the right. `{page}` and `{pages}` stand for the numbers.
+    pub header: [String; 3],
+    pub footer: [String; 3],
+    /// The first page has no header and no footer.
+    pub cover: bool,
+}
+
+impl Default for Page {
+    fn default() -> Self {
+        Self {
+            letter: false,
+            landscape: false,
+            margins: [1417; 4],
+            header: Default::default(),
+            footer: Default::default(),
+            cover: false,
+        }
+    }
+}
+
+impl Page {
+    /// Width and height, in twentieths of a point.
+    pub fn size(&self) -> (u16, u16) {
+        let (w, h) = match self.letter {
+            true => (12240, 15840),
+            false => (11906, 16838),
+        };
+        if self.landscape { (h, w) } else { (w, h) }
+    }
+
+    pub fn json(&self) -> Value {
+        json!({
+            "paper": if self.letter { "letter" } else { "a4" },
+            "landscape": self.landscape,
+            "margins": self.margins,
+            "header": self.header,
+            "footer": self.footer,
+            "cover": self.cover,
+        })
+    }
+
+    pub fn parse(from: &Value) -> Option<Self> {
+        let texts = |name: &str| -> Option<[String; 3]> {
+            let all: Option<Vec<_>> = (from[name].as_array()?.iter())
+                .map(|text| {
+                    let text = text.as_str()?.trim();
+                    let fits = text.chars().count() <= 200 && !text.contains(char::is_control);
+                    fits.then(|| text.to_owned())
+                })
+                .collect();
+            all?.try_into().ok()
+        };
+        let margins: Option<Vec<u16>> = (from["margins"].as_array()?.iter())
+            .map(|n| u16::try_from(n.as_u64()?).ok())
+            .collect();
+        let page = Self {
+            letter: match from["paper"].as_str()? {
+                "letter" => true,
+                "a4" => false,
+                _ => return None,
+            },
+            landscape: from["landscape"].as_bool()?,
+            margins: margins?.try_into().ok()?,
+            header: texts("header")?,
+            footer: texts("footer")?,
+            cover: from["cover"].as_bool()?,
+        };
+        page.fits().then_some(page)
+    }
+
+    /// Whether the margins leave room for text.
+    pub fn fits(&self) -> bool {
+        let (w, h) = self.size();
+        let [top, right, bottom, left] = self.margins.map(u32::from);
+        left + right + 2880 <= u32::from(w) && top + bottom + 2880 <= u32::from(h)
+    }
+
+    /// Both sides of a merge change it. Each part of it is taken from the side that changed it.
+    /// Where both did, the first one stays, and the answer says so.
+    pub fn merge(base: &Self, sides: &[&Self]) -> (Self, bool) {
+        let mut out = base.json();
+        let mut clash = false;
+        let from = base.json();
+        for name in ["paper", "landscape", "margins", "header", "footer", "cover"] {
+            let mut wanted: Vec<Value> = Vec::new();
+            for side in sides {
+                let value = side.json()[name].take();
+                if value != from[name] && !wanted.contains(&value) {
+                    wanted.push(value);
+                }
+            }
+            clash |= wanted.len() > 1;
+            if let Some(first) = wanted.into_iter().next() {
+                out[name] = first;
+            }
+        }
+        // Parts that fit alone may not fit together.
+        match Self::parse(&out) {
+            Some(page) => (page, clash),
+            None => (sides[0].clone(), true),
+        }
+    }
 }
 
 /// New IDs from the host's random bytes. They never depend on the content.
@@ -605,6 +717,7 @@ impl Document {
         let line = |line| Block::new(ids.fresh(), Style::Paragraph, line);
         Self {
             title: title.to_owned(),
+            page: Page::default(),
             opening,
             blocks: text.split('\n').map(line).collect(),
         }
@@ -614,6 +727,7 @@ impl Document {
     pub fn found(title: &str, blocks: &[Block], ids: &mut Ids) -> Self {
         Self {
             title: title.to_owned(),
+            page: Page::default(),
             opening: ids.fresh(),
             blocks: blocks.iter().map(|b| b.clone().named(ids)).collect(),
         }
@@ -623,6 +737,7 @@ impl Document {
     pub(crate) fn with(&self, blocks: Vec<Block>) -> Self {
         Self {
             title: self.title.clone(),
+            page: self.page.clone(),
             opening: self.opening.clone(),
             blocks,
         }
@@ -729,6 +844,10 @@ impl Document {
     pub fn files(&self) -> Files {
         let settings = json!({"format": 1, "title": self.title});
         let mut files = Files::from([("docgit.json".into(), format!("{settings}\n").into())]);
+        // Most documents say nothing of it, and earlier versions of DocGit do not know it.
+        if self.page != Page::default() {
+            files.insert("page".into(), format!("{}\n", self.page.json()).into());
+        }
         let mut outline = String::new();
         let mut section = (self.opening.as_str(), "", 0, Vec::new());
         let mut end = |section: (&str, &str, u64, Vec<&str>), files: &mut Files| {
@@ -773,6 +892,10 @@ impl Document {
         if settings["format"] != 1 {
             return None;
         }
+        let page = match files.get("page") {
+            Some(_) => Page::parse(&parse(get("page")?)?)?,
+            None => Page::default(),
+        };
         let mut sections = get("outline")?.lines();
         let opening = sections.next()?.to_owned();
         let mut blocks = Vec::new();
@@ -791,6 +914,7 @@ impl Document {
         }
         Some(Self {
             title: settings["title"].as_str()?.to_owned(),
+            page,
             opening,
             blocks,
         })
@@ -861,6 +985,16 @@ pub struct Change {
     size: Option<[[usize; 2]; 2]>,
     /// For a block that is gone, the last one before it that is still there.
     after: Option<String>,
+}
+
+/// All that changed, as the page lists it.
+pub fn differences(old: Option<&Document>, new: &Document) -> Vec<Value> {
+    let mut out: Vec<_> = changes(old, new).iter().map(Change::json).collect();
+    if let Some(old) = old.filter(|old| old.page != new.page) {
+        let page = json!({"was": old.page.json(), "now": new.page.json()});
+        out.push(json!({"id": "page", "moved": false, "runs": [], "page": page}));
+    }
+    out
 }
 
 impl Change {

@@ -75,6 +75,7 @@ sections/<id>             heading, level, block IDs in order. Its ID is that of 
 blocks/<xx>/<id>          one block. xx is the first two characters of its ID
 points/<id>.<facet>       starting blocks, alternatives by source and conflicting decisions
 points/sources            last commit taken from each source, including withdrawals
+page                      paper, margins, header and footer, only when not the usual ones
 decisions/<id>.<facet>    state, source, words, who, when, reason
 positions/<id>.<facet>    on a source’s branch only: what this source asks for
 threads/<id>              one discussion

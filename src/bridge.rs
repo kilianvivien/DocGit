@@ -125,7 +125,7 @@ pub extern "C" fn project_run() -> *const u8 {
                 Some("open") => Database::attach(Host).and_then(Project::open),
                 kind => {
                     return match open {
-                        Some(project) if matches!(kind, Some("original" | "export")) => {
+                        Some(project) if matches!(kind, Some("original" | "export" | "font")) => {
                             let output = if kind == Some("export") {
                                 project.export(&request)
                             } else {

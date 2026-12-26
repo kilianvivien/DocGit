@@ -3,6 +3,7 @@
 pub mod docx;
 pub mod export;
 pub mod markdown;
+pub mod pdf;
 mod zip;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

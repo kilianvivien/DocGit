@@ -162,7 +162,14 @@ type Live = {
   /** The branches that change nothing. */
   same: string[];
 };
-type Preview = { token: string; points: Point[]; doc: Block[] };
+type Preview = {
+  token: string;
+  points: Point[];
+  doc: Block[];
+  changes: Change[];
+  /** Both sides changed the same part of the page setup. */
+  pageClash?: boolean;
+};
 export type View = "points" | "lens" | "columns" | "changes" | "session";
 export const paneViews: View[] = ["points", "lens"];
 export const wideViews: View[] = ["columns", "changes", "session"];
@@ -543,6 +550,20 @@ export function createPoints(root: HTMLElement, host: Host) {
         node("h3", t.preview),
         node("p", message),
         list(result.points, false),
+        ...(result.pageClash
+          ? [
+              node(
+                "p",
+                tr(
+                  "Both versions change the page setup. This branch keeps its own where they differ.",
+                  "Les deux versions changent la mise en page. Cette branche garde la sienne là où elles diffèrent.",
+                ),
+              ),
+            ]
+          : []),
+        ...result.changes
+          .filter((change: Change) => change.page)
+          .map(host.changeLine),
         node("h3", t.result),
       );
       root.scrollTop = 0;

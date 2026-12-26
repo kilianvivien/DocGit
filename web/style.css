@@ -556,6 +556,20 @@ main {
   height: 28px;
   font-size: 16px;
 }
+#zoom .round .ic {
+  width: 16px;
+  height: 16px;
+}
+#zoom [aria-pressed="true"] {
+  background: var(--fill);
+  color: var(--blue);
+}
+#zoom i {
+  width: 1px;
+  height: 16px;
+  margin: 0 4px;
+  background: var(--line);
+}
 #zoomReset {
   min-width: 46px;
   height: 28px;
@@ -565,7 +579,7 @@ main {
 main.paned:not(.over) #zoom {
   right: calc(var(--pane) + 16px);
 }
-main.over #zoom {
+main.over.paned #zoom {
   display: none;
 }
 #repository {
@@ -693,6 +707,46 @@ main.over #zoom {
 }
 #writing .text {
   min-height: 50vh;
+}
+/* The same document as it will be printed. Paper is white, also in the dark. */
+#pages:not([hidden]) {
+  display: grid;
+  grid-template-columns: minmax(0, calc(var(--leaf, 794px) * var(--zoom, 1)));
+  justify-content: center;
+  gap: 22px;
+  min-height: 100%;
+  padding-bottom: 40px;
+}
+#pages.pairs {
+  grid-template-columns: repeat(
+    2,
+    minmax(0, calc(var(--leaf, 794px) * var(--zoom, 1)))
+  );
+}
+#pages.pairs .leaf:only-child {
+  grid-column: 1 / -1;
+  justify-self: center;
+  width: calc(50% - 11px);
+}
+#pages > p {
+  grid-column: 1 / -1;
+  justify-self: center;
+  color: var(--dim);
+}
+.leaf,
+#setupPreview svg {
+  background: #fff;
+  box-shadow:
+    0 0 0 0.5px #0003,
+    0 3px 14px #0000001f;
+}
+.leaf svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+:is(.leaf, #setupPreview) text {
+  white-space: pre;
 }
 
 /* The document. The same rules serve the page, old versions and previews. */
@@ -1093,6 +1147,75 @@ dialog h2 {
 #preferences h3 {
   font-size: 14px;
   margin: 16px 0 6px;
+}
+#pageSetup {
+  width: min(760px, calc(100% - 24px));
+}
+#pageSetup form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 190px;
+  gap: 0 26px;
+  text-align: left;
+}
+#pageSetup .do {
+  display: flex;
+  justify-content: end;
+  gap: 8px;
+  margin-top: 10px;
+  grid-column: 1 / -1;
+}
+#pageSetup h3 {
+  margin: 16px 0 0;
+  font-size: 14px;
+}
+#pageSetup .line {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 12px;
+}
+#pageSetup .line label {
+  flex: 1;
+  margin: 0;
+}
+#pageSetup .four,
+#pageSetup .three {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+#pageSetup .three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+#pageSetup .three input:nth-child(2) {
+  text-align: center;
+}
+#pageSetup .three input:nth-child(3) {
+  text-align: right;
+}
+#pageSetup .check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
+  font-weight: 400;
+}
+#setupPreview {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+}
+#setupPreview svg {
+  display: block;
+  width: 100%;
+}
+@media (max-width: 640px) {
+  #pageSetup form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #setupPreview {
+    display: none;
+  }
 }
 dialog form {
   margin-top: 16px;

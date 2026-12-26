@@ -1,5 +1,6 @@
 // The writing surface. Every block has an ID of its own, which stays with it when it is edited,
 // split, joined or moved. ProseMirror holds the text being typed. The core gets changed blocks.
+import type { Page } from "./pages.js";
 import {
   baseKeymap,
   chainCommands,
@@ -71,6 +72,8 @@ export type Change = {
   inside?: boolean;
   marks?: ["add" | "drop", string, string][];
   size?: [[number, number], [number, number]];
+  /** The setup of the pages, which belongs to no block. */
+  page?: { was: Page; now: Page };
   /** For a block that is gone, the one it followed. */
   after?: string;
 };

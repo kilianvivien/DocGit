@@ -807,7 +807,7 @@ fn markdown_limits_and_inert_content() {
 #[test]
 fn clean_copy_keeps_styled_blocks_and_notes() {
     let source = read(&fixture("fr-styled.docx")).unwrap();
-    let bytes = docgit_core::formats::export::clean(&source.blocks).unwrap();
+    let bytes = docgit_core::formats::export::clean(&source.blocks, &source.page).unwrap();
     assert_eq!(read(&bytes).unwrap().blocks, source.blocks);
 }
 

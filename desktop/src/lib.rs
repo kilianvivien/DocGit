@@ -136,7 +136,7 @@ impl Desk {
                 let kind = request["do"].as_str().unwrap_or_default();
                 let open = self.hold(window, id)?;
                 let mut answer = match kind {
-                    "original" => encoded(open.project.original(request).map_err(short)?),
+                    "original" | "font" => encoded(open.project.original(request).map_err(short)?),
                     "export" => encoded(open.project.export(request).map_err(|e| match e {
                         Error::Document(_) => "exportFailed",
                         error => code(&error),

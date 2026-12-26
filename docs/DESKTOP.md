@@ -74,6 +74,22 @@ Each script makes its packages and checksums under `target/`. The [Desktop workf
 | Linux | `libwebkit2gtk-4.1-dev`, `libxdo-dev` | `sh desktop/packaging/linux.sh` | `target/linux/*.deb` |
 | Windows | Visual Studio build tools. Inno Setup 6 for the installer | `desktop\packaging\windows.ps1` after `npm run build` | `target\windows\*.zip`, `*.exe` |
 
+### On your Mac
+
+From the folder of the repository, this checks that Xcode, Rust and Node are there, and names what is missing:
+
+```bash
+sh mac/build.sh check
+```
+
+This builds the app and puts it in Applications. An older copy goes to the trash. Your projects are not touched.
+
+```bash
+sh mac/build.sh install
+```
+
+Use `open` in place of `install` to try the app without installing it. The first build takes the longest, because it fetches the packages and compiles everything. Xcode 26 gives the glass of macOS 26. An older one builds the older look. The app is signed for this Mac only: on another one, macOS asks for confirmation before the first start.
+
 On Windows, `npm run build` needs a POSIX shell such as the one that comes with Git.
 
 `sh mac/build.sh test` also starts the app with a sample, checks windows, menus, room and saving, measures memory, and puts pictures in `target/mac/checks`. `DOCGIT_FOLDER` gives the Linux and Windows app another folder for its data.

@@ -3,7 +3,7 @@
 use super::{Error, docx};
 use crate::{
     compare,
-    document::{Align, BREAK, Block, Mark, NOTE, Style, leaves},
+    document::{Align, BREAK, Block, Mark, NOTE, Page, Style, leaves},
 };
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -33,9 +33,13 @@ fn numbering() -> String {
                 2 => format!("%{}.", i + 1),
                 _ => "Article %1".into(),
             };
-            let left = 360 * (i + 1);
+            // The number of an article is a part of its line.
+            let (left, hanging, after) = match id {
+                3 => (0, 0, r#"<w:suff w:val="space"/>"#),
+                _ => (400 * (i + 1), 360, ""),
+            };
             xml += &format!(
-                r#"<w:lvl w:ilvl="{i}"><w:start w:val="1"/><w:numFmt w:val="{kind}"/><w:lvlText w:val="{label}"/><w:pPr><w:ind w:left="{left}" w:hanging="360"/></w:pPr></w:lvl>"#
+                r#"<w:lvl w:ilvl="{i}"><w:start w:val="1"/><w:numFmt w:val="{kind}"/>{after}<w:lvlText w:val="{label}"/><w:pPr><w:ind w:left="{left}" w:hanging="{hanging}"/></w:pPr></w:lvl>"#
             );
         }
         xml += "</w:abstractNum>";
@@ -295,8 +299,14 @@ impl Parts {
         let mut xml = String::from(if landscape {
             r#"<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/><w:tblBorders><w:bottom w:val="single"/><w:insideH w:val="single"/><w:insideV w:val="single"/></w:tblBorders></w:tblPr><w:tblGrid>"#
         } else {
-            "<w:tbl><w:tblPr/><w:tblGrid>"
+            r#"<w:tbl><w:tblPr><w:tblStyle w:val="Grid"/><w:tblW w:w="5000" w:type="pct"/><w:tblLook w:val="0000" w:firstRow="0"/></w:tblPr><w:tblGrid>"#
         });
+        // The first row stands out only when it holds titles.
+        let titles = (new.rows.first())
+            .is_some_and(|row| row.iter().all(|c| c.style == Style::Cell { header: true }));
+        if titles {
+            xml = xml.replace(r#""0000" w:firstRow="0""#, r#""0020" w:firstRow="1""#);
+        }
         let wide = |b: &Block| b.rows.first().map(Vec::len).ok_or(Error::Unreadable);
         for _ in 0..wide(new)?.max(old.map_or(Ok(0), wide)?) {
             xml += "<w:gridCol/>";
@@ -360,7 +370,12 @@ fn steps<'a, T, K: Ord>(
 
 /// A copy that shows what turns `old` into `new` as tracked changes. `None` when nothing does.
 /// Refusing them all gives the old text back, and accepting them gives the new one.
-pub fn tracked(old: &[Block], new: &[Block], stamp: Stamp) -> Result<Option<Vec<u8>>, Error> {
+pub fn tracked(
+    old: &[Block],
+    new: &[Block],
+    page: &Page,
+    stamp: Stamp,
+) -> Result<Option<Vec<u8>>, Error> {
     let mut parts = Parts {
         stamp: Some(stamp),
         ..Parts::default()
@@ -440,55 +455,134 @@ pub fn tracked(old: &[Block], new: &[Block], stamp: Stamp) -> Result<Option<Vec<
     if parts.changes == 0 {
         return Ok(None);
     }
-    let file = package(&body, parts, false)?;
+    let file = package(&body, parts, page)?;
     let check = docx::read(&file)?;
     let lines: Vec<_> = leaves(old).map(Block::bare).collect();
-    match same(new, &check.blocks) && check.rejected == Some(lines) {
+    match same(new, &check.blocks) && check.rejected == Some(lines) && check.page == *page {
         true => Ok(Some(file)),
         false => Err(Error::Unreadable),
     }
 }
 
-pub fn clean(blocks: &[Block]) -> Result<Vec<u8>, Error> {
-    write_copy(blocks, false)
+pub fn clean(blocks: &[Block], page: &Page) -> Result<Vec<u8>, Error> {
+    write_copy(blocks, page, false)
 }
-pub fn write_copy(blocks: &[Block], landscape: bool) -> Result<Vec<u8>, Error> {
+/// The table of positions. The names of its rows and columns stay in sight.
+pub fn table(blocks: &[Block], page: &Page) -> Result<Vec<u8>, Error> {
+    write_copy(blocks, page, true)
+}
+fn write_copy(blocks: &[Block], page: &Page, wide: bool) -> Result<Vec<u8>, Error> {
     let mut parts = Parts::default();
     let mut body = String::new();
     for block in blocks {
         body += &match block.style {
-            Style::Table => parts.table(None, block, Kind::Same, landscape)?,
+            Style::Table => parts.table(None, block, Kind::Same, wide)?,
             _ => parts.paragraph(block)?,
         };
         if body.len() > docx::LIMIT {
             return Err(Error::TooLarge);
         }
     }
-    let file = package(&body, parts, landscape)?;
+    let file = package(&body, parts, page)?;
     let check = docx::read(&file)?;
-    match check.rejected.is_none() && same(blocks, &check.blocks) {
+    match check.rejected.is_none() && same(blocks, &check.blocks) && check.page == *page {
         true => Ok(file),
         false => Err(Error::Unreadable),
     }
 }
 
-fn package(content: &str, parts: Parts, landscape: bool) -> Result<Vec<u8>, Error> {
-    let mut body = format!(r#"<w:document xmlns:w="{W}" xmlns:r="{R}"><w:body>{content}"#);
-    if landscape {
-        body += r#"<w:sectPr><w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/><w:pgMar w:top="720" w:bottom="720" w:left="720" w:right="720"/></w:sectPr>"#;
+/// The setup of the pages, the parts it needs and how the document finds them.
+fn section(page: &Page) -> (String, Vec<(&'static str, String)>) {
+    let mut out = String::from("<w:sectPr>");
+    let mut parts = Vec::new();
+    let (w, h) = page.size();
+    let [top, right, bottom, left] = page.margins;
+    let width = w - left - right;
+    for (name, tag, texts) in [
+        ("header", "hdr", &page.header),
+        ("footer", "ftr", &page.footer),
+    ] {
+        if texts.iter().all(String::is_empty) {
+            continue;
+        }
+        let mut line = String::new();
+        for (i, text) in texts.iter().enumerate() {
+            if texts[i..].iter().all(String::is_empty) {
+                break;
+            }
+            if i > 0 {
+                line += "<w:r><w:tab/></w:r>";
+            }
+            let run = |text: &str| match text.is_empty() {
+                true => String::new(),
+                false => format!(
+                    r#"<w:r><w:t xml:space="preserve">{}</w:t></w:r>"#,
+                    escape(text)
+                ),
+            };
+            let mut rest = text.as_str();
+            while let Some(at) = rest.find("{page") {
+                let (field, length) = match &rest[at..] {
+                    s if s.starts_with("{page}") => ("PAGE", 6),
+                    s if s.starts_with("{pages}") => ("NUMPAGES", 7),
+                    _ => ("", 5),
+                };
+                if field.is_empty() {
+                    line += &run(&rest[..at + length]);
+                } else {
+                    line += &run(&rest[..at]);
+                    line += &format!(
+                        r#"<w:fldSimple w:instr=" {field} "><w:r><w:t>1</w:t></w:r></w:fldSimple>"#
+                    );
+                }
+                rest = &rest[at + length..];
+            }
+            line += &run(rest);
+        }
+        out += &format!(r#"<w:{name}Reference w:type="default" r:id="{name}"/>"#);
+        parts.push((
+            name,
+            format!(
+                r#"<w:{tag} xmlns:w="{W}"><w:p><w:pPr><w:pStyle w:val="PageText"/><w:tabs><w:tab w:val="center" w:pos="{}"/><w:tab w:val="right" w:pos="{width}"/></w:tabs></w:pPr>{line}</w:p></w:{tag}>"#,
+                width / 2
+            ),
+        ));
     }
+    let turned = if page.landscape {
+        r#" w:orient="landscape""#
+    } else {
+        ""
+    };
+    out += &format!(
+        r#"<w:pgSz w:w="{w}" w:h="{h}"{turned}/><w:pgMar w:top="{top}" w:right="{right}" w:bottom="{bottom}" w:left="{left}" w:header="{}" w:footer="{}" w:gutter="0"/>"#,
+        (top / 2).saturating_sub(90),
+        (bottom / 2).saturating_sub(90)
+    );
+    if page.cover {
+        // Without a header of its own, the first page has none.
+        out += "<w:titlePg/>";
+    }
+    (out + "</w:sectPr>", parts)
+}
+
+fn package(content: &str, parts: Parts, page: &Page) -> Result<Vec<u8>, Error> {
+    let mut body = format!(r#"<w:document xmlns:w="{W}" xmlns:r="{R}"><w:body>{content}"#);
+    let (setup, around) = section(page);
+    body += &setup;
     body += "</w:body></w:document>";
+    // The same measures as in `pages.rs`, so that both cut the text at about the same places.
     let mut styles = format!(
-        r#"<w:styles xmlns:w="{W}"><w:docDefaults><w:rPrDefault><w:rPr><w:sz w:val="22"/></w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="paragraph" w:styleId="Quote"><w:name w:val="Quote"/><w:pPr><w:ind w:left="720"/></w:pPr></w:style>"#
+        r#"<w:styles xmlns:w="{W}"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/><w:sz w:val="22"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:before="120" w:after="0" w:line="276" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="table" w:styleId="Grid"><w:name w:val="Table Grid"/><w:pPr><w:spacing w:before="0"/></w:pPr><w:tblPr><w:tblBorders><w:top w:val="single" w:sz="4" w:color="9A9A9F"/><w:left w:val="single" w:sz="4" w:color="9A9A9F"/><w:bottom w:val="single" w:sz="4" w:color="9A9A9F"/><w:right w:val="single" w:sz="4" w:color="9A9A9F"/><w:insideH w:val="single" w:sz="4" w:color="9A9A9F"/><w:insideV w:val="single" w:sz="4" w:color="9A9A9F"/></w:tblBorders><w:tblCellMar><w:top w:w="60" w:type="dxa"/><w:left w:w="100" w:type="dxa"/><w:bottom w:w="60" w:type="dxa"/><w:right w:w="100" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblStylePr w:type="firstRow"><w:rPr><w:b/></w:rPr><w:tcPr><w:shd w:val="clear" w:fill="F0F0F2"/></w:tcPr></w:tblStylePr></w:style><w:style w:type="paragraph" w:styleId="Quote"><w:name w:val="Quote"/><w:pPr><w:ind w:left="560" w:right="560"/></w:pPr></w:style>"#
     );
     for level in 1..=3 {
         styles += &format!(
-            r#"<w:style w:type="paragraph" w:styleId="Heading{level}"><w:name w:val="heading {level}"/><w:pPr><w:outlineLvl w:val="{}"/></w:pPr><w:rPr><w:b/><w:sz w:val="{}"/></w:rPr></w:style>"#,
+            r#"<w:style w:type="paragraph" w:styleId="Heading{level}"><w:name w:val="heading {level}"/><w:pPr><w:keepNext/><w:spacing w:before="{}"/><w:outlineLvl w:val="{}"/></w:pPr><w:rPr><w:b/><w:sz w:val="{}"/></w:rPr></w:style>"#,
+            360 - level * 40,
             level - 1,
             40 - level * 4
         );
     }
-    styles += "</w:styles>";
+    styles += r#"<w:style w:type="paragraph" w:styleId="PageText"><w:name w:val="Page text"/><w:rPr><w:color w:val="55555A"/><w:sz w:val="18"/></w:rPr></w:style></w:styles>"#;
     let mut types = String::from(
         r#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>"#,
     );
@@ -527,6 +621,13 @@ fn package(content: &str, parts: Parts, landscape: bool) -> Result<Vec<u8>, Erro
         );
         rels += &format!(r#"<Relationship Id="{kind}" Type="{R}/{kind}" Target="{kind}.xml"/>"#);
         add(&format!("word/{kind}.xml"), &data)?;
+    }
+    for (kind, data) in around {
+        types += &format!(
+            r#"<Override PartName="/word/{kind}1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.{kind}+xml"/>"#
+        );
+        rels += &format!(r#"<Relationship Id="{kind}" Type="{R}/{kind}" Target="{kind}1.xml"/>"#);
+        add(&format!("word/{kind}1.xml"), &data)?;
     }
     add("word/_rels/document.xml.rels", &(rels + "</Relationships>"))?;
     add("[Content_Types].xml", &(types + "</Types>"))?;
