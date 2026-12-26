@@ -320,6 +320,7 @@ impl<B: Backend> Project<B> {
                 id,
                 text(request, "report")?,
                 request["since"].as_str().and_then(Id::parse),
+                request["comments"] == true,
                 request["french"] == true,
             );
         }

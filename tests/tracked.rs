@@ -363,12 +363,13 @@ fn edited(file: &[u8], change: impl Fn(&str) -> String) -> Vec<u8> {
         let mut part = from.by_index(i).unwrap();
         let mut data = String::new();
         part.read_to_string(&mut data).unwrap();
-        if matches!(part.name(), "word/document.xml" | "content.xml") {
+        let name = part.name().unwrap().into_owned();
+        if matches!(&*name, "word/document.xml" | "content.xml") {
             data = change(&data);
         }
         let options = zip::write::SimpleFileOptions::default()
             .compression_method(zip::CompressionMethod::Stored);
-        to.start_file(part.name(), options).unwrap();
+        to.start_file(name, options).unwrap();
         to.write_all(data.as_bytes()).unwrap();
     }
     to.finish().unwrap().into_inner()

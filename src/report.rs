@@ -1,10 +1,11 @@
 //! Static reports. Only escaped text crosses the boundary into HTML.
 use crate::{
-    document::{Document, changes, leaves},
+    comments,
+    document::{Document, Style, changes, leaves},
     points,
-    store::{Backend, Error, Id, Result, Store},
+    store::{Backend, Error, Files, Id, Result, Signature, Store},
 };
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 fn escape(text: &str) -> String {
     text.replace('&', "&amp;")
@@ -12,11 +13,93 @@ fn escape(text: &str) -> String {
         .replace('>', "&gt;")
 }
 
+/// `2026-12-26 12:10`, which reads the same in both languages.
+fn day(local: String) -> String {
+    local.replace('T', " ").chars().take(16).collect()
+}
+
+/// What a person calls a version: its message, who wrote it and when.
+fn named<B: Backend>(store: &Store<B>, id: Id) -> Result<String> {
+    let commit = store.commit_at(id)?;
+    let message = commit.message.lines().next().unwrap_or_default();
+    let date = day(commit.author.local());
+    let id = id.to_string();
+    let name = escape(&commit.author.name);
+    Ok(format!(
+        "{} · {name} · {date} · {}",
+        escape(message),
+        &id[..8]
+    ))
+}
+
+/// The title each passage stands under.
+fn titles(doc: &Document) -> HashMap<&str, String> {
+    let mut title = String::new();
+    let mut out = HashMap::new();
+    for block in &doc.blocks {
+        if matches!(block.style, Style::Heading { .. }) {
+            title = block.text.clone();
+        }
+        out.insert(block.id.as_str(), title.clone());
+        for inner in block.rows.iter().flatten() {
+            out.insert(inner.id.as_str(), title.clone());
+        }
+    }
+    out
+}
+
+/// What was said about this version, in the order it was said.
+fn discussions(files: &Files, doc: &Document, fr: bool) -> Result<String> {
+    let tr = |en: &'static str, french: &'static str| if fr { french } else { en };
+    let mut html = format!("<section><h2>{}</h2>", tr("Comments", "Commentaires"));
+    let all = comments::list(files, doc)?;
+    if all.is_empty() {
+        html += tr("<p>None</p>", "<p>Aucun</p>");
+    }
+    for thread in all {
+        let state = match thread["state"].as_str() {
+            Some("resolved") => tr("Resolved", "Réglé"),
+            Some("accepted") => tr("Accepted", "Accepté"),
+            Some("rejected") => tr("Rejected", "Refusé"),
+            _ => tr("Open", "Ouvert"),
+        };
+        let about = thread["quote"].as_str().unwrap_or_default();
+        let about = match comments::pictured(about) {
+            true => tr("Image", "Image"),
+            false => about,
+        };
+        html += &format!("<h3>{state}</h3><blockquote>{}</blockquote>", escape(about));
+        if let Some(words) = thread["instead"].as_str() {
+            let words = escape(words);
+            html += &format!("<p>{} <ins>{words}</ins></p>", tr("Proposed:", "Proposé :"));
+        }
+        for event in thread["events"].as_array().into_iter().flatten() {
+            let text = event["text"].as_str().unwrap_or_default();
+            if text.is_empty() {
+                continue;
+            }
+            let who = Signature {
+                name: event["who"].as_str().unwrap_or_default().to_owned(),
+                time: event["time"].as_i64().unwrap_or_default(),
+                offset: event["offset"].as_i64().unwrap_or_default() as i16,
+            };
+            html += &format!(
+                "<p><b>{}</b> · {}<br>{}</p>",
+                escape(&who.name),
+                day(who.local()),
+                escape(text)
+            );
+        }
+    }
+    Ok(html + "</section>")
+}
+
 pub(crate) fn report<B: Backend>(
     store: &Store<B>,
     head: Id,
     kind: &str,
     from: Option<Id>,
+    talk: bool,
     fr: bool,
 ) -> Result<Vec<u8>> {
     let tr = |en: &'static str, french: &'static str| if fr { french } else { en };
@@ -39,23 +122,61 @@ pub(crate) fn report<B: Backend>(
             "Ce rapport peut révéler du texte supprimé."
         )
     );
+    // Somebody who gets the file must see at once whether it is all there is.
+    html += &format!(
+        "<p>{}</p>",
+        match talk {
+            true => tr(
+                "Complete report, with the comments of the version.",
+                "Rapport complet, avec les commentaires de la version."
+            ),
+            false => tr(
+                "Comments are left out of this report.",
+                "Les commentaires ne sont pas dans ce rapport."
+            ),
+        }
+    );
     if kind == "comparison" {
         let id = from.ok_or(Error::Unsupported)?;
         let old = Document::read(&store.files(id)?)?;
         let delta = changes(Some(&old), &doc);
         html += &format!(
-            "<p>{} {id}<br>{} {head}</p><p>{} {}</p>",
+            "<p><b>{}</b> {}<br><b>{}</b> {}</p><p>{} {}</p>",
             tr("From", "De"),
+            named(store, id)?,
             tr("To", "À"),
+            named(store, head)?,
             delta.len(),
-            tr("passage changes", "modifications de passages")
+            match delta.len() {
+                1 => tr("passage changed", "passage modifié"),
+                _ => tr("passages changed", "passages modifiés"),
+            }
         );
         if old.page != doc.page {
             html += tr("<p>Page setup changed</p>", "<p>Mise en page modifiée</p>")
         }
+        let titles = [titles(&doc), titles(&old)];
         for c in delta {
             let details = c.json();
-            html += &format!("<section><h2>{}</h2>", escape(&c.id));
+            // A passage that is gone stands under the title it had.
+            let title = titles.iter().find_map(|t| t.get(c.id.as_str()));
+            let title = title.filter(|t| !t.is_empty());
+            let title = title.map_or(tr("Beginning", "Début"), String::as_str);
+            let only = |kind| c.runs.iter().all(|(k, _)| *k == kind) && !c.runs.is_empty();
+            let what = match () {
+                _ if only("ins") => tr(" · Added", " · Ajout"),
+                _ if only("del") => tr(" · Deleted", " · Suppression"),
+                _ => "",
+            };
+            html += &format!("<section><h2>{}{what}</h2>", escape(title));
+            if let Some([[rows, columns], now]) = c.size {
+                html += &format!(
+                    "<p>{} {rows} × {columns} → {} × {}</p>",
+                    tr("Table, rows × columns:", "Tableau, lignes × colonnes :"),
+                    now[0],
+                    now[1]
+                );
+            }
             if c.moved {
                 html += tr("<p>Moved</p>", "<p>Déplacement</p>")
             }
@@ -73,7 +194,7 @@ pub(crate) fn report<B: Backend>(
             html += "</p></section>";
         }
     } else {
-        html += &format!("<p>Version {head}</p>");
+        html += &format!("<p>Version {}</p>", named(store, head)?);
         let panel = points::list(store, head)?;
         if kind == "session" {
             for p in panel["points"].as_array().ok_or(Error::Unsupported)? {
@@ -132,13 +253,17 @@ pub(crate) fn report<B: Backend>(
             for b in leaves(&doc.blocks) {
                 html += &format!("<section><p>{}</p>", escape(&b.bare()));
                 if let Some((id, name)) = origins.get(&b.id) {
-                    html += &format!("<p>{} · {id}</p>", escape(name))
+                    let id = id.to_string();
+                    html += &format!("<p>{} · {}</p>", escape(name), &id[..8])
                 } else {
                     html += tr("<p>Unknown</p>", "<p>Inconnu</p>")
                 }
                 html += "</section>"
             }
         }
+    }
+    if talk {
+        html += &discussions(&store.files(head)?, &doc, fr)?;
     }
     Ok((html + "</main></html>").into_bytes())
 }

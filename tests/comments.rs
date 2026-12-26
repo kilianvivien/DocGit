@@ -809,10 +809,10 @@ fn within(file: &[u8], change: impl Fn(&str) -> String) -> Vec<u8> {
     for i in 0..from.len() {
         let mut part = from.by_index(i).unwrap();
         let way = zip::write::SimpleFileOptions::default().compression_method(part.compression());
-        to.start_file(part.name(), way).unwrap();
+        to.start_file(part.name().unwrap(), way).unwrap();
         let mut data = Vec::new();
         part.read_to_end(&mut data).unwrap();
-        if matches!(part.name(), "word/document.xml" | "content.xml") {
+        if matches!(&*part.name().unwrap(), "word/document.xml" | "content.xml") {
             data = change(&String::from_utf8(data).unwrap()).into_bytes();
         }
         to.write_all(&data).unwrap();

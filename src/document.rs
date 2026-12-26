@@ -1293,7 +1293,7 @@ pub struct Change {
     /// Marks added to or removed from words: which of the two, the mark, the words.
     marks: Vec<(&'static str, String, String)>,
     /// Rows and columns before and after.
-    size: Option<[[usize; 2]; 2]>,
+    pub size: Option<[[usize; 2]; 2]>,
     /// For a block that is gone, the last one before it that is still there.
     after: Option<String>,
 }

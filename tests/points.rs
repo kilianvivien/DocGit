@@ -971,6 +971,34 @@ fn static_reports_escape_text() {
 }
 
 #[test]
+fn a_report_names_versions_and_says_what_it_leaves_out() {
+    let mut p = project("Before");
+    let from = panel(&mut p, "main")["head"].clone();
+    edit(&mut p, "main", "Before\nAn added line");
+    let ask = json!({"branch":"main","format":"html","report":"comparison","since":from});
+    let bare = String::from_utf8(p.export(&ask).unwrap()).unwrap();
+    assert!(bare.contains("Comments are left out of this report."));
+    assert!(bare.contains("<h2>Beginning · Added</h2>"), "{bare}");
+    // A version is named by its message, and not by its whole ID.
+    assert!(!bare.contains(from.as_str().unwrap()));
+
+    let state = p.run(&json!({"do": "state", "branch": "main"}));
+    let id = state["doc"][0]["id"].clone();
+    let place = json!({"block": id, "from": 0, "to": 6});
+    let said = p.run(&stamp(json!({"do": "discuss", "branch": "main", "act": "start", "text": "Why <this>?", "places": [place]})));
+    assert!(said["error"].is_null(), "{said}");
+    commit(&mut p, "main");
+    let mut full = ask.clone();
+    full["comments"] = json!(true);
+    let full = String::from_utf8(p.export(&full).unwrap()).unwrap();
+    assert!(full.contains("Complete report"));
+    assert!(full.contains("<blockquote>Before</blockquote>"), "{full}");
+    assert!(full.contains("Why &lt;this&gt;?"));
+    let bare = String::from_utf8(p.export(&ask).unwrap()).unwrap();
+    assert!(!bare.contains("Why"));
+}
+
+#[test]
 fn six_parties_with_two_hundred_open_points() {
     let wording = |party: usize| {
         (0..200)

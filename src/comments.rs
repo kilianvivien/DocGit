@@ -79,6 +79,10 @@ fn said(block: &Block) -> &str {
         _ => &block.text,
     }
 }
+/// Whether a quote is the name of a picture, which says nothing to a person.
+pub(crate) fn pictured(quote: &str) -> bool {
+    quote.len() == 64 && quote.bytes().all(|b| b.is_ascii_hexdigit())
+}
 fn part(text: &str, (from, to): Range) -> String {
     text.chars().skip(from).take(to - from).collect()
 }

@@ -434,12 +434,12 @@ fn edited(file: &[u8], part: &str, change: impl Fn(&str) -> String) -> Vec<u8> {
         let mut own = from.by_index(i).unwrap();
         let mut data = Vec::new();
         own.read_to_end(&mut data).unwrap();
-        if own.name() == part {
+        if own.name().unwrap() == part {
             data = change(std::str::from_utf8(&data).unwrap()).into_bytes();
         }
         let how = zip::write::SimpleFileOptions::default()
             .compression_method(zip::CompressionMethod::Stored);
-        to.start_file(own.name(), how).unwrap();
+        to.start_file(own.name().unwrap(), how).unwrap();
         to.write_all(&data).unwrap();
     }
     to.finish().unwrap().into_inner()

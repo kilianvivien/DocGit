@@ -165,7 +165,10 @@ export function createTalk(host: Host) {
     });
 
   const quoted = (text: string) =>
-    readable(text).replace(/\s+/g, " ").trim() || "¶";
+    // A picture is quoted by the name of its file, which says nothing to a person.
+    /^[0-9a-f]{64}$/.test(text)
+      ? tr("Image", "Image")
+      : readable(text).replace(/\s+/g, " ").trim() || "¶";
   const cut = (text: string) =>
     text.length > 160 ? text.slice(0, 157) + "…" : text;
   function wording(quote: string, instead: string) {

@@ -3839,6 +3839,15 @@ el("exportReport").onclick = () => {
           value: at,
         },
         {
+          key: "talk",
+          label: french ? "Commentaires" : "Comments",
+          options: [
+            ["", french ? "Sans les commentaires" : "Without the comments"],
+            ["yes", french ? "Avec les commentaires" : "With the comments"],
+          ],
+          value: "",
+        },
+        {
           key: "language",
           label: french ? "Langue" : "Language",
           options: [
@@ -3850,12 +3859,13 @@ el("exportReport").onclick = () => {
       ],
       ok: copy.textOk,
     },
-    ({ language, ...options }) =>
+    ({ language, talk, ...options }) =>
       act(async () => {
         const reply = await askCore({
           do: "export",
           format: "html",
           french: language === "fr",
+          comments: !!talk,
           ...options,
         });
         if (reply.error) return reply.error;
