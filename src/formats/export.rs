@@ -127,11 +127,18 @@ impl Parts {
 }
 
 pub fn clean(blocks: &[Block]) -> Result<Vec<u8>, Error> {
+    write_copy(blocks, false)
+}
+pub fn write_copy(blocks: &[Block], landscape: bool) -> Result<Vec<u8>, Error> {
     let mut parts = Parts::default();
     let mut body = format!(r#"<w:document xmlns:w="{W}" xmlns:r="{R}"><w:body>"#);
     for block in blocks {
         if block.style == Style::Table {
-            body += "<w:tbl><w:tblPr/><w:tblGrid>";
+            body += if landscape {
+                r#"<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/><w:tblBorders><w:bottom w:val="single"/><w:insideH w:val="single"/><w:insideV w:val="single"/></w:tblBorders></w:tblPr><w:tblGrid>"#
+            } else {
+                "<w:tbl><w:tblPr/><w:tblGrid>"
+            };
             for _ in block.rows.first().ok_or(Error::Unreadable)? {
                 body += "<w:gridCol/>";
             }
@@ -161,6 +168,9 @@ pub fn clean(blocks: &[Block]) -> Result<Vec<u8>, Error> {
         if body.len() > docx::LIMIT {
             return Err(Error::TooLarge);
         }
+    }
+    if landscape {
+        body += r#"<w:sectPr><w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/><w:pgMar w:top="720" w:bottom="720" w:left="720" w:right="720"/></w:sectPr>"#;
     }
     body += "</w:body></w:document>";
     let mut styles = format!(

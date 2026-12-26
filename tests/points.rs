@@ -500,3 +500,224 @@ fn five_departments_keep_three_additions_in_the_requested_order() {
     assert!(homes["decision"].is_null());
     assert_eq!(homes["options"].as_array().unwrap().len(), 5);
 }
+
+#[test]
+fn shared_word_groups_and_landscape_receipt() {
+    let mut p = project("Pay 30 days");
+    for (name, terms) in [("A", "Pay 45 working days"), ("B", "Pay 60 days")] {
+        branch(&mut p, name);
+        edit(&mut p, name, terms);
+    }
+    let points = save(&mut p, "main", json!({"mode":"take","sources":["A","B"]}));
+    for (i, option) in points["points"][0]["options"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .enumerate()
+    {
+        let text = points["points"][0]["groups"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|g| {
+                format!(
+                    "{}{}",
+                    g["prefix"].as_str().unwrap(),
+                    g["words"][i].as_str().unwrap()
+                )
+            })
+            .collect::<String>();
+        assert_eq!(text, option["value"]["text"]);
+    }
+    let first = save(&mut p, "main", json!({"mode":"close-session"}));
+    let bytes = p
+        .export(&stamp(
+            json!({"branch":"main","columns":{"sources":["B","A"]}}),
+        ))
+        .unwrap();
+    let word = docx::read(&bytes).unwrap();
+    use std::io::{Cursor, Read};
+    let mut archive = zip::ZipArchive::new(Cursor::new(&bytes)).unwrap();
+    let mut body = String::new();
+    archive
+        .by_name("word/document.xml")
+        .unwrap()
+        .read_to_string(&mut body)
+        .unwrap();
+    assert!(body.contains(r#"w:orient="landscape""#));
+    assert_eq!(word.blocks[0].rows.len(), 2);
+    assert_eq!(word.lines[2], "B");
+    let received = p.run_with(&json!({"do":"receive","file":"table.docx"}), &bytes);
+    assert_eq!(received["from"], first["head"]);
+    let checked = run(
+        &mut p,
+        json!({"do":"review","from":received["from"],"answers":[]}),
+    );
+    assert_eq!(checked["changes"], json!([]));
+    let next = save(
+        &mut p,
+        "main",
+        json!({"mode":"parked","key":first["points"][0]["key"],"reason":"private"}),
+    );
+    assert_eq!(next["last"], first["head"]);
+    assert_eq!(next["changed"], json!([]));
+}
+#[test]
+fn partial_commit_leaves_unchecked_text_in_the_working_copy() {
+    let mut p = project("First\nLast");
+    write(&mut p, "main", "First edited\nLast edited");
+    let review = run(&mut p, json!({"do":"prepare","select":true}));
+    let state = run(
+        &mut p,
+        json!({"do":"commit","message":"First only","head":review["head"],"exclude":[review["changes"][1]["id"]]}),
+    );
+    assert_eq!(text(&state), "First edited\nLast edited");
+    assert_eq!(state["uncommitted"], true);
+    let at = panel(&mut p, "main")["head"].clone();
+    assert_eq!(
+        text(&run(&mut p, json!({"do":"read","commit":at}))),
+        "First edited\nLast"
+    );
+    assert_eq!(
+        text(&run(&mut p, json!({"do":"undo"}))),
+        "First edited\nLast edited"
+    );
+}
+
+#[test]
+fn three_sessions_with_word_mandates_and_a_late_return() {
+    use docgit_core::{
+        document::{Block, Style},
+        formats::export,
+    };
+    let mut p = project("River Marel\nReport within 30 days\nAnnual review");
+    let start = panel(&mut p, "main")["head"].clone();
+    let mandate = |p: &mut P, source: &str, days: u32, review: &str, from: &Value, known: bool| {
+        let blocks = ["River Marel", &format!("Report within {days} days"), review]
+            .map(|s| Block::new(fresh(), Style::Paragraph, s));
+        let file = export::clean(&blocks).unwrap();
+        let reply = p.run_with(&json!({"do":"receive","file":"mandate.docx"}), &file);
+        assert!(reply["error"].is_null());
+        run(
+            p,
+            json!({"do":"review","from":from,"onto":known.then_some(source),"answers":[]}),
+        );
+        run(
+            p,
+            json!({"do":"import","source":source,"onto":source,"message":"Mandate"}),
+        );
+    };
+    mandate(&mut p, "Council", 40, "Monthly review", &start, false);
+    mandate(&mut p, "Assembly", 60, "Annual review", &start, false);
+    let joint = save(
+        &mut p,
+        "main",
+        json!({"mode":"take","sources":["Council","Assembly"]}),
+    );
+    let key = &joint["points"][0]["key"];
+    save(
+        &mut p,
+        "main",
+        json!({"mode":"proposed","key":key,"wording":"Report within 35 days"}),
+    );
+    let first = save(&mut p, "main", json!({"mode":"close-session"}));
+    mandate(&mut p, "Council", 45, "Monthly review", &start, true);
+    let update = save(&mut p, "main", json!({"mode":"take","sources":["Council"]}));
+    assert_eq!(update["changed"], json!([key]));
+    save(
+        &mut p,
+        "main",
+        json!({"mode":"proposed","key":key,"wording":"Report within 45 calendar days"}),
+    );
+    save(
+        &mut p,
+        "main",
+        json!({"mode":"agreed","key":key,"condition":"Private condition"}),
+    );
+    save(&mut p, "main", json!({"mode":"close-session"}));
+    // Late mandate against session one, withdrawing the concession on the period.
+    mandate(
+        &mut p,
+        "Council",
+        30,
+        "Quarterly review",
+        &first["head"],
+        true,
+    );
+    let late = save(&mut p, "main", json!({"mode":"take","sources":["Council"]}));
+    assert_eq!(late["points"][0]["decision"]["moved"], json!(["Council"]));
+    assert_eq!(late["points"][0]["options"].as_array().unwrap().len(), 1);
+    let third = save(&mut p, "main", json!({"mode":"close-session"}));
+    let mut p = Project::open(p.into_store().into_backend()).unwrap();
+    assert_eq!(panel(&mut p, "main"), third);
+    let file = p
+        .export(&stamp(
+            json!({"branch":"main","columns":{"sources":["Assembly","Council"],"fr":true}}),
+        ))
+        .unwrap();
+    let mut table = docx::read(&file).unwrap();
+    assert!(!table.lines.join(" ").contains("Private condition"));
+    table.blocks[0].rows[1][4].text = "Report within 50 days".into();
+    let mut conflicting = table.blocks.clone();
+    conflicting[0].rows[1][2].text = "Report within 15 days".into();
+    let ambiguous = export::write_copy(&conflicting, true).unwrap();
+    let receipt = p.run_with(&json!({"do":"receive","file":"two-cells.docx"}), &ambiguous);
+    assert_eq!(
+        p.run(&stamp(
+            json!({"do":"review","from":receipt["from"],"answers":[]})
+        ))["error"],
+        "tableEdit"
+    );
+    assert_eq!(panel(&mut p, "main"), third);
+    let edited = export::write_copy(&table.blocks, true).unwrap();
+    let answer = p.run_with(&json!({"do":"receive","file":"table.docx"}), &edited);
+    assert_eq!(answer["from"], third["head"]);
+    let review = run(
+        &mut p,
+        json!({"do":"review","from":answer["from"],"answers":[]}),
+    );
+    assert_eq!(review["changes"].as_array().unwrap().len(), 1);
+    run(
+        &mut p,
+        json!({"do":"import","source":"Reader","onto":"reader","message":"Table"}),
+    );
+    let next = save(&mut p, "main", json!({"mode":"take","sources":["reader"]}));
+    assert_eq!(next["clauses"][1]["text"], "Report within 45 calendar days");
+    assert_eq!(
+        next["points"][0]["options"][1]["value"]["text"],
+        "Report within 50 days"
+    );
+}
+
+#[test]
+fn three_separate_contributions_become_one_approved_chapter() {
+    let mut p = project("Regional Climate Plan\nEnergy");
+    let from = panel(&mut p, "main")["head"].clone();
+    let names = ["Transport", "Housing", "Nature"];
+    for name in names {
+        let chapter = format!("Solar power for {name}");
+        let received = p.run_with(
+            &json!({"do":"receive","file":"chapter.md"}),
+            chapter.as_bytes(),
+        );
+        assert!(received["error"].is_null());
+        run(&mut p, json!({"do":"outline","from":from}));
+        run(
+            &mut p,
+            json!({"do":"contribute","from":from,"onto":name,"source":name,"message":"Placed","receivedMessage":"Original","placements":[2]}),
+        );
+    }
+    let joined = save(&mut p, "main", json!({"mode":"take","sources":names}));
+    let key = &joined["points"][0]["key"];
+    save(
+        &mut p,
+        "main",
+        json!({"mode":"proposed","key":key,"selected":names}),
+    );
+    save(&mut p, "main", json!({"mode":"approved","key":key}));
+    let file = p.export(&stamp(json!({"branch":"main"}))).unwrap();
+    assert_eq!(
+        docx::read(&file).unwrap().lines[2..],
+        names.map(|name| format!("Solar power for {name}"))
+    );
+}

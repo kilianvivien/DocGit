@@ -1,7 +1,7 @@
 # DocGit implementation plan
 
 **Scope:** [PRD 0.4](PRD.md), from the web prototype to desktop V1. Technical choices are in the [architecture](ARCHITECTURE.md)  
-**Status:** Phase 00 experiments, the Phase 01 window, the Phase 02 history, with its browser storage and map, the Phase 03 editor, and Phase 04 Word and Markdown import, verified Word copies, export receipts, queued files and separate contributions have started. The Phase 05 Points panel supports taking in sources, proposing and settling wording, merging working branches and inspecting clause history. The project log supports undo and redo across sessions. The phase gates remain open. See [development and evidence](DEVELOPMENT.md).
+**Status:** Phase 00 experiments, the Phase 01 window, the Phase 02 history, with its browser storage and map, the Phase 03 editor, and Phase 04 Word and Markdown import, verified Word copies, export receipts, queued files and separate contributions have started. The Phase 05 Points panel supports taking in sources, proposing and settling wording, merging working branches and inspecting clause history. Phase 06 adds linked review views, session checkpoints, partial commits, a room window and landscape Word tables. The project log supports undo and redo across sessions. The phase gates remain open. See [development and evidence](DEVELOPMENT.md).
 
 The hardest promise in the PRD is that nothing is flattened: every position, session and decision stays separate and can be found again. So the plan builds the history first, then import, and the toolbar later. The first useful build lets someone import two returned files, settle some points, commit with the others still open, close the browser and carry on the next day.
 

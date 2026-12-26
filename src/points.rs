@@ -126,6 +126,7 @@ impl Book {
                 Some(("points", key)) => {
                     book.points.insert(key.into(), decode(data)?);
                 }
+                Some(("positions", "table")) => {}
                 Some(("positions", key)) => {
                     book.positions.insert(key.into(), decode(data)?);
                 }
@@ -438,7 +439,8 @@ fn label(doc: &Document, key: &str, value: &Choice) -> Result<Value> {
 impl Book {
     fn list(&self, doc: &Document) -> Result<Vec<Value>> {
         let mut list = vec![];
-        for (key, p) in &self.points {
+        for key in ordered(self, doc) {
+            let p = &self.points[key];
             let d = self.decisions.get(key);
             let mut options = vec![];
             for (name, offer) in &p.alternatives {
@@ -460,7 +462,14 @@ impl Book {
                 .iter()
                 .map(decision)
                 .collect::<Result<Vec<_>>>()?;
-            list.push(json!({"key":key,"base":label(doc,key,&p.base)?,"options":options,"decision":d.map(decision).transpose()?,"conflicts":conflicts}));
+            let base = p.base.words()?;
+            let variants = p
+                .alternatives
+                .values()
+                .map(|a| a.value.words())
+                .collect::<Result<Vec<_>>>()?;
+            let groups = crate::words::groups(&base, &variants);
+            list.push(json!({"key":key,"number":number(key),"groups":groups,"base":label(doc,key,&p.base)?,"options":options,"decision":d.map(decision).transpose()?,"conflicts":conflicts}));
         }
         Ok(list)
     }
@@ -1007,7 +1016,49 @@ pub(crate) fn list<B: Backend>(store: &Store<B>, head: Id) -> Result<Value> {
     let clauses = leaves(&side.doc.blocks)
         .map(|b| json!({"id":b.id,"text":b.bare()}))
         .collect::<Vec<_>>();
-    Ok(json!({"head":head.to_string(),"points":side.book.list(&side.doc)?,"clauses":clauses}))
+    let mut sources = side.book.sources.clone();
+    for p in side.book.points.values() {
+        for (name, a) in &p.alternatives {
+            sources
+                .entry(name.clone())
+                .or_insert_with(|| a.version.clone());
+        }
+    }
+    let mut previous = Map::new();
+    for (name, version) in &sources {
+        let id = Id::parse(version).ok_or(Error::Unsupported)?;
+        if let Some(parent) = store.commit_at(id)?.parents.first() {
+            previous.insert(name.clone(), parent.to_string());
+        }
+    }
+    let mut cursor = store.commit_at(head)?.parents.first().copied();
+    let mut last = None;
+    while let Some(id) = cursor {
+        let commit = store.commit_at(id)?;
+        last = Some(id);
+        if commit.message.ends_with("DocGit-Kind: close-session\n") {
+            break;
+        }
+        cursor = commit.parents.first().copied();
+    }
+    let earlier = last
+        .map(|id| store.files(id))
+        .transpose()?
+        .unwrap_or_default();
+    let old = Book::load(&earlier)?;
+    let points = side.book.list(&side.doc)?;
+    let changed: Vec<_> = side
+        .book
+        .points
+        .keys()
+        .filter(|key| {
+            old.points.get(*key).map(Point::snapshot)
+                != side.book.points.get(*key).map(Point::snapshot)
+        })
+        .collect();
+    Ok(
+        json!({"head":head.to_string(),"points":points,"changed":changed,"clauses":clauses,"doc":side.doc.json(),"sources":sources,"previous":previous,"last":last.map(|id|id.to_string())}),
+    )
 }
 
 pub(crate) fn preview<B: Backend>(
@@ -1058,7 +1109,7 @@ pub(crate) fn preview<B: Backend>(
         } else {
             for source in sources {
                 let mut positions = source.book.positions;
-                if positions.is_empty() {
+                if positions.is_empty() && store.file(source.head, "positions/table")?.is_none() {
                     // Existing projects may predate stored positions.
                     let record = store
                         .file(source.head, "import/record.json")?
@@ -1098,12 +1149,12 @@ pub(crate) fn preview<B: Backend>(
                 book.take(&doc, &source.name, source.head, positions)?;
             }
         }
-    } else {
+    } else if mode != "close-session" {
         book.decide(&mut doc, request, who)?;
     }
     let doc = doc.edited(&doc.json(), limit)?;
     let files = book.write(&doc)?;
-    if files == before && mode != "merge" {
+    if files == before && !matches!(mode, "merge" | "close-session") {
         return Err(Error::NothingToCommit);
     }
     let changes = crate::document::changes(Some(&original), &doc)
@@ -1224,4 +1275,243 @@ pub(crate) fn export(files: &Files, doc: &mut Document, bracketed: bool) -> Resu
         }
     }
     Ok(any)
+}
+
+/// Only public text enters a circulation copy. IDs are local to the receipt.
+pub(crate) fn columns(files: &Files, doc: &Document, config: &Value) -> Result<Document> {
+    let book = Book::load(files)?;
+    let names = config["sources"].as_array().ok_or(Error::Unsupported)?;
+    if names.len() > 60 {
+        return Err(Error::TooLarge);
+    }
+    let fr = config["fr"] == true;
+    let mut ids = crate::document::Ids::new("DocGit landscape table receipt v1")?;
+    let mut table = Block::new(ids.fresh(), Style::Table, "");
+    let mut row = |header: bool, values: Vec<String>| {
+        table.rows.push(
+            values
+                .into_iter()
+                .map(|text| {
+                    Block::new(
+                        ids.fresh(),
+                        Style::Cell { header },
+                        &text.replace('\n', " · "),
+                    )
+                })
+                .collect(),
+        );
+    };
+    let mut titles = vec![
+        "N°".into(),
+        if fr { "Proposition" } else { "Proposal" }.into(),
+    ];
+    for name in names {
+        let name = name.as_str().ok_or(Error::Unsupported)?;
+        if !book.sources.contains_key(name)
+            && !book
+                .points
+                .values()
+                .any(|p| p.alternatives.contains_key(name))
+        {
+            return Err(Error::Unsupported);
+        }
+        titles.push(name.into());
+    }
+    titles.push(if fr { "Compromis" } else { "Compromise" }.into());
+    row(true, titles);
+    let public = |key: &str, v: &Choice| -> Result<String> {
+        let words = v.words()?;
+        if key.ends_with(".place") {
+            let where_to = if v.after.is_empty() {
+                if fr { "Début" } else { "Beginning" }.to_owned()
+            } else if let Some(b) = doc.blocks.iter().find(|b| b.id == v.after) {
+                format!("{} {}", if fr { "Après" } else { "After" }, b.bare())
+            } else {
+                if fr {
+                    "Repère absent"
+                } else {
+                    "Anchor missing"
+                }
+                .to_owned()
+            };
+            return Ok(format!("{words} · {where_to}"));
+        }
+        Ok(if words.is_empty() {
+            "—".into()
+        } else {
+            words
+        })
+    };
+    let mut count = 0;
+    for key in ordered(&book, doc) {
+        if let Some(keys) = config["keys"].as_array()
+            && !keys.iter().any(|k| k == key)
+        {
+            continue;
+        }
+        let point = &book.points[key];
+        let mut cells = vec![number(key), public(key, &point.base)?];
+        for name in names {
+            cells.push(
+                match point
+                    .alternatives
+                    .get(name.as_str().ok_or(Error::Unsupported)?)
+                {
+                    Some(a) => public(key, &a.value)?,
+                    None => if fr {
+                        "Aucune modification proposée"
+                    } else {
+                        "No change proposed"
+                    }
+                    .into(),
+                },
+            );
+        }
+        let value = book.decisions.get(key).map_or(&point.base, |d| &d.value);
+        let text = public(key, value)?;
+        cells.push(if book.unresolved(key) {
+            format!("[{text}]")
+        } else {
+            text
+        });
+        row(false, cells);
+        count += 1;
+    }
+    if count == 0 {
+        return Err(Error::NothingToCommit);
+    }
+    Ok(doc.with(vec![table]))
+}
+
+fn number(key: &str) -> String {
+    use sha2::{Digest, Sha256};
+    let hash = Sha256::digest(key.as_bytes());
+    format!("{:08X}", u32::from_be_bytes(hash[..4].try_into().unwrap()))
+}
+
+fn ordered<'a>(book: &'a Book, doc: &Document) -> Vec<&'a String> {
+    let mut keys: Vec<_> = book.points.keys().collect();
+    let places: Map<_, _> = doc
+        .blocks
+        .iter()
+        .flat_map(|b| std::iter::once(b).chain(b.rows.iter().flatten()))
+        .enumerate()
+        .map(|(i, b)| (b.id.as_str(), i + 1))
+        .collect();
+    keys.sort_by_key(|key| {
+        let id = key.split('.').next().unwrap_or("");
+        let anchor = id.strip_prefix("add-").unwrap_or(id);
+        (places.get(anchor).copied().unwrap_or(0), id != anchor)
+    });
+    keys
+}
+
+/// Rebuild a partial commit from the reviewed snapshot. Structural changes are
+/// one unit so a cell cannot outlive its table or a move lose its anchor.
+pub(crate) fn partial<B: Backend>(
+    store: &Store<B>,
+    branch: &str,
+    preview: &crate::store::Candidate,
+    skip: &[Value],
+) -> Result<crate::store::Candidate> {
+    let id = *store
+        .branches()?
+        .get(branch)
+        .ok_or_else(|| Error::Moved(branch.into()))?;
+    let files = store.files(id)?;
+    let base = Document::read(&files)?;
+    let edited = Document::read(&store.preview(preview)?)?;
+    let old = indexed(&base);
+    let new = indexed(&edited);
+    let structure = skip.iter().any(|k| k == "structure");
+    let linked: Set<_> = crate::document::changes(Some(&base), &edited)
+        .into_iter()
+        .filter(|c| c.moved || c.json()["inside"] == true)
+        .map(|c| c.id)
+        .collect();
+    let mut next = if structure {
+        base.with(base.blocks.clone())
+    } else {
+        edited.with(edited.blocks.clone())
+    };
+    for parent in &mut next.blocks {
+        for block in if parent.style == Style::Table {
+            parent.rows.iter_mut().flatten().collect::<Vec<_>>()
+        } else {
+            vec![parent]
+        } {
+            if let (Some(a), Some(b)) = (old.get(block.id.as_str()), new.get(block.id.as_str()))
+                && a.style != Style::Table
+                && b.style != Style::Table
+            {
+                let omitted = (structure && linked.contains(&block.id))
+                    || skip.iter().any(|k| k == &block.id);
+                *block = if omitted { (*a).clone() } else { (*b).clone() };
+            }
+        }
+    }
+    let mut output = Book::load(&files)?.write(&next)?;
+    if files.keys().any(|k| k.starts_with("positions/")) {
+        positions(&base, &next, Some(&files), &mut output)?;
+    }
+    store.arrival(Some(branch), id, &output)
+}
+
+/// A returned landscape table must retain its headings and stable row labels.
+pub(crate) fn table_matches(doc: &Document, blocks: &[Block]) -> bool {
+    let ([a], [b]) = (doc.blocks.as_slice(), blocks) else {
+        return false;
+    };
+    a.style == Style::Table
+        && b.style == Style::Table
+        && a.rows.len() == b.rows.len()
+        && a.rows
+            .iter()
+            .zip(&b.rows)
+            .enumerate()
+            .all(|(i, (old, new))| {
+                old.len() == new.len()
+                    && old
+                        .iter()
+                        .zip(new)
+                        .enumerate()
+                        .all(|(j, (x, y))| i != 0 && j != 0 || x.bare() == y.bare())
+            })
+}
+
+pub(crate) fn table_positions(
+    original: &Files,
+    doc: &Document,
+    sent: &Document,
+    returned: &Document,
+    previous: Option<&Files>,
+    files: &mut Files,
+) -> Result<()> {
+    let book = Book::load(original)?;
+    let keys: Map<_, _> = book.points.keys().map(|k| (number(k), k)).collect();
+    let mut changes = doc.with(doc.blocks.clone());
+    for (before, after) in sent.blocks[0]
+        .rows
+        .iter()
+        .zip(&returned.blocks[0].rows)
+        .skip(1)
+    {
+        let key = keys.get(&before[0].bare()).ok_or(Error::Unsupported)?;
+        let mut edits = before
+            .iter()
+            .zip(after)
+            .filter(|(x, y)| x.bare() != y.bare());
+        if let Some((_, cell)) = edits.next() {
+            if edits.next().is_some() || !key.ends_with(".text") {
+                return Err(Error::Unknown("tableEdit".into()));
+            }
+            let point = &book.points[*key];
+            let base = point.base.read()?;
+            let value = Choice::one(&base.first().ok_or(Error::Unsupported)?.carry(&cell.bare()));
+            apply(&mut changes, key, &value, &point.base)?;
+        }
+    }
+    positions(doc, &changes, previous, files)?;
+    // Even an unchanged table is a review copy, never a replacement document.
+    put(files, "positions/table".into(), &true)
 }

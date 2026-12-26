@@ -219,3 +219,47 @@ export function drawTracks(
     };
   });
 }
+
+// Compress only quiet runs. Keep every junction and branch head at its own stop.
+export function fold(history: History, selected: string) {
+  const protectedStops = new Set(
+    history.links.flatMap((link) => [link.from, link.to]),
+  );
+  for (const line of history.lines)
+    if (line.head !== null) protectedStops.add(line.head);
+  const indices: number[] = [],
+    counts = new Map<string, number>(),
+    stations: Station[] = [];
+  let quiet = 0;
+  history.stations.forEach((s, i) => {
+    const previous = history.stations[i - 1];
+    if (previous?.line !== s.line) quiet = 0;
+    if (
+      s.id === selected ||
+      s.tags.length ||
+      s.file ||
+      s.parents.length !== 1 ||
+      protectedStops.has(i)
+    )
+      quiet = 0;
+    else quiet++;
+    if (quiet <= 1) stations.push(s);
+    if (quiet > 1) counts.set(stations[stations.length - 1].id, quiet);
+    indices.push(stations.length - 1);
+  });
+  return {
+    counts,
+    map: {
+      stations,
+      lines: history.lines.map((l) => ({
+        ...l,
+        head: l.head === null ? null : indices[l.head],
+      })),
+      links: history.links.map((l) => ({
+        ...l,
+        from: indices[l.from],
+        to: indices[l.to],
+      })),
+    },
+  };
+}

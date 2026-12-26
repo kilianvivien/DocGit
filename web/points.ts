@@ -1,5 +1,5 @@
 // The same sheet handles working branches and sources. Only a reviewed tree can be saved.
-import { show, type Block } from "./editor.js";
+import { show, type Block, type Change } from "./editor.js";
 
 const english = {
   title: "Points",
@@ -134,6 +134,8 @@ type Decision = {
   selected: string[];
 };
 type Point = {
+  number: string;
+  groups: { prefix: string; base: string; words: string[] }[];
   key: string;
   base: Choice;
   options: { source: string; value: Choice; commit: string }[];
@@ -141,6 +143,11 @@ type Point = {
   conflicts: Decision[];
 };
 type Panel = {
+  sources: Record<string, string>;
+  previous: Record<string, string>;
+  last: string | null;
+  changed: string[];
+  doc: Block[];
   head: string;
   points: Point[];
   clauses: { id: string; text: string }[];
@@ -152,6 +159,11 @@ type Host = {
   branches: string[];
   author: string;
   locked: boolean;
+  startLens?: string;
+  workingDoc: Block[];
+  edits: HTMLElement[];
+  changeLine: (change: Change) => HTMLElement;
+  columns: (sources: string[], keys: string[], head: string) => Promise<void>;
   run: (request: object) => Promise<any>;
   commit: (token: string, message: string, author: string) => Promise<void>;
 };
@@ -184,6 +196,7 @@ function tools(...items: HTMLElement[]) {
   bar.append(...items);
   return bar;
 }
+let room: Window | null = null;
 export function openPoints(host: Host) {
   const t = host.french ? french : english;
   const modal = document.querySelector<HTMLDialogElement>("#points")!;
@@ -355,6 +368,7 @@ export function openPoints(host: Host) {
             propose.disabled = !selected.length && !custom.input.value.trim();
             [...choices.children].forEach((b, i) => {
               const name = i ? point.options[i - 1].source : "";
+              if (name) (b as HTMLElement).dataset.source = name;
               const at = selected.indexOf(name);
               b.setAttribute("aria-pressed", String(at >= 0));
               b.textContent =
@@ -501,17 +515,629 @@ export function openPoints(host: Host) {
     section.append(select, tools(button(t.show, load)), output);
     return section;
   }
+  const tr = (en: string, fr: string) => (host.french ? fr : en);
+  const tabs = {
+    points: t.title,
+    changes: tr("Changes", "Modifications"),
+    columns: tr("Columns", "Colonnes"),
+    lens: tr("Lens", "Loupe"),
+    session: tr("Session", "Session"),
+  };
+  let view: keyof typeof tabs = host.startLens ? "lens" : "points";
+  let selected = "",
+    filter = "",
+    article = host.startLens ?? "",
+    source = "";
+  let order: string[] = [];
+  const hidden = new Set<string>();
+  let managing = false;
+  const nav = node("nav", "", "pointTools reviewNav");
+  nav.setAttribute("aria-label", tr("Review views", "Vues de comparaison"));
+  const desk = node("section", "", "reviewDesk");
+  const intake = node("section");
+  let cards: HTMLElement[] = [];
+  let historyBox: HTMLElement;
+  let lensDestroy: (() => void) | undefined;
+  const visible = () => order.filter((s) => !hidden.has(s));
+  const settled = (p: Point) =>
+    ["approved", "agreed"].includes(p.decision?.state ?? "");
+  const status = (p: Point) => t.states[p.decision?.state ?? "open"];
+  function articles(doc: Block[]) {
+    const groups: { id: string; title: string; blocks: Block[] }[] = [];
+    for (const block of doc) {
+      if (!groups.length || block.kind === "heading")
+        groups.push({
+          id: block.kind === "heading" ? block.id : "start",
+          title:
+            block.kind === "heading"
+              ? block.runs
+                  ?.map((r) => (Array.isArray(r) ? r[0] : ""))
+                  .join("") || t.first
+              : t.first,
+          blocks: [],
+        });
+      groups[groups.length - 1].blocks.push(block);
+    }
+    return groups;
+  }
+  let locations = new Map<string, string>();
+  function section(p: Point) {
+    const id = p.key.split(".")[0].replace(/^add-/, "");
+    return locations.get(id) ?? "start";
+  }
+  function choices(
+    label: string,
+    items: [string, string][],
+    value: string,
+    change: (v: string) => void,
+  ) {
+    const s = node("select");
+    s.setAttribute("aria-label", label);
+    for (const [key, text] of items) s.add(new Option(text, key));
+    s.value = value;
+    s.onchange = () => change(s.value);
+    return s;
+  }
+  function pick(p: Point) {
+    selected = p.key;
+    for (const row of desk.querySelectorAll<HTMLElement>("[data-point]"))
+      row.classList.toggle("chosen", row.dataset.point === selected);
+  }
+  function active() {
+    return panel.points.filter(
+      (p) =>
+        (!article || section(p) === article) &&
+        (!filter ||
+          (filter === "open"
+            ? !settled(p)
+            : panel.changed.includes(p.key) || !!p.decision?.moved.length)),
+    );
+  }
+  function filters() {
+    const items = articles(panel.doc);
+    const bar = tools(
+      choices(
+        tr("Filter points", "Filtrer les points"),
+        [
+          ["", tr("All points", "Tous les points")],
+          ["open", t.openCount],
+          ["moved", tr("Positions changed", "Positions modifiées")],
+        ],
+        filter,
+        (v) => {
+          filter = v;
+          paint();
+        },
+      ),
+      choices(
+        tr("Article", "Article"),
+        [
+          ["", tr("All articles", "Tous les articles")],
+          ...items.map((g) => [g.id, g.title] as [string, string]),
+        ],
+        article,
+        (v) => {
+          article = v;
+          paint();
+        },
+      ),
+    );
+    bar.append(node("small", active().length + " / " + panel.points.length));
+    const manage = node("details");
+    manage.open = managing;
+    manage.ontoggle = () => {
+      if (manage.isConnected) managing = manage.open;
+    };
+    manage.append(
+      node(
+        "summary",
+        tr("Visible sources", "Sources visibles") + " · " + visible().length,
+      ),
+    );
+    order.forEach((s, i) => {
+      const toggle = button(s, () => {
+        if (hidden.has(s)) hidden.delete(s);
+        else hidden.add(s);
+        paint();
+      });
+      toggle.setAttribute("aria-pressed", String(!hidden.has(s)));
+      const move = (d: number) => {
+        [order[i], order[i + d]] = [order[i + d], order[i]];
+        paint();
+      };
+      const prev = button("←", () => move(-1)),
+        next = button("→", () => move(1));
+      prev.disabled = !i;
+      next.disabled = i === order.length - 1;
+      prev.setAttribute(
+        "aria-label",
+        tr("Move left ", "Déplacer à gauche ") + s,
+      );
+      next.setAttribute(
+        "aria-label",
+        tr("Move right ", "Déplacer à droite ") + s,
+      );
+      manage.append(tools(toggle, prev, next));
+    });
+    if (order.length) bar.append(manage);
+    if (filter || article || hidden.size)
+      bar.append(
+        button(tr("Reset filters", "Réinitialiser les filtres"), () => {
+          filter = article = "";
+          hidden.clear();
+          paint();
+        }),
+      );
+    return bar;
+  }
+  function variant(p: Point, name: string) {
+    const index = p.options.findIndex((o) => o.source === name);
+    const cell = node("div", "", "reviewWords");
+    if (index < 0) {
+      cell.append(
+        node("small", tr("No change proposed", "Aucune modification proposée")),
+      );
+      return cell;
+    }
+    const v = p.options[index].value;
+    if (v.style) {
+      cell.append(choiceRow("", v, "style"));
+      return cell;
+    }
+    if (v.empty || p.key.endsWith(".place")) {
+      cell.textContent = wording(v, p.key.split(".")[1]);
+      return cell;
+    }
+    for (const g of p.groups) {
+      cell.append(g.prefix);
+      if (g.words[index] === g.base) cell.append(g.base);
+      else {
+        if (g.base) cell.append(node("del", g.base));
+        if (g.words[index]) cell.append(node("ins", g.words[index]));
+      }
+    }
+    return cell;
+  }
+  function presentation(p: Point) {
+    const box = node("div", "", "presentation");
+    const content = node("div");
+    content.hidden = true;
+    const toggle = button(tr("Room preview", "Aperçu en salle"), () => {
+      content.hidden = !content.hidden;
+      toggle.setAttribute("aria-expanded", String(!content.hidden));
+    });
+    toggle.setAttribute("aria-expanded", "false");
+    box.append(toggle, content);
+    const text = node("textarea");
+    text.setAttribute(
+      "aria-label",
+      tr("Public wording", "Formulation publique"),
+    );
+    text.value = wording(p.decision?.value ?? p.base, p.key.split(".")[1]);
+    const preview = node("section", "", "roomCopy");
+    const chosen = new Set<string>();
+    const refresh = () => {
+      const state =
+        text.value === wording(p.decision?.value ?? p.base, p.key.split(".")[1])
+          ? status(p)
+          : t.states.proposed;
+      preview.replaceChildren(node("small", state), node("h2", text.value));
+      for (const [i, name] of visible().entries()) {
+        const opt = p.options.find((o) => o.source === name);
+        if (opt && chosen.has(name))
+          preview.append(
+            node("h3", "Position " + (i + 1)),
+            node("p", wording(opt.value, p.key.split(".")[1])),
+          );
+      }
+    };
+    text.oninput = refresh;
+    const sources = tools();
+    for (const name of visible().filter((n) =>
+      p.options.some((o) => o.source === n),
+    )) {
+      const b = button(name, () => {
+        if (chosen.has(name)) chosen.delete(name);
+        else chosen.add(name);
+        b.setAttribute("aria-pressed", String(chosen.has(name)));
+        refresh();
+      });
+      b.setAttribute("aria-pressed", "false");
+      sources.append(b);
+    }
+    refresh();
+    content.append(
+      text,
+      sources,
+      preview,
+      tools(
+        button(
+          tr("Show this to the room", "Projeter en salle"),
+          () => {
+            // The window has no app scripts, opener, storage reader or live bindings.
+            // Copy only the text nodes from the public preview, never the editable card.
+            if (!room || room.closed) {
+              room = window.open(
+                "about:blank",
+                "_blank",
+                "popup,width=1000,height=700",
+              );
+              if (!room) {
+                alert.textContent = tr(
+                  "Allow pop-ups to open the room.",
+                  "Autorisez les fenêtres pour ouvrir la projection.",
+                );
+                return;
+              }
+              room.opener = null;
+              room.document.title = tr("Room", "Salle");
+              room.document.documentElement.lang = host.french ? "fr" : "en";
+              const css = room.document.createElement("link");
+              css.rel = "stylesheet";
+              css.href = new URL("style.css", location.href).href;
+              room.document.head.append(css);
+              room.document.body.className = "projection";
+            }
+            room.document.body.replaceChildren(preview.cloneNode(true));
+          },
+          true,
+        ),
+        button(tr("Clear room", "Effacer la projection"), () => {
+          if (room && !room.closed) room.document.body.replaceChildren();
+        }),
+      ),
+    );
+    return box;
+  }
+  function compareTime() {
+    const holder = node("section", "", "timeReview");
+    const output = node("div");
+    const compare = (name?: string) =>
+      run(async () => {
+        const from = name ? panel.previous[name] : panel.last;
+        const to = name ? panel.sources[name] : panel.head;
+        if (!from || !to) return;
+        const reply = await host.run({
+          do: "compare",
+          from: { commit: from },
+          to: { commit: to },
+        });
+        output.replaceChildren(
+          node(
+            "strong",
+            (name ?? host.branch) +
+              " · " +
+              from.slice(0, 8) +
+              " → " +
+              to.slice(0, 8),
+          ),
+          ...reply.changes.map(host.changeLine),
+        );
+        if (!reply.changes.length)
+          output.append(
+            node("p", tr("No text changes", "Aucun changement de texte")),
+          );
+      });
+    const bar = tools();
+    if (panel.last)
+      bar.append(
+        button(tr("Since last session", "Depuis la dernière séance"), () =>
+          compare(),
+        ),
+      );
+    for (const s of visible())
+      if (panel.previous[s])
+        bar.append(
+          button(s + " · " + tr("Previous version", "Version précédente"), () =>
+            compare(s),
+          ),
+        );
+    holder.append(bar, output);
+    return holder;
+  }
+  function lens(p: Point | undefined) {
+    if (!visible().length && order.length) desk.append(filters());
+    const groups = articles(host.workingDoc);
+    const at = Math.max(
+      0,
+      groups.findIndex((g) => g.id === (article || (p && section(p)))),
+    );
+    if (!visible().includes(source)) source = visible()[0];
+    if (!source || !groups.length) {
+      desk.append(node("p", t.noBranches));
+      return;
+    }
+    const target = groups[at];
+    const step = (delta: number) => {
+      article = groups[at + delta].id;
+      selected = active()[0]?.key ?? "";
+      paint();
+    };
+    const back = button("←", () => step(-1)),
+      next = button("→", () => step(1));
+    back.disabled = at === 0;
+    next.disabled = at === groups.length - 1;
+    const page = node("div", "", "paper lensPage");
+    back.setAttribute(
+      "aria-label",
+      tr("Previous article", "Article précédent"),
+    );
+    next.setAttribute("aria-label", tr("Next article", "Article suivant"));
+    desk.append(
+      tools(
+        choices(
+          tr("Source", "Source"),
+          visible().map((s) => [s, s]),
+          source,
+          (v) => {
+            source = v;
+            paint();
+          },
+        ),
+        back,
+        node("strong", target.title),
+        next,
+      ),
+      page,
+    );
+    const version = panel.sources[source];
+    runLens(version, target.id, page);
+  }
+  async function runLens(version: string, id: string, page: HTMLElement) {
+    try {
+      const answer = await host.run({ do: "read", commit: version });
+      if (!page.isConnected) return;
+      const replacement = articles(answer.doc).find((g) => g.id === id);
+      if (!replacement) {
+        page.append(
+          node(
+            "p",
+            tr(
+              "Article missing in this version.",
+              "Article absent de cette version.",
+            ),
+          ),
+        );
+        return;
+      }
+      const groups = articles(host.workingDoc);
+      const blocks = groups.flatMap((g) =>
+        g.id === id ? replacement.blocks : g.blocks,
+      );
+      const start = blocks.indexOf(replacement.blocks[0]);
+      lensDestroy = show(page, blocks);
+      const lines = page.querySelector(".text")!.children;
+      for (let i = start; i < start + replacement.blocks.length; i++)
+        lines[i]?.classList.add("throughLens");
+      lines[start]?.scrollIntoView({ block: "nearest" });
+    } catch (e) {
+      if (page.isConnected) alert.textContent = String(e);
+    }
+  }
+  function paint() {
+    lensDestroy?.();
+    lensDestroy = undefined;
+    nav.replaceChildren();
+    desk.replaceChildren();
+    modal.classList.toggle("wide", view !== "points");
+    for (const name of Object.keys(tabs) as (keyof typeof tabs)[]) {
+      const b = button(tabs[name], () => {
+        view = name;
+        paint();
+      });
+      b.setAttribute("aria-pressed", String(name === view));
+      nav.append(b);
+    }
+    intake.hidden = view !== "points";
+    historyBox.hidden = view !== "points";
+    const visibleNames = JSON.stringify(visible());
+    cards.forEach((card, i) => {
+      const p = panel.points[i];
+      for (const b of card.querySelectorAll<HTMLButtonElement>(
+        "button[data-source]",
+      )) {
+        b.hidden = hidden.has(b.dataset.source!);
+        if (b.hidden && b.getAttribute("aria-pressed") === "true") b.click();
+      }
+      const old = card.querySelector(".presentation");
+      const names = visibleNames;
+      if (old && old.getAttribute("data-names") !== names) {
+        const replacement = presentation(p);
+        replacement.dataset.names = names;
+        old.replaceWith(replacement);
+      }
+      const opts = card.querySelectorAll(":scope > .pointChoice");
+      p.options.forEach((o, j) => {
+        if (opts[j + 1])
+          (opts[j + 1] as HTMLElement).hidden = hidden.has(o.source);
+      });
+    });
+    const points = active();
+    const pos = Math.max(
+      0,
+      points.findIndex((p) => p.key === selected),
+    );
+    const current = points[pos];
+    if (current) selected = current.key;
+    if (view !== "lens") desk.append(filters());
+    if (current) {
+      const step = (delta: number) => {
+        selected = points[pos + delta].key;
+        paint();
+        desk.querySelector(".chosen")?.scrollIntoView({ block: "nearest" });
+      };
+      const prev = button(tr("Previous point", "Point précédent"), () =>
+          step(-1),
+        ),
+        next = button(tr("Next point", "Point suivant"), () => step(1));
+      prev.disabled = !pos;
+      next.disabled = pos === points.length - 1;
+      nav.append(prev, next);
+    }
+    if (view === "lens") {
+      if (current) {
+        const indicator = node(
+          "small",
+          "№ " + current.number + " · " + status(current),
+        );
+        indicator.dataset.point = current.key;
+        desk.append(indicator);
+      }
+      lens(current);
+      return;
+    }
+    const getCard = (p: Point) => cards[panel.points.indexOf(p)];
+    if (view === "session") {
+      const stats = Object.keys(t.states).map((state) =>
+        node(
+          "span",
+          t.states[state as keyof typeof t.states] +
+            " · " +
+            panel.points.filter((p) => (p.decision?.state ?? "open") === state)
+              .length,
+        ),
+      );
+      desk.append(
+        tools(...stats),
+        node(
+          "h3",
+          tr("Uncommitted edits", "Modifications non validées") +
+            " · " +
+            host.edits.length,
+        ),
+        ...host.edits,
+        compareTime(),
+      );
+      if (!host.locked) {
+        const agreed = panel.points.filter(settled).length;
+        const message = tr(
+          "Session · " +
+            agreed +
+            " settled, " +
+            (panel.points.length - agreed) +
+            " unresolved",
+          "Séance · " +
+            agreed +
+            " réglés, " +
+            (panel.points.length - agreed) +
+            " en suspens",
+        );
+        desk.append(
+          tools(
+            button(
+              tr("Close session", "Clore la séance"),
+              () => preview({ mode: "close-session" }, message),
+              true,
+            ),
+          ),
+        );
+      }
+    }
+    if (view === "changes") desk.append(compareTime());
+    if (view === "columns") {
+      const wrap = node("div", "", "columnWrap"),
+        table = node("table"),
+        header = table.createTHead().insertRow();
+      const names = visible();
+      for (const name of [t.original, ...names, tr("Compromise", "Compromis")])
+        header.append(node("th", name));
+      const body = table.createTBody();
+      for (const p of points) {
+        const row = body.insertRow();
+        row.dataset.point = p.key;
+        row.onclick = () => pick(p);
+        row
+          .insertCell()
+          .append(
+            node(
+              "strong",
+              "№ " +
+                p.number +
+                " · " +
+                t.facets[p.key.split(".")[1] as keyof typeof t.facets],
+            ),
+            node("p", wording(p.base, p.key.split(".")[1])),
+          );
+        names.forEach((s) => row.insertCell().append(variant(p, s)));
+        const cell = row.insertCell();
+        cell.append(
+          node("p", wording(p.decision?.value ?? p.base, p.key.split(".")[1])),
+          getCard(p),
+        );
+      }
+      wrap.append(table);
+      if (points.length)
+        desk.append(
+          tools(
+            button(
+              tr(
+                "Export visible columns (.docx)",
+                "Exporter les colonnes visibles (.docx)",
+              ),
+              () =>
+                run(() =>
+                  host.columns(
+                    names,
+                    points.map((p) => p.key),
+                    panel.head,
+                  ),
+                ),
+            ),
+          ),
+          wrap,
+        );
+    } else {
+      const list = node("div", "", "pointList");
+      for (const p of points) {
+        const row = node("section", "", "pointRow");
+        row.dataset.point = p.key;
+        row.onclick = () => pick(p);
+        if (view === "changes") {
+          row.append(node("strong", "№ " + p.number + " · " + status(p)));
+          if (p.key.endsWith(".place"))
+            row.append(
+              node("p", t.original + " · " + wording(p.base, "place")),
+            );
+          for (const [i, name] of visible().entries())
+            if (p.options.some((o) => o.source === name))
+              row.append(
+                node(
+                  "h4",
+                  ["●", "◆", "▲", "■", "✦", "◉"][i % 6] + " " + name,
+                  "party" + (i % 6),
+                ),
+                variant(p, name),
+              );
+        }
+        row.append(getCard(p));
+        list.append(row);
+      }
+      desk.append(list);
+    }
+    if (!points.length) desk.append(node("p", t.empty));
+    if (current) pick(current);
+  }
   async function reload() {
     panel = await host.run({ do: "points" });
+    host.workingDoc = host.locked
+      ? (await host.run({ do: "state" })).doc
+      : panel.doc;
+    locations = new Map();
+    for (const g of articles(panel.doc))
+      for (const b of g.blocks) {
+        locations.set(b.id, g.id);
+        for (const c of b.rows?.flat() ?? []) locations.set(c.id, g.id);
+      }
     reset();
     disposers.forEach((f) => f());
     disposers = [];
+    intake.replaceChildren();
     if (host.locked) body.append(node("p", t.uncommitted, "pointWarning"));
     else {
       author.input.required = true;
       const names = host.branches.filter((name) => name !== host.branch);
       if (names.length) {
-        body.append(node("h3", t.sources), node("p", t.hint, "pointHint"));
+        intake.append(node("h3", t.sources), node("p", t.hint, "pointHint"));
         const selected = new Set<string>();
         const pick = tools();
         const action = (mode: "take" | "merge") =>
@@ -532,13 +1158,31 @@ export function openPoints(host: Host) {
           b.setAttribute("aria-pressed", "false");
           pick.append(b);
         }
-        body.append(pick, tools(take, merge));
-      } else body.append(node("p", t.noBranches, "pointHint"));
-      body.append(author.label);
+        intake.append(pick, tools(take, merge));
+      } else intake.append(node("p", t.noBranches, "pointHint"));
     }
-    body.append(list(panel.points, !host.locked), origins());
+    order = [...new Set([...order, ...Object.keys(panel.sources)])].filter(
+      (s) => Object.hasOwn(panel.sources, s),
+    );
+    cards = Array.from(
+      list(panel.points, !host.locked).querySelectorAll<HTMLElement>(
+        ":scope > details",
+      ),
+    );
+    cards.forEach((card, i) => {
+      const p = panel.points[i];
+      card.querySelector("summary")!.prepend(node("small", "№ " + p.number));
+      card.append(node("div", "", "presentation"));
+      card.addEventListener("focusin", () => pick(p));
+    });
+    historyBox = origins();
+    body.append(nav, intake);
+    if (!host.locked) body.append(author.label);
+    body.append(desk, historyBox);
+    paint();
   }
   modal.onclose = () => {
+    lensDestroy?.();
     release?.();
     disposers.forEach((f) => f());
     modal.replaceChildren();

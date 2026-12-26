@@ -103,6 +103,7 @@ pub fn code(error: &Error) -> &'static str {
     match error {
         Error::Damaged(_) | Error::Missing(_) | Error::NotACommit(_) => "damaged",
         Error::Unknown(key) if key == "unresolved" => "unresolved",
+        Error::Unknown(key) if key == "tableEdit" => "tableEdit",
         Error::Unknown(key) if key == "anchor" => "anchor",
         Error::Unknown(_) => "unknown",
         Error::Exists(_) => "exists",
@@ -244,9 +245,19 @@ impl<B: Backend> Project<B> {
         };
         let files = self.store.files(id)?;
         let mut doc = Document::read(&files)?;
-        let marked = crate::points::export(&files, &mut doc, request["bracketed"] == true)?;
-        let file = formats::export::clean(&doc.blocks).map_err(Error::Document)?;
-        let receipt = json!({"commit":id.to_string(),"sha256":hash(&file),"format":"docx","clean":!marked,"lines":doc.lines()});
+        let columns = &request["columns"];
+        let (bytes, marked) = if columns.is_object() {
+            doc = crate::points::columns(&files, &doc, columns)?;
+            (formats::export::write_copy(&doc.blocks, true), true)
+        } else {
+            let marked = crate::points::export(&files, &mut doc, request["bracketed"] == true)?;
+            (formats::export::clean(&doc.blocks), marked)
+        };
+        let file = bytes.map_err(Error::Document)?;
+        let mut receipt = json!({"commit":id.to_string(),"sha256":hash(&file),"format":"docx","clean":!marked,"lines":doc.lines()});
+        if columns.is_object() {
+            receipt["columns"] = columns.clone();
+        }
         self.store
             .receipt(receipt.to_string().into_bytes(), &who(request)?)?;
         Ok(file)
@@ -311,10 +322,31 @@ impl<B: Backend> Project<B> {
                 let next = self.store.candidate(&branch, &[])?;
                 let changes = self.changes(&branch, &next)?;
                 self.candidate = Some(next);
+                if request["select"] == true {
+                    let head = self.head(&branch)?;
+                    let before = Document::read(&self.store.files(head)?)?;
+                    let after = Document::read(&self.store.current(&branch)?)?;
+                    let ids = |doc: &Document| {
+                        crate::document::leaves(&doc.blocks)
+                            .map(|b| b.id.clone())
+                            .collect::<BTreeSet<_>>()
+                    };
+                    let common: Vec<_> = ids(&before).intersection(&ids(&after)).cloned().collect();
+                    return Ok(json!({"head":head.to_string(),"changes":changes,"common":common}));
+                }
                 return Ok(json!({"changes": changes}));
             }
             "commit" => {
-                let next = candidate.ok_or_else(|| Error::Moved(branch.clone()))?;
+                let mut next = candidate.ok_or_else(|| Error::Moved(branch.clone()))?;
+                if !next.matches(&branch, self.head(&branch)?) {
+                    return Err(Error::Moved(branch));
+                }
+                if let Some(skip) = request["exclude"].as_array().filter(|a| !a.is_empty()) {
+                    if request["head"] != self.head(&branch)?.to_string() {
+                        return Err(Error::Moved(branch));
+                    }
+                    next = crate::points::partial(&self.store, &branch, &next, skip)?;
+                }
                 let who = who(request)?;
                 let message = text(request, "message")?.trim();
                 if message.is_empty() {
@@ -549,10 +581,11 @@ impl<B: Backend> Project<B> {
             let Some(lines) = record["lines"].as_array() else {
                 continue;
             };
-            if !lines
-                .iter()
-                .map(|pair| pair[1].as_str())
-                .eq(sent.iter().copied().map(Some))
+            if !record["columns"].is_object()
+                && !lines
+                    .iter()
+                    .map(|pair| pair[1].as_str())
+                    .eq(sent.iter().copied().map(Some))
             {
                 continue;
             }
@@ -560,7 +593,15 @@ impl<B: Backend> Project<B> {
             let Ok(mut doc) = Document::read(&files) else {
                 continue;
             };
-            if record["clean"] == false {
+            if record["columns"].is_object() {
+                let Ok(table) = crate::points::columns(&files, &doc, &record["columns"]) else {
+                    continue;
+                };
+                if !crate::points::table_matches(&table, &word.blocks) {
+                    continue;
+                }
+                doc = table;
+            } else if record["clean"] == false {
                 crate::points::export(&files, &mut doc, true)?;
             }
             if json!(doc.lines()) != record["lines"] {
@@ -641,9 +682,32 @@ impl<B: Backend> Project<B> {
                 .rejected
                 .as_ref()
                 .unwrap_or(&new.word.lines));
+        let mut landscape = false;
+        if new.word.blocks.len() == 1 && !new.word.blocks[0].rows.is_empty() {
+            for receipt in self.store.receipts()? {
+                let Some(data) = receipt? else { continue };
+                let Ok(record) = serde_json::from_slice::<Value>(&data) else {
+                    continue;
+                };
+                if record["commit"] != from.to_string() || !record["columns"].is_object() {
+                    continue;
+                }
+                let Ok(table) = crate::points::columns(&original, &start, &record["columns"])
+                else {
+                    continue;
+                };
+                if json!(table.lines()) == record["lines"]
+                    && crate::points::table_matches(&table, &new.word.blocks)
+                {
+                    sent = table;
+                    landscape = true;
+                    break;
+                }
+            }
+        }
         let found = received::review(
             &new.word,
-            if marked { &sent } else { &start },
+            if marked || landscape { &sent } else { &start },
             last.as_ref(),
             &answers,
             &mut ids,
@@ -673,7 +737,18 @@ impl<B: Backend> Project<B> {
                     }
                 }
             }
-            crate::points::positions(&start, &found.text, prior.as_ref(), &mut files)?;
+            if landscape {
+                crate::points::table_positions(
+                    &original,
+                    &start,
+                    &sent,
+                    &found.text,
+                    prior.as_ref(),
+                    &mut files,
+                )?;
+            } else {
+                crate::points::positions(&start, &found.text, prior.as_ref(), &mut files)?;
+            }
             let next = self.store.arrival(onto, from, &files)?;
             Ok((found, next))
         });

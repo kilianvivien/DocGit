@@ -151,3 +151,58 @@ pub fn compare(old: &str, new: &str) -> Vec<(&'static str, String)> {
     }
     runs
 }
+
+/// Align replacements on byte boundaries in the proposal. Each group carries
+/// the complete corresponding wording for every source, including unchanged ones.
+pub(crate) fn groups(base: &str, versions: &[String]) -> Vec<serde_json::Value> {
+    let mut edits = Vec::new();
+    for (source, text) in versions.iter().enumerate() {
+        let mut at = 0;
+        for (kind, word) in compare(base, text) {
+            let end = at + if kind == "ins" { 0 } else { word.len() };
+            if kind != "same" {
+                edits.push((
+                    at,
+                    end,
+                    source,
+                    if kind == "ins" { word } else { String::new() },
+                ));
+            }
+            at = end;
+        }
+    }
+    edits.sort_by_key(|e| e.0);
+    let mut result = vec![];
+    let mut at = 0;
+    let mut rest = edits.as_slice();
+    while let Some(first) = rest.first() {
+        let start = first.0;
+        let mut end = start;
+        let mut i = 0;
+        while i < rest.len() && rest[i].0 <= end {
+            end = end.max(rest[i].1);
+            i += 1;
+        }
+        let mut words = vec![String::new(); versions.len()];
+        let mut cursor = vec![start; versions.len()];
+        for (a, b, source, insert) in &rest[..i] {
+            words[*source].push_str(&base[cursor[*source]..*a]);
+            words[*source].push_str(insert);
+            cursor[*source] = *b;
+        }
+        for (text, pos) in words.iter_mut().zip(cursor) {
+            text.push_str(&base[pos..end]);
+        }
+        result.push(
+            serde_json::json!({"prefix":&base[at..start],"base":&base[start..end],"words":words}),
+        );
+        at = end;
+        rest = &rest[i..];
+    }
+    if at < base.len() {
+        result.push(
+            serde_json::json!({"prefix":&base[at..],"base":"","words":vec!["";versions.len()]}),
+        );
+    }
+    result
+}

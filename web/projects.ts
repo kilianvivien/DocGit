@@ -2,6 +2,7 @@ import {
   type History,
   type Label,
   drawTracks,
+  fold,
   workingCopies,
 } from "./tracks.js";
 
@@ -263,6 +264,8 @@ const en = {
     name: "Check the fields. Names of branches and tags cannot contain spaces or special characters such as : ? * ~ ^.",
     moved: "The project has changed since the preview. Try again.",
     nothing: "There is nothing to commit.",
+    tableEdit:
+      "Edit only one cell per wording row. Review structural changes separately.",
     unresolved: "Resolve the open points or export a bracketed copy.",
     anchor:
       "The place for this passage no longer exists. Review the order first.",
@@ -541,6 +544,8 @@ const fr: typeof en = {
     name: "Vérifiez les champs. Un nom de branche ou d’étiquette ne peut contenir ni espace ni caractère spécial comme : ? * ~ ^.",
     moved: "Le projet a changé depuis l’aperçu. Réessayez.",
     nothing: "Il n’y a rien à valider.",
+    tableEdit:
+      "Modifiez une seule cellule par ligne de texte. Examinez les changements de structure séparément.",
     unresolved:
       "Réglez les points ouverts ou exportez une copie avec crochets.",
     anchor: "L’emplacement du passage n’existe plus. Vérifiez d’abord l’ordre.",
@@ -762,6 +767,7 @@ function flush(background = false): Promise<boolean> {
       saveError = reply.error ?? "";
       if (saveError) break;
       editor.saved(now, reply.changes);
+      state!.changes = reply.changes;
       state!.uncommitted = reply.uncommitted;
       if (!hurry) break;
     }
@@ -1081,7 +1087,10 @@ function chooseDocument(starts: boolean) {
   documentPicker.click();
 }
 el("startDocument").onclick = () => chooseDocument(true);
-el("openPoints").onclick = async () => {
+el("openPoints").onclick = () => reviewPoints();
+el("pageLens").onclick = () =>
+  reviewPoints(editor.outline().find((g) => g.current)?.id ?? "start");
+async function reviewPoints(startLens?: string) {
   if (!state || working) return;
   if (await act(async () => {})) return;
   const branch = state.branch;
@@ -1091,6 +1100,29 @@ el("openPoints").onclick = async () => {
     branches: state.branches,
     author: remembered(),
     locked: state.uncommitted,
+    startLens,
+    workingDoc: state.doc,
+    edits: state.changes.filter(worthListing).map(line),
+    changeLine: line,
+    async columns(sources, keys, head) {
+      const reply = await send("run", {
+        file,
+        request: {
+          ...stamp(),
+          do: "export",
+          branch,
+          commit: head,
+          columns: { sources, keys, fr: copy === fr },
+        },
+      });
+      if (reply.error) throw new Error(errorText(reply.error));
+      offer(
+        reply.bytes,
+        state!.title + (copy === fr ? " - Colonnes" : " - Columns"),
+        ".docx",
+        wordType,
+      );
+    },
     async run(request) {
       const reply = await send("run", {
         file,
@@ -1107,7 +1139,7 @@ el("openPoints").onclick = async () => {
       remember(who);
     },
   });
-};
+}
 el("importDocument").onclick = () => chooseDocument(false);
 documentPicker.onchange = async () => {
   const files = Array.from(documentPicker.files ?? []);
@@ -1655,31 +1687,90 @@ addEventListener("drop", async (event) => {
 });
 el("commit").onclick = async () => {
   let changes: Change[] = [];
+  let head = "",
+    common = new Set<string>();
   const error = await act(async () => {
-    const request = { do: "prepare", branch: state!.branch };
+    const request = { do: "prepare", branch: state!.branch, select: true };
     const reply = await send("run", { file, request });
     if (reply.error) return reply.error;
-    changes = reply.changes;
+    changes = reply.changes.filter(worthListing);
+    common = new Set(reply.common);
+    head = reply.head;
   });
   if (error || !changes.length) return;
+  const french = copy === fr;
+  const skipped = new Set<string>();
+  const key = (c: Change) =>
+    !common.has(c.id) || c.moved || c.inside || c.size ? "structure" : c.id;
+  const suggest = () => {
+    const kept = changes.filter((c) => !skipped.has(key(c)));
+    const moved = kept.filter((c) => c.moved).length;
+    const edited = kept.length - moved;
+    const count = (n: number, s: string) => n + " " + s + (n > 1 ? "s" : "");
+    return [
+      moved &&
+        (french ? "Déplacement de " : "Moved ") + count(moved, "article"),
+      edited &&
+        (french ? "Modification de " : "Edited ") + count(edited, "passage"),
+    ]
+      .filter(Boolean)
+      .join(", ");
+  };
+  let suggested = suggest();
+  const checks = new Map<string, HTMLInputElement[]>();
+  const rows = changes.map((c) => {
+    const row = document.createElement("div");
+    row.className = "commitItem";
+    const box = document.createElement("input");
+    box.type = "checkbox";
+    box.checked = true;
+    const id = key(c),
+      description = line(c);
+    box.setAttribute(
+      "aria-label",
+      (french ? "Inclure " : "Include ") + description.textContent,
+    );
+    checks.set(id, [...(checks.get(id) ?? []), box]);
+    box.onchange = () => {
+      if (box.checked) skipped.delete(id);
+      else skipped.add(id);
+      for (const other of checks.get(id)!) other.checked = box.checked;
+      const field = el("askFields").querySelector("input")!;
+      const update = field.value === suggested;
+      suggested = suggest();
+      if (update) field.value = suggested;
+      el<HTMLButtonElement>("askOk").disabled = skipped.size === checks.size;
+    };
+    row.append(box, description);
+    return row;
+  });
   dialog(
     {
       title: `${copy.commitTo} ${state!.branch}`,
       ok: copy.commit,
-      preview: changes.filter(worthListing).map(line),
+      preview: rows,
+      hint: french
+        ? "Les passages décochés restent sur la page. Les changements de structure sont liés."
+        : "Unchecked edits stay on the page. Structural changes are grouped.",
       fields: [
-        { key: "message", label: copy.message },
+        { key: "message", label: copy.message, value: suggested },
         { key: "who", label: copy.name, value: remembered() },
       ],
     },
     ({ message, who }) =>
       act(async () => {
-        const error = await change({ do: "commit", message }, who);
+        const error = await change(
+          { do: "commit", message, head, exclude: [...skipped] },
+          who,
+        );
         if (error) return error;
         remember(who);
         notice = () => copy.committed;
       }),
   );
+  const message = el("askFields").querySelector("input")!;
+  message.focus();
+  message.select();
 };
 function newBranch(hint: string, at?: string) {
   dialog(
@@ -2178,6 +2269,10 @@ function render() {
   if (reading) el<HTMLButtonElement>("commit").disabled = true;
   const writes = !!state && !reading;
   el("writing").hidden = !writes;
+  const lens = el<HTMLButtonElement>("pageLens");
+  lens.hidden = !writes || !state?.hasPoints || state.readonly;
+  lens.disabled = !ready;
+  lens.textContent = copy === fr ? "Loupe" : "Lens";
   const canFormat = shown && writes && view === "write" && !state!.readonly;
   el("formatOpen").hidden = !canFormat;
   const wants = tools ?? !el("window").classList.contains("bare");
@@ -2247,6 +2342,7 @@ function names(copies: boolean) {
   return names;
 }
 
+let expandHistory = false;
 function renderTracks(editable: boolean) {
   const { stations, lines } = map!;
   const language = copy === en ? "en" : "fr";
@@ -2284,15 +2380,42 @@ function renderTracks(editable: boolean) {
     };
   }
   el("map").setAttribute("aria-label", copy.map);
+  const folded = fold(map!, selected);
+  const compact = !expandHistory && stations.length > 20;
+  const toggle = el<HTMLButtonElement>("toggleHistory");
+  toggle.hidden = stations.length <= 20 || !folded.counts.size;
+  toggle.textContent = compact
+    ? copy === fr
+      ? "Tout déplier"
+      : "Expand history"
+    : copy === fr
+      ? "Replier l’historique"
+      : "Fold history";
+  toggle.onclick = () => {
+    expandHistory = !expandHistory;
+    renderTracks(editable);
+    reveal();
+  };
   drawTracks(
     { names: el("lines"), rail: el("rail"), list: el("stations") },
-    map!,
+    compact ? folded.map : map!,
     state!.branch,
     selected,
-    label,
-    select,
+    (key) => {
+      const count = compact && folded.counts.get(key);
+      if (!count) return label(key);
+      const title = count + " commits";
+      return {
+        title,
+        spoken: title,
+        notes: [copy === fr ? "Déplier" : "Expand"],
+      };
+    },
+    (key) => {
+      if (compact && folded.counts.has(key)) toggle.click();
+      else select(key);
+    },
   );
-
   const live = selected.startsWith("=");
   set(el("stationTitle"), title(selected));
   el("read").hidden = live;

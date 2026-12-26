@@ -786,3 +786,39 @@ fn unsafe_names_are_refused() {
     s.delete_branch("idée/présidence", &chair()).unwrap();
     assert_eq!(s.delete_branch("main/x", &chair()), Err(Error::LastBranch));
 }
+
+#[test]
+fn interrupt_each_write_while_closing_a_session() {
+    use docgit_core::project::Project;
+    use serde_json::json;
+    let left = Rc::new(Cell::new(usize::MAX));
+    let backend = Failing {
+        inner: Memory::default(),
+        left: left.clone(),
+        cut: Rc::new(|| {}),
+    };
+    let mut req = json!({"title":"Agreement","message":"Draft","text":"First","who":"Chair","seed":"a".repeat(32),"time":1700000000});
+    let mut project = Project::create(backend, &req).unwrap();
+    let initial = project.run(&json!({"do":"points"}));
+    for n in 0..50 {
+        req["do"] = json!("negotiate");
+        req["mode"] = json!("close-session");
+        req["head"] = initial["head"].clone();
+        let preview = project.run(&req);
+        req["do"] = json!("finish");
+        req["token"] = preview["token"].clone();
+        req["message"] = json!("Session 3");
+        left.set(n);
+        let done = project.run(&req);
+        left.set(usize::MAX);
+        project = Project::open(project.into_store().into_backend()).unwrap();
+        let now = project.run(&json!({"do":"points"}));
+        if done["error"].is_null() {
+            assert_ne!(now["head"], initial["head"]);
+            assert!(n > 2);
+            return;
+        }
+        assert_eq!(now, initial);
+    }
+    panic!("session never committed");
+}

@@ -301,6 +301,10 @@ pub struct Candidate {
 }
 
 impl Candidate {
+    pub(crate) fn matches(&self, branch: &str, head: Id) -> bool {
+        self.branch == branch && self.head == Some(head)
+    }
+
     /// Stage an intermediate commit inside this import. Its objects become durable
     /// only when the final branch move succeeds, with one operation for undo.
     pub(crate) fn precede(

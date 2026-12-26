@@ -847,3 +847,145 @@ test("a merge preview leaves the document alone until committed", async ({
   await page.locator("#quickRedo").click();
   await saved(page, true);
 });
+
+test("session views agree, publish only a frozen room copy and export a table", async ({
+  page,
+}) => {
+  test.setTimeout(80000);
+  await start(page);
+  await create(page, "Private project");
+  await branch(page, "secret-source");
+  await commit(page, () => longer, "Private mandate");
+  await go(page, "main");
+  await onBranch(page, "main");
+  await page.locator("#openPoints").click();
+  const sheet = page.locator("#points");
+  const click = (name) =>
+    sheet.getByRole("button", { name, exact: true }).click();
+  const finish = async () => {
+    await click("Commit to main");
+    await expect(sheet.locator(".pointDocument")).toHaveCount(0);
+  };
+  await click("secret-source");
+  await click("Take in positions");
+  await finish();
+  const key = await sheet.locator(".chosen").getAttribute("data-point");
+  await click("Changes");
+  await expect(sheet.locator(".chosen")).toHaveAttribute("data-point", key);
+  await expect(sheet.locator(".reviewWords ins")).toHaveText("45");
+  await click("Lens");
+  await expect(sheet.locator(".throughLens").nth(1)).toContainText("45 days");
+  await click("Columns");
+  const row = sheet.locator("tbody tr");
+  await expect(row).toHaveAttribute("data-point", key);
+  await expect(row.locator("del")).toHaveText("30");
+  await sheet.getByText("Visible sources", { exact: false }).click();
+  await click("secret-source");
+  await expect(sheet.locator("thead th")).toHaveCount(2);
+  await click("Reset filters");
+  await expect(sheet.locator("thead th")).toHaveCount(3);
+  const [copy] = await Promise.all([
+    page.waitForEvent("download"),
+    click("Export visible columns (.docx)"),
+  ]);
+  expect(copy.suggestedFilename()).toContain("Columns");
+  await row.locator("summary").click();
+  await row.getByLabel("Reason").fill("Private note");
+  await click("Room preview");
+  await row.getByLabel("Public wording").fill("Public proposal");
+  const [room] = await Promise.all([
+    page.waitForEvent("popup"),
+    click("Show this to the room"),
+  ]);
+  await expect(room.locator("body")).toContainText("Public proposal");
+  await row.getByLabel("Public wording").fill("Next private proposal");
+  await expect(room.locator("body")).not.toContainText(
+    /private|secret|45 days|Chair/i,
+  );
+  expect(await room.evaluate(() => window.opener === null)).toBe(true);
+  await click("Clear room");
+  await expect(room.locator("body")).toBeEmpty();
+  await room.close();
+  await row.getByLabel("New wording").fill("Public proposal");
+  await click("Propose");
+  await finish();
+  await row.locator("summary").click();
+  await click("Approve");
+  await finish();
+  await sheet.getByLabel("Filter points").selectOption("open");
+  await expect(row).toHaveCount(0);
+  await click("Reset filters");
+  await click("Session");
+  await expect(sheet.locator(".reviewDesk")).toContainText("Approved · 1");
+  await click("Close session");
+  await finish();
+  await click("Since last session");
+  await expect(sheet.locator(".timeReview ins")).toHaveText([
+    "Public",
+    "proposal",
+  ]);
+  await click("Close");
+  await page.locator("#pageLens").click();
+  await expect(sheet.locator(".throughLens").nth(1)).toContainText("45 days");
+  await click("Close");
+  await expectText(
+    page,
+    text.replace("Payment is due within 30 days.", "Public proposal"),
+  );
+});
+
+test("commit suggestion follows checked items and leaves the rest on the page", async ({
+  page,
+}) => {
+  await start(page);
+  await create(page);
+  await write(page, longer.replace("The end.", "The new end."));
+  await page.locator("#commit").click();
+  const message = page.getByLabel("What changed?");
+  await expect(message).toHaveValue("Edited 2 passages");
+  await page.locator(".commitItem input").last().uncheck();
+  await expect(message).toHaveValue("Edited 1 passage");
+  await page.locator("#askOk").click();
+  await saved(page);
+  await page.locator("#commit").click();
+  await expect(page.locator(".commitItem")).toHaveCount(1);
+  await expect(page.locator(".commitItem")).toContainText("new");
+});
+
+test("Tracks folds a quiet run and expands all stations with the keyboard", async ({
+  page,
+}) => {
+  await bare(page);
+  await page.evaluate(async () => {
+    await connect();
+    const base = { seed: crypto.randomUUID(), who: "Writer", time: 1700000000 };
+    const { file, doc } = await send({
+      action: "create",
+      request: {
+        ...base,
+        title: "Many versions",
+        text: "First",
+        message: "Start",
+      },
+    });
+    const run = (request) =>
+      send({ action: "run", file, request: { ...base, ...request } });
+    for (let i = 1; i <= 24; i++) {
+      doc[0].runs = [["Line " + i]];
+      await run({ do: "save", doc });
+      await run({ do: "prepare" });
+      const done = await run({ do: "commit", message: "Version " + i });
+      if (done.error) throw new Error(done.error);
+    }
+    worker.terminate();
+  });
+  await start(page);
+  await page.locator("#projectList button").click();
+  await page.locator("#showTracks").click();
+  await expect(page.locator("#toggleHistory")).toBeVisible();
+  await expect(page.locator("#stations button")).toHaveCount(4);
+  await page.locator("#stations button").nth(1).press("Enter");
+  await expect(page.locator("#stations button")).toHaveCount(26);
+  await page.locator("#toggleHistory").click();
+  await expect(page.locator("#stations button")).toHaveCount(4);
+});
