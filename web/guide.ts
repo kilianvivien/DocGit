@@ -47,7 +47,7 @@ const en = {
     ],
     [
       "word",
-      "Exchange with Word",
+      "Exchange with Word or Writer",
       "Export a copy, then import what comes back. DocGit finds what changed in it.",
     ],
   ],
@@ -94,15 +94,15 @@ const en = {
     ],
     [
       "Writer (.odt)",
-      "Exchange text, headings, simple tables, annotations and tracked wording in unchanged paragraphs. Check formatting against the original. Use Word for pictures and footnotes.",
+      "The same as Word, with the same limits: styles, tables, footnotes, pictures, comments and tracked changes. A highlight colour that DocGit does not have becomes the nearest one.",
     ],
     [
       "Word (.docx)",
       "Up to 20 MiB per file, 32 MiB per unpacked part and 2 MiB of text. Returned copies are compared as text, and their new comments are added. Export asks whether open comments go along. Drawings are omitted.",
     ],
     [
-      "Markdown (.md, .markdown)",
-      "UTF-8 up to 2 MiB. Import only. Code becomes text. Raw HTML and images are omitted.",
+      "Markdown and text (.md, .txt)",
+      "UTF-8 up to 2 MiB. Code becomes text. Raw HTML and images are omitted. Export says what the copy leaves out before you download it.",
     ],
     [
       "Project (.docgit)",
@@ -166,7 +166,7 @@ const fr: typeof en = {
     ],
     [
       "word",
-      "Échangez avec Word",
+      "Échangez avec Word ou Writer",
       "Exportez une copie, puis importez celle qui revient. DocGit trouve ce qui a changé.",
     ],
   ],
@@ -213,15 +213,15 @@ const fr: typeof en = {
     ],
     [
       "Writer (.odt)",
-      "Échangez le texte, les titres, les tableaux simples, les annotations et les révisions dans les mêmes paragraphes. Vérifiez la présentation avec l’original. Utilisez Word pour les images et les notes.",
+      "Comme Word, avec les mêmes limites : styles, tableaux, notes, images, commentaires et suivi des modifications. Une couleur de surlignage absente de DocGit devient la plus proche.",
     ],
     [
       "Word (.docx)",
       "20 Mio par fichier, 32 Mio par partie décompressée et 2 Mio de texte. Le texte des copies renvoyées est comparé et leurs nouveaux commentaires sont ajoutés. L’export demande s’il faut joindre les commentaires ouverts. Les dessins sont omis.",
     ],
     [
-      "Markdown (.md, .markdown)",
-      "UTF-8 jusqu’à 2 Mio, en import uniquement. Le code devient du texte. Le HTML brut et les images sont omis.",
+      "Markdown et texte (.md, .txt)",
+      "UTF-8 jusqu’à 2 Mio. Le code devient du texte. Le HTML brut et les images sont omis. Avant de télécharger une copie, l’export indique ce qu’elle laisse de côté.",
     ],
     [
       "Projet (.docgit)",

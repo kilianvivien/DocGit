@@ -18,6 +18,11 @@ pub struct Watched {
     seen: BTreeMap<String, Mark>,
 }
 
+/// Plain text files are often notes and logs, so they come in only when somebody opens them.
+fn offered(path: &Path) -> bool {
+    files::document(path) && !files::plain(path)
+}
+
 /// The documents in a folder. Links, hidden files and the lock files of Word are left out.
 fn documents(folder: &Path) -> std::io::Result<BTreeMap<String, Mark>> {
     let mut found = BTreeMap::new();
@@ -27,7 +32,7 @@ fn documents(folder: &Path) -> std::io::Result<BTreeMap<String, Mark>> {
             continue;
         };
         let Ok(about) = item.metadata() else { continue };
-        if about.is_file() && !name.starts_with(['.', '~']) && files::document(Path::new(&name)) {
+        if about.is_file() && !name.starts_with(['.', '~']) && offered(Path::new(&name)) {
             let time = about.modified().ok();
             let time = time.and_then(|t| t.duration_since(UNIX_EPOCH).ok());
             let time = time.map_or(0, |t| t.as_millis() as u64);

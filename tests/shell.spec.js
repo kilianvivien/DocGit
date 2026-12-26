@@ -10,11 +10,14 @@ test("keyboard controls keep their place and return focus", async ({
   await expect(page.locator("#toggle")).toBeFocused();
   await page.locator("#more").press("Enter");
   await page.keyboard.press("ArrowDown");
+  await expect(page.locator("#openCommands")).toBeFocused();
+  await page.keyboard.press("ArrowDown");
   await expect(page.locator("#settings")).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(page.locator("#settings")).toBeHidden();
   await expect(page.locator("#more")).toBeFocused();
   await page.keyboard.press("Enter");
+  await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
   await page.locator("#french").press("Enter");

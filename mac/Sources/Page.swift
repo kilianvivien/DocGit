@@ -121,11 +121,11 @@ enum Dialog {
         switch name {
         case "docgit": return ["docgit"].compactMap { UTType(filenameExtension: $0) }
         case "document":
-            return ["docx", "odt", "md", "markdown"].compactMap { UTType(filenameExtension: $0) }
+            return ["docx", "odt", "md", "markdown", "txt"].compactMap { UTType(filenameExtension: $0) }
         default:
             // The person may switch between Word and Markdown.
             let end = (name as NSString).pathExtension
-            let other = ["docx": "md", "md": "docx", "markdown": "docx"][end]
+            let other = ["docx": "md", "md": "docx", "markdown": "docx", "txt": "docx"][end]
             return [end, other].compactMap { $0.flatMap { UTType(filenameExtension: $0) } }
         }
     }

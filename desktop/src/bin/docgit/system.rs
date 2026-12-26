@@ -52,13 +52,17 @@ pub fn choose(ask: &Value) -> Option<PathBuf> {
         "folder" => dialog.pick_folder(),
         "open" if name == "docgit" => dialog.add_filter("DocGit", &["docgit"]).pick_file(),
         "open" => dialog
-            .add_filter("Word, Writer, Markdown", &["docx", "odt", "md", "markdown"])
+            .add_filter(
+                "Word, Writer, Markdown, TXT",
+                &["docx", "odt", "md", "markdown", "txt"],
+            )
             .pick_file(),
         "save" => {
             let end = Path::new(name).extension()?.to_str()?.to_owned();
             let ends: &[&str] = match &*end {
                 "md" | "markdown" => &["md", "docx"],
                 "docx" => &["docx", "md"],
+                "txt" => &["txt", "docx"],
                 end => &[end],
             };
             let mut path = dialog

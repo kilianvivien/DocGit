@@ -294,6 +294,7 @@ test("Markdown starts a project and its verified Word copy comes back", async ({
     "https://example.org/rules?a=1&b=2",
   );
   await page.locator("#more").click();
+  await page.locator("#exportMenu > summary").click();
   await page.locator("#exportWord").click();
   await expect(page.locator("#askHint")).toContainText("footnotes");
   const [copy] = await Promise.all([
@@ -322,7 +323,7 @@ test("Markdown starts a project and its verified Word copy comes back", async ({
   await expect(page.locator("#incomingList ins").first()).toHaveText("45");
   await page.keyboard.press("Escape");
   await page.locator("#more").click();
-  await expect(page.locator("#exportWord")).toContainText("Exporter");
+  await expect(page.locator("#exportMenu")).toContainText("Exporter");
 });
 
 test("a Word copy shows the changes since a version, and says what it cannot", async ({
@@ -337,6 +338,7 @@ test("a Word copy shows the changes since a version, and says what it cannot", a
   await page.locator("#askOk").click();
   await expect(page.locator("#saved")).toContainText("all committed");
   await page.locator("#more").click();
+  await page.locator("#exportMenu > summary").click();
   await page.locator("#exportWord").click();
   const since = page.getByLabel("Show the changes since");
   await expect(since.locator("option")).toHaveCount(2);
@@ -366,6 +368,7 @@ test("a Word copy shows the changes since a version, and says what it cannot", a
   await expect(page.locator("#saved")).toContainText("all committed");
   await useFrench(page);
   await page.locator("#more").click();
+  await page.locator("#exportMenu > summary").click();
   await page.locator("#exportWord").click();
   await page
     .getByLabel("Montrer les modifications depuis")
@@ -386,6 +389,7 @@ test("Word export prompts for a commit before sharing edits", async ({
   await page.locator("#writing .text").click();
   await page.keyboard.insertText("Extra");
   await page.locator("#more").click();
+  await page.locator("#exportMenu > summary").click();
   await page.locator("#exportWord").click();
   await expect(page.locator("#askHint")).toHaveText(
     "Commit your changes first.",

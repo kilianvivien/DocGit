@@ -1275,18 +1275,52 @@ function talkOf(doc: Node, threads: Thread[], chosen: string) {
   return DecorationSet.create(doc, found);
 }
 
+/** The words of each paragraph, kept while it does not change. */
+const counts = new WeakMap<Node, number>();
+function wordsIn(text: string) {
+  // A hyphen or an apostrophe holds a word together, as in Word.
+  return text.match(/[\p{L}\p{N}][^\s\u2028\ufffc]*/gu)?.length ?? 0;
+}
+function countWords(doc: Node, from = 0, to = doc.content.size) {
+  let total = 0;
+  doc.nodesBetween(from, to, (node, pos) => {
+    if (!node.isTextblock) return true;
+    const [start, end] = [from - pos - 1, to - pos - 1];
+    const size = node.content.size;
+    if (start > 0 || end < size) {
+      const part = [Math.max(start, 0), Math.min(end, size)] as const;
+      if (part[0] < part[1]) total += wordsIn(node.textBetween(...part));
+      return false;
+    }
+    let own = counts.get(node);
+    if (own === undefined)
+      counts.set(node, (own = wordsIn(node.textBetween(0, size))));
+    total += own;
+    return false;
+  });
+  return total;
+}
+
 /** Text as the core compares it, for people. */
 export const readable = (text: string) =>
   text.replaceAll(BREAK, "\n").replaceAll(NOTE, "\u2020");
 
 // ---- find ----
 
-type Found = { query: string; at: number; all: [number, number][] };
+/** What to look for. Capital letters and whole words count only when asked. */
+export type Query = { text: string; capitals?: boolean; whole?: boolean };
+type Found = { query: Query; at: number; all: [number, number][] };
+const nothing: Found = { query: { text: "" }, at: 0, all: [] };
 const finding = new PluginKey<Found>("finding");
-function search(doc: Node, query: string) {
+function search(doc: Node, { text: wanted, capitals, whole }: Query) {
   const all: [number, number][] = [];
-  if (!query) return all;
-  const words = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "giu");
+  if (!wanted) return all;
+  const plain = wanted.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
+  const letter = "[\\p{L}\\p{M}\\p{N}_]";
+  const words = new RegExp(
+    whole ? `(?<!${letter})${plain}(?!${letter})` : plain,
+    capitals ? "gu" : "giu",
+  );
   doc.descendants((node, pos) => {
     if (!node.isTextblock) return true;
     const text = node.textBetween(0, node.content.size);
@@ -1302,10 +1336,10 @@ function search(doc: Node, query: string) {
 const finder = new Plugin<Found>({
   key: finding,
   state: {
-    init: () => ({ query: "", at: 0, all: [] }),
+    init: () => nothing,
     apply(tr, now) {
       const next = tr.getMeta(finding) ?? now;
-      if (next === now && (!tr.docChanged || !now.query)) return now;
+      if (next === now && (!tr.docChanged || !now.query.text)) return now;
       const all = search(tr.doc, next.query);
       return {
         ...next,
@@ -2474,11 +2508,14 @@ export class Editor {
   }
 
   /** Mark every place with these words. Returns how many there are and which one is current. */
-  find(query: string, step = 0) {
+  find(query: Query, step = 0) {
     const { state } = this.#view;
     const old = finding.getState(state)!;
     let at = 0;
-    if (query === old.query && old.all.length)
+    const same = (["text", "capitals", "whole"] as const).every(
+      (key) => query[key] === old.query[key],
+    );
+    if (same && old.all.length)
       at = (old.at + step + old.all.length) % old.all.length;
     else {
       const from = state.selection.from;
@@ -2498,12 +2535,42 @@ export class Editor {
     }
     return { at: now.all.length ? now.at + 1 : 0, all: now.all.length };
   }
+  /** Put other words at the place shown, or everywhere, in one step to undo. */
+  replace(words: string, everywhere: boolean) {
+    const { state } = this.#view;
+    const { query, all, at } = finding.getState(state)!;
+    const places = everywhere ? all : all.slice(at, at + 1);
+    if (!places.length || !this.editable) return 0;
+    const { tr } = state;
+    for (const [from, to] of [...places].reverse())
+      tr.insertText(words, from, to);
+    const end = tr.mapping.map(places[0][1]);
+    // The new words may hold the old ones. The search goes on after them.
+    const next = search(tr.doc, query).findIndex(([start]) => start >= end);
+    tr.setMeta(finding, { query, at: Math.max(next, 0), all: [] });
+    // Each replacement is undone alone.
+    this.#view.dispatch(closeHistory(tr));
+    return places.length;
+  }
+  /** The words of the document, and those of the selection when there is one. */
+  get wordCount() {
+    const { doc, selection } = this.#view.state;
+    return {
+      all: countWords(doc),
+      chosen: selection.empty
+        ? 0
+        : countWords(doc, selection.from, selection.to),
+    };
+  }
+  get editable() {
+    return this.#view.editable;
+  }
   /** Close the search, with the caret on the place it showed. */
   found() {
     const { all, at } = finding.getState(this.#view.state)!;
     const { tr } = this.#view.state;
     if (all[at]) tr.setSelection(TextSelection.create(tr.doc, ...all[at]));
-    this.#view.dispatch(tr.setMeta(finding, { query: "", at: 0, all: [] }));
+    this.#view.dispatch(tr.setMeta(finding, nothing));
     this.#view.focus();
   }
 }

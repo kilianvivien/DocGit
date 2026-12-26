@@ -208,7 +208,7 @@ small {
   top: calc(100% + 6px);
   z-index: 40;
   min-width: 230px;
-  max-height: 70vh;
+  max-height: calc(100vh - 80px);
   overflow: auto;
   padding: 5px;
   border-radius: 13px;
@@ -217,7 +217,8 @@ small {
 .end .menu {
   right: 0;
 }
-.menu button {
+.menu button,
+.nest > summary {
   display: flex;
   align-items: center;
   gap: 9px;
@@ -227,7 +228,8 @@ small {
   border-radius: 8px;
 }
 .menu button:hover:enabled,
-.menu button:focus-visible {
+.menu button:focus-visible,
+.nest > summary:is(:hover, :focus-visible) {
   background: var(--accent);
   color: #fff;
   outline: 0;
@@ -260,6 +262,10 @@ small {
   display: block;
   padding: 2px 10px;
   color: var(--dim);
+}
+/* A group without a command here shows neither its name nor its line. */
+.menu .group:not(:has(> button:not([hidden]), > .nest > button:not([hidden]))) {
+  display: none;
 }
 .menu hr {
   border: 0;
@@ -385,8 +391,16 @@ small {
 #sidebar .row[aria-current="true"] {
   background: light-dark(#0000001a, #ffffff24);
 }
+#wordCount {
+  flex: 1 0 100%;
+  margin: 0;
+  padding: 0 9px;
+  color: var(--dim);
+  font-size: 12px;
+}
 .pinned {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   margin-top: auto;
   position: sticky;
@@ -650,20 +664,57 @@ main.over.paned #zoom {
   height: 17px;
   fill: currentColor;
 }
+.nest > summary {
+  justify-content: space-between;
+}
+.nest > summary::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  margin: 0 3px 2px 12px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  rotate: 45deg;
+  transition: rotate var(--quick);
+}
+.nest[open] > summary::after {
+  margin-bottom: -4px;
+  rotate: 225deg;
+}
+.nest > button {
+  padding-left: 26px;
+}
 #findBar {
   position: absolute;
   z-index: 9;
   top: 62px;
   right: 16px;
-  display: flex;
-  align-items: center;
-  gap: 4px;
   max-width: calc(100% - 32px);
-  padding: 5px 6px 5px 12px;
-  border-radius: 99px;
+  padding: 5px 6px 5px 8px;
+  border-radius: 21px;
   animation: drop var(--calm);
 }
-#findWords {
+#findBar > div:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+#replaceRow {
+  margin-top: 5px;
+}
+#findCase,
+#findWhole {
+  font-size: 13px;
+}
+#findBar [aria-pressed="true"],
+#findBar [aria-expanded="true"] {
+  color: var(--blue);
+  background: var(--fill);
+}
+#findWords,
+#replaceWords {
+  flex: 1;
+  min-width: 0;
   width: 180px;
   height: 30px;
   padding: 0 10px;
@@ -675,6 +726,79 @@ main.over.paned #zoom {
   min-width: 62px;
   text-align: center;
   white-space: nowrap;
+}
+/* Only the page. */
+.focus #sidebar,
+.focus #bar,
+.focus #format,
+.focus #points,
+.focus #paneEdge,
+.focus #orientation,
+.focus #zoom {
+  display: none;
+}
+#leaveFocus {
+  position: absolute;
+  z-index: 9;
+  top: 14px;
+  right: 16px;
+}
+.focus #findBar {
+  right: 60px;
+}
+#commands {
+  width: min(560px, calc(100% - 24px));
+  max-height: min(440px, calc(100% - 40px));
+  margin-top: min(14vh, 120px);
+  padding: 12px;
+}
+#commands[open] {
+  display: flex;
+  flex-direction: column;
+}
+#commandWords {
+  flex: none;
+  width: 100%;
+  height: 38px;
+  padding: 0 12px;
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  background: var(--paper);
+}
+#commandList {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  overflow: auto;
+}
+#commandList li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 7px 12px;
+  border-radius: 8px;
+  cursor: default;
+}
+#commandList li:hover {
+  background: var(--fill);
+}
+#commandList [aria-selected="true"] {
+  color: #fff;
+  background: var(--accent);
+}
+#commandList small {
+  flex: none;
+  color: inherit;
+  opacity: 0.75;
+}
+#commandNone {
+  margin: 8px 0 0;
+  padding: 7px 12px;
+  color: var(--dim);
+}
+#commandNone:empty {
+  display: none;
 }
 .heading {
   display: flex;
@@ -1870,9 +1994,13 @@ dialog textarea,
   #findBar {
     left: 16px;
   }
-  #findWords {
-    flex: 1;
+  #findWords,
+  #replaceWords {
     width: 0;
+  }
+  #findCount {
+    min-width: 0;
+    padding: 0 4px;
   }
   .scroll {
     padding-inline: 14px;
@@ -2879,4 +3007,271 @@ body.projection {
 @page letterTall {
   size: letter portrait;
   margin: 0;
+}
+
+/* The introduction. Each step only says where things stand, and transitions do the rest, so the
+   scene is right at every step, also without motion. */
+#start:has(#tour:not([hidden])) > div {
+  max-width: 640px;
+}
+#tour {
+  --council: light-dark(#0a62d6, #6cb2ff);
+  --transport: light-dark(#a3470a, #ffab70);
+  --slow: 700ms cubic-bezier(0.3, 0.7, 0.2, 1);
+  margin: 18px 0 20px;
+}
+#scene {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--paper);
+}
+#scene svg {
+  display: block;
+  width: 100%;
+}
+#scene path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3.5;
+  stroke-linecap: round;
+  stroke-dasharray: 1 2;
+  stroke-dashoffset: 1.05;
+  transition: stroke-dashoffset var(--slow);
+}
+#scene circle {
+  fill: var(--paper);
+  stroke: currentColor;
+  stroke-width: 3;
+  scale: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: scale 420ms cubic-bezier(0.3, 1.5, 0.5, 1) 350ms;
+}
+#scene text {
+  fill: currentColor;
+  font: 600 13px var(--ui);
+  text-anchor: middle;
+  opacity: 0;
+  transition: opacity 400ms ease-out 450ms;
+}
+#scene .main {
+  color: var(--edge);
+}
+#scene .main path {
+  stroke-dashoffset: 0;
+}
+#scene .main circle:not(.end) {
+  scale: 1;
+}
+#scene .council {
+  color: var(--council);
+}
+#scene .transport {
+  color: var(--transport);
+}
+#tour:not([data-step="0"]) .line path:not(.back) {
+  stroke-dashoffset: 0;
+}
+#tour:not([data-step="0"]) .line circle:not(.end) {
+  scale: 1;
+}
+#tour:not([data-step="0"]) .line text {
+  opacity: 1;
+}
+#tour[data-step="3"] .back {
+  stroke-dashoffset: 0;
+}
+#tour[data-step="3"] .end {
+  scale: 1;
+  fill: currentColor;
+}
+.clause {
+  position: absolute;
+  inset: 16px 0 auto;
+  width: min(430px, calc(100% - 32px));
+  margin-inline: auto;
+  padding: 12px 18px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--win);
+}
+#start .clause p {
+  margin: 4px 0 0;
+  color: var(--ink);
+  font: 18px/1.7 var(--serif);
+}
+.clause small {
+  color: var(--dim);
+  font-size: 12px;
+}
+#tourAgreed {
+  position: absolute;
+  top: 12px;
+  right: 16px;
+  padding: 1px 9px;
+  border-radius: 99px;
+  color: light-dark(#146c2e, #7fdc9a);
+  background: light-dark(#146c2e18, #7fdc9a22);
+  font-weight: 600;
+  opacity: 0;
+  translate: 0 4px;
+  transition:
+    opacity 300ms ease-out 500ms,
+    translate var(--slow) 500ms;
+}
+#tour[data-step="3"] #tourAgreed {
+  opacity: 1;
+  translate: none;
+}
+.choices {
+  display: inline-flex;
+  vertical-align: bottom;
+}
+.choices b {
+  overflow: hidden;
+  max-width: 48px;
+  padding: 0 7px;
+  border-radius: 7px;
+  font-weight: 600;
+  transition:
+    max-width var(--slow),
+    padding var(--slow),
+    opacity 400ms ease-out,
+    background-color 400ms ease-out;
+}
+.choices .own {
+  padding-inline: 1px;
+}
+.choices .council {
+  color: var(--council);
+}
+.choices .transport {
+  color: var(--transport);
+}
+#tour:is([data-step="0"], [data-step="1"]) .choices b:not(.own),
+#tour[data-step="3"] .choices b:not(.council) {
+  max-width: 0;
+  padding-inline: 0;
+  opacity: 0;
+}
+#tour[data-step="2"] .choices {
+  gap: 4px;
+}
+#tour[data-step="2"] .choices b {
+  padding-inline: 7px;
+  background: color-mix(in srgb, currentColor 11%, transparent);
+}
+#tour[data-step="3"] .choices .council {
+  padding-inline: 1px;
+  color: inherit;
+}
+/* While the first step plays, the clause is being written. */
+#tour.playing[data-step="0"] .clause p {
+  animation: tour-write 1.9s steps(34) both;
+}
+@keyframes tour-write {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+.steps {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+#tourSteps {
+  display: grid;
+  flex: 1;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+#start #tourSteps button {
+  position: relative;
+  width: 100%;
+  height: auto;
+  margin: 0;
+  padding: 9px 2px 4px;
+  color: var(--dim);
+  font-size: 13px;
+  text-align: left;
+}
+#start #tourSteps [aria-current="step"] {
+  color: var(--ink);
+  font-weight: 600;
+}
+#tourSteps button::before,
+#tourSteps button::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 3px;
+  border-radius: 3px;
+  background: var(--fill);
+}
+#tourSteps button::after {
+  background: var(--blue);
+  scale: 0 1;
+  transform-origin: left;
+}
+#tourSteps .past button::after,
+#tourSteps [aria-current="step"]::after {
+  scale: 1;
+}
+#tour.playing #tourSteps [aria-current="step"]::after {
+  animation: tour-time 4.2s linear both;
+}
+@keyframes tour-time {
+  from {
+    scale: 0 1;
+  }
+  to {
+    scale: 1;
+  }
+}
+#start #tourPlay {
+  height: 32px;
+  margin: 0;
+}
+#tour:not(.playing) .pause,
+#tour.playing .play {
+  display: none;
+}
+#start #tourText {
+  min-height: 1.42em;
+  margin: 6px 2px 0;
+}
+#startFormats {
+  display: block;
+  color: var(--dim);
+}
+@media (max-width: 520px) {
+  #scene {
+    padding-top: 40px;
+  }
+  #start #tourSteps button {
+    font-size: 12px;
+    padding-inline: 0;
+  }
+  #scene text {
+    font-size: 21px;
+  }
+  .clause {
+    inset-block-start: 8px;
+    padding: 8px 12px;
+  }
+  #start .clause p {
+    font-size: 15px;
+  }
+  #start #tourText {
+    min-height: 2.9em;
+  }
 }

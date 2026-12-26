@@ -14,9 +14,9 @@ GitHub Actions uses Chrome preinstalled on the Ubuntu 24.04 runner. To choose an
 
 Open the local server on port 4173. Run `npm run build` after source changes. The server serves only `dist/`. The standalone browser tests use port 4174. The build checks both language catalogs with TypeScript and fails on missing keys. The test command also checks formatting, Clippy, native tests and Chromium behavior.
 
-Choose **Start from Word or Markdown** and pick a `.docx`, `.md` or `.markdown` file. Its text and structure become the first commit, with the file beside it. To try it without a document of your own, use the [fictional ones](../fixtures/documents): start from `en-ferry-original.docx`, then import `en-ferry-returned.docx`.
+Choose **Start from a document** and pick a `.docx`, `.odt`, `.md` or `.txt` file. Its text and structure become the first commit, with the file beside it. To try it without a document of your own, use the [fictional ones](../fixtures/documents): start from `en-ferry-original.docx`, then import `en-ferry-returned.docx`.
 
-To try a round trip, open [terms.md](../fixtures/documents/terms.md). Choose **Export Word copy…** in the ⋯ menu and download the file. Import it again to see the receipt and an empty change list. Commit edits before exporting, or open a past version in Tracks to export that version. **Show the changes since** makes a copy with Word’s tracked changes.
+To try a round trip, open [terms.md](../fixtures/documents/terms.md). Choose **Export > Export Word copy…** in the ⋯ menu and download the file. Import it again to see the receipt and an empty change list. Commit edits before exporting, or open a past version in Tracks to export that version. **Show the changes since** makes a copy with Word’s tracked changes.
 
 **Import documents**, at the bottom of the sidebar, opens a review. Dropping the file on the window does the same. The review shows the version the file started from and why, the changes, and what the file holds that is not read. Choose another version if DocGit is wrong. The commit button stays off while no version is chosen. When a passage cannot be matched with certainty, **Which passage was it?** links it to an original or confirms that it is new. **Commit to** puts the document on the branch of its source. The branch on screen does not change. **Undo import**, in the ⋯ menu, takes it back. In **Tracks**, a received document is compared with the version it started from, and **Save a copy** returns the original file.
 
@@ -32,7 +32,8 @@ Choose **New project** to start from an empty page or a pasted text. The toolbar
 
 | Keys                      | Action                                                                 |
 | ------------------------- | ---------------------------------------------------------------------- |
-| Ctrl or ⌘ + B, I, U, K, F | Bold, italic, underline, link, find                                    |
+| Ctrl or ⌘ + B, I, U, K, F | Bold, italic, underline, link, find and replace                        |
+| Ctrl or ⌘ + Shift + P, F1 | Every command, by name                                                 |
 | Ctrl or ⌘ + Alt + 0 to 4  | Text, headings 1 to 3, numbered article                                |
 | Ctrl or ⌘ + Alt + F       | Footnote. Enter goes back to the text                                  |
 | Alt + ↑ or ↓              | Move the paragraph, or the article from its heading                    |
@@ -47,7 +48,7 @@ Choose **Compare** beside **Tracks**, then **Table**, to compare positions. Befo
 
 ## Essai en français
 
-Exécutez les commandes ci-dessus à la racine du dépôt. Ouvrez le serveur local sur le port 4173. Si nécessaire, choisissez **Français** dans **Réglages** (en bas du volet latéral). Choisissez **Partir d’un fichier Word ou Markdown**, puis un fichier `.docx`, `.md` ou `.markdown`. Son texte et sa structure deviennent le premier commit, accompagné du fichier. Pour un essai, prenez les [documents fictifs](../fixtures/documents) : partez de `fr-library-original.docx`, puis importez `fr-library-returned.docx`.
+Exécutez les commandes ci-dessus à la racine du dépôt. Ouvrez le serveur local sur le port 4173. Si nécessaire, choisissez **Français** dans **Réglages** (en bas du volet latéral). Choisissez **Partir d’un document**, puis un fichier `.docx`, `.odt`, `.md` ou `.txt`. Son texte et sa structure deviennent le premier commit, accompagné du fichier. Pour un essai, prenez les [documents fictifs](../fixtures/documents) : partez de `fr-library-original.docx`, puis importez `fr-library-returned.docx`.
 
 Pour essayer un aller-retour, ouvrez [terms.md](../fixtures/documents/terms.md). Dans le menu ⋯, choisissez **Exporter une copie Word…**. Réimportez le fichier téléchargé pour vérifier que DocGit le reconnaît et ne signale aucun changement. Validez vos modifications avant l’export ou ouvrez une ancienne version dans Pistes pour exporter celle-ci. **Montrer les modifications depuis** produit une copie avec le suivi des modifications de Word.
 
@@ -107,6 +108,8 @@ The [tracked check](#markdown-and-word-copies) below accepts and refuses every c
 ## Markdown and Word copies
 
 [Markdown import](../src/formats/markdown.rs) accepts UTF-8 up to 2 MB, with limits on nesting, events and expanded marks. Headings use three levels and lists four. Paragraphs, quotes, emphasis, links and pipe tables become editor blocks. Code becomes ordinary text. Image descriptions remain as text. Raw HTML, horizontal rules and YAML front matter stay in the original file. The preview reports simplifications. Only HTTP, HTTPS and email links can be active.
+
+[Markdown and text export](../src/formats/text.rs) names what the copy leaves out before it is written, such as footnotes, page setup or colours.
 
 [Word export](../src/formats/export.rs) builds a fresh package from committed blocks. It includes visible text, links, footnotes and the page setup. Check the content before sharing, especially hidden text that became visible on import. Original XML, revision history and author metadata are omitted. Open comments are written only when the dialog says so, with their answers. A suggestion becomes a comment with the proposed words. A comment that comes back is known by its author, minute and text, so it is not added twice, and two branches that receive it agree on its name. Word does not say who settled a comment. `DOCGIT_COMMENTS=folder cargo test --test comments` writes a copy to look at. Layout, list numbering and styling may change. The app reads the package again and refuses a mismatch in text, structure, footnote text or page setup. Links in footnotes currently prevent export. Test in Microsoft Word and Writer before relying on fidelity.
 

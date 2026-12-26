@@ -294,6 +294,7 @@ impl Desk {
             answer["ordinary"] = json!({
                 "name": files::name(&plain.path),
                 "markdown": files::markdown(&plain.path),
+                "text": files::plain(&plain.path),
             });
         }
         if let Some(watch) = &entry.watch {

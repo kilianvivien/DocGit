@@ -586,6 +586,7 @@ test("a document has pages, a header and page numbers, and becomes a PDF", async
   await page.locator("#askOk").click();
   await expect(page.locator("#ask")).toBeHidden();
   await page.locator("#more").click();
+  await page.locator("#exportMenu > summary").click();
   await page.locator("#exportPdf").click();
   const [file] = await Promise.all([
     page.waitForEvent("download"),
@@ -719,6 +720,7 @@ test("a contract has clauses, contents, spacing, fonts and joined cells, also in
   // To Word and back, nothing is lost and nothing is reported.
   await commit(page, "Contract");
   await page.locator("#more").click();
+  await page.locator("#exportMenu > summary").click();
   await page.locator("#exportWord").click();
   const [file] = await Promise.all([
     page.waitForEvent("download"),
@@ -831,6 +833,7 @@ test("pictures are put in, described, resized, compared and carried by Word", as
   await page.locator("#asText").click();
   const take = async (button, name) => {
     await page.locator("#more").click();
+    await page.locator("#exportMenu > summary").click();
     await page.locator(button).click();
     const [file] = await Promise.all([
       page.waitForEvent("download"),
@@ -905,6 +908,9 @@ test("the tools stay on one line, and the others are behind the last button", as
   await expect(page.locator("#points")).toContainText("One version so far");
   await page.locator("#openPoints").click();
   await page.setViewportSize({ width: 390, height: 800 });
+  await expect
+    .poll(async () => (await shown(page)).length)
+    .toBeLessThanOrEqual(fewer);
   // Everything is still there, and the keyboard reaches it.
   await page.locator("#moreTools").focus();
   await page.keyboard.press("Enter");
@@ -1059,6 +1065,7 @@ test("export names and update preferences persist on this device", async ({
   await page.reload();
   await page.locator("#projectList button").first().click();
   await page.locator("#more").click();
+  await page.locator("#exportMenu > summary").click();
   await page.locator("#exportWord").click();
   const [copy] = await Promise.all([
     page.waitForEvent("download"),

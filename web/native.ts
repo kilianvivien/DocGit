@@ -147,6 +147,8 @@ export function listen(events: Events) {
 const commands = [
   ...["newProject", "openProject", "startDocument", "openFile", "saveFile"],
   ...["saveFileAs", "keepHistory", "download", "exportWord", "exportPdf"],
+  ...["exportWriter", "exportText", "exportReport", "exportGit"],
+  ...["focusMode", "openCommands"],
   ...[
     "print",
     "pageSetupOpen",
@@ -274,10 +276,10 @@ export const guideWords = {
     project:
       "A project is one file with the entire history and the originals. Only one window or computer can write to it at a time. In a synced folder, close it before opening it on another computer. If a different version arrives meanwhile, DocGit keeps yours in a file beside it. Join another copy, in the project menu, brings the two together. The project is not encrypted.",
     markdown:
-      "UTF-8 up to 2 MiB. Code becomes text. Raw HTML and images are omitted. An ordinary Markdown file can be edited and saved. Underlined text, footnotes and numbered articles need Word or a project.",
+      "UTF-8 up to 2 MiB. Code becomes text. Raw HTML and images are omitted. An ordinary file can be edited and saved. Plain text keeps only its paragraphs. In Markdown, underlined text, footnotes and numbered articles need Word or a project.",
     system: "Ordinary files",
     systemText:
-      "Open a Word or Markdown file to edit it without a project. It changes only when you save. The first time, DocGit says what the new file leaves out and keeps the file as it was beside it.",
+      "Open a Word, Markdown or text file to edit it without a project. It changes only when you save. The first time, DocGit says what the new file leaves out and keeps the file as it was beside it.",
   },
   fr: {
     warning: "Aperçu · Utilisez uniquement des textes fictifs ou publics.",
@@ -287,9 +289,9 @@ export const guideWords = {
     project:
       "Un projet est un seul fichier, avec tout l’historique et les originaux. Une seule fenêtre ou un seul ordinateur peut y écrire à la fois. Dans un dossier synchronisé, fermez-le avant de l’ouvrir ailleurs. Si une autre version arrive entre-temps, DocGit garde la vôtre dans un fichier voisin. Réunir avec une autre copie, dans le menu du projet, rassemble les deux. Le projet n’est pas chiffré.",
     markdown:
-      "UTF-8 jusqu’à 2 Mio. Le code devient du texte. Le HTML brut et les images sont omis. Un fichier Markdown ordinaire peut être modifié et enregistré. Le texte souligné, les notes et les articles numérotés demandent Word ou un projet.",
+      "UTF-8 jusqu’à 2 Mio. Le code devient du texte. Le HTML brut et les images sont omis. Un fichier ordinaire peut être modifié et enregistré. Le texte brut ne garde que ses paragraphes. En Markdown, le texte souligné, les notes et les articles numérotés demandent Word ou un projet.",
     system: "Fichiers ordinaires",
     systemText:
-      "Ouvrez un fichier Word ou Markdown pour le modifier sans projet. Il ne change que lorsque vous l’enregistrez. La première fois, DocGit indique ce que le nouveau fichier omet et garde le fichier d’origine à côté.",
+      "Ouvrez un fichier Word, Markdown ou texte pour le modifier sans projet. Il ne change que lorsque vous l’enregistrez. La première fois, DocGit indique ce que le nouveau fichier omet et garde le fichier d’origine à côté.",
   },
 };

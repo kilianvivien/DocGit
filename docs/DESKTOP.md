@@ -22,9 +22,9 @@ Do this only with a file whose checksum matches the published one. [Apple’s ex
 ## What is different from the web
 
 - **A project is a file** that you name and place yourself. Samples go to the application’s own folder. **Delete project** moves the file to the Trash. **Remove from the list** leaves it where it is.
-- **Word and Markdown files open without a project.** They change only when you save. The first time, DocGit says what the new file leaves out, and keeps the file as it was beside it. **Keep its history in a project** turns the file into a project.
+- **Word, Markdown and text files open without a project.** They change only when you save. The first time, DocGit says what the new file leaves out, and keeps the file as it was beside it. **Keep its history in a project** turns the file into a project.
 - **Each project is open in one window.** Opening it again brings that window forward.
-- **Watch a folder.** Choose it from the menu of a project. DocGit offers to import the Word and Markdown files that arrive while it runs.
+- **Watch a folder.** Choose it from the menu of a project. DocGit offers to import the Word, Writer and Markdown files that arrive while it runs.
 - **The room screen** fills the second display. If that display is unplugged, the room disappears and never moves to your own screen. It returns with the same text. On a Mac, choose **Extend** and not **Mirror** in the display settings.
 - **Synced folders.** Close a project before opening it on another computer. If another version replaces the file while it is open, DocGit saves yours in a file beside it and tells you. To bring the two together, open one and choose **Join another copy…** in the project menu, then pick the other file. Its branches appear beside yours, with their uncommitted text. Nothing is merged, and the other file is only read.
 
@@ -54,9 +54,9 @@ Faites-le uniquement si la somme de contrôle du fichier est celle qui a été p
 ### Ce qui change par rapport au web
 
 - **Un projet est un fichier** que vous nommez et placez vous-même. Les exemples vont dans le dossier de l’application. **Supprimer le projet** met le fichier à la corbeille. **Retirer de la liste** le laisse à sa place.
-- **Les fichiers Word et Markdown s’ouvrent sans projet.** Ils ne changent que lorsque vous enregistrez. La première fois, DocGit indique ce que le nouveau fichier omet et garde le fichier d’origine à côté. **Garder l’historique dans un projet** le transforme en projet.
+- **Les fichiers Word, Markdown et texte s’ouvrent sans projet.** Ils ne changent que lorsque vous enregistrez. La première fois, DocGit indique ce que le nouveau fichier omet et garde le fichier d’origine à côté. **Garder l’historique dans un projet** le transforme en projet.
 - **Chaque projet est ouvert dans une seule fenêtre.** L’ouvrir de nouveau ramène cette fenêtre au premier plan.
-- **Surveiller un dossier.** Choisissez-le dans le menu d’un projet. DocGit propose d’importer les fichiers Word et Markdown qui arrivent pendant qu’il fonctionne.
+- **Surveiller un dossier.** Choisissez-le dans le menu d’un projet. DocGit propose d’importer les fichiers Word, Writer et Markdown qui arrivent pendant qu’il fonctionne.
 - **L’écran de la salle** occupe le second écran. Si cet écran est débranché, la projection disparaît et ne passe jamais sur le vôtre. Elle revient avec le même texte. Sur Mac, choisissez d’étendre le bureau et non de le recopier dans les réglages des moniteurs.
 - **Dossiers synchronisés.** Fermez un projet avant de l’ouvrir sur un autre ordinateur. Si une autre version remplace le fichier pendant qu’il est ouvert, DocGit enregistre la vôtre dans un fichier voisin et vous le dit. Pour réunir les deux, ouvrez l’un et choisissez **Réunir avec une autre copie…** dans le menu du projet, puis l’autre fichier. Ses branches apparaissent à côté des vôtres, avec leur texte non validé. Rien n’est fusionné et l’autre fichier est seulement lu.
 

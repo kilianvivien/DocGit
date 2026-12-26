@@ -160,6 +160,7 @@ test("open comments go to Word when asked, and come back once", async ({
   await expect(page.locator("#ask")).toBeHidden();
   const copy = async (name) => {
     await page.locator("#more").click();
+    await page.locator("#exportMenu > summary").click();
     await page.locator("#exportWord").click();
     if (name === "with")
       await page
@@ -205,6 +206,7 @@ test("export both eligible suggestions as tracked changes", async ({
   await page.locator("#askOk").click();
   await expect(page.locator("#ask")).toBeHidden();
   await page.locator("#more").click();
+  await page.locator("#exportMenu > summary").click();
   await page.locator("#exportWord").click();
   await page.locator("#askFields select").first().selectOption("suggest:all");
   await expect(page.locator("#askPreview")).toContainText("400 → 450");

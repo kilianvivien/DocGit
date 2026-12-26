@@ -45,8 +45,12 @@ pub fn markdown(path: &Path) -> bool {
     let end = path.extension().unwrap_or_default();
     end.eq_ignore_ascii_case("md") || end.eq_ignore_ascii_case("markdown")
 }
+pub fn plain(path: &Path) -> bool {
+    (path.extension()).is_some_and(|end| end.eq_ignore_ascii_case("txt"))
+}
 pub fn document(path: &Path) -> bool {
     markdown(path)
+        || plain(path)
         || odt(path)
         || (path.extension()).is_some_and(|end| end.eq_ignore_ascii_case("docx"))
 }

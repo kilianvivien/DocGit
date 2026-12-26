@@ -1,0 +1,124 @@
+import { readFileSync } from "node:fs";
+import { test, expect } from "@playwright/test";
+import { expectText, useFrench } from "./window.js";
+
+const text =
+  "Payment\nPay within 30 days. PAY the pay office.\nThe payee is paid.";
+async function create(page, body = text) {
+  await page.goto("/");
+  await page.locator("#startNew").click();
+  await page.locator("#ask textarea").fill(body);
+  await page.locator("#ask input").first().fill("Ferry");
+  await page.locator("#ask input").nth(1).fill("Chair");
+  await page.locator("#askOk").click();
+  await expect(page.locator("#ask")).toBeHidden();
+  await expectText(page, body);
+}
+const count = (page) => page.locator("#findCount");
+
+test("words are found and replaced as asked, in one step to undo", async ({
+  page,
+}) => {
+  await create(page);
+  await page.locator("#writing .text").click();
+  await page.keyboard.press("Control+Home");
+  await page.keyboard.press("Control+f");
+  await page.locator("#findWords").fill("pay");
+  await expect(count(page)).toHaveText("1 of 5");
+  await page.getByRole("button", { name: "Whole words" }).click();
+  await expect(count(page)).toHaveText("1 of 3");
+  await page.getByRole("button", { name: "Capital letters" }).click();
+  await expect(count(page)).toHaveText("1 of 1");
+  await page.getByRole("button", { name: "Capital letters" }).click();
+  await page.locator("#findReplace").click();
+  await page.locator("#replaceWords").fill("$& pay");
+  await page.locator("#replaceOne").click();
+  await expectText(
+    page,
+    text.replace("Pay within", () => "$& pay within"),
+  );
+  await expect(count(page)).toHaveText("2 of 3");
+  await page.locator("#replaceAll").click();
+  await expect(count(page)).toHaveText("3 replaced");
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#findBar")).toBeHidden();
+  await page.locator("#writing .text").press("Control+z");
+  await expectText(
+    page,
+    text.replace("Pay within", () => "$& pay within"),
+  );
+  await page.locator("#writing .text").press("Control+z");
+  await expectText(page, text);
+  // Accents and symbols are looked for as they are.
+  await page.keyboard.press("Control+f");
+  await page.locator("#findWords").fill("(");
+  await expect(count(page)).toHaveText("None");
+  await expect(page.locator("#replaceAll")).toBeDisabled();
+});
+
+test("every command is found by name, in both languages", async ({ page }) => {
+  await create(page);
+  await page.keyboard.press("Control+Shift+P");
+  const list = page.locator("#commandList [role=option]");
+  await page.keyboard.type("page set");
+  await expect(list).toHaveText(["Page setup…"]);
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#commands")).toBeHidden();
+  await expect(page.locator("dialog[open]")).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await useFrench(page);
+  await page.keyboard.press("F1");
+  // Without its accent.
+  await page.keyboard.type("reglages");
+  await expect(list.first()).toHaveText(/Réglages/);
+  await page.locator("#commandWords").fill("zzz");
+  await expect(list).toHaveCount(0);
+  await expect(page.locator("#commandNone")).not.toBeEmpty();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#commands")).toBeHidden();
+});
+
+test("focus mode leaves only the page, and the words are counted", async ({
+  page,
+}) => {
+  await create(page);
+  await expect(page.locator("#wordCount")).toHaveText("13 words");
+  await page.locator("#more").click();
+  await page.locator("#focusMode").click();
+  for (const id of ["#sidebar", "#format", "#commit", "#zoom"])
+    await expect(page.locator(id)).toBeHidden();
+  await page.keyboard.press("Control+End");
+  await page.keyboard.insertText(" Now");
+  await expect(page.locator("#writing .text")).toContainText("paid. Now");
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#sidebar")).toBeVisible();
+  await expect(page.locator("#wordCount")).toHaveText("14 words");
+});
+
+test("a text copy says what it leaves out", async ({ page }) => {
+  await create(page);
+  await page.locator("#writing .text p").first().click();
+  await page.keyboard.press("Control+a");
+  await page.keyboard.press("Control+b");
+  await page.locator("#commit").click();
+  await page.locator("#askOk").click();
+  await expect(page.locator("#ask")).toBeHidden();
+  await page.locator("#more").click();
+  await page.locator("#exportMenu > summary").click();
+  await page.locator("#exportText").click();
+  await page
+    .locator("#ask select")
+    .first()
+    .selectOption({ label: "Plain text (.txt)" });
+  await expect(page.locator("#ask")).toContainText(
+    /not keep|leaves out|without/i,
+  );
+  const [file] = await Promise.all([
+    page.waitForEvent("download"),
+    page.locator("#askOk").click(),
+  ]);
+  expect(file.suggestedFilename()).toMatch(/\.txt$/);
+  expect(readFileSync(await file.path(), "utf8")).toContain(
+    "Pay within 30 days.",
+  );
+});

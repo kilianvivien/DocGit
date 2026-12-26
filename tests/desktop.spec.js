@@ -251,6 +251,7 @@ test("an ordinary file is edited, warned about and saved", async ({
   await page.locator("#more").click();
   // Markdown cannot keep a page setup.
   await expect(page.locator("#pageSetupOpen")).toBeHidden();
+  await page.locator("#exportMenu > summary").click();
   await page.locator("#exportPdf").click();
   await page.locator("#askOk").click();
   await expect

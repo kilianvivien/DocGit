@@ -309,7 +309,7 @@ fn an_ordinary_markdown_file_changes_only_on_save() {
     let state = open_file(&mut desk, &path);
     assert_eq!(
         state["ordinary"],
-        json!({"name": "terms.md", "markdown": true})
+        json!({"name": "terms.md", "markdown": true, "text": false})
     );
     assert_eq!(
         edit(&mut desk, 1, &state, "Pay in 45 days.")["uncommitted"],
@@ -601,4 +601,22 @@ fn only_a_whole_copy_of_the_same_project_joins() {
     let gone = attempt(&mut desk, 1, join, Some(&place.at("absent.docgit")));
     assert_eq!(gone["error"], "missing");
     assert!(!place.at("absent.docgit").exists());
+}
+
+#[test]
+fn an_ordinary_text_file_keeps_its_line_ends() {
+    let place = Place::new();
+    let mut desk = place.desk();
+    let path = place.at("terms.txt");
+    fs::write(&path, "Terms\r\n\r\nPay in 30 days.\r\n").unwrap();
+    let state = open_file(&mut desk, &path);
+    assert_eq!(state["ordinary"]["text"], true);
+    let doc = state["doc"].as_array().unwrap();
+    assert_eq!(doc.len(), 3, "{doc:?}");
+    let saved = send(&mut desk, 1, save(&state, json!({"accept": true})), None);
+    assert_eq!(saved["uncommitted"], false);
+    assert_eq!(
+        fs::read_to_string(&path).unwrap(),
+        "Terms\r\n\r\nPay in 30 days.\r\n"
+    );
 }

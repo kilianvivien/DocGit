@@ -176,6 +176,9 @@
       <symbol id="i-changes" viewBox="0 0 18 18">
         <path d="M3 3v12M7 5h8M7 9h5M7 13h8" />
       </symbol>
+      <symbol id="i-replace" viewBox="0 0 18 18">
+        <path d="M3 7h10.500m-3-3 3 3-3 3M15 12H4.500m3-3-3 3 3 3" />
+      </symbol>
       <symbol id="i-find" viewBox="0 0 18 18">
         <circle cx="8" cy="8" r="5" />
         <path d="M12 12l4 4" />
@@ -254,6 +257,7 @@
           <ol id="outline"></ol>
         </nav>
         <div class="pinned">
+          <p id="wordCount" hidden></p>
           <button id="importDocument" class="round" hidden>
             <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
               <use href="#i-into" />
@@ -302,7 +306,7 @@
         <input
           id="documentPicker"
           type="file"
-          accept=".docx,.odt,.md,.markdown"
+          accept=".docx,.odt,.md,.markdown,.txt"
           hidden
         />
       </aside>
@@ -348,33 +352,52 @@
               </summary>
               <div class="menu glass">
                 <div id="projectActions">
-                  <button id="undo"></button><button id="redo"></button>
-                  <hr />
-                  <small id="branchGroup"></small>
-                  <button id="newBranch"></button>
-                  <button id="renameBranch"></button>
-                  <button id="deleteBranch"></button>
-                  <hr />
-                  <small id="projectGroup"></small>
-                  <button id="keepHistory" hidden></button>
-                  <button id="saveFileAs" hidden></button>
-                  <button id="watchFolder" hidden></button>
-                  <button id="pageSetupOpen"></button>
-                  <button id="exportWord"></button>
-                  <button id="exportWriter"></button>
-                  <button id="exportGit"></button>
-                  <button id="exportReport"></button>
-                  <button id="privateNotes"></button>
-                  <button id="joinCopy"></button>
-                  <button id="maintenance"></button>
-                  <button id="exportPdf"></button>
-                  <button id="print"></button>
-                  <button id="download" class="twin"></button>
-                  <button id="deleteProject"></button>
-                  <hr />
+                  <div class="group">
+                    <button id="undo"></button>
+                    <button id="redo"></button>
+                    <hr />
+                  </div>
+                  <div class="group">
+                    <small id="branchGroup"></small>
+                    <button id="newBranch"></button>
+                    <button id="renameBranch"></button>
+                    <button id="deleteBranch"></button>
+                    <hr />
+                  </div>
+                  <div class="group">
+                    <button id="saveFileAs" hidden></button>
+                    <button id="keepHistory" hidden></button>
+                    <button id="pageSetupOpen"></button>
+                    <button id="print"></button>
+                    <hr />
+                  </div>
+                  <div class="group">
+                    <details id="exportMenu" class="nest">
+                      <summary></summary>
+                      <button id="exportWord"></button>
+                      <button id="exportWriter"></button>
+                      <button id="exportPdf"></button>
+                      <button id="exportText"></button>
+                      <button id="exportReport"></button>
+                      <button id="exportGit"></button>
+                    </details>
+                    <hr />
+                  </div>
+                  <div class="group">
+                    <small id="projectGroup"></small>
+                    <button id="download" class="twin"></button>
+                    <button id="joinCopy"></button>
+                    <button id="watchFolder" hidden></button>
+                    <button id="privateNotes"></button>
+                    <button id="maintenance"></button>
+                    <button id="deleteProject"></button>
+                    <hr />
+                  </div>
                 </div>
                 <button id="openFile" hidden></button>
                 <button id="newWindow" hidden></button>
+                <button id="focusMode"></button>
+                <button id="openCommands"></button>
                 <button id="settings" class="twin"></button>
                 <button id="guide" class="twin"></button>
                 <button id="examples" hidden></button>
@@ -605,34 +628,121 @@
             <div class="glass"></div>
           </details>
         </div>
+        <button id="leaveFocus" class="round glass" hidden>
+          <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
+            <use href="#i-close" />
+          </svg>
+        </button>
         <div id="findBar" role="search" class="glass" hidden>
-          <input id="findWords" type="text" autocomplete="off" />
-          <small id="findCount" aria-live="polite"></small>
-          <button id="findPrevious" class="round">
-            <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
-              <use href="#i-up" />
-            </svg>
-          </button>
-          <button id="findNext" class="round">
-            <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
-              <use href="#i-down" />
-            </svg>
-          </button>
-          <button id="findClose" class="round">
-            <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
-              <use href="#i-close" />
-            </svg>
-          </button>
+          <div>
+            <input id="findWords" type="text" autocomplete="off" />
+            <small id="findCount" aria-live="polite"></small>
+            <button id="findCase" class="round" aria-pressed="false">Aa</button>
+            <button id="findWhole" class="round" aria-pressed="false">
+              <u>ab</u>
+            </button>
+            <button id="findPrevious" class="round">
+              <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
+                <use href="#i-up" />
+              </svg>
+            </button>
+            <button id="findNext" class="round">
+              <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
+                <use href="#i-down" />
+              </svg>
+            </button>
+            <button
+              id="findReplace"
+              class="round"
+              aria-expanded="false"
+              aria-controls="replaceRow"
+            >
+              <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
+                <use href="#i-replace" />
+              </svg>
+            </button>
+            <button id="findClose" class="round">
+              <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
+                <use href="#i-close" />
+              </svg>
+            </button>
+          </div>
+          <div id="replaceRow" hidden>
+            <input id="replaceWords" type="text" autocomplete="off" />
+            <button id="replaceOne" class="plain"></button>
+            <button id="replaceAll" class="plain"></button>
+          </div>
         </div>
         <div id="start" class="scroll">
           <div>
             <h1 id="welcome"></h1>
             <p id="welcomeText"></p>
+            <section id="tour" data-step="0" hidden>
+              <div id="scene" aria-hidden="true">
+                <svg viewBox="0 20 560 246">
+                  <g class="line council">
+                    <path
+                      pathLength="1"
+                      d="M150 200C190 200 185 164 225 164H375"
+                    />
+                    <path
+                      class="back"
+                      pathLength="1"
+                      d="M375 164C415 164 410 200 450 200"
+                    />
+                    <circle cx="300" cy="164" r="6" />
+                    <text id="tourCouncil" x="300" y="151"></text>
+                  </g>
+                  <g class="line transport">
+                    <path
+                      pathLength="1"
+                      d="M150 200C190 200 185 232 225 232H375"
+                    />
+                    <path
+                      class="back"
+                      pathLength="1"
+                      d="M375 232C415 232 410 200 450 200"
+                    />
+                    <circle cx="300" cy="232" r="6" />
+                    <text id="tourTransport" x="300" y="255"></text>
+                  </g>
+                  <g class="line main">
+                    <path pathLength="1" d="M40 200H520" />
+                    <circle cx="70" cy="200" r="6" />
+                    <circle cx="150" cy="200" r="6" />
+                    <circle class="end" cx="450" cy="200" r="8" />
+                  </g>
+                </svg>
+                <div class="clause">
+                  <small id="tourArticle"></small>
+                  <p>
+                    <span id="tourBefore"></span>
+                    <span class="choices"
+                      ><b class="own">30</b><b class="council">45</b
+                      ><b class="transport">60</b></span
+                    >
+                    <span id="tourAfter"></span>
+                  </p>
+                  <small id="tourAgreed"></small>
+                </div>
+              </div>
+              <div class="steps">
+                <ol id="tourSteps"></ol>
+                <button id="tourPlay" class="round">
+                  <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
+                    <path class="play" d="M6.500 4.500v9l7-4.500z" />
+                    <path class="pause" d="M6.500 5v8m5-8v8" />
+                  </svg>
+                </button>
+              </div>
+              <p id="tourText"></p>
+            </section>
             <strong id="publicOnly"></strong>
             <button id="startDocument" class="prime" disabled></button>
             <button id="startNew" class="plain" disabled></button>
             <button id="startOpen" class="plain" disabled></button>
             <button id="startFile" class="plain" hidden></button>
+            <small id="startFormats"></small>
             <section id="examplesSection" aria-labelledby="sampleTitle">
               <h2 id="sampleTitle"></h2>
               <div id="sampleGrid">
@@ -881,6 +991,19 @@
           <button id="setupOk" class="prime"></button>
         </div>
       </form>
+    </dialog>
+    <dialog id="commands">
+      <input
+        id="commandWords"
+        type="text"
+        autocomplete="off"
+        role="combobox"
+        aria-expanded="true"
+        aria-controls="commandList"
+        aria-autocomplete="list"
+      />
+      <ul id="commandList" role="listbox"></ul>
+      <p id="commandNone" role="status"></p>
     </dialog>
     <dialog id="ask" aria-labelledby="askTitle">
       <h2 id="askTitle"></h2>

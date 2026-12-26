@@ -1,3 +1,5 @@
+import { openCommands } from "./commands.js";
+import { showTour, startTour } from "./welcome.js";
 import {
   hasCommentDrafts,
   createTalk,
@@ -58,7 +60,14 @@ const en = {
   pictureOptions: "Image options…",
   openFile: "Open a file…",
   newWindow: "New window",
-  startFile: "Edit a Word, Writer or Markdown file",
+  focusMode: "Focus mode",
+  leaveFocus: "Leave focus mode (Esc)",
+  openCommands: "All commands…",
+  findCommand: "Find a command, a branch or a heading",
+  noCommand: "Nothing by that name.",
+  toBranch: "Branch",
+  toHeading: "Heading",
+  startFile: "Edit a file without a project",
   keepHistory: "Keep its history in a project…",
   saveFile: "Save",
   saveFileAs: "Save as…",
@@ -103,7 +112,8 @@ const en = {
   welcomeText:
     "Projects stay in this browser. Clearing its data erases them, so download a copy of what matters.",
   startNew: "Write a new text",
-  startDocument: "Start from Word, Writer or Markdown",
+  startDocument: "Start from a document",
+  startFormats: "Word, Writer, Markdown and text files.",
   openPoints: "Points and lens",
   showCompare: "Compare",
   paneWidth: "Width of the pane",
@@ -149,7 +159,7 @@ const en = {
   } as Record<string, string>,
   projectHistory: "Project history",
   undoImport: "Undo import",
-  fromDocument: "From Word, Writer or Markdown…",
+  fromDocument: "From Word, Writer, Markdown or text…",
   incomingTitle: "A returned copy of your document",
   asItIs: "The original file is kept as it is.",
   started: "Started from",
@@ -246,6 +256,7 @@ const en = {
   back: "Back to today",
   commit: "Commit",
   commitTo: "Commit to",
+  exportMenu: "Export",
   exportWord: "Export Word copy…",
   joinCopy: "Join another copy…",
   joinTitle: "Join another copy of this project",
@@ -268,6 +279,22 @@ const en = {
   exportReport: "Export HTML report…",
   exportGit: "Export Git repository…",
   exportWriter: "Export Writer copy…",
+  exportText: "Export text copy…",
+  textFormat: "Format",
+  textPlain: "Plain text (.txt)",
+  textHint:
+    "The committed text without its page setup. This copy leaves out or changes:",
+  textWhole: "Nothing is left out.",
+  textOk: native ? "Save…" : "Download",
+  losses: {
+    page: "Paper, margins, headers and footers",
+    looks: "Formatting that this format does not have",
+    numbers: "Article numbers and letters, written into the text",
+    notes: "Footnotes, moved to the end",
+    pictures: "Pictures, replaced by their descriptions",
+    contents: "The table of contents",
+    merged: "Merged cells, separated",
+  } as Record<string, string>,
   print: "Print…",
   exportPdf: "Export PDF…",
   pdfHint:
@@ -441,6 +468,9 @@ const en = {
       "This version cannot show the content of this project. You can download it.",
     limit: "The text is too long. The limit is 2 MB.",
     markdown: "Choose a nonempty UTF-8 Markdown file up to 2 MB.",
+    text: "Choose a nonempty UTF-8 text file up to 2 MB.",
+    textSave:
+      "A plain text file cannot hold formatting, tables or footnotes. Nothing was written. Save it as a .docx file, or keep it in a project.",
     exportFailed: "DocGit could not verify this copy. No file was downloaded.",
     document:
       "This file is not a Word document (.docx) or a Writer document (.odt).",
@@ -466,7 +496,14 @@ const fr: typeof en = {
   pictureOptions: "Options de l’image…",
   openFile: "Ouvrir un fichier…",
   newWindow: "Nouvelle fenêtre",
-  startFile: "Modifier un fichier Word, Writer ou Markdown",
+  focusMode: "Mode concentration",
+  leaveFocus: "Quitter le mode concentration (Échap)",
+  openCommands: "Toutes les commandes…",
+  findCommand: "Chercher une commande, une branche ou un titre",
+  noCommand: "Rien ne porte ce nom.",
+  toBranch: "Branche",
+  toHeading: "Titre",
+  startFile: "Modifier un fichier sans projet",
   keepHistory: "Garder l’historique dans un projet…",
   saveFile: "Enregistrer",
   saveFileAs: "Enregistrer sous…",
@@ -513,7 +550,8 @@ const fr: typeof en = {
   welcomeText:
     "Les projets restent dans ce navigateur. Effacer ses données les supprime : téléchargez une copie de ce qui compte.",
   startNew: "Écrire un nouveau texte",
-  startDocument: "Partir d’un fichier Word, Writer ou Markdown",
+  startDocument: "Partir d’un document",
+  startFormats: "Fichiers Word, Writer, Markdown et texte.",
   openPoints: "Points et loupe",
   showCompare: "Comparer",
   paneWidth: "Largeur du volet",
@@ -559,7 +597,7 @@ const fr: typeof en = {
   } as Record<string, string>,
   projectHistory: "Historique du projet",
   undoImport: "Annuler l’import",
-  fromDocument: "À partir de Word, Writer ou Markdown…",
+  fromDocument: "À partir de Word, Writer, Markdown ou texte…",
   incomingTitle: "Une copie renvoyée de votre document",
   asItIs: "Le fichier d’origine est conservé tel quel.",
   started: "Version de départ",
@@ -659,6 +697,7 @@ const fr: typeof en = {
   back: "Revenir à aujourd’hui",
   commit: "Valider",
   commitTo: "Valider sur",
+  exportMenu: "Exporter",
   exportWord: "Exporter une copie Word…",
   joinCopy: "Réunir avec une autre copie…",
   joinTitle: "Réunir avec une autre copie de ce projet",
@@ -684,6 +723,22 @@ const fr: typeof en = {
   exportReport: "Exporter un rapport HTML…",
   exportGit: "Exporter le dépôt Git…",
   exportWriter: "Exporter une copie Writer…",
+  exportText: "Exporter une copie texte…",
+  textFormat: "Format",
+  textPlain: "Texte brut (.txt)",
+  textHint:
+    "Le texte validé, sans sa mise en page. Cette copie omet ou modifie :",
+  textWhole: "Rien n’est omis.",
+  textOk: native ? "Enregistrer…" : "Télécharger",
+  losses: {
+    page: "Papier, marges, en-têtes et pieds de page",
+    looks: "Mise en forme absente de ce format",
+    numbers: "Numéros et lettres d’articles, écrits dans le texte",
+    notes: "Notes de bas de page, placées à la fin",
+    pictures: "Images, remplacées par leur description",
+    contents: "Table des matières",
+    merged: "Cellules fusionnées, séparées",
+  },
   print: "Imprimer…",
   exportPdf: "Exporter en PDF…",
   pdfHint:
@@ -859,6 +914,9 @@ const fr: typeof en = {
       "Cette version ne peut pas afficher le contenu de ce projet. Vous pouvez le télécharger.",
     limit: "Le texte est trop long. La limite est de 2 Mo.",
     markdown: "Choisissez un fichier Markdown UTF-8 non vide de 2 Mo maximum.",
+    text: "Choisissez un fichier texte UTF-8 non vide de 2 Mo maximum.",
+    textSave:
+      "Un fichier de texte brut ne peut contenir ni mise en forme, ni tableaux, ni notes. Rien n’a été écrit. Enregistrez-le en .docx ou gardez-le dans un projet.",
     exportFailed:
       "DocGit n’a pas pu vérifier cette copie. Aucun fichier n’a été téléchargé.",
     document: "Ce fichier n’est pas un document Word (.docx) ou Writer (.odt).",
@@ -892,7 +950,7 @@ type State = {
   /** The commits of the branch, the latest first. */
   history: { id: string; message: string; time: number }[];
   /** An ordinary file, edited without a project. */
-  ordinary?: { name: string; markdown: boolean };
+  ordinary?: { name: string; markdown: boolean; text?: boolean };
   /** The folder whose new documents are offered. */
   watch?: string;
   title: string;
@@ -992,6 +1050,7 @@ const buttons = [
   "undo",
   "exportWord",
   "exportWriter",
+  "exportText",
   "exportGit",
   "exportReport",
   "privateNotes",
@@ -2213,20 +2272,24 @@ el("queueClose").onclick = () => {
 /** The largest document the core reads. Checked first, to leave the memory alone. */
 const LARGEST = 20 * 2 ** 20;
 const markdown = (name: string) => /\.(md|markdown)$/i.test(name);
+const plain = (name: string) => /\.txt$/i.test(name);
+/** The small formats have a limit and an error of their own. */
+const small = (name: string) =>
+  markdown(name) ? "markdown" : plain(name) ? "text" : undefined;
 const fileError = (name: string, error: string) =>
-  markdown(name) && ["file", "document", "broken"].includes(error)
-    ? "markdown"
+  ["file", "document", "broken"].includes(error)
+    ? (small(name) ?? error)
     : error;
 async function bytesOf(chosen: File) {
-  if (markdown(chosen.name) && (!chosen.size || chosen.size > 2 * 2 ** 20))
-    return "markdown";
+  const kind = small(chosen.name);
+  if (kind && (!chosen.size || chosen.size > 2 * 2 ** 20)) return kind;
   if (chosen.size > LARGEST) return "file";
   return chosen.arrayBuffer().catch(() => "storage");
 }
 const bare = (name: string) => name.replace(/\.[^.]*$/, "") || name;
 const about = (document: Described | Omit<Described, "doc">, name = "") => [
   "doc" in document
-    ? name.toLowerCase().endsWith(".odt")
+    ? name.toLowerCase().endsWith(".odt") || plain(name)
       ? ""
       : markdown(name)
         ? copy.markdownStructure
@@ -3218,6 +3281,79 @@ el("exportPdf").onclick = () => {
       el("askFeedback").textContent = missingText(sheets).join(" ");
   });
 };
+el("exportText").onclick = () => {
+  if (!state) return;
+  const { branch, title } = state;
+  const commit = reading?.id;
+  if (!commit && (dirty() || state.uncommitted))
+    return commitFirst(copy.exportText);
+  const at = commit ?? state.history[0].id;
+  const download = async (format: string, bracketed?: boolean) => {
+    const what = { do: "export", branch, commit: at, format, bracketed };
+    const reply = await askCore({ ...stamp(), ...what });
+    if (reply.error) return reply.error as string;
+    const name = exportName(title, at) + (bracketed ? " []" : "");
+    offer(
+      reply.bytes,
+      name,
+      "." + format,
+      format === "md" ? "text/markdown" : "text/plain",
+    );
+  };
+  let asked = 0;
+  /** What this format cannot hold, before the file is written. */
+  const describe = async (format: string) => {
+    const turn = ++asked;
+    const reply = await askCore({ do: "losses", commit: at, format });
+    if (turn !== asked || !ask.open) return;
+    const found: string[] = reply.found ?? [];
+    const lines = found.length
+      ? found.map((kind) => copy.losses[kind] ?? kind)
+      : [copy.textWhole];
+    el("askFeedback").textContent = reply.error ? errorText(reply.error) : "";
+    el("askPreview").replaceChildren(
+      ...(reply.error ? [] : lines).map((text) => {
+        const line = document.createElement("p");
+        line.textContent = text;
+        return line;
+      }),
+    );
+  };
+  const has = !!state.hasPoints || !!reading;
+  dialog(
+    {
+      title:
+        copy.exportText.replace("…", "") + " · " + (reading?.title ?? branch),
+      hint: (has ? copy.bracketHint + "\n" : "") + copy.textHint,
+      ok: copy.textOk,
+      preview: [],
+      fields: [
+        {
+          key: "format",
+          label: copy.textFormat,
+          options: [
+            ["md", "Markdown (.md)"],
+            ["txt", copy.textPlain],
+          ],
+          change: (value) => void describe(value),
+        },
+      ],
+      extra: has
+        ? {
+            label: copy.bracketed,
+            run: async () => {
+              const { value } = el("askFields").querySelector("select")!;
+              const error = await act(() => download(value, true));
+              if (error) el("askFeedback").textContent = errorText(error);
+              else ask.close();
+            },
+          }
+        : undefined,
+    },
+    ({ format }) => act(() => download(format)),
+  );
+  void describe("md");
+};
 /** Exports are made of a commit, so that a returned file can be recognised. */
 function commitFirst(what: string) {
   dialog(
@@ -3760,6 +3896,7 @@ const original = (commit: string, name: string) =>
         name.slice(name.lastIndexOf(".")),
         "text/markdown",
       );
+    else if (plain(name)) offer(reply.bytes, bare(name), ".txt", "text/plain");
     else if (name.toLowerCase().endsWith(".odt"))
       offer(reply.bytes, bare(name), ".odt", odtType);
     else offer(reply.bytes, bare(name), ".docx", wordType);
@@ -3825,8 +3962,9 @@ contextMenus((button) => {
       "line",
       ...here("exportWord"),
       ...here("exportWriter"),
-      ...here("exportGit"),
       ...here("exportPdf"),
+      ...here("exportText"),
+      ...here("exportGit"),
       ...here("download"),
       "line",
       ...here("deleteProject"),
@@ -3990,6 +4128,64 @@ function editLink() {
   );
   ask.addEventListener("close", () => editor.focus(), { once: true });
 }
+/** The page alone. Nothing changes behind it, so leaving brings everything back as it was. */
+function focusMode(on: boolean) {
+  if (on === !el("leaveFocus").hidden) return;
+  el("leaveFocus").hidden = !on;
+  el("window").classList.toggle("focus", on);
+  if (!on || !reading) editor.focus();
+}
+el("focusMode").onclick = () => focusMode(true);
+el("leaveFocus").onclick = () => focusMode(false);
+document.addEventListener(
+  "keydown",
+  (event) => {
+    // An open sheet, menu or search closes first.
+    if (event.key === "Escape" && el("findBar").hidden)
+      if (!document.querySelector("dialog[open], .drop[open], #context"))
+        focusMode(false);
+    const held = (event.metaKey || event.ctrlKey) && !event.altKey;
+    const letter = held ? event.key.toLowerCase() : "";
+    if (event.key === "F1" || (letter === "p" && event.shiftKey)) {
+      event.preventDefault();
+      allCommands();
+    } else if (letter === "f" && !event.shiftKey && !event.defaultPrevented)
+      if (
+        shown &&
+        view === "write" &&
+        !document.querySelector("dialog[open]")
+      ) {
+        event.preventDefault();
+        toolbar.find();
+      }
+  },
+  true,
+);
+function allCommands() {
+  const go = shown && state && status === "ready" && !working;
+  const branches = go ? state!.branches : [];
+  openCommands(
+    { title: copy.openCommands, find: copy.findCommand, none: copy.noCommand },
+    [
+      ...branches
+        .filter((name) => name !== state!.branch)
+        .map((name) => ({
+          label: name,
+          note: copy.toBranch,
+          run: () => void act(() => change({ do: "state", branch: name })),
+        })),
+      ...(go && view === "write" && !reading && layout === "text"
+        ? editor.outline()
+        : []
+      ).map(({ id, label, text }) => ({
+        label: [label, text].filter(Boolean).join(" · "),
+        note: copy.toHeading,
+        run: () => editor.goTo(id),
+      })),
+    ],
+  );
+}
+el("openCommands").onclick = allCommands;
 el("formatOpen").onclick = () => {
   tools = el("format").hidden;
   try {
@@ -4036,6 +4232,7 @@ function render() {
     "download",
     "exportWord",
     "exportWriter",
+    "exportText",
     "exportGit",
     "exportReport",
     "privateNotes",
@@ -4048,6 +4245,7 @@ function render() {
     "welcomeText",
     "startNew",
     "startDocument",
+    "startFormats",
     "startOpen",
     "branchOld",
     "back",
@@ -4074,9 +4272,11 @@ function render() {
   ] as const)
     set(el(key), copy[key]);
   set(el("restoreOld"), copy.restore);
+  set(el("exportMenu").querySelector("summary")!, copy.exportMenu);
   set(el("pageSetupOpen"), copy.pageSetup);
   // Markdown has no pages.
-  el("pageSetupOpen").hidden = !!state?.ordinary?.markdown;
+  el("pageSetupOpen").hidden =
+    !!state?.ordinary?.markdown || !!state?.ordinary?.text;
   el<HTMLButtonElement>("pageSetupOpen").disabled =
     !shown || !state || state.readonly || !!reading;
   for (const key of ["asText", "asPages", "asPairs"] as const)
@@ -4195,10 +4395,18 @@ function render() {
   el("formatOpen").setAttribute("aria-expanded", String(wants));
   el("formatOpen").setAttribute("aria-label", copy.formatting);
   el("formatOpen").title = copy.formatting;
+  // Somebody who has projects knows it already.
+  showTour(!shown && status === "ready" && !entries.length, copy === fr);
+  el("focusMode").hidden = !shown || view !== "write";
+  // What went wrong must be seen.
+  if (!shown || view !== "write" || saveError) focusMode(false);
+  iconName("leaveFocus", copy.leaveFocus);
+  set(el("focusMode"), copy.focusMode);
+  set(el("openCommands"), copy.openCommands);
   if (shown && writes && view === "write" && flat) toolbar.render();
   else {
     toolbar.closeFind();
-    el("outlinePart").hidden = true;
+    el("outlinePart").hidden = el("wordCount").hidden = true;
   }
   const old = el("old");
   el("reading").hidden = !shown || !reading;
@@ -4296,7 +4504,9 @@ async function saveOrdinary(how: { as?: boolean; accept?: boolean } = {}) {
       },
     );
   const lines = [
-    answer.markdown ? copy.lossyMarkdown : copy.lossyWord,
+    ...(answer.text
+      ? []
+      : [answer.markdown ? copy.lossyMarkdown : copy.lossyWord]),
     ...(answer.tracked ? [copy.lossyTracked] : []),
     ...(answer.comments && !answer.markdown ? [copy.keptComments] : []),
     ...answer.found.map((kind: string) => copy.found[kind] ?? kind),
@@ -4379,6 +4589,7 @@ function renderDesktop(ready: boolean) {
     ...[
       "exportWord",
       "exportWriter",
+      "exportText",
       "exportGit",
       "exportReport",
       "privateNotes",
@@ -4705,6 +4916,7 @@ export function setLanguage(french: boolean) {
 }
 
 export function startProjects() {
+  startTour();
   if (native) {
     startDesktop();
     return render();

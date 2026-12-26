@@ -1,4 +1,4 @@
-//! A Word or Markdown file edited without a project. The text lives in a recovery copy, and the
+//! An ordinary file edited without a project. The text lives in a recovery copy, and the
 //! file changes only when the person saves.
 use crate::{
     Desk, Outcome, ask, disk, files,
@@ -18,6 +18,12 @@ fn hash(bytes: &[u8]) -> String {
         .iter()
         .map(|b| format!("{b:02x}"))
         .collect()
+}
+
+/// Whether every line ends as on Windows. A file is saved with the line ends that it had.
+fn windows_lines(file: &[u8]) -> bool {
+    let ends = file.iter().filter(|b| **b == b'\n').count();
+    ends > 0 && file.windows(2).filter(|pair| pair == b"\r\n").count() == ends
 }
 
 impl Desk {
@@ -50,8 +56,13 @@ impl Desk {
         request["title"] = json!(title);
         let about = inspect(&request, &bytes);
         if about["error"].is_string() {
-            return Ok(match (files::markdown(&path), about["error"].as_str()) {
-                (true, Some("file" | "document" | "broken")) => json!({"error": "markdown"}),
+            let simple = match (files::markdown(&path), files::plain(&path)) {
+                (true, _) => "markdown",
+                (_, true) => "text",
+                _ => return Ok(about),
+            };
+            return Ok(match about["error"].as_str() {
+                Some("file" | "document" | "broken") => json!({"error": simple}),
                 _ => about,
             });
         }
@@ -100,6 +111,7 @@ impl Desk {
                 "tracked": plain.tracked,
                 "comments": plain.comments,
                 "markdown": files::markdown(&plain.path),
+                "text": files::plain(&plain.path),
             }));
         }
         let elsewhere = message["as"] == true;
@@ -111,10 +123,16 @@ impl Desk {
         if !files::document(&path) {
             path.as_mut_os_string().push(".docx");
         }
-        let markdown = files::markdown(&path);
+        let format = match (files::markdown(&path), files::plain(&path)) {
+            (true, _) => "md",
+            (_, true) => "txt",
+            _ => "docx",
+        };
         let here = files::same(&path, &old);
         let mut kept = plain.kept || !here;
+        let mut lines = false;
         if here && let Ok(now) = fs::read(&old) {
+            lines = format != "docx" && windows_lines(&now);
             // Another program saved the file since. Its version must not disappear.
             if hash(&now) != plain.sha256 {
                 if message["replace"] != true {
@@ -129,16 +147,23 @@ impl Desk {
             }
         }
         let open = self.open.get_mut(id).ok_or("unknown")?;
-        let bytes = if files::odt(&path) {
+        let mut bytes = if files::odt(&path) {
             open.project.ordinary_odt(branch)
         } else {
-            open.project.ordinary(branch, markdown)
+            open.project.ordinary(branch, format)
         }
         .map_err(|e| match e {
-            Error::Document(_) if markdown => "markdownSave",
+            Error::Document(_) if format == "md" => "markdownSave",
+            Error::Document(_) if format == "txt" => "textSave",
             Error::Document(_) => "exportFailed",
             error => short(error),
         })?;
+        if lines {
+            // The writers never put a carriage return in a text.
+            bytes = String::from_utf8_lossy(&bytes)
+                .replace('\n', "\r\n")
+                .into_bytes();
+        }
         files::write(&path, &bytes).map_err(disk)?;
         let path = path.canonicalize().map_err(disk)?;
         // A commit in the recovery copy marks what is in the file.

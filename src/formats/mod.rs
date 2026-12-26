@@ -6,6 +6,7 @@ pub mod markdown;
 pub mod odt;
 pub mod pdf;
 mod tags;
+pub mod text;
 mod zip;
 
 /// A comment as a file has it.

@@ -51,6 +51,10 @@ fn markdown(name: &str) -> bool {
     })
 }
 
+fn plain(name: &str) -> bool {
+    name.to_ascii_lowercase().ends_with(".txt")
+}
+
 fn writer_copy(
     doc: &Document,
     talk: &[formats::Remark],
@@ -67,6 +71,8 @@ fn received(request: &Value, file: &[u8]) -> Result<Received> {
     }
     let word = if markdown(name) {
         formats::markdown::read(file)
+    } else if plain(name) {
+        formats::text::read(file)
     } else if odt(name) {
         formats::odt::read(file)
     } else {
@@ -100,6 +106,8 @@ impl Received {
         record["reader"] = json!(2);
         let ext = if markdown(&self.name) {
             "md"
+        } else if plain(&self.name) {
+            "txt"
         } else if odt(&self.name) {
             "odt"
         } else {
@@ -277,7 +285,7 @@ impl<B: Backend> Project<B> {
             return self.store.bundle();
         }
         let id = commit(&request["commit"])?;
-        for ext in ["docx", "md", "odt"] {
+        for ext in ["docx", "md", "odt", "txt"] {
             if let Some(bytes) = self.store.file(id, &format!("{ONCE}/original.{ext}"))? {
                 return Ok(bytes);
             }
@@ -323,6 +331,26 @@ impl<B: Backend> Project<B> {
             false => Vec::new(),
         };
         let columns = &request["columns"];
+        if matches!(request["format"].as_str(), Some("md" | "txt")) {
+            if ["since", "suggestion"]
+                .iter()
+                .any(|key| request[key].is_string())
+                || request["comments"] == true
+                || columns.is_object()
+            {
+                return Err(Error::Unsupported);
+            }
+            let bracketed = request["bracketed"] == true;
+            let marked = crate::points::export(&files, &mut doc, bracketed)?;
+            let markdown = request["format"] == "md";
+            let (file, _) =
+                formats::text::copy(&doc.blocks, &doc.page, markdown).map_err(Error::Document)?;
+            let receipt = json!({"commit": id.to_string(), "sha256": hash(&file),
+                "format": request["format"], "clean": !marked, "lines": doc.lines()});
+            self.store
+                .receipt(receipt.to_string().into_bytes(), &who(request)?)?;
+            return Ok(file);
+        }
         let pdf = request["format"] == "pdf";
         let writer = request["format"] == "odt";
         if writer && columns.is_object() {
@@ -491,7 +519,7 @@ impl<B: Backend> Project<B> {
 
     /// Our own tracked changes come back in a returned file. They are not its author's.
     fn own(&self, new: &mut Received) -> Result<Option<Id>> {
-        if new.word.rejected.is_none() || markdown(&new.name) {
+        if new.word.rejected.is_none() {
             return Ok(None);
         }
         let stamp = |who: &Value, date: &Value| {
@@ -560,18 +588,19 @@ impl<B: Backend> Project<B> {
 
     /// The text on screen as an ordinary file, for a document edited without a project.
     /// The writers read their file again, and refuse what it cannot hold.
-    pub fn ordinary(&self, branch: &str, as_markdown: bool) -> Result<Vec<u8>> {
+    pub fn ordinary(&self, branch: &str, format: &str) -> Result<Vec<u8>> {
         let files = self.store.current(branch)?;
         let mut doc = Document::read(&files)?;
         self.fill(&mut doc)?;
         let talk = crate::comments::remarks(&files, &doc, true, false)?.0;
-        let written = match as_markdown {
-            // Markdown has no pages.
-            true if doc.page != Page::default() || !talk.is_empty() => {
+        let written = match format {
+            // These have no pages and no comments.
+            "md" | "txt" if doc.page != Page::default() || !talk.is_empty() => {
                 Err(formats::Error::Unreadable)
             }
-            true => formats::markdown::write(&doc.blocks),
-            false => formats::export::commented(&doc.blocks, &doc.page, &talk),
+            "md" => formats::markdown::write(&doc.blocks),
+            "txt" => formats::text::write(&doc.blocks),
+            _ => formats::export::commented(&doc.blocks, &doc.page, &talk),
         };
         written.map_err(Error::Document)
     }
@@ -812,6 +841,15 @@ impl<B: Backend> Project<B> {
             }
             "map" => return self.map(),
             "tracking" => return self.tracking(request),
+            "losses" => {
+                let files = self.store.files(commit(&request["commit"])?)?;
+                let mut doc = Document::read(&files)?;
+                crate::points::export(&files, &mut doc, true)?;
+                let markdown = request["format"] == "md";
+                let (_, found) = formats::text::copy(&doc.blocks, &doc.page, markdown)
+                    .map_err(Error::Document)?;
+                return Ok(json!({"found": found}));
+            }
             "compare" => {
                 let from = self.side(&request["from"])?;
                 let to = self.side(&request["to"])?.ok_or(Error::Unsupported)?;

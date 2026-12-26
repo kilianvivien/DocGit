@@ -36,6 +36,8 @@ async function create(page, title = "Ferry", body = text) {
 }
 async function more(page, name) {
   await page.locator("#more").click();
+  if (name.startsWith("Export"))
+    await page.locator("#exportMenu > summary").click();
   await page.locator("#moreMenu").getByRole("button", { name }).click();
 }
 const onBranch = (page, name) =>

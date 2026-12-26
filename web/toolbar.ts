@@ -118,7 +118,15 @@ const en = {
   previous: "Previous result",
   next: "Next result",
   close: "Close",
-  none: "No result",
+  capitals: "Match capital letters",
+  whole: "Whole words",
+  replace: "Replace",
+  replaceAll: "Replace all",
+  replaceWith: "Replace with",
+  changedCount: "replaced",
+  words: "words",
+  word: "word",
+  none: "None",
   of: "of",
   outline: "Outline",
   up: "Move the article up",
@@ -243,7 +251,15 @@ const fr: typeof en = {
   previous: "Résultat précédent",
   next: "Résultat suivant",
   close: "Fermer",
-  none: "Aucun résultat",
+  capitals: "Respecter les majuscules",
+  whole: "Mots entiers",
+  replace: "Remplacer",
+  replaceAll: "Tout remplacer",
+  replaceWith: "Remplacer par",
+  changedCount: "remplacés",
+  words: "mots",
+  word: "mot",
+  none: "Aucun",
   of: "sur",
   outline: "Plan",
   up: "Monter l’article",
@@ -510,13 +526,32 @@ export class Toolbar {
     words.oninput = () => this.#search(0);
     el("findBar").onkeydown = (event) => {
       if (event.key === "Escape") this.closeFind();
-      if (event.key !== "Enter" || event.target !== words) return;
+      if (event.key !== "Enter") return;
+      if (event.target === el("replaceWords")) {
+        event.preventDefault();
+        this.#replace(false);
+      }
+      if (event.target !== words) return;
       event.preventDefault();
       this.#search(event.shiftKey ? -1 : 1);
     };
     el("findPrevious").onclick = () => this.#search(-1);
     el("findNext").onclick = () => this.#search(1);
     el("findClose").onclick = () => this.closeFind();
+    for (const id of ["findCase", "findWhole"])
+      el(id).onclick = () => {
+        const on = el(id).getAttribute("aria-pressed") === "true";
+        el(id).setAttribute("aria-pressed", String(!on));
+        this.#search(0);
+      };
+    el("findReplace").onclick = () => {
+      const row = el("replaceRow");
+      row.hidden = !row.hidden;
+      el("findReplace").setAttribute("aria-expanded", String(!row.hidden));
+      el(row.hidden ? "findWords" : "replaceWords").focus();
+    };
+    el("replaceOne").onclick = () => this.#replace(false);
+    el("replaceAll").onclick = () => this.#replace(true);
     for (const way of ["up", "down"] as const)
       el(way + "wards").onclick = () => {
         this.run(way);
@@ -636,6 +671,14 @@ export class Toolbar {
   find() {
     el("findBar").hidden = false;
     const words = el<HTMLInputElement>("findWords");
+    // A version that is only read has nothing to replace.
+    const can = this.#editor.editable;
+    el("findReplace").hidden = !can;
+    if (!can) el("replaceRow").hidden = true;
+    el("findReplace").setAttribute(
+      "aria-expanded",
+      String(!el("replaceRow").hidden),
+    );
     words.focus();
     words.select();
     this.#search(0);
@@ -647,14 +690,36 @@ export class Toolbar {
   }
   #search(step: number) {
     const { value } = el<HTMLInputElement>("findWords");
-    const { at, all } = this.#editor.find(value, step);
+    const on = (id: string) => el(id).getAttribute("aria-pressed") === "true";
+    const { at, all } = this.#editor.find(
+      { text: value, capitals: on("findCase"), whole: on("findWhole") },
+      step,
+    );
     el("findCount").textContent = !value
       ? ""
       : all
         ? `${at} ${copy.of} ${all}`
         : copy.none;
-    for (const id of ["findPrevious", "findNext"])
+    for (const id of ["findPrevious", "findNext", "replaceOne", "replaceAll"])
       el<HTMLButtonElement>(id).disabled = !all;
+  }
+  #replace(everywhere: boolean) {
+    const count = this.#editor.replace(
+      el<HTMLInputElement>("replaceWords").value,
+      everywhere,
+    );
+    if (!count) return;
+    this.#changed();
+    if (everywhere) {
+      el("findCount").textContent = `${count} ${copy.changedCount}`;
+      for (const id of ["findPrevious", "findNext", "replaceOne", "replaceAll"])
+        el<HTMLButtonElement>(id).disabled = true;
+      // The buttons are off now, so the focus goes back to the words.
+      el("findWords").focus();
+    } else {
+      this.#search(0);
+      if (el<HTMLButtonElement>("replaceOne").disabled) el("findWords").focus();
+    }
   }
 
   /** `track` also draws the marks of the changes again. */
@@ -730,6 +795,7 @@ export class Toolbar {
     el("tracked").setAttribute("aria-pressed", String(this.#words));
     if (track) editor.track(undefined, this.#words, copy.moved);
     this.#drawOutline();
+    this.#count();
     this.#fit();
     const all = this.#stops();
     const stop = all.includes(document.activeElement as HTMLElement)
@@ -776,6 +842,17 @@ export class Toolbar {
   #room = 9071;
   #pictures() {
     setPictures(this.#room, copy.imageSettings);
+  }
+
+  #count() {
+    const { all, chosen } = this.#editor.wordCount;
+    const show = (n: number) => n.toLocaleString(copy === fr ? "fr" : "en");
+    const text = chosen
+      ? `${show(chosen)} ${copy.of} ${show(all)} ${copy.words}`
+      : `${show(all)} ${all < 2 && copy === fr ? copy.word : all === 1 ? copy.word : copy.words}`;
+    el("wordCount").hidden = false;
+    if (el("wordCount").textContent !== text)
+      el("wordCount").textContent = text;
   }
 
   #drawOutline() {
@@ -877,6 +954,14 @@ export class Toolbar {
     label("findPrevious", copy.previous);
     label("findNext", copy.next);
     label("findClose", copy.close);
+    label("findCase", copy.capitals);
+    label("findWhole", copy.whole);
+    label("findReplace", copy.replace);
+    label("replaceWords", copy.replaceWith);
+    el<HTMLInputElement>("replaceWords").placeholder = copy.replaceWith;
+    el<HTMLInputElement>("findWords").placeholder = copy.find;
+    el("replaceOne").textContent = copy.replace;
+    el("replaceAll").textContent = copy.replaceAll;
     label("upwards", copy.up);
     label("downwards", copy.down);
     say("newTable", copy.newTable);

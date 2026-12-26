@@ -15,7 +15,8 @@ const en = {
     ["Comment on the selection", "mod alt M"],
     ["Footnote", "mod alt F"],
     ["Link", "mod K"],
-    ["Find", "mod F"],
+    ["Find and replace", "mod F"],
+    ["All commands", "mod shift P"],
     ["Start on a new page", "mod Enter"],
     ["Menu of the system, with its spelling", "shift click"],
   ],
@@ -50,7 +51,8 @@ const fr: typeof en = {
     ["Commenter la sélection", "mod alt M"],
     ["Note de bas de page", "mod alt F"],
     ["Lien", "mod K"],
-    ["Rechercher", "mod F"],
+    ["Rechercher et remplacer", "mod F"],
+    ["Toutes les commandes", "mod shift P"],
     ["Commencer sur une nouvelle page", "mod Enter"],
     ["Menu du système, avec son orthographe", "shift click"],
   ],
@@ -254,6 +256,11 @@ for (const menu of menus) {
     menu.open = false;
   };
   menu.addEventListener("click", chosen, true);
+  // A part that was unfolded is folded again next time.
+  menu.addEventListener("toggle", () => {
+    const nest = menu.querySelector<HTMLDetailsElement>(".nest");
+    if (nest && !menu.open) nest.open = false;
+  });
   menu.onkeydown = (event) => {
     if (event.key === "Escape" && menu.open) {
       menu.open = false;
@@ -263,9 +270,9 @@ for (const menu of menus) {
     if (!step || !menu.open) return;
     event.preventDefault();
     const items = [
-      ...menu.querySelectorAll<HTMLButtonElement>("button:enabled"),
+      ...menu.querySelectorAll<HTMLElement>("button:enabled, .nest > summary"),
     ].filter((item) => item.offsetParent);
-    const at = items.indexOf(document.activeElement as HTMLButtonElement);
+    const at = items.indexOf(document.activeElement as HTMLElement);
     items.at((at + step) % items.length)?.focus();
   };
 }
