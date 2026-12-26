@@ -1,7 +1,7 @@
 //! The document cut into pages, and the PDF drawn from them.
 use docgit_core::{
     document::{Document, Ids, Page},
-    formats::{docx, export, pdf},
+    formats::{docx, export, markdown, pdf},
     pages::{Pages, layout},
     project::Project,
     store::Memory,
@@ -627,4 +627,86 @@ fn unequal_columns_survive_word_and_reopening() {
     let word = docx::read(&file).unwrap();
     assert_eq!(word.blocks[0].rows[1][1].layout.column, Some(3600));
     assert_eq!(Document::read(&doc.files()).unwrap().json(), doc.json());
+}
+
+/// The parts of a PDF as a screen reader meets them, such as `Document(H1 P)`.
+fn parts(file: &[u8]) -> String {
+    let text = String::from_utf8_lossy(file);
+    let mut all = std::collections::BTreeMap::new();
+    for object in text
+        .split(" 0 obj\n<</Type/StructElem/S/")
+        .skip(1)
+        .zip(text.split(" 0 obj\n<</Type/StructElem/S/"))
+    {
+        let id = object.1.rsplit('\n').next().unwrap().to_owned();
+        let body = object.0.split("endobj").next().unwrap();
+        let role = body.split('/').next().unwrap().to_owned();
+        let kids = body.split("/K[").nth(1).unwrap().split(']').next().unwrap();
+        let plain = kids
+            .split("<</Type/MCR")
+            .flat_map(|k| k.rsplit(">>"))
+            .next()
+            .unwrap();
+        let kids: Vec<_> = (plain.split(" 0 R").map(|k| k.trim().to_owned()))
+            .chain(kids.split(">>").skip(1).flat_map(|k| {
+                let k = k.split("<<").next().unwrap();
+                k.split(" 0 R")
+                    .map(|k| k.trim().to_owned())
+                    .collect::<Vec<_>>()
+            }))
+            .filter(|k| !k.is_empty() && k.bytes().all(|b| b.is_ascii_digit()))
+            .collect();
+        all.insert(id, (role, kids));
+    }
+    fn show(all: &std::collections::BTreeMap<String, (String, Vec<String>)>, id: &str) -> String {
+        let (role, kids) = &all[id];
+        let kids: Vec<_> = kids.iter().map(|k| show(all, k)).collect();
+        match kids.is_empty() {
+            true => role.clone(),
+            false => format!("{role}({})", kids.join(" ")),
+        }
+    }
+    let root = all.iter().find(|(_, (role, _))| role == "Document");
+    show(&all, root.unwrap().0)
+}
+
+#[test]
+fn a_pdf_says_what_each_part_is() {
+    let source = "# Ferry\n\nOne line.\n\n- first\n    - inside\n- second\n\n1. alone\n\n> said\n\n| Port | Time |\n|---|---|\n| Marel | |\n\nEnd.\n";
+    let word = markdown::read(source.as_bytes()).unwrap();
+    let mut doc = document(json!([p("x")]), Page::default());
+    doc.blocks = word.blocks;
+    let note = block("note", json!([["A note"]]));
+    let last = block("paragraph", json!([["With a note"], {"note": note}]));
+    doc.blocks
+        .extend(document(json!([last]), Page::default()).blocks);
+    let file = pdf::write(&mut layout(&doc), "x").unwrap();
+    if let Some(to) = std::env::var_os("DOCGIT_TAGS") {
+        std::fs::write(to, &file).unwrap();
+    }
+    assert_eq!(
+        parts(&file),
+        "Document(H1 P \
+         L(LI(Lbl LBody(L(LI(Lbl LBody)))) LI(Lbl LBody)) L(LI(Lbl LBody)) \
+         BlockQuote(P) Table(TR(TH TH) TR(TD TD)) P P(Note(Lbl)))"
+    );
+}
+
+#[test]
+fn titles_that_come_again_are_read_once() {
+    let mut source = String::from("| Port | Time |\n|---|---|\n");
+    for i in 0..90 {
+        source += &format!("| Marel {i} | Noon |\n");
+    }
+    let mut doc = document(json!([p("x")]), Page::default());
+    doc.blocks = markdown::read(source.as_bytes()).unwrap().blocks;
+    let pages = layout(&doc);
+    assert!(pages.sheets.len() > 1);
+    let shown = (0..pages.sheets.len()).filter(|i| words(&pages, *i).contains(&"Port".to_owned()));
+    assert_eq!(shown.count(), pages.sheets.len());
+    let read = (pages.sheets.iter().flat_map(|s| &s.items)).filter(|item| {
+        matches!(item, docgit_core::pages::Item::Text { text, tag, .. }
+            if text == "Port" && tag.part == docgit_core::pages::Part::Text)
+    });
+    assert_eq!(read.count(), 1);
 }

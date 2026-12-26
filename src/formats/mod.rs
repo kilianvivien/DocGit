@@ -5,6 +5,7 @@ pub mod export;
 pub mod markdown;
 pub mod odt;
 pub mod pdf;
+mod tags;
 mod zip;
 
 /// A comment as a file has it.

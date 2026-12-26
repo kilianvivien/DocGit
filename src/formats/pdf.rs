@@ -1,7 +1,8 @@
 //! A PDF drawn from the same pages as the screen. Its fonts are inside, and its text can be
 //! searched and copied. The same document always gives the same file.
 use crate::{
-    pages::{Item, Pages},
+    formats::tags::{Marks, Tree},
+    pages::{Item, Pages, Part},
     picture,
 };
 use miniz_oxide::deflate::compress_to_vec_zlib;
@@ -142,9 +143,7 @@ pub fn write(pages: &mut Pages, title: &str) -> Option<Vec<u8>> {
     let tree = file.reserve();
     let shared = file.reserve();
     let structure = file.reserve();
-    let document = file.reserve();
-    let mut paragraphs = String::new();
-    let mut parent_tree = String::new();
+    let mut marks = Marks::new();
     type Used = (GlyphRemapper, BTreeMap<u16, (char, f32)>);
     let mut used: Vec<Used> = (pages.fonts.all.iter())
         .map(|_| (GlyphRemapper::new(), BTreeMap::new()))
@@ -158,25 +157,29 @@ pub fn write(pages: &mut Pages, title: &str) -> Option<Vec<u8>> {
     for (sheet, number) in pages.sheets.iter().zip(&numbers) {
         let mut out = String::new();
         let mut links = Vec::new();
-        let mut elements = String::new();
-        let mut mcid = 0;
+        let mut count = 0;
+        // What is being written now. Pieces that follow each other in the same part are one.
+        let mut open = None;
+        let index = kids.len();
         for item in &sheet.items {
             let tag = match item {
-                Item::Text { .. } => Some(("Span", String::new())),
-                Item::Picture { picture, .. } => {
-                    Some(("Figure", format!("/Alt {}", words(&picture.alt))))
-                }
-                _ => None,
+                Item::Text { tag, .. } | Item::Picture { tag, .. } => Some(*tag),
+                Item::Rect { .. } => Some(Default::default()),
+                Item::Link { .. } | Item::Entry { .. } => open,
             };
-            if let Some((role, alt)) = &tag {
-                let element = file.add(&format!(
-                    "<</Type/StructElem/S/{role}/P {document} 0 R/Pg {number} 0 R/K {mcid}{alt}>>"
-                ));
-                elements += &format!("{element} 0 R ");
-                out += &format!("/{role} <</MCID {mcid}>> BDC\n");
-                mcid += 1;
-            } else if matches!(item, Item::Rect { .. }) {
-                out += "/Artifact BMC\n";
+            if tag != open {
+                if open.is_some() {
+                    out += "EMC\n";
+                }
+                match tag {
+                    Some(tag) if tag.part != Part::Aside => {
+                        out += &format!("/Span <</MCID {count}>> BDC\n");
+                        marks.entry(tag).or_default().push((index, count));
+                        count += 1;
+                    }
+                    _ => out += "/Artifact BMC\n",
+                }
+                open = tag;
             }
 
             match item {
@@ -213,6 +216,7 @@ pub fn write(pages: &mut Pages, title: &str) -> Option<Vec<u8>> {
                     w,
                     h,
                     picture,
+                    ..
                 } => {
                     let id = match images.get(&picture.asset) {
                         Some(id) => *id,
@@ -235,6 +239,7 @@ pub fn write(pages: &mut Pages, title: &str) -> Option<Vec<u8>> {
                 }
                 Item::Link { x, y, w, h, to } => {
                     let (low, high, right) = (height - y - h, height - y, x + w);
+                    let name = words(to);
                     let to = to
                         .replace('\\', "%5C")
                         .replace('(', "%28")
@@ -245,16 +250,13 @@ pub fn write(pages: &mut Pages, title: &str) -> Option<Vec<u8>> {
                             false => c.to_string().bytes().map(|b| format!("%{b:02X}")).collect(),
                         })
                         .collect();
-                    links.push(format!("<</Type/Annot/Subtype/Link/Border[0 0 0]/Rect[{x:.2} {low:.2} {right:.2} {high:.2}]/A<</S/URI/URI({to})>>>>"));
+                    links.push(format!("<</Type/Annot/Subtype/Link/Border[0 0 0]/Contents {name}/Rect[{x:.2} {low:.2} {right:.2} {high:.2}]/A<</S/URI/URI({to})>>>>"));
                 }
             }
-            if tag.is_some() || matches!(item, Item::Rect { .. }) {
-                out += "EMC\n";
-            }
         }
-        let index = kids.len();
-        paragraphs += &elements;
-        parent_tree += &format!("{index} [{elements}] ");
+        if open.is_some() {
+            out += "EMC\n";
+        }
         let content = file.stream("", out.as_bytes());
         kids.push(*number);
         file.put(*number, &format!(
@@ -352,13 +354,26 @@ pub fn write(pages: &mut Pages, title: &str) -> Option<Vec<u8>> {
         &format!("<</Type/Pages/Count {}/Kids[{list}]>>", kids.len()),
     );
 
-    file.put(
-        document,
-        &format!("<</Type/StructElem/S/Document/P {structure} 0 R/K[{paragraphs}]>>"),
+    let tagged = Tree::new(pages, &marks, words);
+    let mut elements = Vec::new();
+    let (document, places) = tagged.write(
+        structure,
+        &numbers,
+        || file.reserve(),
+        |id, body| elements.push((id, body)),
     );
+    for (id, body) in elements {
+        file.put(id, &body);
+    }
+    let parents: String = (places.iter().enumerate())
+        .map(|(page, own)| {
+            let own: String = own.values().map(|id| format!("{id} 0 R ")).collect();
+            format!("{page} [{own}] ")
+        })
+        .collect();
     file.put(
         structure,
-        &format!("<</Type/StructTreeRoot/K[{document} 0 R]/ParentTree<</Nums[{parent_tree}]>>>>"),
+        &format!("<</Type/StructTreeRoot/K[{document} 0 R]/ParentTree<</Nums[{parents}]>>>>"),
     );
     let outline = bookmarks(&mut file, pages, &kids);
     let outline = outline.map_or(String::new(), |id| {

@@ -20,9 +20,31 @@ const LINE: f32 = 1.15;
 const RULE: f32 = 14.0;
 const LINK: u32 = 0x255da0;
 
+/// What an item is a part of, for those who do not see the page.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Tag {
+    pub part: Part,
+    /// Its place among the blocks of the document, or among the notes.
+    pub block: usize,
+    /// The cell of a table, or the line of the table of contents.
+    pub row: usize,
+    pub column: usize,
+}
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Part {
+    /// Seen on the page only: headers, footers, and the titles of a table that come again.
+    #[default]
+    Aside,
+    Text,
+    /// The number or the point before an item.
+    Label,
+    Note,
+}
+
 #[derive(Clone, Debug)]
 pub enum Item {
     Text {
+        tag: Tag,
         x: f32,
         /// Where the letters stand.
         y: f32,
@@ -47,6 +69,7 @@ pub enum Item {
         to: String,
     },
     Picture {
+        tag: Tag,
         x: f32,
         y: f32,
         w: f32,
@@ -64,6 +87,13 @@ pub enum Item {
 }
 
 impl Item {
+    fn tag(&mut self) -> Option<&mut Tag> {
+        match self {
+            Self::Text { tag, .. } | Self::Picture { tag, .. } => Some(tag),
+            _ => None,
+        }
+    }
+
     fn shifted(&self, by_x: f32, by_y: f32) -> Self {
         let mut item = self.clone();
         let (Self::Text { x, y, .. }
@@ -87,6 +117,7 @@ impl Item {
                 color,
                 text,
                 width,
+                ..
             } => json!([r(*x), r(*y), r(*size), font, color, text, r(*width)]),
             Self::Rect { x, y, w, h, color } => json!([r(*x), r(*y), r(*w), r(*h), color]),
             Self::Picture {
@@ -95,6 +126,7 @@ impl Item {
                 w,
                 h,
                 picture,
+                ..
             } => json!([r(*x), r(*y), r(*w), r(*h), picture.asset, picture.alt]),
             Self::Link { .. } | Self::Entry { .. } => return None,
         })
@@ -122,6 +154,9 @@ pub struct Pages {
     pub height: f32,
     pub sheets: Vec<Sheet>,
     pub outline: Vec<Entry>,
+    /// The document, and the block that leads to each footnote.
+    pub blocks: Vec<Block>,
+    pub notes: Vec<usize>,
     pub fonts: Fonts,
 }
 
@@ -185,7 +220,17 @@ struct Line {
     block: String,
     heading: Option<(u8, String)>,
     /// A heading whose page comes at the end of this line, and where its number stands.
-    entry: Option<(usize, f32)>,
+    entry: Option<(usize, f32, Tag)>,
+}
+
+/// Say what the text of these lines is a part of.
+fn tagged(lines: &mut [Line], change: impl Fn(&mut Tag)) {
+    for line in lines {
+        let tags = line.items.iter_mut().filter_map(Item::tag);
+        tags.chain(line.entry.as_mut().map(|(_, _, tag)| tag))
+            .filter(|tag| tag.part != Part::Aside)
+            .for_each(&change);
+    }
 }
 
 /// The colours of the page on screen, on white paper.
@@ -317,6 +362,9 @@ impl Setter {
                 let raised = self.look(&BTreeSet::from([Mark::Super]), size, false);
                 runs.push((Rc::new(raised), number.clone(), Some(at)));
                 self.notes[at] = self.note(body, &number);
+                tagged(&mut self.notes[at], |tag| {
+                    (tag.part, tag.block) = (Part::Note, at);
+                });
                 continue;
             }
             match &mut run {
@@ -374,6 +422,11 @@ impl Setter {
         let mut lines = self.text(&glyphs, &shape);
         let look = self.look(&BTreeSet::from([Mark::Super]), SMALL, false);
         lines[0].items.push(Item::Text {
+            tag: Tag {
+                part: Part::Text,
+                row: 1,
+                ..Tag::default()
+            },
             x: 0.0,
             y: base(shape.none.tall * LINE, look.up, look.down) - look.rise,
             size: look.size,
@@ -466,7 +519,11 @@ impl Setter {
                     line: LINE,
                     none: Rc::new(self.look(&BTreeSet::new(), size, bold)),
                 };
-                own.push(self.text(&glyphs, &shape));
+                let mut lines = self.text(&glyphs, &shape);
+                tagged(&mut lines, |tag| {
+                    (tag.row, tag.column) = (cells.len(), i);
+                });
+                own.push(lines);
             }
             cells.push(own);
         }
@@ -565,6 +622,7 @@ impl Setter {
         // The rows of titles come again on each page, if they leave room for the others.
         let mut titles = out[..head].to_vec();
         titles.iter_mut().for_each(|line| line.notes.clear());
+        tagged(&mut titles, |tag| tag.part = Part::Aside);
         if head < out.len() && titles.iter().map(|l| l.height).sum::<f32>() < 120.0 {
             let titles = Rc::new(titles);
             for line in out.iter_mut().skip(head + 1) {
@@ -666,6 +724,10 @@ fn line(glyphs: &[Glyph], shape: &Shape, first: f32, last: bool) -> Line {
             });
         }
         texts.push(Item::Text {
+            tag: Tag {
+                part: Part::Text,
+                ..Tag::default()
+            },
             x,
             y: base - look.rise,
             size: look.size,
@@ -689,7 +751,7 @@ fn lines(setter: &mut Setter, blocks: &[Block]) -> Vec<Line> {
     let named = names(blocks);
     // What the block before asks for below it.
     let mut under = 0.0;
-    for block in blocks {
+    for (at, block) in blocks.iter().enumerate() {
         let Layout { align, page, .. } = block.layout;
         let number = numbers.next(block);
         let (mut left, mut size, mut bold, mut gap) = (0.0, setter.body, false, 6.0);
@@ -699,6 +761,7 @@ fn lines(setter: &mut Setter, blocks: &[Block]) -> Vec<Line> {
         match &block.style {
             Style::Table => {
                 let mut rows = setter.table(block, width);
+                tagged(&mut rows, |tag| tag.block = at);
                 if let Some(first) = rows.first_mut() {
                     first.turn = page;
                     first.gap += std::mem::take(&mut under);
@@ -708,6 +771,7 @@ fn lines(setter: &mut Setter, blocks: &[Block]) -> Vec<Line> {
             }
             Style::Contents => {
                 let mut rows = contents(setter, &named, &block.id);
+                tagged(&mut rows, |tag| tag.block = at);
                 if let Some(first) = rows.first_mut() {
                     first.turn = page;
                     first.gap += std::mem::take(&mut under);
@@ -733,6 +797,11 @@ fn lines(setter: &mut Setter, blocks: &[Block]) -> Vec<Line> {
                     turn: page,
                     block: block.id.clone(),
                     items: vec![Item::Picture {
+                        tag: Tag {
+                            part: Part::Text,
+                            block: at,
+                            ..Tag::default()
+                        },
                         x,
                         y: 0.0,
                         w,
@@ -810,6 +879,10 @@ fn lines(setter: &mut Setter, blocks: &[Block]) -> Vec<Line> {
                 })
                 .unwrap_or(base(own[0].height, none.up, none.down));
             own[0].items.push(Item::Text {
+                tag: Tag {
+                    part: Part::Label,
+                    ..Tag::default()
+                },
                 x: if far { left - 36.0 } else { left - 6.0 - w },
                 y,
                 size,
@@ -819,6 +892,7 @@ fn lines(setter: &mut Setter, blocks: &[Block]) -> Vec<Line> {
                 width: w,
             });
         }
+        tagged(&mut own, |tag| tag.block = at);
         for (i, line) in own.iter_mut().enumerate() {
             line.block = block.id.clone();
             if i == 0 {
@@ -901,6 +975,7 @@ fn contents(setter: &mut Setter, named: &[(String, u8, String)], id: &str) -> Ve
         let dot = setter.fonts.width(none.font, size, ".") * 2.0;
         let count = ((setter.width - NUMBER - end) / dot).floor().max(0.0) as usize;
         last.items.push(Item::Text {
+            tag: Tag::default(),
             x: setter.width - NUMBER - count as f32 * dot,
             y,
             size,
@@ -909,7 +984,12 @@ fn contents(setter: &mut Setter, named: &[(String, u8, String)], id: &str) -> Ve
             text: " .".repeat(count),
             width: setter.fonts.width(none.font, size, &" .".repeat(count)),
         });
-        last.entry = Some((i, y));
+        let tag = Tag {
+            part: Part::Text,
+            ..Tag::default()
+        };
+        last.entry = Some((i, y, tag));
+        tagged(&mut lines, |tag| tag.row = i);
         out.append(&mut lines);
     }
     out
@@ -940,6 +1020,11 @@ pub fn layout(doc: &Document) -> Pages {
     let lines = lines(&mut setter, &doc.blocks);
     let plain = setter.look(&BTreeSet::new(), setter.body, false);
     let mut entries = Vec::new();
+    let mut owners = vec![0; setter.notes.len()];
+    for (line, note) in (lines.iter()).flat_map(|l| l.notes.iter().map(move |n| (l, *n))) {
+        let own = doc.blocks.iter().position(|b| b.id == line.block);
+        owners[note] = own.unwrap_or(0);
+    }
     let Setter {
         mut fonts, notes, ..
     } = setter;
@@ -1023,7 +1108,7 @@ pub fn layout(doc: &Document) -> Pages {
                     y,
                 });
             }
-            entries.extend(line.entry.map(|(to, down)| (sheets.len(), to, y + down)));
+            entries.extend((line.entry).map(|(to, down, tag)| (sheets.len(), to, y + down, tag)));
             match sheet.blocks.last_mut().filter(|b| b.0 == line.block) {
                 Some(block) => block.2 = y + line.height,
                 None => (sheet.blocks).push((line.block.clone(), y, y + line.height)),
@@ -1057,11 +1142,12 @@ pub fn layout(doc: &Document) -> Pages {
         sheets.push(sheet);
     }
 
-    for (sheet, to, y) in entries {
+    for (sheet, to, y, tag) in entries {
         let text = (outline.get(to)).map_or(String::new(), |e: &Entry| (e.page + 1).to_string());
         let size = plain.size;
         let own = fonts.width(plain.font, size, &text);
         sheets[sheet].items.push(Item::Text {
+            tag,
             x: left + width - own,
             y,
             size,
@@ -1088,6 +1174,7 @@ pub fn layout(doc: &Document) -> Pages {
                 }
                 let size = fonts.width(plain.font, SMALL, &text);
                 sheet.items.push(Item::Text {
+                    tag: Tag::default(),
                     x: left + (width - size) * at as f32 / 2.0,
                     y,
                     size: SMALL,
@@ -1104,6 +1191,8 @@ pub fn layout(doc: &Document) -> Pages {
         height: h,
         sheets,
         outline,
+        blocks: doc.blocks.clone(),
+        notes: owners,
         fonts,
     }
 }
