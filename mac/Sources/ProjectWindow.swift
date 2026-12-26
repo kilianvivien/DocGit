@@ -38,6 +38,9 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSToolbarDelega
         return window.frame.height - window.contentLayoutRect.height
     }
 
+    /// Where the first tool over the text begins.
+    var toolsEdge: CGFloat { views.convert(views.bounds, to: nil).minX }
+
     init(app: App) {
         self.app = app
         Self.count += 1

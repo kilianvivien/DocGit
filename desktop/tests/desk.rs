@@ -498,15 +498,16 @@ fn a_closed_project_leaves_only_its_file() {
     send(&mut desk, 1, run(&state["file"], request), None);
     drop(desk);
     assert_eq!(place.names(), ["p.docgit"]);
+}
 
-    // The journal of another version that took the name is not ours to remove.
+/// Windows does not let another file take the place of an open one.
+#[cfg(unix)]
+#[test]
+fn the_journal_of_another_version_is_left_alone() {
+    let place = Place::new();
     let mut desk = place.desk();
-    send(
-        &mut desk,
-        1,
-        run(&state["file"], json!({"do": "state"})),
-        None,
-    );
+    let path = place.at("p.docgit");
+    create(&mut desk, 1, &path);
     let other = place.at("other");
     fs::copy(&path, &other).unwrap();
     fs::rename(&other, &path).unwrap();

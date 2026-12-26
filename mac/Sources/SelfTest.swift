@@ -118,6 +118,10 @@ final class SelfTest {
         check("the sidebar is as wide as in the page", side.width == ProjectWindow.sidebarWidth)
         let shown = window.window?.toolbar?.visibleItems?.map(\.itemIdentifier.rawValue) ?? []
         print("measure: toolbar shows \(shown.joined(separator: ", "))")
+        let all = window.window?.toolbar?.items.map(\.itemIdentifier.rawValue) ?? []
+        print("measure: toolbar holds \(all.joined(separator: ", "))")
+        print("measure: Write and Tracks begin at \(window.toolsEdge)")
+        check("the tools stand over the text", window.toolsEdge > ProjectWindow.sidebarWidth)
         for tool in ["toggle", "branch", "views", "saved", "points", "commit"] {
             check("the toolbar shows \(tool)", shown.contains(tool))
         }
