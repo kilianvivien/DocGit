@@ -925,8 +925,8 @@ async function added(reply: any) {
   show(reply);
   shown = true;
   await refresh();
-  // Only the page can ask, and some browsers ask the person.
-  await navigator.storage?.persist?.().catch(() => false);
+  // Firefox can leave this permission prompt open. Keep the saved project usable.
+  void navigator.storage?.persist?.().catch(() => false);
 }
 
 /** The name of a change made of spaces only, which nobody could see otherwise. */

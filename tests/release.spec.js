@@ -1,8 +1,29 @@
-import { test, expect } from "@playwright/test";
+import { test as base, expect } from "@playwright/test";
 import { choose, read, select, useFrench } from "./window.js";
+
+// WebKit needs a regular profile for private file storage. An empty
+// userDataDir creates a new temporary profile for each launch.
+const freshContext = (browser, baseURL) =>
+  browser.browserType().name() === "webkit"
+    ? browser.browserType().launchPersistentContext("", { baseURL })
+    : browser.newContext({ baseURL });
+const test = base.extend({
+  context: async ({ browser, baseURL }, use) => {
+    const context = await freshContext(browser, baseURL);
+    try {
+      await use(context);
+    } finally {
+      await context.close();
+    }
+  },
+});
 
 const start = async (page, fr = false) => {
   page.setDefaultTimeout(15000);
+  page.on("pageerror", (e) => console.error(e.message));
+  page.on("console", (m) => {
+    if (m.type() === "error") console.error(m.text());
+  });
   await page.goto("/");
   await expect(page.locator("#river")).toBeEnabled({ timeout: 15000 });
   if (fr) await useFrench(page);
@@ -115,6 +136,10 @@ test("no outgoing requests during document processing, intact recovery in empty 
 }, info) => {
   test.setTimeout(60000);
   await start(page);
+  // An unanswered request for persistent storage must not block editing.
+  await page.evaluate(() => {
+    navigator.storage.persist = () => new Promise(() => {});
+  });
   const traffic = [];
   context.on("request", (r) => {
     if (/^https?:/.test(r.url()))
@@ -144,7 +169,7 @@ test("no outgoing requests during document processing, intact recovery in empty 
   await expect(page.locator("#stations button")).toHaveCount(3);
   expect(traffic).toEqual([]);
   await page.close();
-  const clean = await browser.newContext({ baseURL });
+  const clean = await freshContext(browser, baseURL);
   try {
     const recovery = await clean.newPage();
     await start(recovery);
