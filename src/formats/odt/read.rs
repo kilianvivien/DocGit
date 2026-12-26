@@ -1,6 +1,6 @@
 //! Read the text twice, with the tracked changes accepted and refused, as for Word.
 use super::{
-    super::{Error, Remark, docx, export::Stamp, zip::Package},
+    super::{Error, Remark, docx, zip::Package},
     MIME, attr, length,
     styles::{Own, Styles},
     tag,
@@ -15,10 +15,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 type Notes = BTreeMap<(&'static str, String), Block>;
 
-/// What a tracked change does, and whether it is one of our own.
+/// What a tracked change does, and for one of our own whether the text has it.
 struct Change<'a> {
     added: bool,
-    settled: bool,
+    settled: Option<bool>,
     node: Node<'a, 'a>,
 }
 
@@ -51,6 +51,8 @@ struct Walk<'a> {
     accept: bool,
     /// The additions that are being read.
     adding: BTreeSet<&'a str>,
+    /// The words that we only proposed. No reading has them.
+    proposing: BTreeSet<&'a str>,
     /// A space here would come after another one, and the file does not mean it.
     spaced: bool,
     /// The last chain of each list style, and that of each list with a name.
@@ -71,6 +73,7 @@ impl<'a> Walk<'a> {
             to: Reader::new(accept, None, from.parts, from.none),
             accept,
             adding: BTreeSet::new(),
+            proposing: BTreeSet::new(),
             spaced: true,
             chains: BTreeMap::new(),
             known: BTreeMap::new(),
@@ -82,7 +85,7 @@ impl<'a> Walk<'a> {
 
     /// Whether what is read now was added, in the reading that refuses it.
     fn hides(&self) -> bool {
-        !self.accept && !self.adding.is_empty()
+        !self.proposing.is_empty() || !self.accept && !self.adding.is_empty()
     }
 
     fn find(&mut self, what: &'static str) {
@@ -114,9 +117,16 @@ impl<'a> Walk<'a> {
         match tag(node).1 {
             "change-end" => {
                 self.adding.remove(id);
+                self.proposing.remove(id);
                 return None;
             }
-            _ if change.settled => return None,
+            _ if change.settled == Some(true) => return None,
+            "change-start" if change.added && change.settled.is_some() => {
+                self.proposing.insert(id);
+                return None;
+            }
+            // What we proposed to delete is still there.
+            "change" if !change.added && change.settled.is_some() => return Some(change),
             "change-start" if change.added => {
                 self.to.tracked = true;
                 self.adding.insert(id);
@@ -644,8 +654,8 @@ impl<'a> Walk<'a> {
                         "change-start"
                     };
                     change.is_some_and(|c| {
-                        (tag(n).1 == wanted && !c.settled)
-                            || (tag(n).1 == "change" && !c.added && c.settled)
+                        (tag(n).1 == wanted && c.settled.is_none())
+                            || (tag(n).1 == "change" && !c.added && c.settled == Some(true))
                     })
                 });
                 if gone {
@@ -933,7 +943,7 @@ pub fn read(file: &[u8]) -> Result<Word, Error> {
 }
 
 /// Read a file that came with tracked changes of our own. They are not changes of its author.
-pub fn read_after(file: &[u8], settled: Option<&Stamp>) -> Result<Word, Error> {
+pub fn read_after(file: &[u8], settled: Option<docx::Ours>) -> Result<Word, Error> {
     if file.len() > docx::LIMIT {
         return Err(Error::TooLarge);
     }
@@ -996,8 +1006,11 @@ pub fn read_after(file: &[u8], settled: Option<&Stamp>) -> Result<Word, Error> {
             };
             let about = node.children().find(|n| tag(*n).1 == "change-info");
             let own = |name| about.map_or(String::new(), |n| said(n, name));
-            let settled =
-                settled.is_some_and(|s| own("creator") == s.who && date(&own("date")) == s.date);
+            let (who, when) = (own("creator"), own("date"));
+            let when = date(&when);
+            let settled = settled
+                .filter(|ours| (ours.stamps.iter()).any(|s| who == s.who && when == s.date))
+                .map(|ours| ours.taken);
             changes.insert(
                 id,
                 Change {
@@ -1066,7 +1079,7 @@ pub fn read_after(file: &[u8], settled: Option<&Stamp>) -> Result<Word, Error> {
     let mut reading = |accept| {
         let mut walk = Walk::new(&source, accept);
         walk.blocks(body);
-        if !walk.adding.is_empty() {
+        if !walk.adding.is_empty() || !walk.proposing.is_empty() {
             return Err(Error::Unreadable);
         }
         if accept {

@@ -397,7 +397,14 @@ fn random_edits_go_back_and_forth() {
         });
         let Some(file) = file else { continue };
         // Our own changes are no changes of the person who sends the file back.
-        let own = odt::read_after(&file, Some(&stamp)).unwrap();
+        let own = odt::read_after(
+            &file,
+            Some(docgit_core::formats::docx::Ours {
+                stamps: std::slice::from_ref(&stamp),
+                taken: true,
+            }),
+        )
+        .unwrap();
         assert!(own.rejected.is_none(), "{round}");
         assert_eq!(own.lines, odt::read(&file).unwrap().lines);
         if let Some(folder) = folder().filter(|_| round < 60) {

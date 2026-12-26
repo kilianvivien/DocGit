@@ -160,6 +160,8 @@ const en = {
   reasons: {
     sent: "The starting text matches a Word copy exported from this commit.",
     receipt: "This file matches the Word copy exported from this commit.",
+    signed:
+      "Tracked changes in this file come from a copy exported from this commit.",
     same: "Its text is exactly this version.",
     marked:
       "With its tracked changes rejected, its text is exactly this version.",
@@ -569,6 +571,8 @@ const fr: typeof en = {
     sent: "Le texte de départ correspond à la copie Word exportée depuis ce commit.",
     receipt:
       "Ce fichier est identique à la copie Word exportée depuis ce commit.",
+    signed:
+      "Des modifications suivies de ce fichier viennent d’une copie exportée depuis ce commit.",
     same: "Son texte est exactement celui de cette version.",
     marked:
       "Une fois ses modifications suivies refusées, son texte est exactement celui de cette version.",
@@ -1917,7 +1921,10 @@ function talkHost(): Parameters<typeof createTalk>[0] {
     choose(id, scroll) {
       chosenThread = id;
       editor.talk(state?.comments ?? [], id);
-      if (id && scroll) editor.goToThread(id);
+      if (!id || !scroll) return;
+      const near = state?.comments?.find((t) => t.id === id && t.gone)?.near;
+      if (near) editor.point(near);
+      else editor.goToThread(id);
     },
     async send(request, who) {
       const error = await saved();
@@ -1943,6 +1950,11 @@ function talkHost(): Parameters<typeof createTalk>[0] {
       );
     },
     leave: () => editor.focus(),
+    describe(change) {
+      const shown = line(change);
+      shown.className = "proposal";
+      return shown;
+    },
   };
 }
 function pointsHost(): Parameters<typeof createPoints>[1] {
@@ -1964,50 +1976,39 @@ function pointsHost(): Parameters<typeof createPoints>[1] {
     edits: () =>
       state!.changes.filter(worthListing).map((change) => {
         const row = line(change);
-        if (
-          !change.page &&
-          !change.after &&
-          change.style?.kind !== "table" &&
-          state!.doc.some(
-            (b) =>
-              b.id === change.id ||
-              b.rows?.some((r) => r.some((c) => c.id === change.id)),
-          )
-        ) {
-          const button = document.createElement("button");
-          button.textContent =
-            copy === fr ? "Commenter le changement" : "Comment on change";
-          button.onclick = () =>
-            dialog(
-              {
-                title: button.textContent!,
-                preview: [line(change)],
-                fields: [
-                  {
-                    key: "text",
-                    label: copy === fr ? "Commentaire" : "Comment",
-                    rows: 3,
-                  },
-                  { key: "who", label: copy.name, value: remembered() },
-                ],
-                ok: copy === fr ? "Ajouter" : "Add",
-              },
-              async ({ text, who }) => {
-                const error = await talkHost().send(
-                  {
-                    act: "start",
-                    change,
-                    text,
-                    places: [{ block: change.id, whole: true, from: 0, to: 0 }],
-                  },
-                  who,
-                );
-                if (error) return "moved";
-                openPane("comments");
-              },
-            );
-          row.append(button);
-        }
+        const button = document.createElement("button");
+        button.textContent =
+          copy === fr ? "Commenter le changement" : "Comment on change";
+        button.onclick = () =>
+          dialog(
+            {
+              title: button.textContent!,
+              preview: [line(change)],
+              fields: [
+                {
+                  key: "text",
+                  label: copy === fr ? "Commentaire" : "Comment",
+                  rows: 3,
+                },
+                { key: "who", label: copy.name, value: remembered() },
+              ],
+              ok: copy === fr ? "Ajouter" : "Add",
+            },
+            async ({ text, who }) => {
+              const error = await talkHost().send(
+                {
+                  act: "start",
+                  change,
+                  text,
+                  places: [{ block: change.id, whole: true, from: 0, to: 0 }],
+                },
+                who,
+              );
+              if (error) return "moved";
+              openPane("comments");
+            },
+          );
+        row.append(button);
         return row;
       }),
     outline: () => editor.outline(),

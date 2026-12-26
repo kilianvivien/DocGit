@@ -347,17 +347,15 @@ impl<B: Backend> Project<B> {
                 _ => return Err(Error::Unsupported),
             };
             let (proposed, edits) = crate::comments::proposed(&files, &doc, &ids)?;
-            let stamp = edits
-                .values()
-                .flatten()
-                .find_map(|r| r.2.as_deref())
-                .ok_or(Error::NothingToCommit)?
-                .clone();
-            since = json!({"suggestion":request["suggestion"]});
-            if ids.len() == 1 {
-                since["who"] = json!(stamp.who);
-                since["date"] = json!(stamp.date);
+            let mut stamps: Vec<_> = (edits.values().flatten())
+                .filter_map(|r| r.2.as_deref().cloned())
+                .collect();
+            stamps.dedup();
+            if stamps.is_empty() {
+                return Err(Error::NothingToCommit);
             }
+            let stamps: Vec<_> = stamps.iter().map(|s| (&s.who, &s.date)).collect();
+            since = json!({"suggestion": request["suggestion"], "stamps": stamps});
             let copy = if writer {
                 formats::odt::write_with(
                     &proposed,
@@ -492,41 +490,64 @@ impl<B: Backend> Project<B> {
     }
 
     /// Our own tracked changes come back in a returned file. They are not its author's.
-    fn own(&self, new: &mut Received) -> Result<()> {
+    fn own(&self, new: &mut Received) -> Result<Option<Id>> {
         if new.word.rejected.is_none() || markdown(&new.name) {
-            return Ok(());
+            return Ok(None);
         }
-        let mut tried = BTreeSet::new();
+        let stamp = |who: &Value, date: &Value| {
+            Some(Stamp {
+                who: who.as_str()?.to_owned(),
+                date: date.as_str()?.to_owned(),
+            })
+        };
+        let mut signed = None;
+        let mut versions = BTreeSet::new();
         for entry in self.store.receipts()? {
             let Some(bytes) = entry? else { continue };
             let Ok(record) = serde_json::from_slice::<Value>(&bytes) else {
                 continue;
             };
             let mark = &record["tracked"];
-            let (Some(who), Some(date)) = (mark["who"].as_str(), mark["date"].as_str()) else {
+            // The changes since a version are part of what was sent. A suggestion is not: one
+            // that is still pending in the file was neither accepted nor made by its author.
+            let taken = mark["suggestion"].is_null();
+            let stamps: Vec<_> = match mark["stamps"].as_array() {
+                Some(all) => all.iter().filter_map(|s| stamp(&s[0], &s[1])).collect(),
+                None => stamp(&mark["who"], &mark["date"]).into_iter().collect(),
+            };
+            if stamps.is_empty() {
                 continue;
-            };
-            let stamp = Stamp {
-                who: who.to_owned(),
-                date: date.to_owned(),
-            };
+            }
+            let ours = Some(docx::Ours {
+                stamps: &stamps,
+                taken,
+            });
             let word = match odt(&new.name) {
-                true => formats::odt::read_after(&new.file, Some(&stamp)),
-                false => docx::read_after(&new.file, Some(&stamp)),
+                true => formats::odt::read_after(&new.file, ours),
+                false => docx::read_after(&new.file, ours),
             }
             .map_err(Error::Document)?;
             let start = word.rejected.as_ref().unwrap_or(&word.lines);
             let lines = record["lines"].as_array().into_iter().flatten();
-            if tried.insert((who.to_owned(), date.to_owned(), start.clone()))
-                && lines
-                    .map(|pair| pair[1].as_str())
-                    .eq(start.iter().map(|l| Some(l.as_str())))
+            if lines
+                .map(|pair| pair[1].as_str())
+                .eq(start.iter().map(|l| Some(l.as_str())))
             {
                 new.word = word;
-                return Ok(());
+                return Ok(None);
+            }
+            // Its author also changed words without tracking them, so the texts differ. The
+            // signature and the second of a change still say that it is ours.
+            if (&word.lines, &word.rejected) != (&new.word.lines, &new.word.rejected) {
+                versions.extend(commit(&record["commit"]));
+                signed.get_or_insert(word);
             }
         }
-        Ok(())
+        if let Some(word) = signed {
+            new.word = word;
+        }
+        // The same signature in copies of two versions does not say which one it was.
+        Ok(versions.first().copied().filter(|_| versions.len() == 1))
     }
 
     pub fn ordinary_odt(&self, branch: &str) -> Result<Vec<u8>> {
@@ -652,7 +673,13 @@ impl<B: Backend> Project<B> {
                 {
                     return Err(Error::Moved(branch));
                 }
-                let edits = crate::comments::discuss(&before, &doc, request, &who(request)?, head)?;
+                let old = match request.get("change") {
+                    Some(_) => Some(Document::read(&self.store.files(self.head(&branch)?)?)?),
+                    None => None,
+                };
+                let who = who(request)?;
+                let edits =
+                    crate::comments::discuss(&before, &doc, old.as_ref(), request, &who, head)?;
                 self.store.save(&branch, &edits)?;
                 let files = self.store.current(&branch)?;
                 return Ok(json!({
@@ -867,12 +894,17 @@ impl<B: Backend> Project<B> {
                         return Ok(json!({"already":entry["commit"]}));
                     }
                 }
-                self.own(&mut new)?;
+                let signed = self.own(&mut new)?;
                 let mut answer = received::describe(&new.word);
                 if let Some(id) = self.known(&digest)? {
                     return Ok(json!({"already": id.to_string()}));
                 }
-                let (from, reason) = self.origin(&branch, &new.word, &digest)?;
+                let (mut from, mut reason) = self.origin(&branch, &new.word, &digest)?;
+                if from.is_none()
+                    && let Some(id) = signed.filter(|id| self.store.commit_at(*id).is_ok())
+                {
+                    (from, reason) = (Some(id), "signed");
+                }
                 answer["from"] = json!(from.map(|id| id.to_string()));
                 answer["reason"] = json!(reason);
                 answer["sources"] = json!(self.sources()?);

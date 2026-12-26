@@ -23,6 +23,9 @@ export type Thread = {
   events: Event[];
   /** Its words are gone, or nobody can say which ones they are. */
   lost?: boolean;
+  /** About what a change took away, or about the page setup. */
+  gone?: boolean;
+  /** The passage beside which it stands. */
   near?: string;
   /** Closed on one branch, while another went on. */
   differs?: boolean;
@@ -46,6 +49,8 @@ type Host = {
   send: (request: object, who: string) => Promise<string>;
   accept: (thread: Thread, who: string) => Promise<string>;
   leave: () => void;
+  /** A change as the lists of changes show it. */
+  describe: (change: import("./editor.js").Change) => HTMLElement;
 };
 
 /** What was written and not yet sent. It outlasts the pane. */
@@ -287,17 +292,11 @@ export function createTalk(host: Host) {
     const head = button("", () => pick(open ? "" : thread.id, true), "about");
     head.setAttribute("aria-expanded", String(open));
     const { quote, instead } = thread;
-    head.append(
-      instead === undefined
-        ? node("blockquote", "", cut(quoted(quote)))
-        : wording(quote, instead),
-    );
-    if (thread.change) {
-      const diff = node("p", "proposal");
-      for (const [kind, text] of thread.change.runs)
-        diff.append(node(kind === "same" ? "span" : kind, "", text));
-      head.prepend(diff);
-    }
+    // A change shows its own words.
+    if (thread.change) head.append(host.describe(thread.change));
+    else if (instead === undefined)
+      head.append(node("blockquote", "", cut(quoted(quote))));
+    else head.append(wording(quote, instead));
     box.append(head);
     if (thread.lost)
       box.append(
@@ -313,6 +312,14 @@ export function createTalk(host: Host) {
                 "Needs placement. The words it changes are no longer there.",
                 "À repositionner. Les mots qu’elle modifie ne sont plus là.",
               ),
+        ),
+      );
+    else if (thread.gone && !thread.change?.page)
+      box.append(
+        node(
+          "p",
+          "state",
+          tr("This passage was deleted.", "Ce passage a été supprimé."),
         ),
       );
     else if (thread.changed && thread.state === "open")

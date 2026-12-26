@@ -596,10 +596,18 @@ fn gather<'n>(parent: Node<'n, 'n>, wanted: &str, out: &mut Vec<Node<'n, 'n>>) {
     }
 }
 
+/// Tracked changes that we wrote into a file before it was sent.
+#[derive(Clone, Copy)]
+pub struct Ours<'a> {
+    pub stamps: &'a [Stamp],
+    /// Whether they belong to the text that was sent, or were only proposed.
+    pub taken: bool,
+}
+
 pub(super) struct Reader<'a> {
     pub(super) accept: bool,
-    /// Changes of this author and time are part of the text already.
-    pub(super) settled: Option<&'a Stamp>,
+    /// Changes that are not those of the author of the file.
+    pub(super) settled: Option<Ours<'a>>,
     pub(super) parts: &'a Parts,
     /// Footnotes and endnotes by kind and number, already read.
     pub(super) notes: &'a BTreeMap<(&'static str, String), Block>,
@@ -651,7 +659,7 @@ const TOGETHER: usize = 50;
 impl<'a> Reader<'a> {
     pub(super) fn new(
         accept: bool,
-        settled: Option<&'a Stamp>,
+        settled: Option<Ours<'a>>,
         parts: &'a Parts,
         notes: &'a BTreeMap<(&'static str, String), Block>,
     ) -> Self {
@@ -732,11 +740,11 @@ impl<'a> Reader<'a> {
     /// Whether the content of a tracked change belongs to this reading.
     fn shown(&mut self, node: Node) -> bool {
         let added = matches!(name(node), "ins" | "moveTo" | "cellIns");
-        let settled = self.settled.is_some_and(|s| {
+        let own = |s: &Stamp| {
             value(node, "author") == Some(&s.who) && value(node, "date") == Some(&s.date)
-        });
-        if settled {
-            return added;
+        };
+        if let Some(ours) = self.settled.filter(|ours| ours.stamps.iter().any(own)) {
+            return added == ours.taken;
         }
         self.tracked = true;
         added == self.accept
@@ -1458,7 +1466,7 @@ fn notes(
     kind: &'static str,
     parts: &Parts,
     accept: bool,
-    settled: Option<&Stamp>,
+    settled: Option<Ours>,
     out: &mut BTreeMap<(&'static str, String), Block>,
 ) -> Result<bool, Error> {
     let document = parse(xml)?;
@@ -1805,7 +1813,7 @@ pub fn read(file: &[u8]) -> Result<Word, Error> {
 }
 
 /// Read a file that came with tracked changes of our own. They are not changes of its author.
-pub fn read_after(file: &[u8], settled: Option<&Stamp>) -> Result<Word, Error> {
+pub fn read_after(file: &[u8], settled: Option<Ours>) -> Result<Word, Error> {
     if file.len() > LIMIT {
         return Err(Error::TooLarge);
     }

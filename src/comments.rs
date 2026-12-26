@@ -35,6 +35,9 @@ pub(crate) struct Place {
     /// About the block, whatever it says.
     #[serde(default, skip_serializing_if = "no")]
     pub whole: bool,
+    /// About what a change took away, or about the page. It stands beside the text, not in it.
+    #[serde(default, skip_serializing_if = "no")]
+    pub gone: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -155,7 +158,12 @@ impl Thread {
             "quote": self.quote,
             "events": self.events,
         });
-        if state == "open" && places.is_empty() {
+        let gone = places.is_empty() && self.places.iter().any(|p| p.gone);
+        if gone {
+            let after = self.change.as_ref().and_then(|c| c["after"].as_str());
+            out["gone"] = json!(true);
+            out["near"] = json!(after.filter(|id| blocks.contains_key(id)));
+        } else if state == "open" && places.is_empty() {
             out["lost"] = json!(true);
             out["near"] = json!(near);
         }
@@ -172,7 +180,7 @@ impl Thread {
             out["instead"] = json!(instead);
         }
         // What it was about has changed since.
-        if now != self.quote {
+        if now != self.quote && !gone {
             out["changed"] = json!(true);
         }
         out
@@ -317,6 +325,7 @@ pub(crate) fn settle(files: &Files, before: &Document, after: &Document) -> Resu
                 (place.from, place.to) = at;
                 place.block = block.to_owned();
                 place.text = text.to_owned();
+                place.gone = false;
             }
         }
         if thread.places != first {
@@ -326,17 +335,34 @@ pub(crate) fn settle(files: &Files, before: &Document, after: &Document) -> Resu
     Ok(edits)
 }
 
-fn places(request: &Value, doc: &Document) -> Result<Vec<Place>> {
+/// `before` is the text without the change that the request is about.
+fn places(request: &Value, doc: &Document, before: Option<&Document>) -> Result<Vec<Place>> {
     let wrong = || Error::Unknown("place".into());
     let blocks = doc.by_id();
+    let known = before.map(Document::by_id).unwrap_or_default();
     let asked = request["places"].as_array().ok_or_else(wrong)?;
     if asked.is_empty() || asked.len() > MANY {
         return Err(wrong());
     }
     (asked.iter())
         .map(|place| {
-            let block = place["block"].as_str().and_then(|id| blocks.get(id));
-            let block = block.ok_or_else(wrong)?;
+            let id = place["block"].as_str().ok_or_else(wrong)?;
+            let Some(block) = blocks.get(id) else {
+                // The change itself was checked, so this block or the page is a part of it.
+                let text = match known.get(id) {
+                    Some(block) => said(block),
+                    None if before.is_some() && id == "page" => "",
+                    None => return Err(wrong()),
+                };
+                return Ok(Place {
+                    block: id.to_owned(),
+                    from: 0,
+                    to: text.chars().count(),
+                    text: text.to_owned(),
+                    whole: true,
+                    gone: true,
+                });
+            };
             let text = said(block);
             let all = text.chars().count();
             let whole = place["whole"] == true;
@@ -354,6 +380,7 @@ fn places(request: &Value, doc: &Document) -> Result<Vec<Place>> {
                 to,
                 text: text.to_owned(),
                 whole,
+                gone: false,
             })
         })
         .collect()
@@ -369,6 +396,7 @@ fn quoted(places: &[Place]) -> String {
 pub(crate) fn discuss(
     files: &Files,
     doc: &Document,
+    before: Option<&Document>,
     request: &Value,
     who: &Signature,
     commit: String,
@@ -385,7 +413,7 @@ pub(crate) fn discuss(
         return Err(Error::InvalidName("text".into()));
     }
     if act == "start" {
-        let places = places(request, doc)?;
+        let places = places(request, doc, before)?;
         let quote = quoted(&places);
         match instead {
             None if text.is_empty() => return Err(Error::InvalidName("text".into())),
@@ -420,7 +448,7 @@ pub(crate) fn discuss(
         _ => return Err(Error::Unknown("act".into())),
     }
     if act == "place" || act == "accept" && request["places"].is_array() {
-        thread.places = places(request, doc)?;
+        thread.places = places(request, doc, None)?;
     }
     thread.events.push(Event::new(&mut ids, act, who, text));
     Ok([(format!("{FOLDER}{id}"), Some(write(&thread)))].into())
@@ -713,6 +741,7 @@ pub(crate) fn arrive(
                             },
                             text: text.to_owned(),
                             whole: picture,
+                            gone: false,
                         }
                     })
                     .collect();

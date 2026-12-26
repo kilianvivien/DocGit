@@ -161,6 +161,8 @@ Evidence is tried in this order, and the reason is shown:
 3. Its blocks match one export better than all others.
 4. Two exports match equally well, or none does well enough. The user chooses. The commit button stays off until they do.
 
+Our own tracked changes come back with the file. They carry the author and the second written in the receipt, so they are recognized even when their words were edited around them, and are not credited to the reviewer. A suggestion that is still pending in the file was neither accepted nor refused, and counts as unchanged.
+
 Reading is compared with the *text in the receipt*, read back by the same reader. Differences caused by Word or Writer saving the file therefore disappear, because both sides went through the same path.
 
 ### What did the author touch?
@@ -251,6 +253,7 @@ ProseMirror holds the text being typed. Every block node carries its ID. The pag
 - **Desktop.** The same file, opened with a rollback journal and full synchronization to disk. Write-ahead logging is faster, but it leaves extra files beside the project and [does not work on network drives](https://www.sqlite.org/wal.html).
 - **Synced folders.** Two computers cannot safely write one file through iCloud Drive or Dropbox, and no database setting changes that. DocGit keeps one writer, notices when the file was replaced, and saves its own copy beside it.
 - **Conflicting copies** are where this model pays off. [Joining a second copy](../src/store/join.rs) adds its missing objects and shows its branches beside ours, under another name when theirs is taken. Uncommitted text comes along. Nothing is overwritten or merged, and the whole is one operation that can be undone. A branch that has nothing new is left out, so joining twice adds nothing. The records of exports of both copies are kept. The log of actions and the deleted branches of the other copy are not brought. Joining is refused when the two share no commit, when masking records differ (even for drafts) or either copy still holds a rewritten commit, and when the other copy has a newer format.
+- **Storage versions.** A newer format opens read-only and is never rewritten. An older one has [steps](../src/store/sql.rs) to the current tables. The desktop apps first write a copy beside the project, “(before upgrade)”, and read it back. All steps then run in one transaction, which ends by checking the tables. Without the copy, or after a failed step, the project opens read-only as it was. There is one format so far, so a [test](../src/store/sqlite.rs) plays a second one. The browser opens an older project read-only, and has to keep a copy the same way before the first real step is added.
 - **Integrity.** Every object is checked against its hash when read. A damaged object is reported with the commits that need it.
 - **Removing a text or a passage** rewrites commits, working copies, references and the undo log in one SQLite transaction. For a passage, every wording it ever had goes. A random operation ID and a map of old to new commit IDs survive. The preview names what else is deleted: embedded originals and unused objects. SQLite rebuilds the file after the commit and reports a failure separately. See [how it is checked](DEVELOPMENT.md#permanent-removal-experiment).
 

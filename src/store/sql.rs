@@ -85,21 +85,45 @@ const SCHEMA: [&str; 7] = [
     "CREATE TABLE cache(key TEXT PRIMARY KEY, value BLOB)",
 ];
 
+/// The tables of one version, and how a project of an earlier one gets there.
+pub(super) struct Format {
+    pub version: i32,
+    pub tables: &'static [&'static str],
+    pub steps: &'static [Step],
+}
+/// From one version to the next. The first change of the tables adds the first step.
+pub(super) struct Step {
+    pub from: i32,
+    /// The tables it had, so that a foreign file is still refused.
+    pub had: &'static [&'static str],
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    pub run: &'static [&'static str],
+}
+pub(super) const FORMAT: Format = Format {
+    version: VERSION,
+    tables: &SCHEMA,
+    steps: &[],
+};
+
 pub struct Database<C> {
     pub(super) db: C,
     pub(super) writable: bool,
     newer: bool,
+    /// An earlier format can be read. It is written only after `upgrade`.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    older: bool,
     /// The tables are created in the same transaction as the first commit.
     empty: bool,
 }
 
 /// What `attach` found in a file.
-enum Format {
+enum Found {
     Current,
+    Older,
     Newer,
 }
 
-fn inspect(db: &impl Sql) -> Result<Format> {
+fn inspect(db: &impl Sql, format: &Format) -> Result<Found> {
     // Anything unreadable here is not a database at all.
     let number = |name: &str| -> Result<i64> {
         let rows = db.run(&format!("PRAGMA {name}"), &[]);
@@ -112,18 +136,20 @@ fn inspect(db: &impl Sql) -> Result<Format> {
     if number("application_id")? != APPLICATION as i64 {
         return Err(Error::NotAProject);
     }
-    match number("user_version")? {
-        version if version > VERSION as i64 => return Ok(Format::Newer),
-        version if version == VERSION as i64 => {}
-        _ => return Err(Error::NotAProject),
-    }
+    let version = number("user_version")?;
+    let (tables, found) = match format.steps.iter().find(|s| s.from as i64 == version) {
+        _ if version > format.version as i64 => return Ok(Found::Newer),
+        _ if version == format.version as i64 => (format.tables, Found::Current),
+        Some(step) => (step.had, Found::Older),
+        None => return Err(Error::NotAProject),
+    };
     // A trigger or a view in a received file could change what our statements do.
-    let found = db.run("SELECT sql FROM sqlite_schema WHERE sql IS NOT NULL", &[])?;
-    let known = |row: &Vec<Value>| matches!(&row[0], Value::Text(sql) if SCHEMA.contains(&&**sql));
-    if found.len() != SCHEMA.len() || !found.iter().all(known) {
+    let rows = db.run("SELECT sql FROM sqlite_schema WHERE sql IS NOT NULL", &[])?;
+    let known = |row: &Vec<Value>| matches!(&row[0], Value::Text(sql) if tables.contains(&&**sql));
+    if rows.len() != tables.len() || !rows.iter().all(known) {
         return Err(Error::NotAProject);
     }
-    Ok(Format::Current)
+    Ok(found)
 }
 
 impl<C: Sql> Database<C> {
@@ -138,22 +164,59 @@ impl<C: Sql> Database<C> {
             db,
             writable: true,
             newer: false,
+            older: false,
             empty: true,
         })
     }
 
-    /// Use an existing project. A newer format can be read and is never rewritten.
+    /// Use an existing project. A newer format can be read and is never rewritten. An older one
+    /// is read-only too, until the host has kept a copy and asks for the upgrade.
     pub fn attach(db: C) -> Result<Self> {
+        Self::attach_as(db, &FORMAT)
+    }
+
+    pub(super) fn attach_as(db: C, format: &Format) -> Result<Self> {
         // A received file must not run code of its own.
         db.run("PRAGMA trusted_schema=OFF", &[])?;
-        let writable = matches!(inspect(&db)?, Format::Current);
+        let found = inspect(&db, format)?;
         db.run("PRAGMA synchronous=FULL", &[])?;
         Ok(Self {
             db,
-            writable,
-            newer: !writable,
+            writable: matches!(found, Found::Current),
+            newer: matches!(found, Found::Newer),
+            older: matches!(found, Found::Older),
             empty: false,
         })
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(super) fn older(&self) -> bool {
+        self.older
+    }
+
+    /// Bring an older project to this format, all or nothing. Keep a copy of it first.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(super) fn upgrade(&mut self, format: &Format) -> Result<()> {
+        self.run("BEGIN IMMEDIATE", &[])?;
+        let steps = || -> Result<()> {
+            let version = self.db.run("PRAGMA user_version", &[])?[0][0].int()?;
+            for step in format.steps.iter().filter(|s| s.from as i64 >= version) {
+                for statement in step.run {
+                    self.run(statement, &[])?;
+                }
+            }
+            self.run(&format!("PRAGMA user_version={}", format.version), &[])?;
+            match inspect(&self.db, format)? {
+                Found::Current => self.run("COMMIT", &[]),
+                _ => Err(Error::Unsupported),
+            }
+        };
+        let done = steps();
+        match done {
+            Ok(()) => (self.writable, self.older) = (true, false),
+            Err(_) => drop(self.run("ROLLBACK", &[])),
+        }
+        done
     }
 
     #[cfg(not(target_arch = "wasm32"))]

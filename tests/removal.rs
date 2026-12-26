@@ -105,7 +105,7 @@ fn search(path: &Path, texts: &[Vec<u8>]) -> Vec<String> {
     look(&raw, "plain".into());
     for at in 0..raw.len().saturating_sub(1) {
         let header = u16::from_be_bytes([raw[at], raw[at + 1]]);
-        if raw[at] != 0x78 || header % 31 != 0 {
+        if raw[at] != 0x78 || !header.is_multiple_of(31) {
             continue;
         }
         let part = &raw[at..raw.len().min(at + (1 << 17))];
@@ -121,7 +121,7 @@ fn search(path: &Path, texts: &[Vec<u8>]) -> Vec<String> {
 fn bytes(texts: &[String]) -> Vec<Vec<u8>> {
     let quoted = |t: &String| {
         let json = json!(t).to_string();
-        json[1..json.len() - 1].as_bytes().to_vec()
+        json.as_bytes()[1..json.len() - 1].to_vec()
     };
     let all: BTreeSet<_> = (texts.iter())
         .flat_map(|t| [t.clone().into_bytes(), quoted(t)])

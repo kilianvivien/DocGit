@@ -1,10 +1,13 @@
 //! SQLite's native library, for desktop and for tests.
 use super::{
     Error, Result,
-    sql::{Database, Sql, Value},
+    sql::{Database, FORMAT, Format, Sql, Value},
 };
 use rusqlite::{Connection, OpenFlags, params_from_iter, types};
-use std::{path::Path, time::Duration};
+use std::{
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
 /// A connection. When it holds the write lock, also which file it locked.
 pub struct Native(Connection, Option<Place>);
@@ -107,9 +110,13 @@ impl Sqlite {
 
     /// Open a project. A newer format, or a protected file, opens read-only.
     pub fn open(path: &Path) -> Result<Self> {
+        Self::open_as(path, &FORMAT)
+    }
+
+    fn open_as(path: &Path, format: &Format) -> Result<Self> {
         let native = connect(path, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
         let protected = native.0.is_readonly("main")?;
-        let mut project = Self::attach(native)?;
+        let mut project = Self::attach_as(native, format)?;
         if protected {
             project.protect();
         }
@@ -118,14 +125,56 @@ impl Sqlite {
 
     /// Open a project for the desktop app, which must be its only writer. Another program that
     /// has it open is reported, and no file is left beside it once it is closed.
+    ///
+    /// A project of an earlier format is brought to this one, after a copy of it was written
+    /// beside it and read back. Without that copy, or when a step fails, it opens read-only.
     pub fn hold(path: &Path) -> Result<Self> {
-        let mut project = Self::open(path)?;
+        Self::hold_as(path, &FORMAT)
+    }
+
+    fn hold_as(path: &Path, format: &Format) -> Result<Self> {
+        let mut project = Self::open_as(path, format)?;
         if project.writable {
             project.claim()?;
+        } else if project.older() && !project.db.0.is_readonly("main")? {
+            project.claim()?;
+            if let Ok(copy) = project.keep_before(path)
+                && project.upgrade(format).is_err()
+            {
+                // The project is as it was, so the copy we just made has no use.
+                let _ = std::fs::remove_file(copy);
+            }
         } else {
             project.protect();
         }
         Ok(project)
+    }
+
+    /// A copy beside the project, as it was. An earlier one is never replaced.
+    fn keep_before(&self, path: &Path) -> Result<PathBuf> {
+        let name = path.file_stem().unwrap_or_default().to_string_lossy();
+        // Room for the rest of the name on a disk that counts bytes.
+        let name: String = name.chars().take(50).collect();
+        for n in 1..100 {
+            let more = if n == 1 {
+                String::new()
+            } else {
+                format!(" {n}")
+            };
+            let copy = path.with_file_name(format!("{name} (before upgrade{more}).docgit"));
+            match self.copy_to(&copy) {
+                Err(Error::Exists(_)) => continue,
+                done => done?,
+            }
+            let kept = connect(&copy, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+            let whole = kept.run("PRAGMA quick_check", &[])? == [[Value::Text("ok".into())]];
+            return if whole {
+                Ok(copy)
+            } else {
+                Err(Error::Unsupported)
+            };
+        }
+        Err(Error::Exists(path.display().to_string()))
     }
 
     /// Keep the write lock of a project until it is closed.
@@ -240,4 +289,78 @@ fn interrupted_masking_restores_history_and_allows_retry() {
     assert_eq!(project.run(&req)["compacted"], true);
     assert_ne!(project.store().branches().unwrap(), before);
     assert!(project.store().verify().unwrap().is_empty());
+}
+
+#[cfg(test)]
+mod upgrade {
+    use super::*;
+    use crate::project::Project;
+    use crate::store::{Backend, VERSION, sql::Step};
+    use serde_json::json;
+
+    const OLD: &str = "CREATE TABLE cache(key TEXT PRIMARY KEY, value BLOB)";
+    const NEW: &str = "CREATE TABLE added(name TEXT PRIMARY KEY)";
+    const WRONG: &str = "CREATE TABLE surprise(name TEXT)";
+
+    fn next(run: &'static [&'static str]) -> Format {
+        let tables: Vec<_> = FORMAT.tables.iter().copied().chain([NEW]).collect();
+        let step = Step {
+            from: VERSION,
+            had: FORMAT.tables,
+            run,
+        };
+        assert!(FORMAT.tables.contains(&OLD));
+        Format {
+            version: VERSION + 1,
+            tables: tables.leak(),
+            steps: vec![step].leak(),
+        }
+    }
+    fn copies(folder: &Path) -> Vec<String> {
+        let all = std::fs::read_dir(folder).unwrap();
+        let name = |e: std::io::Result<std::fs::DirEntry>| e.unwrap().file_name().into_string();
+        let mut all: Vec<_> = all.map(|e| name(e).unwrap()).collect();
+        all.sort();
+        all
+    }
+
+    #[test]
+    fn an_older_project_is_copied_first_and_a_failure_leaves_it_as_it_was() {
+        let folder = std::env::temp_dir().join(format!("docgit-upgrade-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let path = folder.join("Traité.docgit");
+        let first = json!({"title": "Plan", "message": "First", "text": "One", "who": "Chair",
+            "seed": "1".repeat(32), "time": 1_700_000_000});
+        let made = Project::create(Sqlite::create(&path).unwrap(), &first).unwrap();
+        let heads = made.store().branches().unwrap();
+        drop(made);
+        let before = std::fs::read(&path).unwrap();
+
+        // Reading alone changes nothing.
+        let read = Sqlite::open_as(&path, &next(&[NEW])).unwrap();
+        assert!(!read.writable() && read.older() && !read.newer());
+        drop(read);
+        assert_eq!(copies(&folder), ["Traité.docgit"]);
+
+        // A step that fails, and one that makes other tables than it should.
+        for steps in [&[NEW, "no statement"][..], &[WRONG]] {
+            let project = Sqlite::hold_as(&path, &next(steps)).unwrap();
+            assert!(!project.writable() && project.older());
+            drop(project);
+            assert_eq!(copies(&folder), ["Traité.docgit"]);
+            assert_eq!(std::fs::read(&path).unwrap(), before);
+        }
+        let project = Sqlite::hold_as(&path, &next(&[NEW])).unwrap();
+        assert!(project.writable() && !project.older());
+        drop(project);
+        let kept = "Traité (before upgrade).docgit";
+        assert_eq!(copies(&folder), [kept, "Traité.docgit"]);
+
+        // This version refuses to write to the new one. The copy opens and has everything.
+        assert!(Sqlite::open(&path).unwrap().newer());
+        let kept = Project::open(Sqlite::hold(&folder.join(kept)).unwrap()).unwrap();
+        assert_eq!(kept.store().branches().unwrap(), heads);
+        drop(kept);
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
 }

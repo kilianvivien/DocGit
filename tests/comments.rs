@@ -285,6 +285,76 @@ fn a_discussion_is_answered_closed_and_committed_alone() {
 }
 
 #[test]
+fn a_change_of_any_kind_can_be_discussed() {
+    let mut p = project("One\nTwo\nThree");
+    let start = doc(&mut p, "main");
+    let table = json!({"id": common::fresh(), "kind": "table", "rows": [
+        [{"id": common::fresh(), "kind": "cell", "runs": [["a"]]}],
+        [{"id": common::fresh(), "kind": "cell", "runs": [["b"]]}],
+    ]});
+    save(
+        &mut p,
+        "main",
+        &json!([start[0], start[1], start[2], table]),
+    );
+    commit(&mut p, "main");
+
+    // One passage is deleted, a table loses a row, and the page changes.
+    let mut smaller = table.clone();
+    smaller["rows"].as_array_mut().unwrap().pop();
+    save(&mut p, "main", &json!([start[0], start[2], smaller]));
+    let page = docgit_core::document::Page {
+        landscape: true,
+        ..Default::default()
+    };
+    run(&mut p, json!({"do": "page", "page": page.json()}));
+    let about = |p: &mut P, id: &Value| {
+        let changes = run(p, json!({"do": "state"}))["changes"].clone();
+        let change = (changes.as_array().unwrap().iter()).find(|c| c["id"] == *id);
+        let change = change.unwrap_or_else(|| panic!("{id} {changes}")).clone();
+        let places = json!([{"block": id, "whole": true}]);
+        let request = json!({"do": "discuss", "act": "start", "places": places, "text": id});
+        // Without the change, nothing says what was there.
+        let alone = ask(p, request.clone())["error"].clone();
+        let mut request = request;
+        request["change"] = change;
+        let all = run(p, request)["comments"].clone();
+        let known = |t: &&Value| t["events"][0]["text"] == *id && !t["change"].is_null();
+        let thread = all.as_array().unwrap().iter().find(known).unwrap();
+        (thread["id"].as_str().unwrap().to_owned(), alone)
+    };
+    let (deleted, alone) = about(&mut p, &start[1]["id"]);
+    assert_eq!(alone, "unknown");
+    let (shape, _) = about(&mut p, &table["id"]);
+    let (paper, _) = about(&mut p, &json!("page"));
+    let now = thread(&mut p, "main", &deleted);
+    assert_eq!(
+        (&now["gone"], &now["near"]),
+        (&json!(true), &start[0]["id"])
+    );
+    assert_eq!((&now["quote"], &now["lost"]), (&json!("Two"), &Value::Null));
+    assert_eq!(
+        thread(&mut p, "main", &shape)["places"][0]["block"],
+        table["id"]
+    );
+    assert_eq!(thread(&mut p, "main", &paper)["gone"], true);
+
+    // They are committed, and stay where they are when the text around them changes.
+    commit(&mut p, "main");
+    write(&mut p, "main", 0, "One more");
+    let now = thread(&mut p, "main", &deleted);
+    assert_eq!((&now["gone"], &now["lost"]), (&json!(true), &Value::Null));
+    // The passage comes back, by hand or from another place, and so does its discussion.
+    let mut back = doc(&mut p, "main");
+    let again = json!({"id": common::fresh(), "kind": "paragraph", "runs": [["Two"]]});
+    back.as_array_mut().unwrap().push(again);
+    save(&mut p, "main", &back);
+    let now = thread(&mut p, "main", &deleted);
+    assert_eq!(now["gone"], Value::Null, "{now}");
+    assert_eq!(at(&mut p, "main", &deleted), is("Two", 3));
+}
+
+#[test]
 fn branches_bring_their_discussions_together() {
     let mut p = project("One\nTwo\nThree");
     let start = doc(&mut p, "main");
@@ -729,4 +799,185 @@ fn proposals_share_a_paragraph_without_changing_authors_or_accepting_edits() {
         matches!(p.export(&stamped(json!({"branch":"main","who":"Chair","suggestion":ids}),8)),Err(docgit_core::store::Error::Unknown(s)) if s=="overlap")
     );
     assert_eq!(doc(&mut p, "main"), original);
+}
+
+/// One part of a package, changed as a word processor would.
+fn within(file: &[u8], change: impl Fn(&str) -> String) -> Vec<u8> {
+    use std::io::{Cursor, Read, Write};
+    let mut from = zip::ZipArchive::new(Cursor::new(file)).unwrap();
+    let mut to = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    for i in 0..from.len() {
+        let mut part = from.by_index(i).unwrap();
+        let way = zip::write::SimpleFileOptions::default().compression_method(part.compression());
+        to.start_file(part.name(), way).unwrap();
+        let mut data = Vec::new();
+        part.read_to_end(&mut data).unwrap();
+        if matches!(part.name(), "word/document.xml" | "content.xml") {
+            data = change(&String::from_utf8(data).unwrap()).into_bytes();
+        }
+        to.write_all(&data).unwrap();
+    }
+    to.finish().unwrap().into_inner()
+}
+/// Take out everything from one text to another, or only those two.
+fn cut(xml: &str, from: &str, to: &str, inside: bool) -> String {
+    let start = xml.find(from).unwrap_or_else(|| panic!("{from}"));
+    let end = start + xml[start..].find(to).unwrap() + to.len();
+    let kept = match inside {
+        true => "",
+        false => {
+            let open = start + xml[start..].find('>').unwrap() + 1;
+            &xml[open..end - to.len()]
+        }
+    };
+    format!("{}{kept}{}", &xml[..start], &xml[end..])
+}
+/// Accept or refuse what one person proposed, so that nothing shows that it was proposed.
+fn decide(xml: &str, format: &str, who: &str, accept: bool) -> String {
+    let mut xml = xml.to_owned();
+    if format == "docx" {
+        for kind in ["del", "ins"] {
+            let start = (xml.match_indices(&format!("<w:{kind} ")).map(|(i, _)| i))
+                .find(|i| xml[*i..].split('>').next().unwrap().contains(who))
+                .unwrap();
+            let open = xml[start..].split_inclusive('>').next().unwrap().to_owned();
+            xml = cut(
+                &xml,
+                &open,
+                &format!("</w:{kind}>"),
+                (kind == "ins") != accept,
+            );
+        }
+        return xml.replace("w:delText", "w:t");
+    }
+    let regions: Vec<String> = (xml.split("<text:changed-region").skip(1))
+        .map(|r| r.split("</text:changed-region>").next().unwrap().to_owned())
+        .filter(|r| r.contains(&format!("<dc:creator>{who}<")))
+        .collect();
+    assert_eq!(regions.len(), 2);
+    for region in regions {
+        let id = region.split("text:id=\"").nth(1).unwrap();
+        let id = id.split('"').next().unwrap();
+        let mark = |kind: &str| format!("<text:{kind} text:change-id=\"{id}\"/>");
+        xml = cut(
+            &xml,
+            &format!("<text:changed-region{region}"),
+            "</text:changed-region>",
+            true,
+        );
+        if region.contains("<text:insertion>") {
+            match accept {
+                true => {
+                    xml = xml
+                        .replace(&mark("change-start"), "")
+                        .replace(&mark("change-end"), "")
+                }
+                false => xml = cut(&xml, &mark("change-start"), &mark("change-end"), true),
+            }
+        } else if accept {
+            xml = xml.replace(&mark("change"), "");
+        } else {
+            let old = region.split("<text:p").nth(1).unwrap();
+            let old = old
+                .split_once('>')
+                .unwrap()
+                .1
+                .split("</text:p>")
+                .next()
+                .unwrap();
+            xml = xml.replace(&mark("change"), old);
+        }
+    }
+    xml
+}
+
+#[test]
+fn an_edited_return_counts_no_suggestion_twice() {
+    let texts = [
+        (
+            "Payment is due in 30 days.\nDelivery is free.\nThe end.",
+            ["30", "free", "end"],
+            ["45", "paid", "very end"],
+        ),
+        (
+            "Le paiement est dû sous 30 jours.\nLa livraison est gratuite.\nLa fin.",
+            ["30", "gratuite", "fin"],
+            ["45", "payante", "toute fin"],
+        ),
+    ];
+    for (text, [first, second, last], [one, two, more]) in texts {
+        for format in ["docx", "odt"] {
+            // Whether each was left alone, accepted or refused before the file came back.
+            for (ana, zoe) in [
+                (None, None),
+                (Some(true), None),
+                (Some(true), Some(false)),
+                (Some(true), Some(true)),
+            ] {
+                let mut p = project(text);
+                let start = doc(&mut p, "main");
+                for (at, words, instead, who) in [(0, first, one, "Ana"), (1, second, two, "Zoé")]
+                {
+                    let there = place(&start, at, words, 0);
+                    run(
+                        &mut p,
+                        json!({"do": "discuss", "act": "start", "places": there, "instead": instead, "who": who}),
+                    );
+                }
+                commit(&mut p, "main");
+                let ids: Vec<_> = all(&mut p, "main")
+                    .iter()
+                    .map(|t| t["id"].clone())
+                    .collect();
+                let request =
+                    json!({"branch": "main", "who": "Chair", "suggestion": ids, "format": format});
+                let sent = p.export(&stamped(request, 7)).unwrap();
+                let back = within(&sent, |xml| {
+                    let end = text.split('\n').next_back().unwrap();
+                    let mut xml = xml.replace(end, &end.replace(last, more));
+                    for (who, choice) in [("Ana", ana), ("Zoé", zoe)] {
+                        if let Some(accept) = choice {
+                            xml = decide(&xml, format, who, accept);
+                        }
+                    }
+                    xml
+                });
+                let answer = p.run_with(
+                    &json!({"do": "receive", "file": format!("back.{format}")}),
+                    &back,
+                );
+                assert!(
+                    answer["error"].is_null() && answer["already"].is_null(),
+                    "{answer}"
+                );
+                let head = run(&mut p, json!({"do": "state"}))["history"][0]["id"].clone();
+                // Once both are settled in a text this short, nothing tells the version, and a
+                // person says it.
+                let unsigned = zoe.is_some();
+                let from = if unsigned { Value::Null } else { head.clone() };
+                assert_eq!(answer["from"], from, "{format} {ana:?} {zoe:?}");
+                let review = run(&mut p, json!({"do": "review", "from": head, "answers": []}));
+                let changed: Vec<String> = (review["changes"].as_array().unwrap().iter())
+                    .map(|c| {
+                        let runs = c["runs"].as_array().unwrap().iter();
+                        runs.filter(|r| r[0] != "del")
+                            .map(|r| r[1].as_str().unwrap())
+                            .collect()
+                    })
+                    .collect();
+                let lines: Vec<&str> = text.split('\n').collect();
+                let mut expected = Vec::new();
+                if ana == Some(true) {
+                    expected.push(lines[0].replace(first, one));
+                }
+                if zoe == Some(true) {
+                    expected.push(lines[1].replace(second, two));
+                }
+                expected.push(lines[2].replace(last, more));
+                assert_eq!(changed, expected, "{format} {ana:?} {zoe:?}: {review}");
+                // They wait for our own answer, whatever the reviewer did.
+                assert!(all(&mut p, "main").iter().all(|t| t["state"] == "open"));
+            }
+        }
+    }
 }

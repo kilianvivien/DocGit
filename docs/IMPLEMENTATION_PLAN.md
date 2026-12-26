@@ -224,10 +224,10 @@ On 26 December 2026, in this order until the owner says otherwise. The first thr
 
 ## Phase 09: Comments, suggestions and full exchange
 
-1. Anchor comments to a caret, range, block, cell or change. Send uncertain cases to **Needs placement**. Version discussions with the branch and keep private notes apart. Local private notes have separate history. Comments can capture an uncommitted passage change from Session. Deleted passages and structural changes need more work.
+1. Anchor comments to a caret, range, block, cell or change. Send uncertain cases to **Needs placement**. Version discussions with the branch and keep private notes apart. Local private notes have separate history. **Built**: Session offers a comment on every uncommitted change, including a deleted passage, a table and the page setup. A discussion of something deleted stands beside the text.
 2. Add suggestions inside the text, with author and state. **Built** for words of one passage. DOCX and ODT export one or several non-overlapping suggestions with their authors.
 3. Complete the [editing checklist](PRD.md#essential-editing-in-v1).
-4. Extend DOCX to the V1 table and add ODT with its own reader and writer (first subset implemented, see the [handover](HANDOVER.md)). Exchange comments (**built** for DOCX), and tracked insertions and deletions. Run the reference scenario again with its original ODT file.
+4. Extend DOCX to the V1 table and add ODT with its own reader and writer (**built**). Exchange comments (**built** for both), and tracked insertions and deletions. Run the reference scenario again with its original ODT file.
 
 **Gate.** The PRD duplicate-phrase test passes with splits, moves and deletions. A tracked document goes to Word and Writer and back in both languages, and no suggestion is counted twice.
 

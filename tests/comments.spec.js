@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { choose, expectText, select, useFrench } from "./window.js";
+import { choose, expectText, select, useFrench, write } from "./window.js";
 
 const surface = (page) => page.locator("#writing .text");
 const marks = (page) => surface(page).locator("[data-thread]");
@@ -215,4 +215,23 @@ test("export both eligible suggestions as tracked changes", async ({
   ]);
   expect(await file.failure()).toBeNull();
   await expectText(page, lines.join("\n"));
+});
+
+test("a deleted passage can be discussed", async ({ page }) => {
+  const words = [...lines, "The end."];
+  await create(page, words.join("\n"));
+  await write(page, lines.join("\n"));
+  await saved(page);
+  await page.locator("#showCompare").click();
+  await button(page, "Session").click();
+  await button(page, "Comment on change").click();
+  await page.locator("#ask textarea").fill("Who asked for this?");
+  await page.locator("#askOk").click();
+  const thread = threads(page).first();
+  await expect(thread).toContainText("This passage was deleted.");
+  await expect(thread.locator("del")).toHaveText(words[2]);
+  await expect(thread).not.toContainText("Needs placement");
+  await reopen(page);
+  await button(page, "Comments").click();
+  await expect(thread).toContainText("Who asked for this?");
 });
