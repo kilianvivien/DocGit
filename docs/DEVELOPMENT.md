@@ -138,7 +138,7 @@ The project records generated copies under `refs/docgit/exports`, independently 
 DOCGIT_PDF=/tmp/pages.pdf cargo test --test pages
 ```
 
-The [reference pages](../fixtures/pages/README.md) are pages that somebody has looked at and approved. `cargo test --test reference` compares the layout and the PDF with them exactly, and `npx playwright test reference` does so in the browser, print included. When a change is intended, renew them as their page says.
+The [reference pages](../fixtures/pages/README.md) are the pages expected for three documents. `cargo test --test reference` compares the layout and the PDF with them exactly, and `npx playwright test reference` does so in the browser, print included. When a change is intended, renew them as their page says.
 
 ## Word documents
 

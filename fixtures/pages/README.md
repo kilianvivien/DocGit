@@ -1,6 +1,8 @@
 # Reference pages
 
-Three fictional documents and the pages that a person approved for them. They hold what print and PDF have to get right.
+Three fictional documents and the pages expected for them. They hold what print and PDF have to get right.
+
+**Still to do:** Claude looked at this first set on 26 December 2026. The owner has not approved it yet.
 
 | Source                             | What it holds                                                                                                                           |
 | ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |

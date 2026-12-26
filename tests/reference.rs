@@ -1,5 +1,4 @@
-//! The approved pages. A person has looked at them, so a change of any line has to be looked at
-//! again. Only the fonts of DocGit are there, so the pages are the same on every computer.
+//! The reference pages. A change of any line has to be looked at by a person. Only the fonts of DocGit are there, so the pages are the same on every computer.
 //!
 //! `DOCGIT_APPROVE=1 cargo test --test reference` writes them anew. It needs `pdftoppm`.
 use docgit_core::{project::Project, store::Memory};
