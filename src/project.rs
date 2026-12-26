@@ -756,14 +756,8 @@ impl<B: Backend> Project<B> {
                     let head = self.head(&branch)?;
                     let before = Document::read(&self.store.files(head)?)?;
                     let after = Document::read(&self.store.current(&branch)?)?;
-                    let ids = |doc: &Document| {
-                        crate::document::leaves(&doc.blocks)
-                            .map(|b| b.id.clone())
-                            .collect::<BTreeSet<_>>()
-                    };
-                    let common: Vec<_> = ids(&before).intersection(&ids(&after)).cloned().collect();
                     answer["head"] = json!(head.to_string());
-                    answer["common"] = json!(common);
+                    answer["common"] = json!(common(&before, &after));
                 }
                 return Ok(answer);
             }
@@ -854,7 +848,38 @@ impl<B: Backend> Project<B> {
             "compare" => {
                 let from = self.side(&request["from"])?;
                 let to = self.side(&request["to"])?.ok_or(Error::Unsupported)?;
-                return Ok(json!({"changes": differences(from.as_ref(), &to)}));
+                let mut answer = json!({"changes": differences(from.as_ref(), &to)});
+                if let Some(from) = from.filter(|_| request["select"] == true) {
+                    answer["common"] = json!(common(&from, &to));
+                }
+                return Ok(answer);
+            }
+            // A new branch at the first side, with a commit of what was chosen from the second.
+            "choose" => {
+                let from = match request["from"]["branch"].as_str() {
+                    Some(branch) => self.head(branch)?,
+                    None => commit(&request["from"]["commit"])?,
+                };
+                let whole = match request["to"]["branch"].as_str() {
+                    Some(branch) => self.store.current(branch)?,
+                    None => self.store.files(commit(&request["to"]["commit"])?)?,
+                };
+                let who = who(request)?;
+                let name = text(request, "name")?;
+                let message = text(request, "message")?.trim();
+                if message.is_empty() {
+                    return Err(Error::InvalidName("message".into()));
+                }
+                let skip = request["exclude"].as_array().map_or(&[][..], Vec::as_slice);
+                let base = self.store.files(from)?;
+                let files = crate::points::chosen(&base, &whole, skip)?;
+                if files == base {
+                    return Err(Error::NothingToCommit);
+                }
+                let versions = vec![(files, format!("{message}\n"))];
+                self.store
+                    .series("branch", name, from, versions, &who, &who)?;
+                branch = name.to_owned();
             }
             "series" => {
                 let from = self.head(&branch)?;
@@ -917,8 +942,14 @@ impl<B: Backend> Project<B> {
                 if !data.is_empty() {
                     return Err(Error::Unsupported);
                 }
-                self.store
-                    .series(text(request, "onto")?, from, versions, &author, &who)?;
+                self.store.series(
+                    "import",
+                    text(request, "onto")?,
+                    from,
+                    versions,
+                    &author,
+                    &who,
+                )?;
             }
             "receive" => {
                 self.received = None;
@@ -1571,4 +1602,14 @@ impl<B: Backend> Project<B> {
             false => Ok((changes, discussed)),
         }
     }
+}
+
+/// The passages both versions have. A change of one of these can be left out alone.
+fn common(before: &Document, after: &Document) -> Vec<String> {
+    let ids = |doc: &Document| {
+        crate::document::leaves(&doc.blocks)
+            .map(|b| b.id.clone())
+            .collect::<BTreeSet<_>>()
+    };
+    ids(before).intersection(&ids(after)).cloned().collect()
 }

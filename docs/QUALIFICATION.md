@@ -4,8 +4,8 @@
 
 ## Linux qualification run
 
-- Rust 1.90, Node 22 and Chromium 159 on Linux x86-64. The workspace passed 181 Rust tests, including SQLite rollback and retry after a simulated full database. The process-kill test invokes its own ignored child helper. Clippy passed with warnings denied.
-- All 108 Chromium tests passed. The offline case edited, committed and downloaded a backup after loading the app, recorded no HTTP or WebSocket requests during that work, found no seeded identifiers in console messages or browser errors and restored into a fresh profile.
+- Rust 1.90, Node 22 and Chromium 159 on Linux x86-64. The workspace passed 182 Rust tests, including SQLite rollback and retry after a simulated full database. The process-kill test invokes its own ignored child helper. Clippy passed with warnings denied.
+- All 109 Chromium tests passed. The offline case edited, committed and downloaded a backup after loading the app, recorded no HTTP or WebSocket requests during that work, found no seeded identifiers in console messages or browser errors and restored into a fresh profile.
 - LibreOffice 24.2 opened and saved the Writer sample with every feature, and accepted and refused every change of 38 tracked copies in both formats with no difference in their words. Microsoft Word was unavailable.
 - The verifier accepted the four published [alpha 2 downloads](https://github.com/kilianvivien/DocGit/releases/tag/v0.1.0-alpha.2). Both ZIP archives passed decompression checks and the Debian package listed the amd64 binary. Synthetic missing, duplicate, malformed-path and corrupted packages were rejected. No packages were installed. GTK and WebKitGTK development files were unavailable for a fresh Linux build.
 - `npm audit` found nothing. `cargo audit` found six advisories in `zip` 2.6, which the app no longer contains, and three notices with no fix within reach (`ttf-parser`, `proc-macro-error`, `glib` 0.18). GitHub reported four alerts on the baseline and refused their details. Compare them before freezing a candidate.

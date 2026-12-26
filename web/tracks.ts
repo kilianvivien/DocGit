@@ -178,8 +178,12 @@ export function drawTracks(
       const name = document.createElement("div");
       const mark = document.createElement("i");
       mark.className = hue(row);
-      const text = document.createElement(line.live ? "b" : "s");
-      text.textContent = text.title = line.name || "?";
+      // Commits that came in through a merge may never have had a branch here.
+      const none =
+        document.documentElement.lang === "fr" ? "sans nom" : "no name";
+      const kind = !line.name ? "small" : line.live ? "b" : "s";
+      const text = document.createElement(kind);
+      text.textContent = text.title = line.name || none;
       name.append(mark, text);
       name.style.top = Y[row] - 12 + "px";
       return name;

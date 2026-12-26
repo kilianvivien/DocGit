@@ -122,3 +122,48 @@ test("a text copy says what it leaves out", async ({ page }) => {
     "Pay within 30 days.",
   );
 });
+
+test("changes are listed by kind, and a branch starts from the chosen ones", async ({
+  page,
+}) => {
+  await create(page);
+  const lines = page.locator("#writing .text > *");
+  await lines.nth(1).click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" At once.");
+  await lines.nth(2).click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" In full.");
+  await lines.nth(0).dblclick();
+  await page.keyboard.press("Control+b");
+  await page.locator("#commit").click();
+  await page.getByLabel("What changed?").fill("Edits");
+  await page.locator("#askOk").click();
+  await expect(page.locator("#ask")).toBeHidden();
+
+  await page.locator("#showTracks").click();
+  const listed = page.locator("#changed p");
+  await expect(listed).toHaveCount(3);
+  const wording = page.getByRole("button", { name: "Wording · 2" });
+  await wording.click();
+  await expect(listed).toHaveCount(1);
+  await expect(wording).toBeFocused();
+  await page.getByRole("button", { name: "Show all (2 hidden)" }).click();
+  await expect(listed).toHaveCount(3);
+  // What is hidden on the list is still offered when a branch is made.
+  await wording.click();
+  await page.locator("#fromReview").click();
+  const boxes = page.locator("#ask input[type=checkbox]");
+  await expect(boxes).toHaveCount(3);
+  await boxes.nth(2).uncheck();
+  await page.getByLabel("Branch name").fill("Chosen");
+  await page.getByLabel("What changed?").fill("Only some");
+  await page.locator("#askOk").click();
+  await expect(page.locator("#ask")).toBeHidden();
+  await page.locator("#write").click();
+  await expectText(
+    page,
+    "Payment\nPay within 30 days. PAY the pay office. At once.\nThe payee is paid.",
+  );
+  await expect(page.locator("#writing strong")).toHaveText("Payment");
+});

@@ -624,6 +624,49 @@ fn partial_commit_leaves_unchecked_text_in_the_working_copy() {
 }
 
 #[test]
+fn a_branch_starts_from_what_was_chosen_in_a_review() {
+    let mut p = project("First\nLast");
+    let from = panel(&mut p, "main")["head"].clone();
+    edit(&mut p, "main", "First edited\nLast edited\nAdded");
+    let to = panel(&mut p, "main")["head"].clone();
+    let sides = json!({"from": {"commit": from}, "to": {"commit": to}});
+    let mut ask = sides.clone();
+    ask["do"] = json!("compare");
+    ask["select"] = json!(true);
+    let review = run(&mut p, ask);
+    let last = &review["changes"][1]["id"];
+    assert_eq!(review["common"].as_array().unwrap().len(), 2);
+
+    let mut ask = sides.clone();
+    ask["do"] = json!("choose");
+    ask["name"] = json!("chosen");
+    ask["message"] = json!("Only some");
+    ask["exclude"] = json!([last]);
+    let state = run(&mut p, ask.clone());
+    assert_eq!(state["branch"], "chosen");
+    assert_eq!(text(&state), "First edited\nLast\nAdded");
+    assert_eq!(state["history"][1]["id"], from);
+    // Both sides stay as they were.
+    for (id, words) in [
+        (&from, "First\nLast"),
+        (&to, "First edited\nLast edited\nAdded"),
+    ] {
+        assert_eq!(text(&run(&mut p, json!({"do":"read","commit":id}))), words);
+    }
+    // One step to undo, for the branch and its commit.
+    run(&mut p, json!({"do":"undo","branch":"main"}));
+    let state = run(&mut p, json!({"do":"state","branch":"main"}));
+    assert!(!state["branches"].to_string().contains("chosen"));
+
+    // Leaving everything out makes no branch, and a name is used once.
+    ask["exclude"] = json!([review["changes"][0]["id"], last, "structure"]);
+    assert_eq!(p.run(&stamp(ask.clone()))["error"], "nothing");
+    ask["name"] = json!("main");
+    ask["exclude"] = json!([]);
+    assert!(!p.run(&stamp(ask))["error"].is_null());
+}
+
+#[test]
 fn three_sessions_with_word_and_writer_mandates_and_a_late_return() {
     use docgit_core::{
         document::{Block, Style},

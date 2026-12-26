@@ -1522,9 +1522,14 @@ pub(crate) fn partial<B: Backend>(
         .get(branch)
         .ok_or_else(|| Error::Moved(branch.into()))?;
     let files = store.files(id)?;
-    let base = Document::read(&files)?;
-    let whole = store.preview(preview)?;
-    let edited = Document::read(&whole)?;
+    let output = chosen(&files, &store.preview(preview)?, skip)?;
+    store.arrival(Some(branch), id, &output)
+}
+
+/// The files of an earlier version with what a later one changes, apart from what is left out.
+pub(crate) fn chosen(files: &Files, whole: &Files, skip: &[Value]) -> Result<Files> {
+    let base = Document::read(files)?;
+    let edited = Document::read(whole)?;
     let old = indexed(&base);
     let new = indexed(&edited);
     let structure = skip.iter().any(|k| k == "structure");
@@ -1556,12 +1561,12 @@ pub(crate) fn partial<B: Backend>(
     }
     let skipped = skip.iter().any(|k| k == "page");
     next.page = if skipped { &base } else { &edited }.page.clone();
-    let mut output = Book::load(&files)?.write(&next)?;
+    let mut output = Book::load(files)?.write(&next)?;
     if files.keys().any(|k| k.starts_with("positions/")) {
-        positions(&base, &next, Some(&files), &mut output)?;
+        positions(&base, &next, Some(files), &mut output)?;
     }
-    crate::comments::copy(&whole, &mut output);
-    store.arrival(Some(branch), id, &output)
+    crate::comments::copy(whole, &mut output);
+    Ok(output)
 }
 
 /// A returned landscape table must retain its headings and stable row labels.

@@ -115,6 +115,19 @@ const en = {
   startNew: "Write a new text",
   startDocument: "Start from a document",
   startFormats: "Word, Writer, Markdown and text files.",
+  kindsShown: "Changes to list",
+  kinds: {
+    words: "Wording",
+    format: "Formatting",
+    place: "Moves",
+    table: "Tables",
+  },
+  showAll: "Show all",
+  notShown: "hidden",
+  fromReview: "New branch from this review…",
+  fromReviewHint:
+    "The branch starts at the first version, with the changes you keep. Neither version changes.",
+  fromReviewDone: "Branch created with the chosen changes.",
   compareFiles: "Compare two files",
   compareHint:
     "The earlier file starts a project. What the later one changes is then listed for you to review. Neither file is changed.",
@@ -572,6 +585,19 @@ const fr: typeof en = {
   startNew: "Écrire un nouveau texte",
   startDocument: "Partir d’un document",
   startFormats: "Fichiers Word, Writer, Markdown et texte.",
+  kindsShown: "Modifications à lister",
+  kinds: {
+    words: "Rédaction",
+    format: "Mise en forme",
+    place: "Déplacements",
+    table: "Tableaux",
+  },
+  showAll: "Tout afficher",
+  notShown: "masquées",
+  fromReview: "Nouvelle branche depuis cette comparaison…",
+  fromReviewHint:
+    "La branche part de la première version, avec les modifications que vous gardez. Aucune des deux versions ne change.",
+  fromReviewDone: "Branche créée avec les modifications choisies.",
   compareFiles: "Comparer deux fichiers",
   compareHint:
     "Le fichier le plus ancien ouvre un projet. Ce que le plus récent change est ensuite listé pour examen. Aucun des deux n’est modifié.",
@@ -1394,6 +1420,97 @@ el("comparePages").onclick = () => {
       labels,
       only,
     ),
+  );
+};
+
+/** The kinds of changes in Tracks that are not shown. */
+const unshown = new Set<string>();
+const kinds = ["words", "format", "place", "table"] as const;
+/** What a change is about. An edited passage that moved is of two kinds. */
+function kindsOf(change: Change) {
+  const out = new Set<(typeof kinds)[number]>();
+  if (change.runs.some(([kind]) => kind !== "same")) out.add("words");
+  if (change.marks || change.was || change.page) out.add("format");
+  if (change.moved || change.inside) out.add("place");
+  if (change.size) out.add("table");
+  return out.size ? out : out.add("words");
+}
+const inView = (change: Change) =>
+  [...kindsOf(change)].some((kind) => !unshown.has(kind));
+
+/** Which kinds of changes are listed, how many are not, and one button to have all of them. */
+function renderKinds(all: Change[]) {
+  const row = el("changeKinds");
+  const present = kinds.filter((kind) => all.some((c) => kindsOf(c).has(kind)));
+  const hidden = all.filter((c) => !inView(c)).length;
+  // With one kind there is nothing to choose.
+  row.hidden = showsText || (present.length < 2 && !hidden);
+  const focus = (document.activeElement as HTMLElement | null)?.dataset.kind;
+  row.setAttribute("aria-label", copy.kindsShown);
+  const buttons = present.map((kind) => {
+    const button = document.createElement("button");
+    const count = all.filter((c) => kindsOf(c).has(kind)).length;
+    button.textContent = `${copy.kinds[kind]} · ${count}`;
+    button.dataset.kind = kind;
+    button.setAttribute("aria-pressed", String(!unshown.has(kind)));
+    button.onclick = () => {
+      if (!unshown.delete(kind)) unshown.add(kind);
+      render();
+    };
+    return button;
+  });
+  row.replaceChildren(...buttons);
+  if (hidden) {
+    const reset = document.createElement("button");
+    reset.className = "all";
+    reset.textContent = `${copy.showAll} (${hidden} ${copy.notShown})`;
+    reset.onclick = () => {
+      unshown.clear();
+      render();
+      row.querySelector("button")?.focus();
+    };
+    row.append(reset);
+  }
+  if (focus) buttons.find((b) => b.dataset.kind === focus)?.focus();
+}
+
+/** Start a branch at the first side with what is chosen from the second. */
+el("fromReview").onclick = async () => {
+  const from = side(sides.from);
+  const to = side(sides.to);
+  let list: Change[] = [];
+  let common = new Set<string>();
+  const error = await act(async () => {
+    const request = { do: "compare", from, to, select: true };
+    const reply = await send("run", { file, request });
+    if (reply.error) return reply.error;
+    list = reply.changes.filter(worthListing);
+    common = new Set(reply.common);
+  });
+  if (error || !list.length) return;
+  const { rows, skipped } = choosing(list, common, () => {});
+  dialog(
+    {
+      title: copy.fromReview,
+      hint: copy.fromReviewHint,
+      preview: rows,
+      ok: copy.create,
+      fields: [
+        { key: "name", label: copy.branchName },
+        { key: "message", label: copy.message },
+        { key: "who", label: copy.name, value: remembered() },
+      ],
+    },
+    ({ name, message, who }) =>
+      act(async () => {
+        const error = await change(
+          { do: "choose", from, to, name, message, exclude: [...skipped] },
+          who,
+        );
+        if (error) return error;
+        remember(who);
+        notice = () => copy.fromReviewDone;
+      }),
   );
 };
 
@@ -2927,6 +3044,41 @@ addEventListener("drop", async (event) => {
       !shown || !state,
     );
 });
+/** A list where each change can be left out. Changes that hold together go together. */
+function choosing(list: Change[], common: Set<string>, changed: () => void) {
+  const french = copy === fr;
+  const skipped = new Set<string>();
+  const key = (c: Change) =>
+    c.page || (common.has(c.id) && !c.moved && !c.inside && !c.size)
+      ? c.id
+      : "structure";
+  const checks = new Map<string, HTMLInputElement[]>();
+  const rows = list.map((c) => {
+    const row = document.createElement("div");
+    row.className = "commitItem";
+    const box = document.createElement("input");
+    box.type = "checkbox";
+    box.checked = true;
+    const id = key(c),
+      description = line(c);
+    box.setAttribute(
+      "aria-label",
+      (french ? "Inclure " : "Include ") + description.textContent,
+    );
+    checks.set(id, [...(checks.get(id) ?? []), box]);
+    box.onchange = () => {
+      if (box.checked) skipped.delete(id);
+      else skipped.add(id);
+      for (const other of checks.get(id)!) other.checked = box.checked;
+      changed();
+      el<HTMLButtonElement>("askOk").disabled = skipped.size === checks.size;
+    };
+    row.append(box, description);
+    return row;
+  });
+  const kept = () => list.filter((c) => !skipped.has(key(c)));
+  return { rows, skipped, kept, several: checks.size > 1 };
+}
 el("commit").onclick = async () => {
   let changes: Change[] = [];
   let talked = 0;
@@ -2943,13 +3095,15 @@ el("commit").onclick = async () => {
   });
   if (error || (!changes.length && !talked)) return;
   const french = copy === fr;
-  const skipped = new Set<string>();
-  const key = (c: Change) =>
-    c.page || (common.has(c.id) && !c.moved && !c.inside && !c.size)
-      ? c.id
-      : "structure";
+  const chosen = choosing(changes, common, () => {
+    const field = el("askFields").querySelector("input")!;
+    const update = field.value === suggested;
+    suggested = suggest();
+    if (update) field.value = suggested;
+  });
+  const { rows, skipped } = chosen;
   const suggest = () => {
-    const kept = changes.filter((c) => !skipped.has(key(c)));
+    const kept = chosen.kept();
     const moved = kept.filter((c) => c.moved).length;
     const setup = kept.some((c) => c.page);
     const edited = kept.length - moved - Number(setup);
@@ -2968,33 +3122,6 @@ el("commit").onclick = async () => {
       .join(", ");
   };
   let suggested = suggest();
-  const checks = new Map<string, HTMLInputElement[]>();
-  const rows = changes.map((c) => {
-    const row = document.createElement("div");
-    row.className = "commitItem";
-    const box = document.createElement("input");
-    box.type = "checkbox";
-    box.checked = true;
-    const id = key(c),
-      description = line(c);
-    box.setAttribute(
-      "aria-label",
-      (french ? "Inclure " : "Include ") + description.textContent,
-    );
-    checks.set(id, [...(checks.get(id) ?? []), box]);
-    box.onchange = () => {
-      if (box.checked) skipped.delete(id);
-      else skipped.add(id);
-      for (const other of checks.get(id)!) other.checked = box.checked;
-      const field = el("askFields").querySelector("input")!;
-      const update = field.value === suggested;
-      suggested = suggest();
-      if (update) field.value = suggested;
-      el<HTMLButtonElement>("askOk").disabled = skipped.size === checks.size;
-    };
-    row.append(box, description);
-    return row;
-  });
   if (talked) {
     const row = document.createElement("p");
     row.className = "talked";
@@ -3008,12 +3135,11 @@ el("commit").onclick = async () => {
       title: `${copy.commitTo} ${state!.branch}`,
       ok: copy.commit,
       preview: rows,
-      hint:
-        checks.size > 1
-          ? french
-            ? "Les passages décochés restent sur la page."
-            : "Unchecked edits stay on the page."
-          : "",
+      hint: chosen.several
+        ? french
+          ? "Les passages décochés restent sur la page."
+          : "Unchecked edits stay on the page."
+        : "",
       fields: [
         { key: "message", label: copy.message, value: suggested },
         { key: "who", label: copy.name, value: remembered() },
@@ -5065,7 +5191,17 @@ function renderTracks(editable: boolean) {
   el("fromLabel").closest<HTMLElement>(".sides")!.hidden = showsText;
   el("changed").hidden = showsText;
   if (showsText) void previewVersion();
-  const shownChanges = changes?.filter(worthListing).map(line) ?? [];
+  const listed = changes?.filter(worthListing) ?? [];
+  renderKinds(listed);
+  set(el("fromReview"), copy.fromReview);
+  el("fromReview").hidden =
+    showsText ||
+    !sides.from ||
+    // A branch starts at a commit, and not at a text that is still being written.
+    sides.from.startsWith("=") ||
+    !listed.length ||
+    !!state?.readonly;
+  const shownChanges = listed.filter(inView).map(line);
   if (compareError || changes?.length === 0) {
     const none = document.createElement("p");
     none.textContent = compareError ? errorText(compareError) : copy.same;

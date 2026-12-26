@@ -904,6 +904,7 @@ impl<B: Backend> Store<B> {
     /// Publish an entire chronological import with one reversible branch creation.
     pub(crate) fn series(
         &mut self,
+        action: &str,
         branch: &str,
         from: Id,
         versions: Vec<(Files, String)>,
@@ -944,7 +945,7 @@ impl<B: Backend> Store<B> {
             }
             record(
                 b,
-                "import",
+                action,
                 who,
                 &[Move {
                     name: head_name(branch),
