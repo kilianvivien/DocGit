@@ -1,7 +1,7 @@
 # DocGit implementation plan
 
 **Scope:** [PRD 0.4](PRD.md), from the web prototype to desktop V1. Technical choices are in the [architecture](ARCHITECTURE.md)  
-**Status:** Phase 00 experiments, the Phase 01 window, the Phase 02 history, with its browser storage and map, the Phase 03 editor, and Phase 04 Word and Markdown import, verified Word copies, export receipts, queued files and separate contributions have started. The Phase 05 Points panel supports taking in sources, proposing and settling wording, merging working branches and inspecting clause history. Phase 06 adds linked review views, session checkpoints, partial commits, a room window and landscape Word tables. The project log supports undo and redo across sessions. The phase gates remain open. See [development and evidence](DEVELOPMENT.md).
+**Status:** Phase 00 experiments, the Phase 01 window, the Phase 02 history, with its browser storage and map, the Phase 03 editor, and Phase 04 Word and Markdown import, verified Word copies, export receipts, queued files and separate contributions have started. The Phase 05 Points panel supports taking in sources, proposing and settling wording, merging working branches and inspecting clause history. Phase 06 adds linked review views, session checkpoints, partial commits, a room window and landscape Word tables. The project log supports undo and redo across sessions. Phase 07 adds two bilingual samples, first-use help, [published limits](WEB_PROTOTYPE.md) and automated release scenarios. See [development and evidence](DEVELOPMENT.md).
 
 The hardest promise in the PRD is that nothing is flattened: every position, session and decision stays separate and can be found again. So the plan builds the history first, then import, and the toolbar later. The first useful build lets someone import two returned files, settle some points, commit with the others still open, close the browser and carry on the next day.
 
@@ -163,10 +163,10 @@ This phase turns files into history. It is the center of the product, so it come
 
 1. Add the two bilingual sample projects with a reset, help for each Git word at first use, and the notice to use synthetic or public texts only.
 2. Check the supported browsers, size limits, storage loss and recovery from a downloaded project. Confirm in the network log that no document data leaves the browser.
-3. Run the first full round with drafters in both languages. Each person prepares and runs a mock session, or assembles a short plan from three files, in DocGit and with their usual tool.
+3. Run both scenarios in English and French with automated browser tests. The project owner selected this approach for the prototype in place of the moderated round.
 4. Publish the supported formats and the known limits.
 
-**Web prototype gate.** A professional drafter runs a session with two delegations, commits with open points and resumes the next day. Another assembles a plan and can name the source of each passage. If DocGit does not reduce missed changes or preparation work compared with the usual tool, pause and revisit the product.
+**Web prototype gate.** The [release tests](../tests/release.spec.js) run a two-delegation session, reopen it with a point unresolved, assemble a plan from three contributions and verify the source of each passage. Check recovery in a fresh browser profile, request traffic during document handling and file limits. These checks do not measure preparation time or errors relative to another tool.
 
 ## Phase 08: The Mac app
 

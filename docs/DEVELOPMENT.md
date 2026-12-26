@@ -74,7 +74,15 @@ The site is static: Vercel serves the files of `dist/`, and documents stay in th
 - `npm start` and the browser tests serve `dist/` with the same rules.
 - Projects belong to one address. A preview and the main site do not share them. Move a project with **Download project** and **Open project**.
 
-The script was run in an empty home folder on Linux. No deployment on Vercel has been made yet.
+The production address is [docgit-demo.vercel.app](https://docgit-demo.vercel.app). The [prototype guide](WEB_PROTOTYPE.md) lists supported formats, limits and recovery steps in both languages.
+
+### Automated release checks
+
+The [samples](../web/samples.ts) are built locally with the same import, placement, negotiation and commit requests used by the interface. Reset opens a fresh project so earlier work is recoverable. Only built-in samples have a reset action.
+
+After `npm run build`, run `npx playwright test tests/release.spec.js`. The two language editions exercise the same workflow. The network check records HTTP requests and WebSockets after startup while importing, editing, committing, downloading and reading history. It expects no such traffic. It then opens the downloaded project in a clean browser context and verifies the text and station count. The size test intercepts file reads to check rejection before allocation.
+
+The default suite uses Chromium. To run the compatibility jobs locally, install the Playwright engines with `npx playwright install --with-deps firefox webkit`, then prefix the release test command with `DOCGIT_ENGINE=firefox` or `DOCGIT_ENGINE=webkit`. These jobs test the bundled browser engines on Linux. Native Safari remains unverified.
 
 ## Markdown and Word copies
 

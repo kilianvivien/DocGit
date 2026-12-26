@@ -143,6 +143,11 @@
           <ol id="outline"></ol>
         </nav>
         <div class="pinned">
+          <button id="backup" hidden>
+            <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
+              <path d="M9 2v10m-4-4 4 4 4-4M2 12v4h14v-4" /></svg
+            ><span></span>
+          </button>
           <button id="openPoints" hidden>
             <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
               <path d="M2 4h2m3 0h9M2 9h2m3 0h9M2 14h2m3 0h9" /></svg
@@ -216,6 +221,9 @@
                   <hr />
                 </div>
                 <button id="settings"></button>
+                <button id="guide"></button>
+                <button id="examples" hidden></button>
+                <button id="resetSample" hidden></button>
               </div>
             </details>
             <button id="commit" class="prime" hidden>
@@ -224,6 +232,11 @@
               ><span></span>
             </button>
           </div>
+        </div>
+        <div id="orientation" class="banner" hidden>
+          <span id="orientationText"></span
+          ><button id="openingHelp" class="plain"></button
+          ><button id="dismissGuide" class="plain"></button>
         </div>
         <p id="notice" class="banner" role="alert" hidden></p>
         <div id="reading" class="banner" hidden>
@@ -303,9 +316,23 @@
           <div>
             <h1 id="welcome"></h1>
             <p id="welcomeText"></p>
+            <strong id="publicOnly"></strong>
             <button id="startDocument" class="prime" disabled></button>
             <button id="startNew" class="plain" disabled></button>
             <button id="startOpen" class="plain" disabled></button>
+            <section id="examplesSection" aria-labelledby="sampleTitle">
+              <h2 id="sampleTitle"></h2>
+              <div id="sampleGrid">
+                <button id="river" disabled>
+                  <strong></strong><small></small>
+                </button>
+                <button id="plan" disabled>
+                  <strong></strong><small></small>
+                </button>
+              </div>
+            </section>
+            <p id="storageWarning"></p>
+            <button id="startHelp" class="plain"></button>
           </div>
         </div>
         <section

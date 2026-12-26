@@ -18,3 +18,21 @@ jobs:
           "$browser" --version
           echo "DOCGIT_BROWSER=$browser" >> "$GITHUB_ENV"
       - run: npm test
+  compatibility:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [firefox, webkit]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+      - run: rustup show active-toolchain
+      - run: npm ci --ignore-scripts
+      - run: npx playwright install --with-deps ${{ matrix.engine }}
+      - run: npm run build
+      - run: npx playwright test tests/release.spec.js
+        env:
+          DOCGIT_ENGINE: ${{ matrix.engine }}

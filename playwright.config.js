@@ -1,9 +1,14 @@
 import { defineConfig } from "@playwright/test";
 import { existsSync } from "node:fs";
 
+const browserName = process.env.DOCGIT_ENGINE ?? "chromium";
+if (!["chromium", "firefox", "webkit"].includes(browserName))
+  throw new Error("Unknown DOCGIT_ENGINE");
 const executablePath =
-  process.env.DOCGIT_BROWSER ||
-  (existsSync("/usr/bin/chromium") ? "/usr/bin/chromium" : undefined);
+  browserName !== "chromium"
+    ? undefined
+    : process.env.DOCGIT_BROWSER ||
+      (existsSync("/usr/bin/chromium") ? "/usr/bin/chromium" : undefined);
 const url = "http://127.0.0.1:4174";
 export default defineConfig({
   testDir: "./tests",
@@ -14,6 +19,7 @@ export default defineConfig({
   },
   use: {
     baseURL: url,
+    browserName,
     // Without UTF-8, Chromium drops accented names of downloaded files.
     launchOptions: {
       executablePath,

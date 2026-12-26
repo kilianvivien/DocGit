@@ -1,4 +1,4 @@
-export {};
+import { buildSample } from "./samples.js";
 
 // Projects live in the browser's private file storage, one SQLite file each. This worker holds
 // the only connection. The core decides what to read and write, and SQLite runs it.
@@ -187,6 +187,23 @@ const actions: Record<string, (message: any) => Answer | Promise<Answer>> = {
   },
   inspect({ request, bytes }) {
     return call({ ...request, do: "inspect" }, bytes);
+  },
+  async sample({ kind, fr, titles }) {
+    if (kind !== "river" && kind !== "plan") return { error: "unknown" };
+    const file =
+      "/sample-" +
+      kind +
+      "-" +
+      (fr ? "fr" : "en") +
+      "-" +
+      (await newFile()).slice(1);
+    try {
+      connect(file, "c");
+      return { ...buildSample(kind, fr, titles, call), file };
+    } catch (error) {
+      discard(file);
+      return { error: error instanceof Error ? error.message : "storage" };
+    }
   },
   async create({ request, bytes }) {
     const file = await newFile();

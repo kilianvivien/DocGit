@@ -1,0 +1,172 @@
+const en = {
+  warning: "Web prototype · Use only fictional or public texts.",
+  storage:
+    "Projects stay in this browser. Clearing site data removes them. Download a copy before leaving.",
+  samples: "Try a sample",
+  river: "River Marel agreement",
+  riverTask: "Compare two mandates and settle the reporting deadline.",
+  plan: "Regional climate plan",
+  planTask: "Combine three departments’ proposals in the order you choose.",
+  reset: "Reset sample",
+  fresh:
+    "A fresh sample will open. Your current version will stay in My projects.",
+  help: "Guide and file limits",
+  intro:
+    "A branch is a separate line of work. A commit saves a named version on it.",
+  sampleTip:
+    "Open Points to compare sources and choose wording. Tracks shows where each version came from.",
+  dismiss: "Got it",
+  backup: "Download backup",
+  commit:
+    "A commit saves a named version on this branch. Download the project to keep a backup outside this browser.",
+  branch:
+    "A branch lets you try changes without editing the original line of work.",
+  glossary: [
+    [
+      "Working copy",
+      "The text you are editing. DocGit saves it locally as you type. Commit it to add a version to history.",
+    ],
+    [
+      "Branch",
+      "A separate line of work for one contributor or idea. The initial branch is called main.",
+    ],
+    [
+      "Commit",
+      "A saved version with an author and a message. The history in Tracks keeps earlier versions.",
+    ],
+    [
+      "Tag",
+      "A name for one fixed commit, such as the version you sent for review.",
+    ],
+    [
+      "Source and position",
+      "A source is a contributor. A position is what they asked for. Silence does not mean agreement.",
+    ],
+    [
+      "Take in",
+      "Bring a source’s positions into Points for review. This leaves decisions unchanged.",
+    ],
+    [
+      "Merge",
+      "Combine working branches. Independent edits apply together. Competing edits stay open for a decision.",
+    ],
+    [
+      "Restore, undo and redo",
+      "Restore adds an old version as a new commit. The project arrows undo or redo recent actions. Undoing a commit keeps your text on the page.",
+    ],
+    [
+      "Word (.docx)",
+      "Up to 20 MiB per file, 32 MiB per unpacked part and 2 MiB of text. Returned copies are compared as text. Comments, images and original page layout are omitted from new copies.",
+    ],
+    [
+      "Markdown (.md, .markdown)",
+      "UTF-8 up to 2 MiB. Import only. Code becomes text. Raw HTML and images are omitted.",
+    ],
+    [
+      "Project (.docgit)",
+      "Download the entire history and originals. Use Open project to restore a separate copy. Available memory and browser storage limit project size. The project is not encrypted. Use device encryption and protect downloaded copies.",
+    ],
+    [
+      "Sharing",
+      "Export a clean or bracketed Word copy, or a landscape table from Columns. Tables include visible source names. Check the preview before publishing to the room. ODT, PDF and legacy .doc files are unsupported.",
+    ],
+    [
+      "Browser",
+      "Use a recent Chromium browser in a regular window. Local file storage, WebAssembly and Web Locks must be available. Settings shows whether storage is persistent. If startup fails, check site permissions or close other DocGit tabs.",
+    ],
+  ],
+};
+const fr: typeof en = {
+  warning: "Prototype web · Utilisez uniquement des textes fictifs ou publics.",
+  storage:
+    "Les projets restent dans ce navigateur. Effacer les données du site les supprime. Téléchargez une copie avant de quitter.",
+  samples: "Essayer un exemple",
+  river: "Accord sur la rivière Marel",
+  riverTask: "Comparez deux mandats et fixez le délai de publication.",
+  plan: "Plan climat régional",
+  planTask:
+    "Réunissez les propositions de trois services dans l’ordre de votre choix.",
+  reset: "Réinitialiser l’exemple",
+  fresh:
+    "Un nouvel exemple s’ouvrira. Votre version actuelle restera dans Mes projets.",
+  help: "Guide et limites des fichiers",
+  intro:
+    "Une branche est une piste de travail indépendante. Un commit y enregistre une version nommée.",
+  sampleTip:
+    "Ouvrez Points pour comparer les sources et choisir une formulation. Pistes indique l’origine des versions.",
+  dismiss: "Compris",
+  backup: "Télécharger une sauvegarde",
+  commit:
+    "Valider enregistre une version nommée sur cette branche. Téléchargez le projet pour le conserver hors du navigateur.",
+  branch:
+    "Une branche permet de tester des modifications sans changer la version de départ.",
+  glossary: [
+    [
+      "Copie de travail",
+      "Le texte en cours de rédaction. DocGit l’enregistre localement au fil de la saisie. Validez pour ajouter une version à l’historique.",
+    ],
+    [
+      "Branche",
+      "Une piste de travail indépendante pour chaque contribution ou idée. La branche initiale se nomme main.",
+    ],
+    [
+      "Commit et validation",
+      "Valider crée un commit, une version accompagnée d’un nom et d’un message. Pistes conserve les versions antérieures.",
+    ],
+    [
+      "Étiquette",
+      "Un nom qui désigne un commit précis, par exemple la version envoyée pour relecture.",
+    ],
+    [
+      "Source et position",
+      "Une source est une personne ou une organisation qui contribue au texte. Sa position est ce qu’elle demande. Son silence ne vaut pas accord.",
+    ],
+    [
+      "Intégrer",
+      "Ajoutez les positions d’une source dans Points pour les examiner. Les décisions restent inchangées.",
+    ],
+    [
+      "Fusionner",
+      "Réunissez les branches de travail. Les modifications indépendantes s’appliquent ensemble. Les variantes concurrentes restent à trancher.",
+    ],
+    [
+      "Restaurer, annuler et rétablir",
+      "Restaurer ajoute une ancienne version sous forme de nouveau commit. Les flèches du projet annulent ou rétablissent les actions récentes. Annuler un commit conserve le texte sur la page.",
+    ],
+    [
+      "Word (.docx)",
+      "20 Mio par fichier, 32 Mio par partie décompressée et 2 Mio de texte. Seul le texte des copies renvoyées est comparé. Les nouvelles copies omettent les commentaires, les images et la mise en page d’origine.",
+    ],
+    [
+      "Markdown (.md, .markdown)",
+      "UTF-8 jusqu’à 2 Mio, en import uniquement. Le code devient du texte. Le HTML brut et les images sont omis.",
+    ],
+    [
+      "Projet (.docgit)",
+      "Téléchargez l’historique et les originaux. Ouvrir un projet restaure une copie distincte. La taille dépend de la mémoire et de l’espace du navigateur. Le projet n’est pas chiffré. Activez le chiffrement du disque et protégez les copies téléchargées.",
+    ],
+    [
+      "Diffusion",
+      "Exportez une copie Word propre ou avec crochets, ou un tableau en paysage depuis Colonnes. Le tableau contient les noms des sources visibles. Vérifiez l’aperçu avant de projeter en salle. ODT, PDF et l’ancien format .doc ne sont pas pris en charge.",
+    ],
+    [
+      "Navigateur",
+      "Utilisez un navigateur Chromium récent en navigation normale. Le stockage local de fichiers, WebAssembly et Web Locks sont nécessaires. Réglages indique si le stockage est persistant. En cas d’échec, vérifiez les autorisations du site ou fermez les autres onglets DocGit.",
+    ],
+  ],
+};
+export const guide = (french: boolean) => (french ? fr : en);
+
+export function guideContent(french: boolean) {
+  const g = guide(french);
+  const list = document.createElement("dl");
+  list.className = "guide";
+  for (const [name, meaning] of g.glossary) {
+    const term = document.createElement("dt"),
+      text = document.createElement("dd");
+    term.textContent = name;
+    text.textContent = meaning;
+    list.append(term, text);
+  }
+  return list;
+}

@@ -1,3 +1,4 @@
+import { guide, guideContent } from "./guide.js";
 import {
   type History,
   type Label,
@@ -1027,11 +1028,119 @@ function dialog(
   else el("askCancel").focus();
 }
 
+const sampleType = () => /^\/sample-(river|plan)-(en|fr)-/.exec(file ?? "");
+const dismissed = new Set<string>();
+const guideKey = () =>
+  "docgit-intro-" +
+  (copy === fr ? "fr" : "en") +
+  (sampleType() ? "-sample" : "");
+function firstUse() {
+  const key = guideKey();
+  try {
+    if (localStorage.getItem(key)) dismissed.add(key);
+  } catch {}
+  return !dismissed.has(key);
+}
+el("dismissGuide").onclick = () => {
+  const key = guideKey();
+  dismissed.add(key);
+  try {
+    localStorage.setItem(key, "1");
+  } catch {}
+  render();
+  editor.focus();
+};
+el("openingHelp").onclick =
+  el("startHelp").onclick =
+  el("guide").onclick =
+    () => {
+      const g = guide(copy === fr);
+      dialog({
+        title: g.help,
+        hint: g.warning + " " + g.storage,
+        preview: [guideContent(copy === fr)],
+      });
+    };
+async function sample(kind: string, french = copy === fr) {
+  return act(async () => {
+    const reply = await send("sample", {
+      kind,
+      fr: french,
+      titles: entries.map((entry) => entry.title),
+    });
+    if (reply.error) return reply.error;
+    await added(reply);
+  });
+}
+for (const kind of ["river", "plan"]) el(kind).onclick = () => sample(kind);
+el("examples").onclick = () => {
+  const g = guide(copy === fr);
+  dialog(
+    {
+      title: g.samples,
+      hint: g.warning,
+      ok: g.river,
+      extra: {
+        label: g.plan,
+        run: () => {
+          ask.close();
+          sample("plan");
+        },
+      },
+    },
+    () => sample("river"),
+  );
+};
+el("resetSample").onclick = () => {
+  const match = sampleType();
+  if (!match) return;
+  const g = guide(copy === fr);
+  dialog({ title: g.reset, hint: g.fresh, ok: g.reset }, () =>
+    sample(match[1], match[2] === "fr"),
+  );
+};
+el("backup").onclick = () => el("download").click();
+function renderGuide(ready: boolean) {
+  const g = guide(copy === fr);
+  for (const [id, value] of Object.entries({
+    publicOnly: g.warning,
+    storageWarning: g.storage,
+    sampleTitle: g.samples,
+    guide: g.help,
+    startHelp: g.help,
+    openingHelp: g.help,
+    examples: g.samples,
+    resetSample: g.reset,
+    backup: g.backup,
+    dismissGuide: g.dismiss,
+  }))
+    set(el(id), value);
+  for (const kind of ["river", "plan"] as const) {
+    const sample = el<HTMLButtonElement>(kind);
+    sample.disabled = !ready;
+    set(sample.querySelector("strong")!, g[kind]);
+    set(
+      sample.querySelector("small")!,
+      kind === "plan" ? g.planTask : g.riverTask,
+    );
+  }
+  el("examples").hidden = !shown;
+  el("resetSample").hidden = !shown || !sampleType();
+  el("backup").hidden = !shown || !state;
+  el<HTMLButtonElement>("backup").disabled = !ready;
+  el("orientation").hidden =
+    !shown || !state || view !== "write" || !firstUse();
+  set(
+    el("orientationText"),
+    g.intro + " " + (sampleType() ? g.sampleTip : g.warning),
+  );
+}
+
 el("newProject").onclick = () =>
   dialog(
     {
       title: copy.newProject,
-      hint: copy.nameHint,
+      hint: guide(copy === fr).warning + " " + copy.nameHint,
       ok: copy.create,
       fields: [
         { key: "title", label: copy.title },
@@ -1048,6 +1157,7 @@ el("newProject").onclick = () =>
     },
     ({ title, who, text }) =>
       act(async () => {
+        if (new TextEncoder().encode(text).length > 2 * 2 ** 20) return "limit";
         const request = { ...stamp(who), title, text, message: copy.first };
         const reply = await send("create", { request });
         if (reply.error) return reply.error;
@@ -1065,6 +1175,9 @@ picker.onchange = async () => {
 };
 async function openProject(chosen: File) {
   await act(async () => {
+    const space = await navigator.storage?.estimate?.().catch(() => undefined);
+    if (space?.quota && chosen.size > space.quota - (space.usage ?? 0))
+      return "storage";
     const bytes = await chosen.arrayBuffer().catch(() => undefined);
     if (!bytes) return "storage";
     const reply = await send("import", { bytes }, [bytes]);
@@ -1098,7 +1211,11 @@ async function reviewPoints(startLens?: string) {
     french: copy === fr,
     branch,
     branches: state.branches,
-    author: remembered(),
+    author: sampleType()
+      ? copy === fr
+        ? "Secrétariat"
+        : "Secretariat"
+      : remembered(),
     locked: state.uncommitted,
     startLens,
     workingDoc: state.doc,
@@ -1136,7 +1253,7 @@ async function reviewPoints(startLens?: string) {
         change({ do: "finish", token, message }, who),
       );
       if (error) throw new Error(errorText(error));
-      remember(who);
+      if (!sampleType()) remember(who);
     },
   });
 }
@@ -1250,6 +1367,7 @@ async function startFrom(chosen: File) {
       title: copy.newProject,
       preview: [preview],
       hint: [
+        guide(copy === fr).warning,
         copy.asItIs,
         ...(described.tracked ? [`${copy.isTracked} ${copy.accepted}`] : []),
         ...about(described, chosen.name),
@@ -1749,9 +1867,12 @@ el("commit").onclick = async () => {
       title: `${copy.commitTo} ${state!.branch}`,
       ok: copy.commit,
       preview: rows,
-      hint: french
-        ? "Les passages décochés restent sur la page. Les changements de structure sont liés."
-        : "Unchecked edits stay on the page. Structural changes are grouped.",
+      hint:
+        guide(french).commit +
+        " " +
+        (french
+          ? "Les passages décochés restent sur la page. Les changements de structure sont liés."
+          : "Unchecked edits stay on the page. Structural changes are grouped."),
       fields: [
         { key: "message", label: copy.message, value: suggested },
         { key: "who", label: copy.name, value: remembered() },
@@ -1776,7 +1897,7 @@ function newBranch(hint: string, at?: string) {
   dialog(
     {
       title: copy.newBranch,
-      hint,
+      hint: guide(copy === fr).branch + " " + hint,
       ok: copy.create,
       fields: [{ key: "name", label: copy.branchName }],
     },
@@ -2194,6 +2315,7 @@ function render() {
   editor.name(copy.writing, copy.startWriting);
   // The buttons stay enabled while working, because disabling one drops the focus.
   const ready = status === "ready";
+  renderGuide(ready);
   el<HTMLButtonElement>("newProject").disabled = !ready;
   el<HTMLButtonElement>("openProject").disabled = !ready;
   el<HTMLButtonElement>("startNew").disabled = !ready;
