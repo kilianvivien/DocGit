@@ -172,6 +172,8 @@ const en = {
     equations: "Equations are not read. Check them in the file.",
     fields:
       "Dates and references are read as the file last showed them. A word processor may have updated them by itself.",
+    breaks:
+      "A page break inside a paragraph or before a table is moved or left out.",
     numbering:
       "Lists are numbered 1, 2, 3 here. Other numbers, such as a) or 1.1, stay in the original file.",
     hidden: "Hidden text is shown here like any other text.",
@@ -502,6 +504,8 @@ const fr: typeof en = {
     equations: "Les équations ne sont pas lues. Vérifiez-les dans le fichier.",
     fields:
       "Les dates et les renvois sont lus tels que le fichier les affichait. Un traitement de texte peut les avoir mis à jour de lui-même.",
+    breaks:
+      "Un saut de page dans un paragraphe ou avant un tableau est déplacé ou omis.",
     numbering:
       "Les listes sont numérotées 1, 2, 3 ici. Les autres numéros, comme a) ou 1.1, restent dans le fichier d’origine.",
     hidden: "Le texte masqué est affiché ici comme le reste.",
@@ -1546,6 +1550,11 @@ function pointsHost(): Parameters<typeof createPoints>[1] {
       render();
       editor.focus();
     },
+    go(to) {
+      if (to === "branch") el("newBranch").click();
+      else if (to === "import") chooseDocument(false);
+      else act(() => change({ do: "state", branch: to.open }));
+    },
     changeLine: line,
     async columns(sources, keys, head) {
       const reply = await send("run", {
@@ -1561,7 +1570,7 @@ function pointsHost(): Parameters<typeof createPoints>[1] {
       if (reply.error) throw new Error(errorText(reply.error));
       offer(
         reply.bytes,
-        state!.title + (copy === fr ? " - Colonnes" : " - Columns"),
+        state!.title + (copy === fr ? " - Tableau" : " - Table"),
         ".docx",
         wordType,
       );
@@ -2914,6 +2923,7 @@ function render() {
   const wants =
     tools ?? (!classList.contains("bare") || classList.contains("folded"));
   el("format").hidden = !canFormat || !wants;
+  el("zoom").hidden = !shown || (!writes && !reading) || view !== "write";
   el("formatOpen").setAttribute("aria-expanded", String(wants));
   el("formatOpen").setAttribute("aria-label", copy.formatting);
   el("formatOpen").title = copy.formatting;

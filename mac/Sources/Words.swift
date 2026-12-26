@@ -6,6 +6,8 @@ struct Words {
     var file, newWindow, newTab, newProject, openProject, openFile, save, saveAs, keepHistory: String
     var importDocument, watchFolder, exportWord, copyProject, deleteProject, close: String
     var edit, undo, redo, cut, copy, paste, selectAll, find: String
+    var raised, lowered, plain, alignLeft, alignCenter, alignRight, justify, newPage: String
+    var zoomIn, zoomOut, zoomReset: String
     var format, bold, italic, underline, strike, link, note, trackedText, style: String
     var paragraph, heading1, heading2, heading3, article, bullet, number, quote: String
     var table, newTable, row, column, headerRow, dropRow, dropColumn, dropTable: String
@@ -30,6 +32,10 @@ struct Words {
         deleteProject: "Delete Project…", close: "Close",
         edit: "Edit", undo: "Undo", redo: "Redo", cut: "Cut", copy: "Copy", paste: "Paste",
         selectAll: "Select All", find: "Find…",
+        raised: "Superscript", lowered: "Subscript", plain: "Clear Formatting",
+        alignLeft: "Align Left", alignCenter: "Center", alignRight: "Align Right",
+        justify: "Justify", newPage: "Start on a New Page",
+        zoomIn: "Zoom In", zoomOut: "Zoom Out", zoomReset: "Actual Size",
         format: "Format", bold: "Bold", italic: "Italic", underline: "Underline",
         strike: "Strikethrough", link: "Link…", note: "Footnote",
         trackedText: "Show Changes in the Text", style: "Style",
@@ -42,7 +48,7 @@ struct Words {
         branch: "Branch", newBranch: "New Branch…", renameBranch: "Rename Branch…",
         deleteBranch: "Delete Branch", commit: "Commit…", undoStep: "Undo Last Project Action",
         redoStep: "Redo Project Action",
-        session: "Session", changes: "Changes", columns: "Columns",
+        session: "Session", changes: "Changes", columns: "Table",
         record: "Session Record", closeRoom: "Close the Room Screen",
         view: "View", write: "Write", tracks: "Tracks", compare: "Compare",
         pane: "Points and Lens", sidebar: "Sidebar",
@@ -74,6 +80,10 @@ struct Words {
         deleteProject: "Supprimer le projet…", close: "Fermer",
         edit: "Édition", undo: "Annuler", redo: "Rétablir", cut: "Couper", copy: "Copier",
         paste: "Coller", selectAll: "Tout sélectionner", find: "Rechercher…",
+        raised: "Exposant", lowered: "Indice", plain: "Effacer la mise en forme",
+        alignLeft: "Aligner à gauche", alignCenter: "Centrer", alignRight: "Aligner à droite",
+        justify: "Justifier", newPage: "Commencer sur une nouvelle page",
+        zoomIn: "Agrandir", zoomOut: "Réduire", zoomReset: "Taille réelle",
         format: "Format", bold: "Gras", italic: "Italique", underline: "Souligné",
         strike: "Barré", link: "Lien…", note: "Note de bas de page",
         trackedText: "Afficher les modifications dans le texte", style: "Style",
@@ -88,7 +98,7 @@ struct Words {
         deleteBranch: "Supprimer la branche", commit: "Valider…",
         undoStep: "Annuler la dernière action du projet",
         redoStep: "Rétablir l’action du projet",
-        session: "Session", changes: "Modifications", columns: "Colonnes",
+        session: "Session", changes: "Modifications", columns: "Tableau",
         record: "Relevé de session", closeRoom: "Fermer l’écran de la salle",
         view: "Présentation", write: "Rédiger", tracks: "Pistes", compare: "Comparer",
         pane: "Points et loupe", sidebar: "Volet latéral",

@@ -897,7 +897,7 @@ test("session views agree, publish only a frozen room copy and export a table", 
   await click("Changes");
   await expect(sheet.locator(".chosen")).toHaveAttribute("data-point", key);
   await expect(sheet.locator(".reviewWords ins")).toHaveText("45");
-  await click("Columns");
+  await click("Table");
   const row = sheet.locator("tbody tr[data-point]");
   await expect(row).toHaveAttribute("data-point", key);
   await expect(row.locator("del")).toHaveText("30");
@@ -910,7 +910,7 @@ test("session views agree, publish only a frozen room copy and export a table", 
     page.waitForEvent("download"),
     click("Export visible columns (.docx)"),
   ]);
-  expect(copy.suggestedFilename()).toContain("Columns");
+  expect(copy.suggestedFilename()).toContain("Table");
   await row.locator("summary").click();
   await click("Add a reason or condition");
   await row.getByLabel("Reason").fill("Private note");
@@ -988,6 +988,13 @@ test("commit suggestion follows checked items and leaves the rest on the page", 
   await page.locator("#commit").click();
   const message = page.getByLabel("What changed?");
   await expect(message).toHaveValue("Edited 2 passages");
+  // The words stand beside their box, inside the list.
+  const list = await page.locator("#askPreview").boundingBox();
+  for (const words of await page.locator(".commitItem p").all()) {
+    const { x, width } = await words.boundingBox();
+    expect(width).toBeGreaterThan(200);
+    expect(x + width).toBeLessThanOrEqual(list.x + list.width);
+  }
   await page.locator(".commitItem input").last().uncheck();
   await expect(message).toHaveValue("Edited 1 passage");
   await page.locator("#askOk").click();
@@ -1222,4 +1229,40 @@ test("no button lies over another at any width, with either side open", async ({
       }
     }
   }
+});
+
+test("Compare leads from one version to a table that is settled", async ({
+  page,
+}, info) => {
+  await start(page);
+  await create(page);
+  const sheet = page.locator("#points");
+  const compare = page.locator("#showCompare");
+  await compare.click();
+  await expect(sheet).toContainText("One version so far");
+  await sheet.getByRole("button", { name: "New branch" }).click();
+  await page.locator("#askFields input").first().fill("friend");
+  await page.locator("#askOk").click();
+  await onBranch(page, "friend");
+  await compare.click();
+  await expect(sheet).toContainText("The branches have the same text");
+  await sheet.getByRole("button", { name: "Write" }).click();
+  await commit(page, () => longer, "Mandate");
+
+  // On the branch that changed, the table is there, and the way on is named.
+  await compare.click();
+  const cells = sheet.locator(".startCompare td");
+  await expect(cells.first()).toContainText("30");
+  await expect(sheet.locator(".startCompare ins").first()).toContainText("45");
+  await expect(sheet.locator(".startCompare th")).toHaveText([
+    "Starting version",
+    "friend",
+  ]);
+  await page.screenshot({ path: info.outputPath("compare.png") });
+  await sheet.getByRole("button", { name: "Go to main" }).click();
+  await onBranch(page, "main");
+  await sheet.getByRole("button", { name: "Settle on main" }).click();
+  await sheet.getByRole("button", { name: "Commit to main" }).click();
+  await expect(sheet.locator(".startCompare")).toHaveCount(0);
+  await expect(sheet.locator("td .wording").first()).toBeVisible();
 });

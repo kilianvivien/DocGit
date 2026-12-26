@@ -6,7 +6,7 @@
 
 ## Try a project
 
-Choose **River Marel agreement** to continue a negotiation. In **Compare → Columns**, compare 45 and 60 days with the initial 30. Propose a deadline, record agreement and close the session with the review period still open. Reopen the project from the sidebar.
+Choose **River Marel agreement** to continue a negotiation. In **Compare → Table**, compare 45 and 60 days with the initial 30. Propose a deadline, record agreement and close the session with the review period still open. Reopen the project from the sidebar.
 
 Choose **Regional climate plan** to combine contributions. Open the pane on the right. In **Points**, select Transport and Housing in the order you want. Propose and approve both together. Review Nature’s contribution separately. Expand each decision to see its sources.
 

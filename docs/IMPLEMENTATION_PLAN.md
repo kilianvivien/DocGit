@@ -192,7 +192,7 @@ Asked for by the owner on 26 December 2026, after the first pictures of the desk
 
 Steps 1 to 3 are done and wait for the owner. Branches, projects and stations have a menu on the right mouse button. The sidebar and the page move together.
 
-The first Mac trial also found that dialogs went under the toolbar, that the window could not be moved, and that **Import documents** and **From Word or Markdown** opened nothing. The fixes wait for a second trial.
+The first Mac trial also found that dialogs went under the toolbar, that the window could not be moved, and that **Import documents** and **From Word or Markdown** opened nothing. In the second trial, with alpha 2 on 26 December 2026, the owner confirmed that the window can be moved. The other fixes were not named.
 
 An [inspector beside the text](decisions/0003-inspector.md) now holds Points and the lens, in place of the Points dialog. **Compare** holds the columns, the changes and the session. It waits for a trial on a real Mac.
 
@@ -207,10 +207,17 @@ Not checked in Word itself. To settle with the owner: whether the changes of eac
 On 26 December 2026, in this order until the owner says otherwise. The first three come before the rest of Phase 09.
 
 1. **Built.** Write a compromise in its cell of **Compare → Columns**, and read a version in **Tracks**. A disabled **Agent** tab holds the place of the assistant in the right pane.
-2. **A stronger editor**, which also decides what Word and Writer files can keep. Bring the [editing checklist](PRD.md#essential-editing-in-v1) forward: images, alignment, indentation and spacing, font, size and colour, highlighting, page breaks, code, merged cells. Each one arrives with its reading and writing in DOCX, then ODT.
+2. **A stronger editor**, which also decides what Word and Writer files can keep. Bring the [editing checklist](PRD.md#essential-editing-in-v1) forward. Each part arrives with its reading and writing in DOCX, then ODT.
+   - **Built:** size, colour, highlighting, superscript and subscript, alignment, page breaks. They are saved, compared and carried by Word copies in both directions.
+   - Left: images, indentation and spacing, font, code, merged cells.
+   - For formal documents: headers, footers and page numbers, page format and margins, a table of contents, clause numbers such as 1.1 or a), and signature blocks. Headers, footers and page numbers come with the page layout of the PDF export, and are kept in Word copies.
 3. **PDF export**, moved up from Phase 12, in the browser and in the apps, with footnotes and page numbers. Page comparison stays in Phase 12.
 4. **A real guide**, with a picture for each idea: versions, branches, positions, points, taking in, exchange with Word. In both languages, readable without a project.
 5. **Better settings**: name and initials, page and text size, language and appearance, autosave and storage, export defaults, shortcuts. The owner has not chosen the list yet.
+6. **Zoom** on the page is **built**. **Two pages side by side** on a wide window needs the text cut into real pages first, so it comes with the page layout of the PDF export.
+7. A **GitHub** button beside Help and Settings is **built**.
+8. **Compare without preparation** is **built**. The owner could not get a table out of a new project. **Compare → Table** now shows at once how the branches differ, and an empty view names the next step with its button. The table of points stays the place to settle them.
+9. **A sweep of the whole interface** once this phase is done: simplify each screen, and walk the way from a new project to an exported document to make each step clear. Wherever a person can be stuck, one short line says what to do and a button does it. Then everything goes to `main`.
 
 ## Phase 09: Comments, suggestions and full exchange
 

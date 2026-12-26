@@ -15,7 +15,7 @@ An inspector stands on the **right** of the text. The [PRD](../PRD.md#3-the-writ
 
 Only the tabs that exist are shown.
 
-**Columns, Changes and Session keep the full width.** They compare whole texts and do not fit in a narrow pane. They share one view, **Compare**, beside Write and Tracks in the switcher.
+**The table (first called Columns), Changes and Session keep the full width.** They compare whole texts and do not fit in a narrow pane. They share one view, **Compare**, beside Write and Tracks in the switcher.
 
 ## How it behaves
 

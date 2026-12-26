@@ -8,7 +8,7 @@ import {
   joinForward,
   selectNodeBackward,
   selectNodeForward,
-  splitBlock,
+  splitBlockKeepMarks,
   toggleMark,
 } from "prosemirror-commands";
 import { history, redo, undo } from "prosemirror-history";
@@ -54,6 +54,9 @@ export type Block = {
   numbered?: boolean;
   ordered?: boolean;
   header?: boolean;
+  align?: string;
+  /** It starts a new page. */
+  page?: boolean;
   runs?: Run[];
   rows?: Block[][];
 };
@@ -79,10 +82,25 @@ export const NOTE = "\ufffc";
 
 // ---- the document ----
 
+const place = { align: { default: null }, page: { default: false } };
+/** How a block stands on the page. */
+const placed = ({ attrs }: Node) => ({
+  "data-id": attrs.id,
+  ...(attrs.align && { "data-align": attrs.align }),
+  ...(attrs.page && { "data-page": "" }),
+});
+const placeOf = (dom: HTMLElement) => {
+  const align = dom.dataset.align ?? dom.style.textAlign;
+  const name = align === "right" ? "end" : align;
+  return {
+    align: ["center", "end", "justify"].includes(name) ? name : null,
+    page: "page" in dom.dataset,
+  };
+};
 const named = (tag: string, rest: NodeSpec): NodeSpec => ({
   ...rest,
   attrs: { id: { default: null }, ...rest.attrs },
-  toDOM: (node) => [tag, { "data-id": node.attrs.id }, 0],
+  toDOM: (node) => [tag, placed(node), 0],
 });
 const tables = tableNodes({
   tableGroup: "block",
@@ -106,7 +124,8 @@ const nodes: Record<string, NodeSpec> = {
   paragraph: named("p", {
     group: "block",
     content: "inline*",
-    parseDOM: [{ tag: "p" }, { tag: "pre" }],
+    attrs: place,
+    parseDOM: [{ tag: "p", getAttrs: placeOf }, { tag: "pre" }],
   }),
   heading: {
     group: "block",
@@ -116,18 +135,20 @@ const nodes: Record<string, NodeSpec> = {
       id: { default: null },
       level: { default: 1 },
       numbered: { default: false },
+      ...place,
     },
     parseDOM: [1, 2, 3, 4, 5, 6].map((n) => ({
       tag: "h" + n,
       getAttrs: (dom: HTMLElement) => ({
+        ...placeOf(dom),
         // Inside the page, the title of the project comes first.
         level: dom.dataset.id ? n - 1 : Math.min(n, 3),
         numbered: "numbered" in dom.dataset,
       }),
     })),
-    toDOM: ({ attrs }) => [
-      "h" + (attrs.level + 1),
-      { "data-id": attrs.id, ...(attrs.numbered && { "data-numbered": "" }) },
+    toDOM: (node) => [
+      "h" + (node.attrs.level + 1),
+      { ...placed(node), ...(node.attrs.numbered && { "data-numbered": "" }) },
       0,
     ],
   },
@@ -138,21 +159,34 @@ const nodes: Record<string, NodeSpec> = {
       id: { default: null },
       level: { default: 1 },
       ordered: { default: false },
+      ...place,
     },
-    parseDOM: [{ tag: "li", getAttrs: listOf }],
-    toDOM: ({ attrs }) => [
-      attrs.ordered ? "ol" : "ul",
-      { class: "item", "data-level": attrs.level, "data-id": attrs.id },
+    parseDOM: [
+      {
+        tag: "li",
+        getAttrs: (dom) => ({
+          ...listOf(dom),
+          ...placeOf(dom.closest<HTMLElement>(".item") ?? dom),
+        }),
+      },
+    ],
+    toDOM: (node) => [
+      node.attrs.ordered ? "ol" : "ul",
+      { class: "item", "data-level": node.attrs.level, ...placed(node) },
       ["li", 0],
     ],
   },
   quote: {
-    ...named("blockquote", { group: "block", content: "inline*" }),
-    parseDOM: [{ tag: "blockquote" }],
+    ...named("blockquote", {
+      group: "block",
+      content: "inline*",
+      attrs: place,
+    }),
+    parseDOM: [{ tag: "blockquote", getAttrs: placeOf }],
   },
   ...tables,
   table: { ...tables.table, attrs: { id: { default: null } } },
-  cell: named("p", { content: "inline*" }),
+  cell: named("p", { content: "inline*", attrs: { align: place.align } }),
   notes: {
     content: "note+",
     isolating: true,
@@ -207,7 +241,31 @@ const mark = (tag: string, ...rules: any[]): MarkSpec => ({
   parseDOM: [{ tag }, ...rules],
   toDOM: () => [tag, 0],
 });
+/** A mark with a value that the core knows too. Others are never made. */
+const valued = (name: string, known: RegExp): MarkSpec => ({
+  attrs: { to: {} },
+  parseDOM: [
+    {
+      tag: `span[data-${name}]`,
+      getAttrs: (dom) => {
+        const to = dom.dataset[name]!;
+        return known.test(to) && { to };
+      },
+    },
+  ],
+  toDOM: ({ attrs: { to } }) => [
+    "span",
+    {
+      ["data-" + name]: to,
+      ...(name !== "highlight" && { style: `--${name}: ${to}` }),
+    },
+    0,
+  ],
+});
 const marks: Record<string, MarkSpec> = {
+  highlight: valued("highlight", /^[a-zA-Z]{3,11}$/),
+  color: valued("color", /^#[0-9a-f]{6}$/),
+  size: valued("size", /^([2-9]|[1-9]\d|[1-3]\d\d|400)$/),
   // Some pages use <b> for text that is not bold.
   strong: {
     ...mark("strong"),
@@ -228,6 +286,8 @@ const marks: Record<string, MarkSpec> = {
   em: mark("em", { tag: "i" }, { style: "font-style=italic" }),
   underline: mark("u", { style: "text-decoration=underline" }),
   strike: mark("s", { tag: "del" }, { style: "text-decoration=line-through" }),
+  super: { ...mark("sup"), parseDOM: [{ tag: "sup:not([data-ref])" }] },
+  sub: { ...mark("sub"), excludes: "super sub" },
   link: {
     attrs: { to: {} },
     inclusive: false,
@@ -249,6 +309,8 @@ const marks: Record<string, MarkSpec> = {
 };
 const schema = new Schema({ nodes, marks });
 const type = schema.nodes;
+/** The marks that say how text looks. A link says where it goes. */
+const looks = Object.values(schema.marks).filter((m) => m.name !== "link");
 
 const bytes = new Uint8Array(8);
 const fresh = () =>
@@ -266,11 +328,10 @@ function inline(runs: Run[] = [], notes: Node[]): Node[] {
       return type.ref.create({ id });
     }
     const [text, ...names] = run;
-    const with_ = names.map((name) =>
-      name.startsWith("link:")
-        ? schema.mark("link", { to: name.slice(5) })
-        : schema.mark(name),
-    );
+    const with_ = names.map((name) => {
+      const [, kind, to] = /^(\w+):(.*)$/s.exec(name) ?? [];
+      return kind ? schema.mark(kind, { to }) : schema.mark(name);
+    });
     return text
       .split(BREAK)
       .flatMap((part, i) => [
@@ -297,7 +358,11 @@ function toDocument(blocks: Block[]): Node {
           ),
         ),
       );
-    const attrs = { id, level, numbered: !!numbered, ordered: !!ordered };
+    const { align, page } = block;
+    const attrs = {
+      ...{ id, level, align, page: !!page },
+      ...{ numbered: !!numbered, ordered: !!ordered },
+    };
     return type[kind].create(attrs, inline(runs, notes));
   });
   if (notes.length) all.push(type.notes.create(null, notes));
@@ -305,7 +370,7 @@ function toDocument(blocks: Block[]): Node {
 }
 
 const nameOf = (mark: Mark) =>
-  mark.type.name === "link" ? "link:" + mark.attrs.to : mark.type.name;
+  mark.type.name + (mark.attrs.to === undefined ? "" : ":" + mark.attrs.to);
 function runsOf(node: Node, bodies: Map<string, Node>): Run[] {
   const runs: Run[] = [];
   let last = "";
@@ -334,13 +399,16 @@ const bodiesOf = (doc: Node) => {
   return bodies;
 };
 function toBlock(node: Node, bodies: Map<string, Node>): Block {
-  const { id, level, numbered, ordered } = node.attrs;
+  const { id, level, numbered, ordered, align, page } = node.attrs;
   if (node.type === type.table) {
     const rows = node.children.map((row) =>
       row.children.map((cell) => ({
         id: cell.firstChild!.attrs.id,
         kind: "cell",
         ...(cell.type === type.table_header && { header: true }),
+        ...(cell.firstChild!.attrs.align && {
+          align: cell.firstChild!.attrs.align,
+        }),
         runs: runsOf(cell.firstChild!, bodies),
       })),
     );
@@ -352,6 +420,8 @@ function toBlock(node: Node, bodies: Map<string, Node>): Block {
     ...(level && { level }),
     ...(numbered && { numbered }),
     ...(ordered && { ordered }),
+    ...(align && { align }),
+    ...(page && { page }),
     runs: runsOf(node, bodies),
   };
 }
@@ -394,6 +464,8 @@ const identities = () => {
             const text = known.get(id);
             id = fresh();
             if (text) known.set(id, text);
+            // The page starts once, before the first part.
+            if (node.attrs.page) tr.setNodeAttribute(pos, "page", false);
             tr.setNodeAttribute(pos, "id", id);
           }
           seen.add(id);
@@ -743,7 +815,7 @@ const restyle =
       tr.setBlockType($from.pos, $to.pos, type[kind], (old: Node) => ({
         level: old.attrs.level ?? 1,
         ...attrs,
-        id: old.attrs.id,
+        ...{ id: old.attrs.id, align: old.attrs.align, page: old.attrs.page },
       }));
     if (!tr.docChanged) return false;
     dispatch?.(tr.scrollIntoView());
@@ -784,25 +856,28 @@ const enter: Command = (state, dispatch) => {
   if (caret(state, "start") && node.content.size) {
     const kind = node.type === type.heading ? type.paragraph : node.type;
     const above = kind.create({ ...node.attrs, id: null });
-    dispatch?.(state.tr.insert($head.before(), above).scrollIntoView());
+    const { tr } = state;
+    if (node.attrs.page) tr.setNodeAttribute($head.before(), "page", false);
+    dispatch?.(tr.insert($head.before(), above).scrollIntoView());
     return true;
   }
-  if (caret(state, "end") && node.type === type.item) {
-    const attrs = { ...node.attrs, id: null };
-    dispatch?.(
-      state.tr
-        .split($head.pos, 1, [{ type: type.item, attrs }])
-        .scrollIntoView(),
-    );
+  // A list goes on, and so does the alignment of a text.
+  const same = node.type === type.item || node.type === type.paragraph;
+  if (caret(state, "end") && same) {
+    const attrs = { ...node.attrs, id: null, page: false };
+    const tr = state.tr.split($head.pos, 1, [{ type: node.type, attrs }]);
+    const marks = state.storedMarks ?? $head.marks();
+    dispatch?.(tr.ensureMarks(marks).scrollIntoView());
     return true;
   }
-  return splitBlock(state, dispatch);
+  return splitBlockKeepMarks(state, dispatch);
 };
 const backspace: Command = (state, dispatch) => {
   if (!caret(state, "start")) return false;
   const { $head } = state.selection;
   const node = $head.parent;
   if (node.type === type.cell || node.type === type.note) return true;
+  if (node.attrs.page) return turnPage(state, dispatch);
   if (node.type !== type.paragraph)
     return shift(-1)(state, dispatch) || restyle("paragraph")(state, dispatch);
   // An empty block above goes away, and the text keeps its identity.
@@ -839,6 +914,57 @@ const shift =
     dispatch?.(tr);
     return true;
   };
+
+/** Set something of every block in the selection that can have it. */
+const arrange =
+  (name: "align" | "page", value: (now: unknown) => unknown): Command =>
+  (state, dispatch) => {
+    const { tr } = state;
+    let known = false;
+    const now = inside(state).attrs[name];
+    for (const { $from, $to } of state.selection.ranges)
+      state.doc.nodesBetween($from.pos, $to.pos, (node, pos) => {
+        if (!node.isTextblock) return true;
+        if (!(name in node.attrs)) return false;
+        known = true;
+        // One page break is enough for a selection.
+        if (name === "page" && pos > state.selection.from) return false;
+        if (node.attrs[name] !== value(now))
+          tr.setNodeAttribute(pos, name, value(now));
+        return false;
+      });
+    if (known && tr.docChanged) dispatch?.(tr.scrollIntoView());
+    return known;
+  };
+const align = (to: string | null) => arrange("align", () => to);
+const turnPage = arrange("page", (now) => !now);
+/** Give the selected words, or those typed next, a mark with this value. Without one, take it away. */
+const paint =
+  (name: string, to: string): Command =>
+  (state, dispatch) => {
+    const kind = schema.marks[name];
+    const { tr, selection } = state;
+    if (!inside(state).type.allowsMarkType(kind)) return false;
+    if (selection.empty) {
+      if (to) tr.addStoredMark(kind.create({ to }));
+      else tr.removeStoredMark(kind);
+    } else
+      for (const { $from, $to } of selection.ranges)
+        if (to) tr.addMark($from.pos, $to.pos, kind.create({ to }));
+        else tr.removeMark($from.pos, $to.pos, kind);
+    dispatch?.(tr);
+    return true;
+  };
+const plain: Command = (state, dispatch) => {
+  const { tr, selection } = state;
+  for (const kind of looks)
+    if (selection.empty) tr.removeStoredMark(kind);
+    else
+      for (const { $from, $to } of selection.ranges)
+        tr.removeMark($from.pos, $to.pos, kind);
+  dispatch?.(tr);
+  return true;
+};
 
 /** The last block before the footnotes, plus one. */
 const count = (doc: Node) =>
@@ -948,8 +1074,14 @@ const commands: Record<string, Command> = {
   dropTable: deleteTable,
   up: move(-1, true),
   down: move(1, true),
+  left: align(null),
+  center: align("center"),
+  right: align("end"),
+  justify: align("justify"),
+  newPage: turnPage,
+  plain,
   ...Object.fromEntries(
-    ["strong", "em", "underline", "strike"].map((name) => [
+    ["strong", "em", "underline", "strike", "super", "sub"].map((name) => [
       name,
       toggleMark(schema.marks[name]),
     ]),
@@ -971,7 +1103,15 @@ export type CommandName =
   | "strong"
   | "em"
   | "underline"
-  | "strike";
+  | "strike"
+  | "super"
+  | "sub"
+  | "left"
+  | "center"
+  | "right"
+  | "justify"
+  | "newPage"
+  | "plain";
 
 // ---- the editor ----
 
@@ -1037,6 +1177,7 @@ export class Editor {
         "Mod-Alt-3": restyle("heading3"),
         "Mod-Alt-4": restyle("article"),
         "Mod-Alt-f": insertNote,
+        "Mod-Enter": turnPage,
         "Alt-ArrowUp": move(-1),
         "Alt-ArrowDown": move(1),
         "Shift-Enter": insertBreak,
@@ -1228,6 +1369,11 @@ export class Editor {
     this.#view.focus();
   }
 
+  paint(name: "size" | "color" | "highlight", to: string) {
+    paint(name, to)(this.#view.state, this.#view.dispatch);
+    this.#view.focus();
+  }
+
   /** What the toolbar shows of the place where the caret is. */
   get here() {
     const { state } = this.#view;
@@ -1241,6 +1387,11 @@ export class Editor {
     return {
       style: styleOf(inside(state)),
       marks: marks.map((m) => m.type.name),
+      paint: Object.fromEntries(
+        marks.map((m) => [m.type.name, m.attrs.to as string]),
+      ),
+      align: (inside(state).attrs.align as string) ?? "",
+      page: !!inside(state).attrs.page,
       link: (link?.attrs.to as string) ?? "",
       table: isInTable(state),
       selected: !empty,

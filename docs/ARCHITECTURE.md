@@ -82,7 +82,7 @@ assets/<hash>             images
 import/                   on an import commit only: record.json and the original file
 ```
 
-**A block** is UTF-8 text: a JSON line with its kind, style and properties, then its text. Marks are ranges in the JSON line, counted in characters: `"marks":[[8,16,"strong"]]`. So are the IDs of its footnotes and, for a table, of its cells, which are blocks too. A footnote holds its place in the text with U+FFFC, and a line break is U+2028. Keys are sorted, line ends are LF, and the user’s characters are kept exactly, without Unicode normalization. The same block always gives the same hash.
+**A block** is UTF-8 text: a JSON line with its kind, style and properties, then its text. Marks are ranges in the JSON line, counted in characters: `"marks":[[8,16,"strong"]]`. A mark with a value holds it in its name, such as `size:36` in half points, `color:#b3261e` or `highlight:yellow`. Alignment and a page break before the block are properties of the JSON line, written only when they are set, so earlier blocks keep their hashes. A version of DocGit that does not know a mark refuses the block and keeps it. So are the IDs of its footnotes and, for a table, of its cells, which are blocks too. A footnote holds its place in the text with U+FFFC, and a line break is U+2028. Keys are sorted, line ends are LF, and the user’s characters are kept exactly, without Unicode normalization. The same block always gives the same hash.
 
 **Moving an article** rewrites `outline` and nothing else. The article’s own files do not change, so an ordinary Git client shows one moved line and not a rewritten article.
 

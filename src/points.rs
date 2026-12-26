@@ -206,7 +206,7 @@ fn facets(old: &Block, new: &Block, out: &mut Positions) {
     } else {
         old.carry(&new.bare())
     };
-    if old.style != new.style || carried.marks() != new.marks() {
+    if old.style != new.style || old.layout != new.layout || carried.marks() != new.marks() {
         add("style");
     }
 }
@@ -295,8 +295,8 @@ fn equivalent(key: &str, a: &Choice, b: &Choice) -> Result<bool> {
     } else if key.ends_with(".style") {
         let (x, y) = (a.read()?, b.read()?);
         x.iter()
-            .map(|v| (&v.style, v.marks()))
-            .eq(y.iter().map(|v| (&v.style, v.marks())))
+            .map(|v| (&v.style, v.layout, v.marks()))
+            .eq(y.iter().map(|v| (&v.style, v.layout, v.marks())))
     } else if key.starts_with("add-") {
         let mut x = a.read()?;
         let mut y = b.read()?;
@@ -395,6 +395,7 @@ fn apply(doc: &mut Document, key: &str, choice: &Choice, prior: &Choice) -> Resu
                         picked.clone()
                     };
                     b.style = current.style.clone();
+                    b.layout = current.layout;
                     b
                 }
                 "style" => {
@@ -1059,6 +1060,28 @@ pub(crate) fn list<B: Backend>(store: &Store<B>, head: Id) -> Result<Value> {
     Ok(
         json!({"head":head.to_string(),"points":points,"changed":changed,"clauses":clauses,"doc":side.doc.json(),"sources":sources,"previous":previous,"last":last.map(|id|id.to_string())}),
     )
+}
+
+/// What each branch changes in the version they all start from. Nothing is kept: this only shows
+/// the differences, before anyone makes points of them.
+pub(crate) fn compare<B: Backend>(store: &Store<B>) -> Result<Value> {
+    let refs = store.branches()?;
+    let heads: Vec<_> = refs.values().copied().collect();
+    let base = bases(store, &heads)?[0];
+    let start = Document::read(&store.files(base)?)?;
+    let mut book = Book::default();
+    let mut same = vec![];
+    for (name, head) in &refs {
+        let positions = diff(&start, &Document::read(&store.files(*head)?)?);
+        if positions.is_empty() {
+            same.push(name);
+        } else {
+            book.take(&start, name, *head, positions)?;
+        }
+    }
+    let sources: Vec<_> = book.sources.keys().collect();
+    let (points, doc) = (book.list(&start)?, start.json());
+    Ok(json!({"base":base.to_string(),"points":points,"doc":doc,"sources":sources,"same":same}))
 }
 
 pub(crate) fn preview<B: Backend>(

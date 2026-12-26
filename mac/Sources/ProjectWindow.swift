@@ -171,6 +171,11 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSToolbarDelega
                 message["html"] as? String ?? "", french: message["language"] as? String == "fr",
                 operator: window?.screen)
         case "roomClear": app.room.clear()
+        case "repository":
+            // The address is here and not in the message, so the page can open no other.
+            if let url = URL(string: "https://github.com/kilianvivien/DocGit") {
+                NSWorkspace.shared.open(url)
+            }
         case "closed": finishFlush(message["ok"] as? Bool == true)
         default: break
         }

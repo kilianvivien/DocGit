@@ -78,6 +78,12 @@ enum Menus {
         let format = menu(w.format, [
             page(w.bold, "strong", "b"), page(w.italic, "em", "i"),
             page(w.underline, "underline", "u"), page(w.strike, "strike"),
+            page(w.raised, "super"), page(w.lowered, "sub"),
+            page(w.plain, "plain"),
+            line(), page(w.alignLeft, "left", "l", [.command, .shift]),
+            page(w.alignCenter, "center"),
+            page(w.alignRight, "right"), page(w.justify, "justify"),
+            page(w.newPage, "newPage", "\r"),
             line(), page(w.link, "link", "k"), page(w.note, "note"),
             line(),
         ])
@@ -110,6 +116,8 @@ enum Menus {
             line(), page(w.sidebar, "toggle", "s", [.command, .control]),
             page(w.pane, "openPoints", "i", [.command, .option]),
             page(w.formatting, "formatOpen"),
+            line(), page(w.zoomReset, "zoomReset", "0"), page(w.zoomIn, "zoomIn", "+"),
+            page(w.zoomOut, "zoomOut", "-"),
             line(), own(w.nativeColumns, #selector(App.openColumns)),
             line(),
             entry(w.fullScreen, #selector(NSWindow.toggleFullScreen), "f", [.command, .control]),

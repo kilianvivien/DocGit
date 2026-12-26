@@ -316,6 +316,7 @@ fn visible(block: &Block) -> Marks {
 
 fn same(a: &Block, b: &Block) -> bool {
     a.style == b.style
+        && a.layout == b.layout
         && a.text == b.text
         && a.notes.is_empty()
         && visible(a) == visible(b)
@@ -347,7 +348,13 @@ fn inline(block: &Block, new_line: &str) -> String {
         Mark::Em => "*",
         Mark::Strike => "~~",
         // Not in Markdown. The check after writing refuses the text.
-        Mark::Underline | Mark::Link(_) => "",
+        Mark::Underline
+        | Mark::Super
+        | Mark::Sub
+        | Mark::Highlight(_)
+        | Mark::Color(_)
+        | Mark::Size(_)
+        | Mark::Link(_) => "",
     };
     let shut = |open: &mut Vec<Mark>, out: &mut String| match open.pop() {
         Some(Mark::Link(to)) => {

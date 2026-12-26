@@ -154,6 +154,14 @@ type Panel = {
   points: Point[];
   clauses: { id: string; text: string }[];
 };
+/** The differences between the branches, before anyone made points of them. */
+type Live = {
+  points: Point[];
+  doc: Block[];
+  sources: string[];
+  /** The branches that change nothing. */
+  same: string[];
+};
 type Preview = { token: string; points: Point[]; doc: Block[] };
 export type View = "points" | "lens" | "columns" | "changes" | "session";
 export const paneViews: View[] = ["points", "lens"];
@@ -173,6 +181,8 @@ type Host = {
   /** Bring a passage of the page into view, and mark it. */
   reveal: (block: string | null, scroll?: boolean) => void;
   leave: () => void;
+  /** The next step from an empty view. */
+  go: (to: "branch" | "import" | { open: string }) => void;
   changeLine: (change: Change) => HTMLElement;
   columns: (sources: string[], keys: string[], head: string) => Promise<void>;
   run: (request: object) => Promise<any>;
@@ -620,7 +630,7 @@ export function createPoints(root: HTMLElement, host: Host) {
   const tabs = {
     points: t.title,
     changes: tr("Changes", "Modifications"),
-    columns: tr("Columns", "Colonnes"),
+    columns: tr("Table", "Tableau"),
     lens: tr("Lens", "Loupe"),
     session: tr("Session", "Session"),
   };
@@ -1091,7 +1101,10 @@ export function createPoints(root: HTMLElement, host: Host) {
     const current = points[pos];
     if (current) selected = current.key;
     desk.dataset.view = view;
-    if (view !== "lens") desk.append(filters());
+    if (!panel.points.length && wideViews.includes(view)) {
+      signature.hidden = true;
+      if (view !== "session") return start();
+    } else if (view !== "lens") desk.append(filters());
     // The lens goes from article to article instead.
     if (current && view !== "lens") {
       const step = (delta: number) => {
@@ -1254,11 +1267,96 @@ export function createPoints(root: HTMLElement, host: Host) {
       }
       desk.append(list);
     }
-    if (!points.length)
-      desk.append(
-        node("p", host.branches().length > 1 ? t.empty : t.noBranches),
-      );
+    if (!points.length) desk.append(node("p", t.empty));
     if (current) pick(current);
+  }
+  /** Without points, Compare shows how the branches differ, and says what to do next. */
+  async function start() {
+    const box = node("div", "", "startCompare");
+    desk.append(box);
+    const lead = (title: string, text: string, ...actions: HTMLElement[]) =>
+      box.append(node("h3", title), node("p", text), tools(...actions));
+    if (host.branches().length < 2)
+      return lead(
+        tr("One version so far", "Une seule version pour l’instant"),
+        tr(
+          "The table puts versions side by side. Add a second one: a branch for another wording, or a copy that someone sent back.",
+          "Le tableau met des versions côte à côte. Ajoutez-en une deuxième\u00a0: une branche pour une autre rédaction, ou une copie que quelqu’un vous a renvoyée.",
+        ),
+        button(
+          tr("New branch", "Nouvelle branche"),
+          () => host.go("branch"),
+          true,
+        ),
+        button(tr("Import a copy", "Importer une copie"), () =>
+          host.go("import"),
+        ),
+      );
+    let live: Live;
+    try {
+      live = await host.run({ do: "differ" });
+    } catch (e) {
+      if (box.isConnected) alert.textContent = String(e);
+      return;
+    }
+    if (!box.isConnected) return;
+    const others = live.sources.filter((s) => s !== host.branch);
+    if (!live.points.length)
+      return lead(
+        tr("The branches have the same text", "Les branches ont le même texte"),
+        tr(
+          "Edit and commit on one of them. The passages that differ then show here.",
+          "Modifiez l’une d’elles, puis validez. Les passages différents apparaîtront ici.",
+        ),
+        button(tr("Write", "Rédiger"), host.leave, true),
+      );
+    // The branch that has not moved is the one that can receive the others.
+    const target = live.same.includes("main") ? "main" : live.same[0];
+    const next = others.length
+      ? button(
+          tr("Settle on ", "Trancher sur ") + host.branch,
+          () =>
+            preview(
+              { mode: "take", sources: others },
+              t.take + " · " + others.join(", "),
+            ),
+          true,
+        )
+      : button(
+          tr("Go to ", "Aller sur ") + target,
+          () => host.go({ open: target }),
+          true,
+        );
+    (next as HTMLButtonElement).disabled = !!others.length && host.locked();
+    lead(
+      tr("How the branches differ", "Ce qui sépare les branches"),
+      others.length
+        ? host.locked()
+          ? t.uncommitted
+          : tr(
+              "Nothing is decided yet. Settling makes a point of each passage, to choose or write a wording.",
+              "Rien n’est encore décidé. Trancher fait un point de chaque passage, pour choisir ou écrire une formulation.",
+            )
+        : tr(
+            `Only ${host.branch} has changed. Go to ${target} to choose what it takes in.`,
+            `Seule ${host.branch} a changé. Allez sur ${target} pour choisir ce qu’elle reprend.`,
+          ),
+      next,
+    );
+    const wrap = node("div", "", "columnWrap");
+    const table = node("table");
+    const header = table.createTHead().insertRow();
+    for (const name of [t.original, ...live.sources])
+      header.append(node("th", name));
+    const body = table.createTBody();
+    for (const p of live.points) {
+      const row = body.insertRow();
+      row.insertCell().append(node("p", wording(p.base, p.key.split(".")[1])));
+      for (const name of live.sources)
+        row.insertCell().append(variant(p, name));
+    }
+    wrap.append(table);
+    box.append(wrap);
   }
   /** The compromise of a point, which can be written in its place in the table. */
   function compromise(p: Point, changed: () => void): HTMLElement {

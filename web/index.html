@@ -92,6 +92,39 @@
         <path d="M1.500 14 5 4.500 8.500 14M2.700 11h4.600M16 9v5" />
         <circle cx="13.500" cy="11.500" r="2.500" />
       </symbol>
+      <symbol id="i-ink" viewBox="0 0 18 18">
+        <path d="M4.500 11.500 9 2.500l4.500 9M6 8.500h6" />
+      </symbol>
+      <symbol id="i-raised" viewBox="0 0 18 18">
+        <path
+          d="M2.500 6l7 8M9.500 6l-7 8M12.500 3.500c.5-1.500 3-1.200 3 .3 0 1.200-3 1.700-3 3.200h3"
+        />
+      </symbol>
+      <symbol id="i-lowered" viewBox="0 0 18 18">
+        <path
+          d="M2.500 3l7 8M9.500 3l-7 8M12.500 11.500c.5-1.500 3-1.200 3 .3 0 1.200-3 1.700-3 3.200h3"
+        />
+      </symbol>
+      <symbol id="i-plain" viewBox="0 0 18 18">
+        <path
+          d="M10 3.500 15 8.500 9.500 14H7l-3.500-3.500zM6.500 7l5 5M6 15.500h9"
+        />
+      </symbol>
+      <symbol id="i-left-text" viewBox="0 0 18 18">
+        <path d="M2.500 4h13M2.500 7.500h8M2.500 11h13M2.500 14.500h6" />
+      </symbol>
+      <symbol id="i-center-text" viewBox="0 0 18 18">
+        <path d="M2.500 4h13M5 7.500h8M2.500 11h13M6 14.500h6" />
+      </symbol>
+      <symbol id="i-right-text" viewBox="0 0 18 18">
+        <path d="M2.500 4h13M7.500 7.500h8M2.500 11h13M9.500 14.500h6" />
+      </symbol>
+      <symbol id="i-full-text" viewBox="0 0 18 18">
+        <path d="M2.500 4h13M2.500 7.500h13M2.500 11h13M2.500 14.500h13" />
+      </symbol>
+      <symbol id="i-new-page" viewBox="0 0 18 18">
+        <path d="M4 1.500V6h10V1.500M2 9h2M8 9h2M14 9h2M4 16.500V12h10v4.500" />
+      </symbol>
       <symbol id="i-link" viewBox="0 0 18 18">
         <path
           d="M7.500 10.500l3-3M8 5.500l1.700-1.700a3.200 3.200 0 0 1 4.500 4.500L12.500 10M10 12.500l-1.700 1.700a3.200 3.200 0 0 1-4.500-4.500L5.500 8"
@@ -201,6 +234,19 @@
               <use href="#i-help" />
             </svg>
           </button>
+          <a
+            id="repository"
+            class="round"
+            href="https://github.com/kilianvivien/DocGit"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <path
+                d="M8 0c4.420 0 8 3.580 8 8a8.013 8.013 0 0 1-5.450 7.590c-.4.080-.550-.170-.550-.380 0-.270.010-1.130.010-2.200 0-.750-.250-1.230-.540-1.480 1.780-.2 3.650-.880 3.650-3.950 0-.880-.310-1.590-.820-2.150.080-.2.360-1.020-.080-2.120 0 0-.670-.220-2.200.820-.640-.180-1.320-.270-2-.270-.680 0-1.360.090-2 .270-1.530-1.030-2.200-.820-2.200-.820-.440 1.100-.160 1.920-.080 2.120-.510.560-.820 1.280-.820 2.150 0 3.060 1.860 3.750 3.640 3.950-.230.2-.440.550-.510 1.070-.460.210-1.610.550-2.330-.660-.150-.240-.6-.830-1.230-.820-.670.010-.270.380.010.530.340.190.730.9.820 1.130.160.450.680 1.310 2.690.940 0 .670.010 1.300.010 1.490 0 .210-.150.450-.550.380A7.995 7.995 0 0 1 0 8c0-4.420 3.580-8 8-8Z"
+              />
+            </svg>
+          </a>
           <button id="quickSettings" class="round">
             <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
               <path d="M2.500 5.500h6m4 0h3M2.500 12.500h3m4 0h6" />
@@ -316,11 +362,83 @@
         </div>
         <div id="format" role="toolbar" hidden>
           <select id="style"></select>
+          <select id="size"></select>
           <i></i>
           <button id="strong" class="tool"><b>B</b></button>
           <button id="em" class="tool"><em>I</em></button>
           <button id="underline" class="tool"><u>U</u></button>
           <button id="strike" class="tool"><s>S</s></button>
+          <details id="inkMenu" class="drop">
+            <summary id="inkTools" class="tool">
+              <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
+                <use href="#i-ink" />
+                <path class="bar" d="M3.500 15.500h11" />
+              </svg>
+            </summary>
+            <div class="menu glass">
+              <small id="colorTitle"></small>
+              <div id="colors" class="swatches"></div>
+              <small id="highlightTitle"></small>
+              <div id="highlights" class="swatches"></div>
+            </div>
+          </details>
+          <details id="textMenu" class="drop">
+            <summary id="textTools" class="tool">
+              <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
+                <use href="#i-raised" />
+              </svg>
+            </summary>
+            <div class="menu glass">
+              <button id="super">
+                <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
+                  <use href="#i-raised" /></svg
+                ><span></span></button
+              ><button id="sub">
+                <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
+                  <use href="#i-lowered" /></svg
+                ><span></span>
+              </button>
+              <hr />
+              <button id="plain">
+                <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
+                  <use href="#i-plain" /></svg
+                ><span></span>
+              </button>
+            </div>
+          </details>
+          <i></i>
+          <details id="layoutMenu" class="drop">
+            <summary id="layoutTools" class="tool">
+              <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
+                <use href="#i-left-text" />
+              </svg>
+            </summary>
+            <div class="menu glass">
+              <button id="left">
+                <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
+                  <use href="#i-left-text" /></svg
+                ><span></span></button
+              ><button id="center">
+                <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
+                  <use href="#i-center-text" /></svg
+                ><span></span></button
+              ><button id="right">
+                <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
+                  <use href="#i-right-text" /></svg
+                ><span></span></button
+              ><button id="justify">
+                <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
+                  <use href="#i-full-text" /></svg
+                ><span></span>
+              </button>
+              <hr />
+              <button id="newPage">
+                <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
+                  <use href="#i-new-page" /></svg
+                ><span></span>
+              </button>
+            </div>
+          </details>
           <i></i>
           <button id="link" class="tool">
             <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
@@ -414,6 +532,11 @@
             <div id="old" hidden></div>
           </div>
         </section>
+        <div id="zoom" class="glass" role="group" hidden>
+          <button id="zoomOut" class="round">−</button>
+          <button id="zoomReset"></button>
+          <button id="zoomIn" class="round">+</button>
+        </div>
         <section id="points" hidden></section>
         <div
           id="paneEdge"

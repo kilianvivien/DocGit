@@ -244,6 +244,94 @@ fn a_returned_copy_does_not_give_our_changes_to_its_author() {
     assert_eq!(text(&state), "Pay in 45 days\nKeep");
 }
 
+#[test]
+fn looks_and_places_survive_a_word_copy() {
+    let mut a = styled(
+        A,
+        "x",
+        json!({"kind": "heading", "level": 1, "align": "center"}),
+    );
+    a["runs"] = json!([["Titre", "color:#b3261e"]]);
+    let mut b = styled(B, "x", json!({"align": "justify", "page": true}));
+    b["runs"] = json!([
+        ["H"],
+        ["2", "sub"],
+        ["O le 1"],
+        ["er", "super"],
+        [" grand", "size:36"],
+        [" jaune", "strong", "highlight:yellow"],
+        [" lien", "color:#176b3a", "link:https://a.org/"],
+        [" bleu", "link:https://a.org/"],
+    ]);
+    let c = styled(C, "Fin", json!({"kind": "quote", "align": "end"}));
+    let mut cells = table(T, &[&[(C1, "Loyer"), (C2, "10")]]);
+    cells["rows"][0][1]["align"] = json!("end");
+    let doc = json!([a, b, c, cells]);
+    let (mut p, _, to) = versions(&json!([paragraph(A, "Titre")]), &doc);
+    let file = p
+        .export(&stamp(json!({"do": "export", "commit": to}), 1_700_001_000))
+        .unwrap();
+    let mut back: Value = (docx::read(&file).unwrap().blocks.iter())
+        .map(|b| b.json())
+        .collect();
+    // The same marks, in the order of the document.
+    let ids = |doc: &mut Value| {
+        for block in doc.as_array_mut().unwrap() {
+            block["id"] = json!("");
+            for cell in block["rows"].as_array_mut().into_iter().flatten() {
+                cell.as_array_mut()
+                    .unwrap()
+                    .iter_mut()
+                    .for_each(|c| c["id"] = json!(""));
+            }
+        }
+    };
+    let mut kept = run(&mut p, json!({"do": "state"}), 1_700_002_000)["doc"].clone();
+    ids(&mut back);
+    ids(&mut kept);
+    assert_eq!(back, kept);
+    assert_eq!(kept[1]["page"], true);
+    assert_eq!(
+        kept[1]["runs"][5],
+        json!([" jaune", "strong", "highlight:yellow"])
+    );
+
+    // An unknown value is refused, and nothing is saved.
+    for wrong in ["color:red", "highlight:pink", "size:1", "size:900"] {
+        let mut bad = paragraph(A, "x");
+        bad["runs"] = json!([["x", wrong]]);
+        let answer = p.run(&stamp(json!({"do": "save", "doc": [bad]}), 1_700_003_000));
+        assert!(answer["error"].is_string(), "{wrong}");
+    }
+    let mut both = paragraph(A, "x");
+    both["runs"] = json!([["x", "super", "sub"]]);
+    let answer = p.run(&stamp(json!({"do": "save", "doc": [both]}), 1_700_003_000));
+    assert!(answer["error"].is_string());
+}
+
+#[test]
+fn page_breaks_and_a_size_that_says_nothing_are_read() {
+    let doc = json!([
+        paragraph(A, "One"),
+        paragraph(B, "Two"),
+        paragraph(C, "Three")
+    ]);
+    let (mut p, _, to) = versions(&json!([paragraph(A, "One")]), &doc);
+    let request = json!({"do": "export", "commit": to});
+    let file = p.export(&stamp(request, 1_700_001_000)).unwrap();
+    let broken = edited(&file, |xml| {
+        let xml = xml.replace("<w:rPr></w:rPr>", r#"<w:rPr><w:sz w:val="24"/></w:rPr>"#);
+        let at = xml.find("One</w:t></w:r>").unwrap() + "One</w:t></w:r>".len();
+        let page = r#"<w:r><w:br w:type="page"/></w:r>"#;
+        format!("{}{page}{}", &xml[..at], &xml[at..])
+    });
+    let word = docx::read(&broken).unwrap();
+    let pages: Vec<_> = word.blocks.iter().map(|b| b.layout.page).collect();
+    assert_eq!(pages, [false, true, false]);
+    assert!(!word.found.contains("breaks"));
+    assert_eq!(word.blocks[1].json()["runs"], json!([["Two"]]));
+}
+
 /// The same package with another main part.
 fn edited(file: &[u8], change: impl Fn(&str) -> String) -> Vec<u8> {
     use std::io::{Cursor, Read, Write};

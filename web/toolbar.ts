@@ -25,8 +25,41 @@ const en = {
     em: "Italic",
     underline: "Underline",
     strike: "Strikethrough",
+    super: "Superscript",
+    sub: "Subscript",
+    size: "Size",
+    color: "Text colour",
+    highlight: "Highlight",
     link: "Link",
   } as Record<string, string>,
+  usual: "Size",
+  automatic: "Automatic",
+  noHighlight: "None",
+  colors: {
+    "#b3261e": "Red",
+    "#a14a00": "Orange",
+    "#176b3a": "Green",
+    "#255da0": "Blue",
+    "#6b3fa0": "Purple",
+    "#5f6368": "Grey",
+    yellow: "Yellow",
+    green: "Green",
+    cyan: "Turquoise",
+    magenta: "Pink",
+    lightGray: "Light grey",
+    red: "Red",
+  } as Record<string, string>,
+  more: "More formatting",
+  plain: "Clear formatting",
+  layout: "Alignment and page",
+  align: {
+    left: "Align left",
+    center: "Centre",
+    right: "Align right",
+    justify: "Justify",
+  } as Record<string, string>,
+  newPage: "Start on a new page",
+  samePage: "No longer on a new page",
   no: "Removed",
   added: "Added",
   table: "Table",
@@ -77,8 +110,41 @@ const fr: typeof en = {
     em: "Italique",
     underline: "Souligné",
     strike: "Barré",
+    super: "Exposant",
+    sub: "Indice",
+    size: "Taille",
+    color: "Couleur du texte",
+    highlight: "Surlignage",
     link: "Lien",
   },
+  usual: "Taille",
+  automatic: "Automatique",
+  noHighlight: "Aucun",
+  colors: {
+    "#b3261e": "Rouge",
+    "#a14a00": "Orange",
+    "#176b3a": "Vert",
+    "#255da0": "Bleu",
+    "#6b3fa0": "Violet",
+    "#5f6368": "Gris",
+    yellow: "Jaune",
+    green: "Vert",
+    cyan: "Turquoise",
+    magenta: "Rose",
+    lightGray: "Gris clair",
+    red: "Rouge",
+  },
+  more: "Plus de mise en forme",
+  plain: "Effacer la mise en forme",
+  layout: "Alignement et page",
+  align: {
+    left: "Aligner à gauche",
+    center: "Centrer",
+    right: "Aligner à droite",
+    justify: "Justifier",
+  },
+  newPage: "Commencer sur une nouvelle page",
+  samePage: "Ne commence plus une nouvelle page",
   no: "Retiré",
   added: "Ajouté",
   table: "Tableau",
@@ -113,6 +179,22 @@ const mac = /Mac|iPhone|iPad/.test(navigator.platform);
 const key = (name: string) =>
   mac ? "⌘" + name : `Ctrl+${name}`.replace("⌥", "Alt+").replace("⇧", "Shift+");
 
+/** The core counts in half points, as Word does. */
+const points = (size: string) =>
+  `${(Number(size) / 2).toLocaleString(copy === fr ? "fr" : "en")} pt`;
+const sizes = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 36, 48].map((n) =>
+  String(n * 2),
+);
+const inks = "#b3261e #a14a00 #176b3a #255da0 #6b3fa0 #5f6368".split(" ");
+const markers = "yellow green cyan magenta red lightGray".split(" ");
+/** The button of each alignment. */
+const ways: Record<string, "left" | "center" | "right" | "justify"> = {
+  "": "left",
+  center: "center",
+  end: "right",
+  justify: "justify",
+};
+
 // ---- words for changes ----
 
 function styleName(style: Omit<Block, "id"> = { kind: "paragraph" }) {
@@ -131,8 +213,15 @@ export function notesOf(change: Change): string[] {
   const notes: string[] = [];
   if (moved)
     notes.push(count ? `${copy.moved}: ${count} ${copy.together}` : copy.moved);
-  if (was) notes.push(`${styleName(was)} → ${styleName(style)}`);
-  else if (style && !size && ["table", "note"].includes(style.kind))
+  if (was) {
+    const [before, after] = [styleName(was), styleName(style)];
+    if (before !== after) notes.push(`${before} → ${after}`);
+    if (was.align !== style?.align)
+      notes.push(copy.align[ways[style?.align ?? ""]]);
+    if (!was.page !== !style?.page)
+      notes.push(style?.page ? copy.newPage : copy.samePage);
+  }
+  if (!was && style && !size && ["table", "note"].includes(style.kind))
     notes.push(styleName(style));
   if (size) {
     const [before, after] = size.map((two) => two.join(" × "));
@@ -141,7 +230,10 @@ export function notesOf(change: Change): string[] {
   }
   for (const [what, name, words] of marks) {
     const [mark] = name.split(":", 1);
-    const to = mark === "link" ? ` (${name.slice(5)})` : "";
+    const value = name.slice(mark.length + 1);
+    const shown =
+      mark === "size" ? points(value) : (copy.colors[value] ?? value);
+    const to = value ? ` (${shown})` : "";
     const verb = what === "add" ? copy.added : copy.no;
     notes.push(`${verb}: ${copy.marks[mark]}${to} · ${readable(words)}`);
   }
@@ -161,6 +253,8 @@ const icons: [string, string, string][] = [
   ["em", "em", "I"],
   ["underline", "underline", "U"],
   ["strike", "strike", "⇧X"],
+  ["super", "super", ""],
+  ["sub", "sub", ""],
 ];
 const inTable = [
   "row",
@@ -193,6 +287,30 @@ export class Toolbar {
       editor.style(el<HTMLSelectElement>("style").value);
     for (const [name] of icons)
       el(name).onclick = () => this.run(name as CommandName);
+    el("size").onchange = () => {
+      editor.paint("size", el<HTMLSelectElement>("size").value);
+      this.#changed();
+    };
+    for (const name of [...Object.values(ways), "newPage", "plain"] as const)
+      el(name).onclick = () => this.run(name);
+    for (const [kind, all] of [
+      ["color", inks],
+      ["highlight", markers],
+    ] as const)
+      el(kind + "s").replaceChildren(
+        ...["", ...all].map((to) => {
+          const button = document.createElement("button");
+          button.className = "swatch";
+          button.dataset.to = to;
+          if (kind === "highlight") button.dataset.highlight = to;
+          else button.style.setProperty("--dot", to);
+          button.onclick = () => {
+            editor.paint(kind, to);
+            this.#changed();
+          };
+          return button;
+        }),
+      );
     el("link").onclick = link;
     el("note").onclick = () => this.run("note");
     el("newTable").onclick = () => this.run("table");
@@ -283,6 +401,29 @@ export class Toolbar {
       el(name).setAttribute("aria-pressed", on);
       el<HTMLButtonElement>(name).disabled = !editor.can(name as CommandName);
     }
+    const size = el<HTMLSelectElement>("size");
+    const at = here.paint.size ?? "";
+    // A document may have a size that the list has not.
+    size.querySelector("[data-own]")?.remove();
+    if (at && !sizes.includes(at)) {
+      const own = new Option(points(at), at);
+      own.dataset.own = "";
+      size.add(own);
+    }
+    if (size.value !== at) size.value = at;
+    size.disabled = !editor.can("plain");
+    for (const kind of ["color", "highlight"])
+      for (const button of el(kind + "s").children as Iterable<HTMLElement>) {
+        const on = button.dataset.to === (here.paint[kind] ?? "");
+        button.setAttribute("aria-pressed", String(on));
+      }
+    el("inkTools").style.setProperty("--now", here.paint.color ?? "");
+    for (const [align, name] of Object.entries(ways)) {
+      el(name).setAttribute("aria-pressed", String(here.align === align));
+      el<HTMLButtonElement>(name).disabled = !editor.can(name);
+    }
+    el("newPage").setAttribute("aria-pressed", String(here.page));
+    el<HTMLButtonElement>("newPage").disabled = !editor.can("newPage");
     el("link").setAttribute("aria-pressed", String(!!here.link));
     el<HTMLButtonElement>("note").disabled = !editor.can("note");
     el<HTMLButtonElement>("newTable").disabled = !editor.can("table");
@@ -344,6 +485,30 @@ export class Toolbar {
     label("em", copy.marks.em, "I");
     label("underline", copy.marks.underline, "U");
     label("strike", copy.marks.strike);
+    const size = el<HTMLSelectElement>("size");
+    size.replaceChildren(
+      new Option(copy.usual, ""),
+      ...sizes.map((n) => new Option(points(n), n)),
+    );
+    label("size", copy.marks.size);
+    label("inkTools", copy.marks.color);
+    label("layoutTools", copy.layout);
+    label("textTools", copy.more);
+    for (const kind of ["color", "highlight"]) {
+      const none = kind === "color" ? copy.automatic : copy.noHighlight;
+      el(kind + "Title").textContent = copy.marks[kind];
+      for (const button of el(kind + "s").children as Iterable<HTMLElement>) {
+        const name = copy.colors[button.dataset.to!] ?? none;
+        button.setAttribute("aria-label", `${copy.marks[kind]}: ${name}`);
+        button.title = name;
+      }
+    }
+    const say = (id: string, text: string) =>
+      (el(id).querySelector("span")!.textContent = text);
+    for (const name of ["super", "sub"]) say(name, copy.marks[name]);
+    for (const name of Object.values(ways)) say(name, copy.align[name]);
+    say("newPage", copy.newPage);
+    say("plain", copy.plain);
     label("link", copy.marks.link, "K");
     label("note", copy.note, mac ? "⌥F" : "⌥F");
     label("tableTools", copy.table);

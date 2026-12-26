@@ -374,9 +374,10 @@ test("the tools speak French, work with arrows, and leave on a bare page", async
   await expect(page.locator("#outlineTitle")).toHaveText("Plan");
   await page.locator("#style").focus();
   await page.keyboard.press("ArrowRight");
+  await expect(page.getByRole("combobox", { name: "Taille" })).toBeFocused();
+  await page.keyboard.press("ArrowRight");
   await expect(page.getByRole("button", { name: "Gras" })).toBeFocused();
-  await page.keyboard.press("ArrowLeft");
-  await page.keyboard.press("ArrowLeft");
+  for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowLeft");
   await expect(bar.getByRole("button", { name: "Rechercher" })).toBeFocused();
   // The outline leads to its article.
   await page.locator("#outline button", { hasText: "Tarifs" }).click();
@@ -401,4 +402,115 @@ test("nothing moves for a person who asked for less motion", async ({
   await page.locator("#more").click();
   const running = () => document.getAnimations().length;
   expect(await page.evaluate(running)).toBe(0);
+});
+
+test("size, colour, alignment and a new page are kept, listed and undone", async ({
+  page,
+}) => {
+  await create(page, "One two\nThree four\nFive");
+  await select(page, 0, 0, 0, 3);
+  await page.locator("#size").selectOption("36");
+  await page.locator("#inkTools").click();
+  await page.getByRole("button", { name: "Text colour: Red" }).click();
+  await expect(page.locator("#inkMenu")).not.toHaveAttribute("open", "");
+  await page.locator("#inkTools").click();
+  await page.getByRole("button", { name: "Highlight: Yellow" }).click();
+  await select(page, 0, 4, 0, 7);
+  await page.locator("#textTools").click();
+  await page.locator("#super").click();
+  await page.locator("#textTools").click();
+  await page.locator("#sub").click();
+  await select(page, 1, 0);
+  await page.locator("#layoutTools").click();
+  await page.locator("#center").click();
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await saved(page);
+
+  const looks = async () => {
+    const [first, second] = [blocks(page).nth(0), blocks(page).nth(1)];
+    await expect(first.locator("[data-size='36']")).toHaveText("One");
+    await expect(first.locator("[data-highlight='yellow']")).toHaveText("One");
+    await expect(first.locator("[data-color='#b3261e']")).toHaveCSS(
+      "color",
+      "rgb(179, 38, 30)",
+    );
+    // One takes the place of the other.
+    await expect(first.locator("sub")).toHaveText("two");
+    await expect(first.locator("sup")).toHaveCount(0);
+    await expect(second).toHaveCSS("text-align", "center");
+    await expect(second).toHaveAttribute("data-page", "");
+  };
+  await looks();
+  await page.reload();
+  await page.locator("#projectList button").click();
+  await looks();
+
+  // A split keeps the alignment, and the page starts once.
+  await select(page, 1, 5);
+  await page.keyboard.press("Enter");
+  await expect(blocks(page).nth(2)).toHaveCSS("text-align", "center");
+  await expect(page.locator("#writing [data-page]")).toHaveCount(1);
+  await page.keyboard.press("Backspace");
+  await select(page, 1, 0);
+  await expect(page.locator("#newPage")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await page.keyboard.press("Backspace");
+  await expect(page.locator("#writing [data-page]")).toHaveCount(0);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(page.locator("#writing [data-page]")).toHaveCount(1);
+
+  await page.locator("#commit").click();
+  const listed = page.locator("#askPreview");
+  await expect(listed).toContainText("Centre");
+  await expect(listed).toContainText("Start on a new page");
+  await expect(listed).toContainText("Added: Size (18 pt) · One");
+  await expect(listed).toContainText("Added: Text colour (Red) · One");
+  await expect(listed).toContainText("Added: Highlight (Yellow) · One");
+  await page.keyboard.press("Escape");
+
+  await select(page, 0, 0, 0, 7);
+  await page.locator("#textTools").click();
+  await page.locator("#plain").click();
+  await expect(blocks(page).nth(0).locator("*")).toHaveCount(0);
+});
+
+test("zoom changes the page on screen and never the document", async ({
+  page,
+}) => {
+  await create(page, "One");
+  const size = () =>
+    blocks(page)
+      .first()
+      .evaluate((node) => parseFloat(getComputedStyle(node).fontSize));
+  const before = await size();
+  await page.locator("#zoomIn").click();
+  await page.locator("#zoomIn").click();
+  await expect(page.locator("#zoomReset")).toHaveText("125%");
+  expect(await size()).toBeCloseTo(before * 1.25, 1);
+  await saved(page, true);
+  await page.reload();
+  await page.locator("#projectList button").click();
+  await expect(page.locator("#zoomReset")).toHaveText("125%");
+  await page.locator("#zoomReset").click();
+  expect(await size()).toBe(before);
+  for (let i = 0; i < 5; i++) await page.locator("#zoomIn").click();
+  await expect(page.locator("#zoomIn")).toBeDisabled();
+  await expect(page.locator("#zoomReset")).toHaveText("200%");
+});
+
+test("the button for GitHub names its page in both languages", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const link = page.getByRole("link", { name: "DocGit on GitHub" });
+  await expect(link).toHaveAttribute(
+    "href",
+    "https://github.com/kilianvivien/DocGit",
+  );
+  await useFrench(page);
+  await expect(
+    page.getByRole("link", { name: "DocGit sur GitHub" }),
+  ).toBeVisible();
 });

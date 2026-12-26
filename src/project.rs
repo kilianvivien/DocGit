@@ -379,6 +379,7 @@ impl<B: Backend> Project<B> {
         let mut branch = request["branch"].as_str().unwrap_or("main").to_owned();
         match text(request, "do")? {
             "points" => return crate::points::list(&self.store, self.head(&branch)?),
+            "differ" => return crate::points::compare(&self.store),
             "origin" => {
                 return crate::points::origin(
                     &self.store,

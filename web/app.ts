@@ -1,3 +1,4 @@
+import { native, tell } from "./native.js";
 import { describeStorage, setLanguage, startProjects } from "./projects.js";
 
 const en = {
@@ -12,6 +13,11 @@ const en = {
   more: "More",
   done: "Done",
   sidebar: "Sidebar",
+  zoom: "Zoom",
+  zoomIn: "Zoom in",
+  zoomOut: "Zoom out",
+  zoomReset: "Back to 100%",
+  repository: "DocGit on GitHub",
 };
 const fr: typeof en = {
   settings: "Réglages…",
@@ -25,6 +31,11 @@ const fr: typeof en = {
   more: "Plus",
   done: "Fermer",
   sidebar: "Volet latéral",
+  zoom: "Zoom",
+  zoomIn: "Agrandir",
+  zoomOut: "Réduire",
+  zoomReset: "Revenir à 100\u00a0%",
+  repository: "DocGit sur GitHub",
 };
 const el = (id: string) => document.getElementById(id)!;
 /** A choice kept on this device. Some browsers refuse, and the page still works. */
@@ -38,6 +49,21 @@ function keep(key: string, value?: string) {
 }
 const dialog = document.querySelector<HTMLDialogElement>("#preferences")!;
 let copy = (keep("language") ?? navigator.language).startsWith("fr") ? fr : en;
+
+// The size of the page on screen. The document does not change.
+const zooms = [0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
+let zoom = zooms.indexOf(Number(keep("zoom") ?? 1));
+function magnify(to: number) {
+  zoom = to < 0 ? 2 : Math.min(to, zooms.length - 1);
+  keep("zoom", String(zooms[zoom]));
+  document.documentElement.style.setProperty("--zoom", String(zooms[zoom]));
+  const percent = new Intl.NumberFormat(copy === fr ? "fr" : "en", {
+    style: "percent",
+  });
+  el("zoomReset").textContent = percent.format(zooms[zoom]);
+  (el("zoomOut") as HTMLButtonElement).disabled = !zoom;
+  (el("zoomIn") as HTMLButtonElement).disabled = zoom === zooms.length - 1;
+}
 
 function render() {
   document.documentElement.lang = copy === en ? "en" : "fr";
@@ -58,6 +84,11 @@ function render() {
   const settings = copy.settings.replace("…", "");
   el("quickSettings").setAttribute("aria-label", settings);
   el("quickSettings").title = settings;
+  for (const key of ["zoom", "zoomOut", "zoomIn", "repository"] as const)
+    el(key).setAttribute("aria-label", copy[key]);
+  el("zoomReset").title = copy.zoomReset;
+  el("repository").title = copy.repository;
+  magnify(zoom);
   el("english").setAttribute("aria-pressed", String(copy === en));
   el("french").setAttribute("aria-pressed", String(copy === fr));
 }
@@ -102,6 +133,16 @@ for (const key of ["auto", "light", "dark"])
 el("settings").onclick = () => {
   describeStorage();
   dialog.showModal();
+};
+
+el("zoomOut").onclick = () => magnify(Math.max(zoom - 1, 0));
+el("zoomIn").onclick = () => magnify(zoom + 1);
+el("zoomReset").onclick = () => magnify(2);
+el("repository").onclick = (event) => {
+  // The page of a desktop app goes nowhere. The system opens its browser.
+  if (!native) return;
+  event.preventDefault();
+  tell({ action: "repository" });
 };
 el("quickSettings").onclick = () => el("settings").click();
 for (const [key, next] of [

@@ -65,7 +65,7 @@ const en = {
     ],
     [
       "Sharing",
-      "Export a clean or bracketed Word copy, or a landscape table from Columns. Tables include visible source names. Check the preview before publishing to the room. ODT, PDF and legacy .doc files are unsupported.",
+      "Export a clean or bracketed Word copy, or a landscape table from Compare. Tables include visible source names. Check the preview before publishing to the room. ODT, PDF and legacy .doc files are unsupported.",
     ],
     [
       "Browser",
@@ -139,7 +139,7 @@ const fr: typeof en = {
     ],
     [
       "Diffusion",
-      "Exportez une copie Word propre ou avec crochets, ou un tableau en paysage depuis Colonnes. Le tableau contient les noms des sources visibles. Vérifiez l’aperçu avant de projeter en salle. ODT, PDF et l’ancien format .doc ne sont pas pris en charge.",
+      "Exportez une copie Word propre ou avec crochets, ou un tableau en paysage depuis Comparer. Le tableau contient les noms des sources visibles. Vérifiez l’aperçu avant de projeter en salle. ODT, PDF et l’ancien format .doc ne sont pas pris en charge.",
     ],
     [
       "Navigateur",

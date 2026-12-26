@@ -12,7 +12,7 @@ use std::{
     collections::HashMap,
     fs,
     path::{Path, PathBuf},
-    process::ExitCode,
+    process::{Command, ExitCode},
     sync::mpsc::{Receiver, Sender, channel},
     thread,
     time::Duration,
@@ -326,6 +326,7 @@ impl Shell {
                 self.room.publish(target, operator, html, french);
             }
             "roomClear" => self.room.clear(),
+            "repository" => browse(),
             "closed" if message["ok"] == true => {
                 let _ = ui.send_event(Tell::Close(number));
             }
@@ -343,6 +344,21 @@ impl Shell {
 }
 
 /// Whether an address belongs to the app. Windows gives custom addresses another form.
+/// Show the project of DocGit in the browser. The address is here and not in the message, so the
+/// page can open no other.
+fn browse() {
+    let opener = if cfg!(windows) {
+        "explorer"
+    } else {
+        "xdg-open"
+    };
+    thread::spawn(move || {
+        let _ = Command::new(opener)
+            .arg("https://github.com/kilianvivien/DocGit")
+            .status();
+    });
+}
+
 fn ours(address: &str) -> bool {
     ["docgit://app", "http://docgit.app", "https://docgit.app"]
         .iter()

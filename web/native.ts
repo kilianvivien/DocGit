@@ -98,6 +98,10 @@ export function listen(events: Events) {
         s: "save",
         o: "openFile",
         n: "newWindow",
+        "=": "zoomIn",
+        "+": "zoomIn",
+        "-": "zoomOut",
+        0: "zoomReset",
         Enter: "commit",
       }[event.key];
       if (!command) return;
@@ -153,6 +157,8 @@ const commands = [
     "em",
     "underline",
   ],
+  ...["super", "sub", "left", "center", "right", "justify", "newPage"],
+  ...["plain", "zoomIn", "zoomOut", "zoomReset"],
   ...["strike", "link", "note", "newTable", "row", "column", "headerRow"],
   ...["dropRow", "dropColumn", "dropTable", "tracked", "findOpen", "pageLens"],
   ...["upwards", "downwards", "guide", "examples", "resetSample", "back"],

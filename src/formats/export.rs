@@ -3,7 +3,7 @@
 use super::{Error, docx};
 use crate::{
     compare,
-    document::{BREAK, Block, Mark, NOTE, Style, leaves},
+    document::{Align, BREAK, Block, Mark, NOTE, Style, leaves},
 };
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -138,20 +138,34 @@ impl Parts {
     /// `end` says whether the end of the paragraph itself was added or removed.
     fn written(&mut self, block: &Block, pieces: Vec<Piece>, end: Kind) -> Result<String, Error> {
         let mut xml = String::from("<w:p><w:pPr>");
+        let page = if block.layout.page {
+            "<w:pageBreakBefore/>"
+        } else {
+            ""
+        };
         let list = |id, level| {
             format!(r#"<w:numPr><w:ilvl w:val="{level}"/><w:numId w:val="{id}"/></w:numPr>"#)
         };
         match block.style {
             Style::Heading { level, numbered } => {
-                xml += &format!(r#"<w:pStyle w:val="Heading{level}"/>"#);
+                xml += &format!(r#"<w:pStyle w:val="Heading{level}"/>{page}"#);
                 if numbered {
                     xml += &list(3, 0);
                 }
             }
-            Style::Item { level, ordered } => xml += &list(if ordered { 2 } else { 1 }, level - 1),
-            Style::Quote => xml += r#"<w:pStyle w:val="Quote"/>"#,
-            _ => {}
+            Style::Item { level, ordered } => {
+                xml += page;
+                xml += &list(if ordered { 2 } else { 1 }, level - 1);
+            }
+            Style::Quote => xml += &format!(r#"<w:pStyle w:val="Quote"/>{page}"#),
+            _ => xml += page,
         }
+        xml += match block.layout.align {
+            Align::Start => "",
+            Align::Center => r#"<w:jc w:val="center"/>"#,
+            Align::End => r#"<w:jc w:val="right"/>"#,
+            Align::Justify => r#"<w:jc w:val="both"/>"#,
+        };
         if end != Kind::Same {
             xml += &format!("<w:rPr>{}/></w:rPr>", self.change(end));
         }
@@ -183,12 +197,20 @@ impl Parts {
             }
             let mut props = String::new();
             let mut link = false;
+            let colored = piece.marks.iter().any(|m| matches!(m, Mark::Color(_)));
             for mark in &piece.marks {
-                props += match mark {
-                    Mark::Strong => "<w:b/>",
-                    Mark::Em => "<w:i/>",
-                    Mark::Strike => "<w:strike/>",
-                    Mark::Underline => r#"<w:u w:val="single"/>"#,
+                props += &match mark {
+                    Mark::Strong => "<w:b/>".to_owned(),
+                    Mark::Em => "<w:i/>".into(),
+                    Mark::Strike => "<w:strike/>".into(),
+                    Mark::Underline => r#"<w:u w:val="single"/>"#.into(),
+                    Mark::Super => r#"<w:vertAlign w:val="superscript"/>"#.into(),
+                    Mark::Sub => r#"<w:vertAlign w:val="subscript"/>"#.into(),
+                    Mark::Highlight(name) => format!(r#"<w:highlight w:val="{name}"/>"#),
+                    Mark::Color(color) => format!(r#"<w:color w:val="{}"/>"#, &color[1..]),
+                    Mark::Size(size) => {
+                        format!(r#"<w:sz w:val="{size}"/><w:szCs w:val="{size}"/>"#)
+                    }
                     Mark::Link(url) => {
                         if Mark::parse(&mark.name()).is_none() || block.style == Style::Note {
                             return Err(Error::Unreadable);
@@ -200,7 +222,12 @@ impl Parts {
                         );
                         xml += &format!(r#"<w:hyperlink r:id="link{id}">"#);
                         link = true;
-                        r#"<w:color w:val="255DA0"/><w:u w:val="single"/>"#
+                        let color = if colored {
+                            ""
+                        } else {
+                            r#"<w:color w:val="255DA0"/>"#
+                        };
+                        format!(r#"{color}<w:u w:val="single"/>"#)
                     }
                 }
             }
@@ -382,7 +409,7 @@ pub fn tracked(old: &[Block], new: &[Block], stamp: Stamp) -> Result<Option<Vec<
         // Once the last one has gone, its end belongs to the last paragraph of the new text.
         if matches!(steps.last(), Some(Step::Del(_))) {
             heir = steps.iter().rev().find_map(|step| match step {
-                Step::Keep(_, b) | Step::Ins(b) => Some(b.style.clone()),
+                Step::Keep(_, b) | Step::Ins(b) => Some((b.style.clone(), b.layout)),
                 Step::Del(_) => None,
             });
         }
@@ -398,8 +425,10 @@ pub fn tracked(old: &[Block], new: &[Block], stamp: Stamp) -> Result<Option<Vec<
             Step::Del(b) if is_table(b) => parts.table(None, b, Kind::Del, false)?,
             Step::Ins(b) if is_table(b) => parts.table(None, b, Kind::Ins, false)?,
             Step::Del(b) => {
-                let style = heir.take_if(|_| i + 1 == count);
-                let shown = Block::new(String::new(), style.unwrap_or(b.style.clone()), "");
+                let own = || (b.style.clone(), b.layout);
+                let (style, layout) = heir.take_if(|_| i + 1 == count).unwrap_or_else(own);
+                let mut shown = Block::new(String::new(), style, "");
+                shown.layout = layout;
                 parts.written(&shown, whole(b, Kind::Del), end)?
             }
             Step::Ins(b) => parts.written(b, whole(b, Kind::Ins), end)?,
@@ -450,7 +479,7 @@ fn package(content: &str, parts: Parts, landscape: bool) -> Result<Vec<u8>, Erro
     }
     body += "</w:body></w:document>";
     let mut styles = format!(
-        r#"<w:styles xmlns:w="{W}"><w:style w:type="paragraph" w:styleId="Quote"><w:name w:val="Quote"/><w:pPr><w:ind w:left="720"/></w:pPr></w:style>"#
+        r#"<w:styles xmlns:w="{W}"><w:docDefaults><w:rPrDefault><w:rPr><w:sz w:val="22"/></w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="paragraph" w:styleId="Quote"><w:name w:val="Quote"/><w:pPr><w:ind w:left="720"/></w:pPr></w:style>"#
     );
     for level in 1..=3 {
         styles += &format!(
@@ -509,6 +538,7 @@ fn same(a: &[Block], b: &[Block]) -> bool {
         && a.iter().zip(b).all(|(x, y)| {
             x.text == y.text
                 && x.style == y.style
+                && x.layout == y.layout
                 && same(&x.notes, &y.notes)
                 && x.rows.len() == y.rows.len()
                 && x.rows.iter().zip(&y.rows).all(|(l, r)| same(l, r))

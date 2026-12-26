@@ -1,7 +1,7 @@
 //! The text of a Word document with its structure: headings, lists, tables, emphasis, links and
 //! footnotes. Whatever else it holds is named, so that the person can be told what is missing.
 use super::{Error, export::Stamp, zip::Package};
-use crate::document::{BREAK, Block, Mark, Marks, NOTE, Style, leaves};
+use crate::document::{Align, BREAK, Block, HIGHLIGHTS, Layout, Mark, Marks, NOTE, Style, leaves};
 use roxmltree::{Document, Node, ParsingOptions};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -139,6 +139,11 @@ fn inside(folder: &str, to: &str) -> String {
 struct Look {
     /// Bold, italic, underlined, struck.
     on: [Option<bool>; 4],
+    /// These say `Some(None)` where they take away what a style sets.
+    color: Option<Option<u32>>,
+    highlight: Option<Option<&'static str>>,
+    raised: Option<Option<bool>>,
+    size: Option<u16>,
 }
 
 impl Look {
@@ -147,6 +152,7 @@ impl Look {
             return Self::default();
         };
         let switch = |name: &str| child(p, name).map(|n| on(Some(n)));
+        let get = |name: &str| child(p, name).and_then(|n| value(n, "val"));
         let line = child(p, "u").map(|n| !matches!(value(n, "val"), Some("none")));
         Self {
             on: [
@@ -155,6 +161,28 @@ impl Look {
                 line,
                 switch("strike").or(switch("dstrike")),
             ],
+            // Black is the colour of any text, whether it is said or not.
+            color: get("color").map(|hex| {
+                let color = u32::from_str_radix(hex, 16).ok();
+                color.filter(|n| hex.len() == 6 && *n > 0)
+            }),
+            highlight: get("highlight").map(|n| HIGHLIGHTS.into_iter().find(|h| *h == n)),
+            raised: get("vertAlign").map(|to| match to {
+                "superscript" => Some(true),
+                "subscript" => Some(false),
+                _ => None,
+            }),
+            size: get("sz")
+                .and_then(|n| n.parse().ok())
+                .filter(|n| (2..=400).contains(n)),
+        }
+    }
+
+    /// What a paragraph style says of all its text is the look of that style, and not of words.
+    fn plain(self) -> Self {
+        Self {
+            on: self.on,
+            ..Self::default()
         }
     }
 
@@ -164,7 +192,13 @@ impl Look {
         for (on, below) in on.iter_mut().zip(below.on) {
             *on = on.or(below);
         }
-        Self { on }
+        Self {
+            on,
+            color: self.color.or(below.color),
+            highlight: self.highlight.or(below.highlight),
+            raised: self.raised.or(below.raised),
+            size: self.size.or(below.size),
+        }
     }
 }
 
@@ -186,7 +220,18 @@ struct Named {
     /// Said by the style itself and not by the one below: a body text style can cancel it.
     quote: bool,
     list: Option<Place>,
+    align: Option<Align>,
     look: Look,
+}
+
+fn align(properties: Option<Node>) -> Option<Align> {
+    let to = child(properties?, "jc").and_then(|n| value(n, "val"))?;
+    Some(match to {
+        "center" => Align::Center,
+        "right" | "end" => Align::End,
+        "both" | "distribute" => Align::Justify,
+        _ => Align::Start,
+    })
 }
 
 fn outline(properties: Option<Node>) -> Option<u64> {
@@ -228,6 +273,7 @@ impl Styles {
                 heading,
                 quote: matches!(called.as_str(), "quote" | "intense quote"),
                 list: place(properties),
+                align: align(properties),
                 look: Look::read(child(style, "rPr")),
             };
             out.named.insert(id.to_owned(), named);
@@ -245,6 +291,7 @@ impl Styles {
             };
             out.heading = out.heading.or(style.heading);
             out.quote |= style.quote;
+            out.align = out.align.or(style.align);
             out.look = out.look.over(style.look);
             out.list = match (out.list, &style.list) {
                 (Some((list, level)), Some(below)) => {
@@ -335,8 +382,13 @@ struct Reader<'a> {
     joined: bool,
     /// The style of the paragraph being read, and the look of its text.
     style: Style,
+    layout: Layout,
     look: Look,
     link: Option<Mark>,
+    /// Where a page break stands in the text of the paragraph.
+    broken: Option<usize>,
+    /// The next paragraph starts a new page.
+    turned: bool,
     tracked: bool,
     found: Found,
     repeated: usize,
@@ -360,8 +412,11 @@ impl<'a> Reader<'a> {
             held: Vec::new(),
             joined: false,
             style: Style::Paragraph,
+            layout: Layout::default(),
             look: Look::default(),
             link: None,
+            broken: None,
+            turned: false,
             tracked: false,
             found: Found::new(),
             repeated: 0,
@@ -418,7 +473,22 @@ impl<'a> Reader<'a> {
         let marks = std::mem::take(&mut self.marks);
         let held = std::mem::take(&mut self.held);
         let style = std::mem::replace(&mut self.style, Style::Paragraph);
-        self.blocks.push(Block::found(style, text, &marks, held));
+        let mut layout = std::mem::take(&mut self.layout);
+        layout.page |= std::mem::take(&mut self.turned);
+        match self.broken.take() {
+            Some(0) if !text.is_empty() => layout.page = true,
+            Some(at) => {
+                // In the middle of a paragraph, it moves to the next one.
+                if at < text.len() {
+                    self.found.insert("breaks");
+                }
+                self.turned = true;
+            }
+            None => {}
+        }
+        let mut block = Block::found(style, text, &marks, held);
+        block.layout = layout;
+        self.blocks.push(block);
         self.joined = false;
     }
 
@@ -444,6 +514,15 @@ impl<'a> Reader<'a> {
                 with.insert(mark);
             }
         }
+        // The usual colours of links say nothing more than the link.
+        let usual = [0x255da0, 0x0563c1, 0x0000ff, 0x467886];
+        let color = look.color.flatten();
+        let color = color.filter(|n| self.link.is_none() || !usual.contains(n));
+        with.extend(color.map(|n| Mark::Color(format!("#{n:06x}"))));
+        with.extend((look.highlight.flatten()).map(|name| Mark::Highlight(name.to_owned())));
+        let raised = |up| if up { Mark::Super } else { Mark::Sub };
+        with.extend(look.raised.flatten().map(raised));
+        with.extend(look.size.map(Mark::Size));
         with.extend(self.link.clone());
         self.marks.extend(text.chars().map(|_| with.clone()));
         self.text
@@ -484,6 +563,9 @@ impl<'a> Reader<'a> {
 
     fn table(&mut self, node: Node) {
         self.formatting(child(node, "tblPr"));
+        if std::mem::take(&mut self.turned) {
+            self.found.insert("breaks");
+        }
         let mut rows = Vec::new();
         gather(node, "tr", &mut rows);
         let mut table = Block::found(Style::Table, String::new(), &Marks::new(), Vec::new());
@@ -565,7 +647,13 @@ impl<'a> Reader<'a> {
             marks.extend(block.marks());
             notes.extend(block.notes.iter().cloned());
         }
-        Block::found(style, text, &marks, notes)
+        let mut first = leaves(inner).map(|b| b.layout.align);
+        let align = first.next().unwrap_or_default();
+        let mut cell = Block::found(style, text, &marks, notes);
+        if cell.style != Style::Note && first.all(|other| other == align) {
+            cell.layout.align = align;
+        }
+        cell
     }
 
     fn section(&mut self, node: Node) {
@@ -616,7 +704,11 @@ impl<'a> Reader<'a> {
         } else {
             Style::Paragraph
         };
-        (style, named.look)
+        self.layout = Layout {
+            align: align(properties).or(named.align).unwrap_or_default(),
+            page: on(properties.and_then(|p| child(p, "pageBreakBefore"))),
+        };
+        (style, named.look.plain())
     }
 
     fn paragraph(&mut self, node: Node) {
@@ -671,6 +763,9 @@ impl<'a> Reader<'a> {
                 // The others start a page or a column.
                 "br" if matches!(value(node, "type"), None | Some("textWrapping")) => {
                     self.write("\u{2028}", Look::default());
+                }
+                "br" if value(node, "type") == Some("page") => {
+                    self.broken.get_or_insert(self.text.len());
                 }
                 "sym" => {
                     let code = value(node, "char").and_then(|c| u32::from_str_radix(c, 16).ok());
@@ -745,6 +840,24 @@ impl<'a> Reader<'a> {
             self.found.insert("lost");
         }
     }
+}
+
+/// The size that nearly all words name, if there is one: it says nothing of any of them.
+fn usual_size(blocks: &[Block]) -> Option<Mark> {
+    let mut sizes: BTreeMap<Mark, usize> = BTreeMap::new();
+    let mut all = 0;
+    for block in leaves(blocks) {
+        for (c, marks) in block.text.chars().zip(block.marks()) {
+            if c.is_whitespace() || matches!(block.style, Style::Heading { .. }) {
+                continue;
+            }
+            all += 1;
+            let size = marks.into_iter().find(|m| matches!(m, Mark::Size(_)));
+            *size.map_or(&mut 0, |m| sizes.entry(m).or_default()) += 1;
+        }
+    }
+    let found = sizes.into_iter().max_by_key(|(_, count)| *count)?;
+    (found.1 * 10 >= all * 9).then_some(found.0)
 }
 
 /// The footnotes or endnotes of a document, by their number.
@@ -856,7 +969,10 @@ pub fn read_after(file: &[u8], settled: Option<&Stamp>) -> Result<Word, Error> {
             false => Ok((reader.blocks, reader.tracked, reader.found)),
         }
     };
-    let (blocks, one, mut found) = reading(true)?;
+    let (mut blocks, one, mut found) = reading(true)?;
+    if let Some(size) = usual_size(&blocks) {
+        blocks.iter_mut().for_each(|block| block.unmark(&size));
+    }
     let (rejected, other, more) = reading(false)?;
     found.extend(more);
     let lines = |blocks: &[Block]| leaves(blocks).map(Block::bare).collect();

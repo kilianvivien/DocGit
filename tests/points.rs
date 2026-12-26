@@ -752,3 +752,50 @@ fn wordings_from_the_table_are_one_commit_and_keep_reasons() {
     assert!(points.iter().all(|x| x["decision"]["state"] == "proposed"));
     assert_eq!(points[0]["decision"]["reason"], "Budget");
 }
+
+#[test]
+fn branches_are_compared_without_making_points() {
+    let mut p = project("Pay in 30 days\nShips sail");
+    let alone = run(&mut p, json!({"do":"differ"}));
+    assert_eq!(alone["points"], json!([]));
+    assert_eq!(alone["same"], json!(["main"]));
+    branch(&mut p, "council");
+    edit(&mut p, "council", "Pay in 45 days\nShips sail");
+    branch(&mut p, "assembly");
+    edit(
+        &mut p,
+        "assembly",
+        "Pay in 60 days\nShips sail\nNo ship sails at night",
+    );
+    let before = run(&mut p, json!({"do":"state"}));
+    // It says the same wherever it is asked, and starts from the version all share.
+    for name in ["main", "council", "assembly"] {
+        let live = run(&mut p, json!({"do":"differ","branch":name}));
+        assert_eq!(live["sources"], json!(["assembly", "council"]));
+        assert_eq!(live["same"], json!(["main"]));
+        let points = live["points"].as_array().unwrap();
+        assert_eq!(points.len(), 2);
+        assert_eq!(points[0]["base"]["text"], "Pay in 30 days");
+        let values: Vec<_> = (points[0]["options"].as_array().unwrap().iter())
+            .map(|o| {
+                (
+                    o["source"].as_str().unwrap(),
+                    o["value"]["text"].as_str().unwrap(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            values,
+            [
+                ("assembly", "Pay in 60 days"),
+                ("council", "Pay in 45 days")
+            ]
+        );
+        assert_eq!(points[1]["options"].as_array().unwrap().len(), 1);
+        assert_eq!(panel(&mut p, name)["points"], json!([]));
+    }
+    assert_eq!(
+        run(&mut p, json!({"do":"state"}))["history"],
+        before["history"]
+    );
+}

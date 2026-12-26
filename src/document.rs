@@ -19,8 +19,35 @@ pub enum Mark {
     Em,
     Underline,
     Strike,
+    Super,
+    Sub,
+    /// One of the names that Word has for them.
+    Highlight(String),
+    /// `#rrggbb`, in lowercase.
+    Color(String),
+    /// In half points, as in Word.
+    Size(u16),
     Link(String),
 }
+
+pub const HIGHLIGHTS: [&str; 16] = [
+    "black",
+    "blue",
+    "cyan",
+    "darkBlue",
+    "darkCyan",
+    "darkGray",
+    "darkGreen",
+    "darkMagenta",
+    "darkRed",
+    "darkYellow",
+    "green",
+    "lightGray",
+    "magenta",
+    "red",
+    "yellow",
+    "white",
+];
 
 impl Mark {
     pub fn parse(name: &str) -> Option<Self> {
@@ -29,7 +56,23 @@ impl Mark {
             "em" => Self::Em,
             "underline" => Self::Underline,
             "strike" => Self::Strike,
+            "super" => Self::Super,
+            "sub" => Self::Sub,
             _ => {
+                if let Some(name) = name.strip_prefix("highlight:") {
+                    let known = HIGHLIGHTS.contains(&name);
+                    return known.then(|| Self::Highlight(name.to_owned()));
+                }
+                if let Some(color) = name.strip_prefix("color:") {
+                    let hex = color.strip_prefix('#')?;
+                    let digit = |b: u8| matches!(b, b'0'..=b'9' | b'a'..=b'f');
+                    let whole = hex.len() == 6 && hex.bytes().all(digit);
+                    return whole.then(|| Self::Color(color.to_owned()));
+                }
+                if let Some(size) = name.strip_prefix("size:") {
+                    let size: u16 = size.parse().ok()?;
+                    return (2..=400).contains(&size).then_some(Self::Size(size));
+                }
                 let to = name.strip_prefix("link:")?;
                 // A link never runs anything and never reads a file.
                 let safe = ["http://", "https://", "mailto:"].iter().any(|scheme| {
@@ -50,7 +93,24 @@ impl Mark {
             Self::Em => "em".into(),
             Self::Underline => "underline".into(),
             Self::Strike => "strike".into(),
+            Self::Super => "super".into(),
+            Self::Sub => "sub".into(),
+            Self::Highlight(name) => format!("highlight:{name}"),
+            Self::Color(color) => format!("color:{color}"),
+            Self::Size(size) => format!("size:{size}"),
             Self::Link(to) => format!("link:{to}"),
+        }
+    }
+
+    /// A character has at most one mark of each of these kinds.
+    fn alone(&self) -> u8 {
+        match self {
+            Self::Super | Self::Sub => 1,
+            Self::Highlight(_) => 2,
+            Self::Color(_) => 3,
+            Self::Size(_) => 4,
+            Self::Link(_) => 5,
+            _ => 0,
         }
     }
 }
@@ -131,6 +191,64 @@ impl Style {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Align {
+    #[default]
+    Start,
+    Center,
+    End,
+    Justify,
+}
+
+/// How a block stands on the page, whatever its style is.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Layout {
+    pub align: Align,
+    /// Whether it starts a new page.
+    pub page: bool,
+}
+
+impl Layout {
+    fn parse(from: &Value) -> Option<Self> {
+        let align = match &from["align"] {
+            Value::Null => Align::Start,
+            value => match value.as_str()? {
+                "center" => Align::Center,
+                "end" => Align::End,
+                "justify" => Align::Justify,
+                _ => return None,
+            },
+        };
+        let page = match &from["page"] {
+            Value::Null => false,
+            value => value.as_bool()?,
+        };
+        Some(Self { align, page })
+    }
+
+    fn fits(self, style: &Style) -> bool {
+        match style {
+            Style::Table | Style::Note => self == Self::default(),
+            Style::Cell { .. } => !self.page,
+            _ => true,
+        }
+    }
+}
+
+/// What the first line of a block says of its style and its place on the page.
+fn head(style: &Style, layout: Layout) -> Map<String, Value> {
+    let mut out = style.json();
+    let align = match layout.align {
+        Align::Start => None,
+        Align::Center => Some("center"),
+        Align::End => Some("end"),
+        Align::Justify => Some("justify"),
+    };
+    out.extend(align.map(|name| ("align".into(), json!(name))));
+    out.extend(layout.page.then(|| ("page".into(), json!(true))));
+    out
+}
+
 /// A mark on a stretch of text, counted in Unicode characters.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 struct Span {
@@ -143,6 +261,7 @@ struct Span {
 pub struct Block {
     pub id: String,
     pub style: Style,
+    pub layout: Layout,
     pub text: String,
     spans: Vec<Span>,
     /// One for each [`NOTE`] in the text, in order.
@@ -187,6 +306,7 @@ impl Block {
         Self {
             id,
             style,
+            layout: Layout::default(),
             text: text.replace(NOTE, "\u{fffd}"),
             spans: Vec::new(),
             notes: Vec::new(),
@@ -228,6 +348,13 @@ impl Block {
         marks
     }
 
+    /// Take one mark away, here and in the cells and footnotes.
+    pub fn unmark(&mut self, mark: &Mark) {
+        self.spans.retain(|span| span.mark != *mark);
+        let inner = self.notes.iter_mut().chain(self.rows.iter_mut().flatten());
+        inner.for_each(|block| block.unmark(mark));
+    }
+
     /// Whether every row has as many cells, and at least one.
     fn even(&self) -> bool {
         let wide = self.rows.first().map_or(0, Vec::len);
@@ -240,7 +367,7 @@ impl Block {
 
     fn file(&self) -> Vec<u8> {
         let ids = |blocks: &Vec<Block>| json!(blocks.iter().map(|b| &b.id).collect::<Vec<_>>());
-        let mut head = self.style.json();
+        let mut head = head(&self.style, self.layout);
         if !self.spans.is_empty() {
             let mark = |s: &Span| json!([s.from, s.to, s.mark.name()]);
             head.insert("marks".into(), self.spans.iter().map(mark).collect());
@@ -256,7 +383,7 @@ impl Block {
 
     /// What the page shows and edits.
     pub fn json(&self) -> Value {
-        let mut out = self.style.json();
+        let mut out = head(&self.style, self.layout);
         out.insert("id".into(), json!(self.id));
         if self.style == Style::Table {
             let row = |row: &Vec<Block>| row.iter().map(Block::json).collect::<Value>();
@@ -305,6 +432,7 @@ impl Block {
             return None;
         }
         let mut block = Self::new(id.to_owned(), style, "");
+        block.layout = Layout::parse(from).filter(|l| l.fits(&block.style))?;
         if block.style == Style::Table {
             for row in from["rows"].as_array()? {
                 let cells = row.as_array()?.iter();
@@ -328,7 +456,9 @@ impl Block {
             }
             let with = run[1..].iter().map(|name| Mark::parse(name.as_str()?));
             let with: BTreeSet<_> = with.collect::<Option<_>>()?;
-            if with.iter().filter(|m| matches!(m, Mark::Link(_))).count() > 1 {
+            let mut alone = BTreeSet::new();
+            let once = |m: &Mark| m.alone() == 0 || alone.insert(m.alone());
+            if !with.iter().all(once) {
                 return None;
             }
             block.text.push_str(text);
@@ -358,6 +488,7 @@ impl Block {
         let style = Style::parse(&head).filter(|s| s.fits(inside))?;
         let mut block = Self::new(id.to_owned(), style.clone(), "");
         block.text = text.to_owned();
+        block.layout = Layout::parse(&head).filter(|l| l.fits(&style))?;
         let mut marks = block.marks();
         for mark in head["marks"].as_array().into_iter().flatten() {
             let at = |i: usize| usize::try_from(mark[i].as_u64()?).ok();
@@ -714,6 +845,7 @@ struct Place<'a> {
 pub struct Change {
     pub id: String,
     style: Style,
+    layout: Layout,
     pub moved: bool,
     /// How many blocks this move has, on its first block only.
     pub count: usize,
@@ -722,7 +854,7 @@ pub struct Change {
     /// Words kept, removed and added.
     pub runs: Vec<(&'static str, String)>,
     /// The previous style.
-    was: Option<Style>,
+    was: Option<(Style, Layout)>,
     /// Marks added to or removed from words: which of the two, the mark, the words.
     marks: Vec<(&'static str, String, String)>,
     /// Rows and columns before and after.
@@ -734,8 +866,8 @@ pub struct Change {
 impl Change {
     pub fn json(&self) -> Value {
         let mut out = json!({"id": self.id, "moved": self.moved, "runs": self.runs});
-        if self.style != Style::Paragraph {
-            out["style"] = self.style.json().into();
+        if self.style != Style::Paragraph || self.layout != Layout::default() {
+            out["style"] = head(&self.style, self.layout).into();
         }
         if self.count > 1 {
             out["count"] = self.count.into();
@@ -743,8 +875,8 @@ impl Change {
         if self.inside {
             out["inside"] = true.into();
         }
-        if let Some(was) = &self.was {
-            out["was"] = was.json().into();
+        if let Some((style, layout)) = &self.was {
+            out["was"] = head(style, *layout).into();
         }
         if !self.marks.is_empty() {
             out["marks"] = json!(self.marks);
@@ -892,6 +1024,7 @@ pub fn changes(old: Option<&Document>, new: &Document) -> Vec<Change> {
         let mut change = Change {
             id: block.id.clone(),
             style: block.style.clone(),
+            layout: block.layout,
             moved: false,
             count: 1,
             inside: moves.contains_key(parent),
@@ -919,7 +1052,8 @@ pub fn changes(old: Option<&Document>, new: &Document) -> Vec<Change> {
                     false => compare(&was.text, &block.text),
                 };
                 change.marks = remarked(was, block, &change.runs);
-                change.was = (was.style != block.style).then(|| was.style.clone());
+                let same = was.style == block.style && was.layout == block.layout;
+                change.was = (!same).then(|| (was.style.clone(), was.layout));
                 let sizes = [size(was), size(block)];
                 change.size = (sizes[0] != sizes[1]).then_some(sizes);
                 let same = was.text == block.text
@@ -943,6 +1077,7 @@ pub fn changes(old: Option<&Document>, new: &Document) -> Vec<Change> {
         changes.push(Change {
             id: block.id.clone(),
             style: block.style.clone(),
+            layout: block.layout,
             moved: false,
             count: 1,
             inside: false,
