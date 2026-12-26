@@ -19,11 +19,15 @@ jobs:
           echo "DOCGIT_BROWSER=$browser" >> "$GITHUB_ENV"
       - run: npm test
   compatibility:
-    runs-on: ubuntu-24.04
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        engine: [firefox, webkit]
+        include:
+          - engine: firefox
+            os: ubuntu-24.04
+          - engine: webkit
+            os: macos-15
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6

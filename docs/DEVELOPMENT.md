@@ -82,7 +82,7 @@ The [samples](../web/samples.ts) are built locally with the same import, placeme
 
 After `npm run build`, run `npx playwright test tests/release.spec.js`. The two language editions exercise the same workflow. The network check records HTTP requests and WebSockets after startup while importing, editing, committing, downloading and reading history. It expects no such traffic. It then opens the downloaded project in a clean browser context and verifies the text and station count. The size test intercepts file reads to check rejection before allocation.
 
-The default suite uses Chromium. To run the compatibility jobs locally, install the Playwright engines with `npx playwright install --with-deps firefox webkit`, then prefix the release test command with `DOCGIT_ENGINE=firefox` or `DOCGIT_ENGINE=webkit`. These jobs test the bundled browser engines on Linux. Native Safari remains unverified.
+The default suite uses Chromium. To run the compatibility jobs locally, install the Playwright engines with `npx playwright install --with-deps firefox webkit`, then prefix the release test command with `DOCGIT_ENGINE=firefox` or `DOCGIT_ENGINE=webkit`. CI runs Firefox on Linux and WebKit on macOS. Playwright WebKit on Ubuntu 24.04 failed to initialize project storage, including with a fresh persistent profile. Native Safari remains unverified.
 
 ## Markdown and Word copies
 

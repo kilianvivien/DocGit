@@ -278,7 +278,9 @@ self.onmessage = ({ data }) => {
   });
 };
 
+let startup = "Web Locks";
 async function start() {
+  startup = "WebAssembly and SQLite modules";
   // The other storage kinds need server headers or extra files.
   (globalThis as any).sqlite3ApiConfig = {
     disable: { vfs: { opfs: true, "opfs-wl": true, kvvfs: true } },
@@ -288,7 +290,9 @@ async function start() {
     WebAssembly.compileStreaming(fetch("docgit_core.wasm")),
   ]);
   module = compiled;
+  startup = "SQLite initialization";
   sqlite = await init();
+  startup = "OPFS file pool";
   for (let attempt = 0; ; attempt++) {
     try {
       pool = await sqlite.installOpfsSAHPoolVfs({
@@ -304,6 +308,7 @@ async function start() {
       await new Promise((done) => setTimeout(done, 200));
     }
   }
+  startup = "core instance";
   close();
   self.postMessage({ status: "ready" });
 }
@@ -313,7 +318,11 @@ const hold = async () => {
   await start();
   await new Promise(() => {});
 };
-const failed = () => self.postMessage({ status: "failed" });
+const failed = () => {
+  // Report only a fixed startup stage, never file paths or document contents.
+  console.error("DocGit startup failed at " + startup);
+  self.postMessage({ status: "failed" });
+};
 try {
   navigator.locks
     .request("docgit-projects", { ifAvailable: true }, (lock) => {
