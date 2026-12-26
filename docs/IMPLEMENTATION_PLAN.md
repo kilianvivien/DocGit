@@ -279,6 +279,8 @@ Plan automatic desktop updates through GitHub Releases for macOS, Windows and Li
 5. **Rehearsal.** Freeze a candidate, install it fresh, upgrade an old project, restore a backup. Prepare bilingual help, notes, checksums and known limits.
 6. **Release.** Download the published files, run the three scenarios again, and withdraw the build if data loss or a privacy defect appears.
 
+**Progress.** The [qualification record](QUALIFICATION.md) maps all 35 requirements to checks and remaining evidence. It includes a rehearsal procedure and a bilingual tester notice. V1 is still blocked.
+
 **V1 gate.** Every requirement in [PRD section 14](PRD.md#14-requirements-by-release) has recorded evidence.
 
 ## Risks to watch

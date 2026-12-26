@@ -157,6 +157,14 @@ test("no outgoing requests during document processing, intact recovery in empty 
   await page.evaluate(() => {
     navigator.storage.persist = () => new Promise(() => {});
   });
+  await context.setOffline(true);
+  let leaked = false;
+  const inspect = (message) => {
+    if (/fictional-17|Synthetic clause 17|Test writer/i.test(message))
+      leaked = true;
+  };
+  context.on("console", (message) => inspect(message.text()));
+  context.on("weberror", (event) => inspect(event.error().message));
   const traffic = [];
   context.on("request", (r) => {
     if (/^https?:/.test(r.url()))
@@ -185,6 +193,7 @@ test("no outgoing requests during document processing, intact recovery in empty 
   await page.locator("#showTracks").click();
   await expect(page.locator("#stations button")).toHaveCount(3);
   expect(traffic).toEqual([]);
+  expect(leaked).toBe(false);
   await page.close();
   const clean = await freshContext(browser);
   try {

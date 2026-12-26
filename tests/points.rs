@@ -396,6 +396,7 @@ fn two_reviewers_move_payment_dispute_terms_and_correct_a_cell() {
     let mut doc = json!([payment, price, table]);
     run(&mut p, json!({"do":"save","doc":doc}));
     commit(&mut p, "main");
+    let sent = panel(&mut p, "main")["head"].clone();
     for name in ["reviewer1", "reviewer2"] {
         branch(&mut p, name);
     }
@@ -419,6 +420,9 @@ fn two_reviewers_move_payment_dispute_terms_and_correct_a_cell() {
     assert_eq!(point["options"].as_array().unwrap().len(), 3);
     assert_eq!(result["clauses"][1]["text"], "12");
     assert_eq!(result["clauses"][2]["text"], "Payment within 30 days");
+    // Resume the conflict from disk-equivalent store state, without the preview.
+    let mut p = Project::open(p.into_store().into_backend()).unwrap();
+    assert_eq!(panel(&mut p, "main"), result);
     let resolved = save(
         &mut p,
         "main",
@@ -427,6 +431,40 @@ fn two_reviewers_move_payment_dispute_terms_and_correct_a_cell() {
     assert_eq!(
         resolved["clauses"][2]["text"],
         "Payment within 45 calendar days"
+    );
+    let agreed = save(
+        &mut p,
+        "main",
+        json!({"mode":"agreed","key":point["key"],"condition":"Internal-Zebra-39"}),
+    );
+    assert!(agreed.to_string().contains("Internal-Zebra-39"));
+    let clean = p.export(&stamp(json!({"branch":"main"}))).unwrap();
+    let word = docx::read(&clean).unwrap();
+    assert_eq!(
+        word.lines,
+        ["Price", "12", "Payment within 45 calendar days"]
+    );
+    assert!(word.remarks.is_empty());
+    // Inspect even the parts the recipient does not see in the document body.
+    use std::io::{Cursor, Read};
+    let mut archive = zip::ZipArchive::new(Cursor::new(&clean)).unwrap();
+    let marker = b"Internal-Zebra-39";
+    for i in 0..archive.len() {
+        let mut bytes = vec![];
+        archive
+            .by_index(i)
+            .unwrap()
+            .read_to_end(&mut bytes)
+            .unwrap();
+        assert!(!bytes.windows(marker.len()).any(|w| w == marker));
+    }
+    let report = p.export(&json!({"branch":"main","format":"html","report":"comparison","since":sent,"french":true})).unwrap();
+    let html = String::from_utf8(report).unwrap();
+    assert!(html.contains("texte supprimé") && html.contains("calendar"));
+    let original = p.export(&stamp(json!({"commit":sent}))).unwrap();
+    assert_eq!(
+        docx::read(&original).unwrap().lines,
+        ["Payment within 30 days", "Price", "10"]
     );
 }
 

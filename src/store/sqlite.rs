@@ -161,3 +161,49 @@ impl Sqlite {
         Ok(self.db.run("PRAGMA quick_check", &[])? == [[Value::Text("ok".into())]])
     }
 }
+
+#[test]
+fn full_database_rolls_back_the_whole_save_and_accepts_a_retry() {
+    use crate::store::{Signature, Store};
+
+    // Make SQLite return SQLITE_FULL without filling the machine's disk.
+    let db = Sqlite::start(Native(Connection::open_in_memory().unwrap(), None)).unwrap();
+    let who = Signature {
+        name: "Ana".into(),
+        time: 1700000000,
+        offset: 0,
+    };
+    let files = [("a".into(), b"first".to_vec())].into();
+    let mut store = Store::create(db, &files, &who, "Start").unwrap();
+    store
+        .save("main", &[("a".into(), Some(b"draft".to_vec()))].into())
+        .unwrap();
+    let before = store.current("main").unwrap();
+    let heads = store.branches().unwrap();
+    let edits = [
+        ("a".into(), Some(b"replacement".to_vec())),
+        ("b".into(), Some(vec![42; 1 << 20])),
+    ]
+    .into();
+    // Setting a smaller limit clamps it to the current page count.
+    store
+        .backend()
+        .db
+        .run("PRAGMA max_page_count=1", &[])
+        .unwrap();
+    assert!(
+        matches!(store.save("main", &edits), Err(Error::Storage(message)) if message.contains("full"))
+    );
+    assert_eq!(store.current("main").unwrap(), before);
+    assert_eq!(store.branches().unwrap(), heads);
+    assert!(store.verify().unwrap().is_empty());
+
+    store
+        .backend()
+        .db
+        .run("PRAGMA max_page_count=65536", &[])
+        .unwrap();
+    store.save("main", &edits).unwrap();
+    assert_eq!(store.working("main").unwrap(), edits);
+    assert!(store.backend().sound().unwrap());
+}

@@ -119,6 +119,17 @@ test("a copy from elsewhere joins, and undo takes it away", async ({
   await joined.click();
   await expectText(page, there);
 
+  // Both working copies must be available to the page renderer after a join.
+  await page.locator("#showTracks").click();
+  await page.locator("#from").selectOption("=main");
+  await page.locator("#to").selectOption("=main-copy");
+  await page.locator("#comparePages").click();
+  const proof = page.locator("#pageComparison .proof svg");
+  await expect(proof).toHaveCount(2);
+  await expect(proof.first()).toContainText("Fin, ici.");
+  await expect(proof.last()).toContainText("Fin là-bas.");
+  await page.keyboard.press("Escape");
+
   // It is all in the project file, and a second time adds nothing.
   await page.reload();
   await expect(page.locator("#projectList button")).toHaveCount(1);

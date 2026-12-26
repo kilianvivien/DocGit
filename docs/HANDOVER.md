@@ -1,10 +1,12 @@
 # Handover
 
-Updated during [Phase 11](IMPLEMENTATION_PLAN.md#phase-11-windows-linux-and-portable-projects). The gates of [Phase 09](IMPLEMENTATION_PLAN.md#phase-09-comments-suggestions-and-full-exchange), [Phase 10](IMPLEMENTATION_PLAN.md#phase-10-larger-negotiations) and Phase 11 are open. Update this file at the end of each stretch. The latest published desktop build at the start of this work was [alpha 2](https://github.com/kilianvivien/DocGit/releases/tag/v0.1.0-alpha.2).
-
 ## Start here
 
-**State on 26 December 2026.** `main` holds everything, with no other work in progress. The last stretch started Phase 11: two copies of a project can be joined, and projects of alpha 1 and alpha 2 are tested. On the cloud machine all Rust tests and Clippy pass. So do the browser tests in Chromium, except one [unstable test](#not-checked) that is older than this work.
+Follow the [repository instructions](../AGENTS.md) to fetch and verify main before starting a new task. [Phase 13](IMPLEMENTATION_PLAN.md#phase-13-qualify-and-release-v1) qualification started on top of `d494583`, which combines the Phase 11 join and compatibility work with page comparison. Earlier gates remain open. The latest published desktop build at the start of this work was [alpha 2](https://github.com/kilianvivien/DocGit/releases/tag/v0.1.0-alpha.2).
+
+See the [qualification record](QUALIFICATION.md) for all 35 requirements, the three scenario checks, remaining evidence and a bilingual tester notice. No candidate is frozen. Verify four downloaded packages with `npm run verify:release -- DIRECTORY` using a trusted checksum manifest. All four published alpha 2 packages matched their checksums. Neither the installers nor the apps were run.
+
+The Linux run passed 158 Rust tests, 92 Chromium tests, Clippy, the web build and the Writer ODT round trip. Six sources and 200 points worked across all views. **Typing missed the 50 ms target** with a 95th percentile of 191.8 ms on the 150,000-word fixture. See [measurements](QUALIFICATION.md#performance-observations).
 
 **The GitHub workflows are turned off.** The owner asked for it on 26 December 2026. GitHub was not starting their jobs for this account, and marked every one as failed after two seconds. The red marks on earlier commits say nothing about the code. Checks, Desktop and Release are disabled in the Actions settings of the repository, and their files are unchanged. Until they are back, run the [checks](#build-and-check) by hand. To turn them on again, use **Enable workflow** on the page of each one, or:
 
@@ -14,11 +16,11 @@ for name in checks desktop release; do gh api -X PUT "repos/kilianvivien/DocGit/
 
 **What to do next.** Without a Mac, Word or a decision from the owner:
 
-1. Find why the toolbar menu loses its focus in “the tools stay on one line”. People who use the keyboard may meet the same fault.
+1. Run the keyboard checks on available platforms and record the results against R24.
 2. Finish the permanent removal of a text, as described under [Phase 10](#phase-10). It blocks that gate.
 3. Test several suggestions at once and edited returns, in both languages, for the gate of [Phase 09](#phase-09).
 4. Build the recoverable copy that must precede a storage upgrade, before the format first changes.
-5. Measure the [performance budgets](PRD.md#proposed-performance-budgets) on the large fixture. Results from a cloud machine do not close the gate.
+5. Profile tracked typing, especially in the middle of the document. Measure the [performance budgets](PRD.md#proposed-performance-budgets) on the large fixture. Results from a cloud machine do not close the gate.
 
 With the owner:
 
@@ -32,7 +34,7 @@ With the owner:
 - Browser and desktop exports now suggest names that avoid Windows device names and leave room for extensions on disks with byte limits. The project title stays intact. Desktop recovery stops on filename lookup errors and leaves a failed copy attempt alone. Check the destination for incomplete files after disk errors.
 - In Tracks, select two versions under Changes and choose **Compare pages**. The [page viewer](../web/pages.ts) pairs pages by number at the same scale. Orange and blue mark differing drawing items, including text moved by reflow. A new page can shift all following pairs. The overlay has a keyboard-adjustable opacity slider. Page setup changes alone offer no text decision.
 - Browser print requests the document’s paper and orientation. Chromium printed a landscape Letter fixture with the expected dimensions and page count. The Linux workspace tests, Clippy, web build and nine focused Chromium cases passed, including a French wording change, a margin-only commit and a project transfer through native SQLite.
-- Neither gate is closed. Test actual systems, removable media, assistive technology and keyboard layouts. Signed desktop updates, pre-upgrade backups and native printing remain open. Compare approved print and PDF fixtures with pinned fonts, including missing-font cases. Run the full browser suite before release.
+- Neither gate is closed. Test actual systems, removable media, assistive technology and keyboard layouts. Signed desktop updates, pre-upgrade backups and native printing remain open. Compare approved print and PDF fixtures with pinned fonts, including missing-font cases.
 
 ## Phase 09
 
@@ -64,8 +66,8 @@ The [web demo](WEB_PROTOTYPE.md) checks a same-origin build ID on startup, retur
 - **Microsoft Word.** Files were checked in DocGit and LibreOffice Writer only.
 - **Join another copy…** in a real synced folder, and through the system dialogs of the three apps. Tests play the dialogs.
 - Windows, Firefox and WebKit since alpha 2, and **Paste** from the right-click menu in the Mac and Linux windows.
-- One browser test is unstable: “the tools stay on one line” in [`editor.spec.js`](../tests/editor.spec.js) lost the focus of the toolbar menu in about half of the runs, in the Chromium of the cloud machine. It did so before Phase 11 as well. The cause was not looked for.
-- GitHub reports four [vulnerable dependencies](https://github.com/kilianvivien/DocGit/security/dependabot) on `main`, seen before this push. `npm audit` finds none now. The Rust ones were not looked at.
+- Check the overflow menu with a physical keyboard. In Chromium, switching to a narrow screen let the sidebar and pane animations move tools during arrow-key navigation. “The tools stay on one line” failed twice in five runs. With width transitions disabled at narrow sizes, eight repeat runs passed.
+- GitHub reported four [dependency alerts](https://github.com/kilianvivien/DocGit/security/dependabot) on `main` at `d494583`, including one critical and one high. The integration received HTTP 403 for alert details. `npm audit --omit=optional` found none in its scope. Review all four before release.
 
 ## Build and check
 

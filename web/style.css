@@ -2029,8 +2029,18 @@ main {
   border: 0;
   transition: none;
 }
-main {
-  transition: padding-right var(--calm);
+/* On narrow screens both panes float above the text. Animating their old
+   widths moves tools between the bar and its menu during keyboard navigation. */
+@media (max-width: 760px) {
+  #window,
+  main {
+    transition: none;
+  }
+}
+@media (min-width: 761px) {
+  main {
+    transition: padding-right var(--calm);
+  }
 }
 main.paned:not(.over) {
   padding-right: var(--pane);

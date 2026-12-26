@@ -1,0 +1,80 @@
+# V1 qualification
+
+**Release blocked.** This is a working record for [Phase 13](IMPLEMENTATION_PLAN.md#phase-13-qualify-and-release-v1). The baseline is `d494583`, including both the copy-joining and page-comparison changes. No candidate has been tagged. Keep release drafts outside `docs/releases` because that directory triggers publication when the workflow is enabled.
+
+## Linux qualification run
+
+- Rust 1.90, Node 24.22.3 and Chromium 156 on Linux x86-64. The workspace passed 158 Rust tests, including SQLite rollback and retry after a simulated full database. The process-kill test invokes its own ignored child helper. Clippy passed with warnings denied.
+- All 92 Chromium tests passed. The joined-copy case compared uncommitted text from both branches in Tracks. The offline case edited, committed and downloaded a backup after loading the app, recorded no HTTP or WebSocket requests during that work, found no seeded identifiers in console messages or browser errors and restored into a fresh profile. Narrow-screen keyboard navigation passed eight repeat runs after the transition fix.
+- LibreOfficeDev 26.8 reopened and saved the bilingual tracked ODT fixture. DocGit recovered both readings. Microsoft Word was unavailable.
+- The verifier accepted the four published [alpha 2 downloads](https://github.com/kilianvivien/DocGit/releases/tag/v0.1.0-alpha.2). Both ZIP archives passed decompression checks and the Debian package listed the amd64 binary. Synthetic missing, duplicate, malformed-path and corrupted packages were rejected. No packages were installed. GTK and WebKitGTK development files were unavailable for a fresh Linux build.
+- GitHub reported four open dependency alerts on the baseline. The integration could not read alert details. Resolve or assess them before freezing a candidate.
+
+## Performance observations
+
+One Chromium run on the Linux cloud machine with the optimized WebAssembly build, two CPUs of quota and 8 GiB of memory. Run each benchmark separately after the browser suite.
+
+- `node bench/negotiation.js` completed all views with six sources and 200 points. Write took 1,138 ms, Points 300 ms, Lens 254 ms, Changes 1,525 ms, Table 416 ms, Session 553 ms and Tracks 114 ms. These timings include browser interaction and rendering.
+- `node bench/typing.js` **failed the 50 ms target**. The 150,000-word fixture opened in 954 ms. Across 576 input samples the 95th percentile was 191.8 ms and the slowest sample was 325.9 ms. The middle of the document was slowest at the 95th percentile (229.4 ms). Input and save checks passed. Profile rendering during typing with tracked changes enabled before rerunning on the reference machines.
+- The [PRD budgets](PRD.md#proposed-performance-budgets) still require repeated measurements, the complete fixtures, memory, cancellation and native startup checks.
+
+## Evidence by requirement
+
+The [PRD](PRD.md#14-requirements-by-release) defines the acceptance criteria. These checks cover selected cases on Linux. Each row still needs evidence on the supported systems for the frozen candidate. Test names and fixtures identify what to rerun. Record the candidate commit, operating system, hardware, language, application versions and results with each run. Use only synthetic or public documents.
+
+| ID  | Evidence available                                                                        | Still to qualify                                                    |
+| --- | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| R01 | [Branch, tag, restore and undo tests](../tests/projects.spec.js)                          | Reopen the same history on each platform                            |
+| R02 | [Store verification, corruption and process termination](../tests/store.rs)               | Repeat on removable media                                           |
+| R03 | [Merge with open decisions](../tests/points.rs)                                           | Review conflicting sessions with users                              |
+| R04 | [SQLite full database rollback and retry](../src/store/sqlite.rs) and browser quota tests | Power loss and physical disk exhaustion                             |
+| R05 | [Partial commit and taking one change](../tests/points.rs)                                | Check source attribution with reviewers                             |
+| R06 | [Origins and stale previews](../tests/points.rs)                                          | Sentence-level attribution across splits and joins                  |
+| R07 | [Tracked wording and marks](../tests/editor.spec.js)                                      | Identify every seeded change in real review tasks                   |
+| R08 | [Shared word groups and table export](../tests/points.rs)                                 | Wide tables on the projector                                        |
+| R09 | [Tracks and lens](../tests/projects.spec.js)                                              | Navigation with assistive technology                                |
+| R10 | [Session checkpoints](../tests/points.rs)                                                 | Timed recall of changes since the prior session                     |
+| R11 | [Park, agree, revise and withdraw](../tests/points.rs)                                    | Rehearse resuming a session the next day                            |
+| R12 | [Frozen room preview and clearing](../tests/projects.spec.js)                             | Physical second display, disconnect and reconnect                   |
+| R13 | [Six sources and 200 points](../bench/negotiation.js)                                     | Full large fixture and reference machines                           |
+| R14 | [Structured editing and page setup](../tests/editor.spec.js)                              | Complete the essential editing checklist manually                   |
+| R15 | [Ordinary files, save and recovery](../desktop/tests/desk.rs)                             | Native dialogs and permissions                                      |
+| R16 | [Comments and uncertain anchors](../tests/comments.spec.js)                               | Deleted and structural anchors                                      |
+| R17 | [Markdown subset and inert input](../tests/documents.rs)                                  | Independent editor round trips and loss warnings                    |
+| R18 | [Word revisions and tables](../tests/tracked.rs)                                          | Microsoft Word acceptance and rejection                             |
+| R19 | [Writer exchange](DEVELOPMENT.md#writer-exchange)                                         | Complex tables, structural revisions and images                     |
+| R20 | [Copies and column export](../tests/projects.spec.js)                                     | Inspect recipients’ files in Word and Writer                        |
+| R21 | [Suggestion acceptance and undo](../tests/comments.spec.js)                               | Concurrent suggestions and edited returns                           |
+| R22 | [Margin reflow, paired pages, overlay and print](../tests/editor.spec.js)                 | Native printing and approved pinned-font fixtures                   |
+| R23 | [English and French scenarios](../tests/release.spec.js)                                  | French speaker review of every surface                              |
+| R24 | [Keyboard and toolbar](../tests/editor.spec.js)                                           | WCAG 2.2 AA audit, screen readers and both key layouts              |
+| R25 | [Mac trial list](DESKTOP.md#to-try-on-a-real-mac)                                         | Fresh install on Apple silicon                                      |
+| R26 | [Desktop bridge tests](../tests/desktop.spec.js)                                          | Install and launch Windows and Linux packages                       |
+| R27 | [Old projects](../tests/versions.rs), [joins](../tests/join.spec.js) and backup restore   | Actual sync conflicts, cross-device transfer and pre-upgrade backup |
+| R28 | [Typing](../bench/typing.js) and six-source timings                                       | Reference hardware, 30 runs, memory and cancellation                |
+| R29 | [Hostile inputs](../tests/documents.rs) and [offline recovery](../tests/release.spec.js)  | Native network and crash-log inspection                             |
+| R30 | [Removal experiment](DEVELOPMENT.md#permanent-removal-experiment)                         | Blocked by originals, split text and atomic replacement             |
+| R31 | [Receipts and unmarked changes](../tests/documents.rs)                                    | Edited files from Microsoft Word                                    |
+| R32 | [Separate contribution](../tests/documents.rs)                                            | Timed chapter assembly in both languages                            |
+| R33 | [Ordered series](../tests/documents.spec.js)                                              | Check manual ordering with users                                    |
+| R34 | [Five departments and ordered additions](../tests/points.rs)                              | Review ordering after further revisions                             |
+| R35 | [Git graph and strict verification](../tests/store.rs)                                    | Recipient inspection for originals and sensitive history            |
+
+## Scenario coverage
+
+The [core scenarios](../tests/points.rs) exercise three sessions with a late mandate, two reviewers changing a payment deadline and five departments contributing to a plan. The reviewer test reopens the store before resolving the conflict, checks each part of the clean DOCX for a private marker, generates a French comparison and re-exports the original terms. The [browser release suite](../tests/release.spec.js) covers shorter versions of the negotiation and assembly tasks. Run the full scenarios manually, including the wrong base, restart, duplicate clause and late revision variants.
+
+## Rehearsal
+
+1. Resolve the open gates and review outstanding dependency alerts. Freeze one commit. Follow [Development](DEVELOPMENT.md) for checks, large fixtures and Writer. Keep the original projects unchanged.
+2. Build all packages from that commit. Collect the four files and a trusted copy of `SHA256SUMS.txt` in a clean directory. Run `npm run verify:release -- DIRECTORY`. Checksums detect damaged downloads. They cannot establish who published the manifest.
+3. On each supported system install into a fresh profile, open [each earlier project](../fixtures/projects/README.md), compare its reference hashes, edit a copy, back up, restore into another fresh profile and verify the graph. The two current fixtures use the same schema. Record a separate migration result when the schema changes.
+4. Run all three [PRD scenarios](PRD.md#reference-scenario-a-negotiation-over-three-sessions) in both languages. With networking disabled, exercise a session on a second screen. Inspect logs, exports and the audience screen for synthetic private markers. Keep identifiers and document contents out of the evidence.
+5. Obtain consent for [moderated sessions](PRD.md#how-success-will-be-measured) with at least five participants per language, including newcomers to Git. Record counts separately by language. Require four of five to complete the negotiation, four of five to explain changes in 30 seconds and four of five to find the changed amount in 60 seconds. Time room publication against 20 seconds. Everyone must predict the exported version and comment inclusion. Record wrong decisions and missed edits separately.
+6. Only after sign-off, publish approved bilingual notes. Download the published packages into an empty directory and repeat verification, installation and the scenarios. Stop distribution and withdraw the affected build for any data loss or privacy defect.
+
+## Draft tester notice
+
+**English.** Use public or fictional documents and keep your originals. Projects are unencrypted and may include deleted wording, comments and original files. Protect backups with device encryption. Before sharing, export a clean document and open it in the recipient’s editor. Check comments, tracked changes, layout and missing fonts. Keep private notes separately. Masking cannot guarantee permanent removal.
+
+**Français.** Utilisez des documents publics ou fictifs et conservez les originaux. Les projets ne sont pas chiffrés et peuvent contenir du texte supprimé, des commentaires et les fichiers d’origine. Protégez les sauvegardes en chiffrant le disque. Avant tout envoi, exportez une copie propre et ouvrez-la dans le logiciel du destinataire. Vérifiez les commentaires, le suivi des modifications, la mise en page et les polices manquantes. Conservez les notes privées séparément. Le masquage ne garantit pas la suppression définitive.
