@@ -1,6 +1,6 @@
 # 0003. Inspector
 
-**Status:** accepted and built, 26 December 2026. The owner asked for a side pane for Points, the lens and, later, an AI agent. Comments and the assistant are planned. A disabled **Agent** tab keeps the place of the assistant.
+**Status:** accepted and built, 26 December 2026. The owner asked for a side pane for Points, the lens and, later, an AI agent. Comments and the agent are built since. On the same day the owner asked for icons on the tabs and moved the agent into V1.
 
 ## Decision
 
@@ -11,9 +11,9 @@ An inspector stands on the **right** of the text. The [PRD](../PRD.md#3-the-writ
 | **Points** | The points in the order of the text. The selected one is open, with its choices | First |
 | **Lens** | The selected article as each source wants it | First |
 | **Comments** | Discussions at the selected place | [Phase 09](../IMPLEMENTATION_PLAN.md#phase-09-comments-suggestions-and-full-exchange) |
-| **Assistant** | Suggestions for the selected place | After V1, off until turned on |
+| **Agent** | A conversation with Mistral Vibe, Codex or Antigravity, which works in the project | V1, in the desktop apps, off until the person agrees |
 
-Only the tabs that exist are shown.
+Each tab has an icon above its name, and a number where something waits: unresolved points, open discussions, or “!” when the agent needs an answer. The left and right arrow keys go from tab to tab. **Agent** can be turned off in the settings. It is the only tab that also stays beside **Tracks**, so that a comparison and the conversation about it are visible together.
 
 **The table (first called Columns), Changes and Session keep the full width.** They compare whole texts and do not fit in a narrow pane. They share one view, **Compare**, beside Write and Tracks in the switcher.
 
@@ -28,11 +28,11 @@ Only the tabs that exist are shown.
 
 The page draws the pane on every system. On the Mac the toolbar button is native, and the pane has no glass yet.
 
-## Place for the assistant
+## The agent
 
-The tab receives the selection, never the whole project by default. Its answers are suggestions that a person puts in the text. It cannot settle a point, approve or commit. The [agent mode plan](../AGENT_MODE.md) has the details. The rules of the [PRD](../PRD.md#11-optional-ai-after-v1) apply: nothing is sent before the person sees what is sent and to whom.
+The first decision was that the agent only suggests. The owner changed it: the agent can edit, commit and merge, with a question before each change unless the person chooses otherwise. [Agent mode](../AGENT_MODE.md) has the details.
 
 ## Remaining
 
 - Try it on a real Mac, and decide there whether the system should draw the pane’s background as it does the sidebar’s.
-- The comments of phase 09 and the assistant.
+- Try the agent with real accounts, as [the plan](../IMPLEMENTATION_PLAN.md#1-the-agent-with-real-accounts) says.

@@ -466,15 +466,15 @@ Treat budgets as hypotheses until measured. The memory targets are the least cer
 - Projects are not encrypted by DocGit in V1. Say so in the help and point to the operating system’s disk encryption. Any update check is optional and sends no document or project information.
 - Explain that history may retain deleted or sensitive material. Provide a clean copy workflow and a way to inspect what will leave the project. A person must also be able to remove a text from history for good. This is one operation, all or nothing. It covers commits, working copies, original files, the reference log, recovery copies and search indexes. Every later commit gets a new identity, so branches, tags and decisions that point to them are rewritten too, and a table of old and new identities is kept without the removed text. Show what will change first. Keep a visible record that something was removed, and say that exported files, backups and copies elsewhere are not affected.
 
-## 11. Optional AI after V1
+## 11. Optional AI
 
 Start with summaries linked to individual changes, lists of unresolved questions and proposed wording for a selected conflict. Keep deterministic comparison and manual review available throughout.
 
 **Commit messages.** Propose a message for a commit or an import, written from the changes about to be committed, in the language of the document. The person can edit or ignore it. Nothing is committed without their action. The simple version needs no model and comes first: a message composed from the list of changes, such as “Moved Article 2, edited 1 passage”. It stays the default, and the fallback when no model is enabled.
 
-Support separately enabled local models and remote APIs. Before remote use, show provider, scope and exact material to be sent. Never fall back from local to remote automatically. Keep credentials outside project files. Model output is a labeled suggestion requiring human action. It cannot approve changes, resolve threads or rewrite history. Evaluate factual accuracy, source links, resource use and French quality before release.
+Support separately enabled local models and remote APIs. Before remote use, show provider, scope and exact material to be sent. Never fall back from local to remote automatically. Keep credentials outside project files. What a model does is signed with its name, and changes nothing without the permission a person gave. Decisions on points and the deletion of a branch are confirmed each time. It can never remove history. Evaluate factual accuracy, source links, resource use and French quality before release.
 
-**Bring your own agent.** The first form is a conversation in the right pane with an agent that the person already has: Mistral Vibe, Codex or Antigravity. It reads what the person allows and proposes wordings, which enter the document only as suggestions. See the [detailed plan](AGENT_MODE.md).
+**Bring your own agent, in V1.** The owner moved this forward on 26 December 2026. It is a conversation in the right pane with an agent that the person already has: Mistral Vibe, Codex or Antigravity. It can do what the person can do in the open project, from editing to merging, under one of three permissions: read only, ask before changes (the default) or make changes. It is in the desktop apps, off until a person agrees, and experimental until it is qualified. See [agent mode](AGENT_MODE.md). The rest of this section comes after V1.
 
 ## 12. Delivery and validation
 
@@ -485,7 +485,7 @@ Support separately enabled local models and remote APIs. Before remote use, show
 | Mac preview | The same scope as a Mac app, with native glass, second display and local projects | The same session runs offline on a projector. Projects move from the web prototype without loss |
 | Review beta | ODT, comments and tracked exchange, up to six positions, reports, portable projects, Windows and Linux previews | The three scenarios pass in both languages |
 | V1 | Complete desktop scope, accessible review, format matrix and performance checks | All release gates pass on declared platforms. Publish known limitations in both languages |
-| Later | Shared projects and live collaboration, exchange with Git repositories, additional formats, optional AI | Prioritize using observed review failures and demand |
+| Later | Shared projects and live collaboration, exchange with Git repositories, additional formats, local models | Prioritize using observed review failures and demand |
 
 ### How success will be measured
 

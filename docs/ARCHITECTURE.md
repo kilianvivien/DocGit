@@ -48,6 +48,7 @@ The core is a set of pure functions over immutable inputs. Given the same commit
 - **A replaced file is never overwritten.** The host compares the file with the one it opened before each request. If another one took its place, it writes its own version to a new file beside it and tells the page. If it cannot, it stops saving to that project.
 - **Ordinary files** are edited in a draft inside the application’s folder. Saving writes a new file, reads it again, compares the text and only then replaces the old one, which is kept beside it the first time. A change made by another program meanwhile is announced before saving.
 - **The room** is a separate web view with scripts turned off. It receives a finished copy.
+- **An agent** is a program of the person that the host starts for one conversation. It reaches the project only through tools that the page runs, over a local server with a token. [Agent mode](AGENT_MODE.md#how-it-is-connected) has the drawing.
 - **Watched folders** are looked at every two seconds. A file is offered once its size and date have stayed the same for two looks.
 
 ## 3. What a project file contains

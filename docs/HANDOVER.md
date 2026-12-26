@@ -6,7 +6,7 @@ Follow the [repository instructions](../AGENTS.md) to fetch and verify main befo
 
 See the [qualification record](QUALIFICATION.md) for all 35 requirements, the three scenario checks, remaining evidence and a bilingual tester notice. No candidate is frozen. Verify four downloaded packages with `npm run verify:release -- DIRECTORY` using a trusted checksum manifest. All four published alpha 2 packages matched their checksums. Neither the installers nor the apps were run.
 
-**The code planned for V1 is written, apart from [what is listed below](#left-out-of-v1-or-waiting).** What remains is mostly checking on machines, in applications and with people that a cloud machine does not have. The last Linux run passed 182 Rust tests, 109 Chromium tests, Clippy, the web build, the release verifier and the removal model. See [measurements](QUALIFICATION.md#performance-observations).
+**The code planned for V1 is written, apart from [what is listed below](#left-out-of-v1-or-waiting).** What remains is mostly checking on machines, in applications and with people that a cloud machine does not have. The last Linux run, with the agent, passed 185 Rust tests, 124 Chromium tests, Clippy, the web build and the release verifier. The removal model ran before the agent was added. See [measurements](QUALIFICATION.md#performance-observations).
 
 **The GitHub workflows are turned off.** The owner asked for it on 26 December 2026. GitHub was not starting their jobs for this account, and marked every one as failed after two seconds. The red marks on earlier commits say nothing about the code. Checks, Desktop and Release are disabled in the Actions settings of the repository, and their files are unchanged. Until they are back, run the [checks](#build-and-check) by hand. To turn them on again, use **Enable workflow** on the page of each one, or:
 
@@ -14,16 +14,14 @@ See the [qualification record](QUALIFICATION.md) for all 35 requirements, the th
 for name in checks desktop release; do gh api -X PUT "repos/kilianvivien/DocGit/actions/workflows/$name.yml/enable"; done
 ```
 
-**What to do next.** Every step here needs something this machine does not have. The [qualification record](QUALIFICATION.md) has the full list.
-
-With the owner:
-
-1. Decide who holds the key that signs desktop updates, and where. A secret in GitHub Actions is simple, but whoever can change the release workflow can sign a build. A key on the owner’s computer is safer, and each release is then signed by hand. Updates cannot be built before this.
-2. Build on the Mac and go through the [trial list](DESKTOP.md#to-try-on-a-real-mac). Fix what does not compile.
-3. Open a Word copy with comments and one with tracked changes in Microsoft Word.
-4. Once the account can run them, enable the workflows, check that they pass on `main`, then publish alpha 3 and add [its project](../fixtures/projects/README.md) to the fixtures.
+**What to do next.** The [plan](IMPLEMENTATION_PLAN.md#next-steps) lists the steps in order, with who can do each one and when it is done. The first ones need the owner: a conversation with a real account for each agent, the build on the Mac, Word copies in Microsoft Word, and a decision on the key that signs desktop updates.
 
 ## Built last
+
+- **The [agent](AGENT_MODE.md)**, moved into V1 by the owner. Mistral Vibe, Codex or Antigravity works in the open project through 33 tools, in the desktop apps. The real programs of Vibe and Codex completed a conversation on Linux with a scripted model. **No real account and no real model was used, and Antigravity was never run.**
+- **The right pane** has an icon, a name and a count on each tab.
+- **Settings** are in seven categories. The part of **Updates** about the desktop app is shown disabled, because nothing is behind it yet.
+- **Undo and redo** reach comments, the page setup and the actions of the project, in the order they were done, from the keyboard and from the arrows. The keyboard stays in this session and on this branch. The arrows go further.
 
 - **The first screen** shows a short animated introduction to people who have no project, in [`web/welcome.ts`](../web/welcome.ts). It stays still for those who asked their system for less motion. From there people start from a document, write, open a project or **compare two files**: the earlier one starts a project and the later one opens in the import review.
 - **Tools.** Find and replace, a word count, a focus mode, and a list of every command (Ctrl or ⌘ + Shift + P, or F1) in [`web/commands.ts`](../web/commands.ts). A note appears when something takes more than 0.4 s.
@@ -34,7 +32,6 @@ With the owner:
 - **Permanent removal** masks a passage with every wording it had. An [upgrade](ARCHITECTURE.md) of the storage first leaves a copy beside the project.
 - **A sweep of the interface** in both languages, at 390, 640, 900 and 1,280 pixels, light and dark.
 - **Dependencies.** `cargo audit` listed six advisories, all in `zip` 2.6 and about unpacking archives. DocGit now writes archives [as it reads them](../src/formats/zip.rs), with its own code, and `zip` 9 only checks the result in the tests. In the app it cannot be used: it needs a source of random numbers that stops the browser version from starting. Three notices remain with no fix available to us: `ttf-parser` and `proc-macro-error` are unmaintained, and `glib` 0.18, which GTK brings to the Linux app, has an unsound iterator. `npm audit` finds nothing.
-- **The [agent mode](AGENT_MODE.md)** is planned in detail for after V1. Nothing of it is built.
 
 ## Left out of V1, or waiting
 
@@ -75,6 +72,8 @@ The [web demo](WEB_PROTOTYPE.md) checks a same-origin build ID on startup, retur
 
 ## Not checked
 
+- **The agent** with a real account, on a Mac or on Windows, and Antigravity anywhere. See [what is not checked](AGENT_MODE.md#not-checked).
+- **The Linux app itself** since the agent. Its shell needs GTK, which this cloud machine does not have. The host behind it was tested.
 - **The Mac app.** Its Swift code changed since alpha 2 and has not been compiled. It also uses the shared core, which changed since.
 - **Microsoft Word.** Files were checked in DocGit and LibreOffice Writer only.
 - **Join another copy…** in a real synced folder, and through the system dialogs of the three apps. Tests play the dialogs.
@@ -116,4 +115,4 @@ DOCGIT_BROWSER=/opt/pw-browsers/chromium npx playwright test --trace off
 
 The browser tests read `dist/`, so run `npm run build` again after a change to `web/` or `src/`, and not while they run.
 
-[Development](DEVELOPMENT.md) has the rest, such as the check in Writer. Where to look: [`src/comments.rs`](../src/comments.rs) for discussions, [`src/formats/`](../src/formats) for files, [`src/store/join.rs`](../src/store/join.rs) for joining copies, [`web/projects.ts`](../web/projects.ts) for the project menu, [`web/toolbar.ts`](../web/toolbar.ts) and [`web/context.ts`](../web/context.ts) for the tools and menus.
+[Development](DEVELOPMENT.md) has the rest, such as the check in Writer. Where to look: [`src/comments.rs`](../src/comments.rs) for discussions, [`src/formats/`](../src/formats) for files, [`src/store/join.rs`](../src/store/join.rs) for joining copies, [`web/projects.ts`](../web/projects.ts) for the project menu, [`web/toolbar.ts`](../web/toolbar.ts) and [`web/context.ts`](../web/context.ts) for the tools and menus, and [`web/agent/`](../web/agent) with [`desktop/src/agent.rs`](../desktop/src/agent.rs) for the agent.

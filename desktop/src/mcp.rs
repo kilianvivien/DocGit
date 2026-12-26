@@ -324,3 +324,65 @@ fn reply(mut to: &TcpStream, status: u16, body: Option<&Value>, stay: bool) -> i
     out += &body;
     to.write_all(out.as_bytes())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ask(port: u16, head: &str, body: &Value) -> (u16, Value) {
+        let mut stream = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).unwrap();
+        let body = body.to_string();
+        let length = body.len();
+        write!(
+            stream,
+            "{head}Content-Length: {length}\r\nConnection: close\r\n\r\n{body}"
+        )
+        .unwrap();
+        stream.shutdown(std::net::Shutdown::Write).unwrap();
+        let mut text = String::new();
+        stream.read_to_string(&mut text).unwrap();
+        let status = text[9..12].parse().unwrap();
+        let body = text.split("\r\n\r\n").nth(1).unwrap_or_default();
+        (status, serde_json::from_str(body).unwrap_or(Value::Null))
+    }
+
+    #[test]
+    fn only_the_agent_of_the_conversation_reaches_the_tools() {
+        let tools = json!([{"name": "docgit_read"}]);
+        let events = Queue::default();
+        let server = Server::start("secret", "Guide", &tools, events).unwrap();
+        let port = server.port;
+        let host = format!("Host: 127.0.0.1:{port}\r\n");
+        let key = "Authorization: Bearer secret\r\n";
+        let list = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"});
+        let status = |head: String| ask(port, &head, &list).0;
+
+        let (code, answer) = ask(port, &format!("POST /mcp HTTP/1.1\r\n{host}{key}"), &list);
+        assert_eq!((code, &answer["result"]["tools"]), (200, &tools));
+        // Without the token, or with a wrong one.
+        assert_eq!(status(format!("POST /mcp HTTP/1.1\r\n{host}")), 401);
+        let wrong = "Authorization: Bearer secre7\r\n";
+        assert_eq!(status(format!("POST /mcp HTTP/1.1\r\n{host}{wrong}")), 401);
+        // A page of a browser, even one whose name leads to this computer.
+        let origin = "Origin: http://example.com\r\n";
+        assert_eq!(
+            status(format!("POST /mcp HTTP/1.1\r\n{host}{key}{origin}")),
+            403
+        );
+        let other = format!("POST /mcp HTTP/1.1\r\nHost: example.com:{port}\r\n{key}");
+        assert_eq!(status(other), 403);
+        let both = format!("POST /mcp HTTP/1.1\r\n{host}Host: example.com\r\n{key}");
+        assert!(std::panic::catch_unwind(|| ask(port, &both, &list)).is_err());
+        assert_eq!(status(format!("GET /mcp HTTP/1.1\r\n{host}{key}")), 405);
+        assert_eq!(status(format!("POST /other HTTP/1.1\r\n{host}{key}")), 404);
+
+        // A tool that the page did not name never reaches it.
+        let call = json!({"id": 2, "method": "tools/call", "params": {"name": "docgit_erase"}});
+        let (_, answer) = ask(port, &format!("POST /mcp HTTP/1.1\r\n{host}{key}"), &call);
+        assert_eq!(answer["error"]["code"], -32602);
+
+        server.close();
+        thread::sleep(Duration::from_millis(50));
+        assert!(TcpStream::connect((Ipv4Addr::LOCALHOST, port)).is_err());
+    }
+}

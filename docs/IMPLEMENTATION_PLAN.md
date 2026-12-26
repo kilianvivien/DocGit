@@ -1,9 +1,102 @@
 # DocGit implementation plan
 
 **Scope:** [PRD 0.4](PRD.md), from the web prototype to desktop V1. Technical choices are in the [architecture](ARCHITECTURE.md)  
-**Status:** Phase 00 experiments, the Phase 01 window, the Phase 02 history, with its browser storage and map, the Phase 03 editor, and Phase 04 Word and Markdown import, verified Word copies, export receipts, queued files and separate contributions have started. The Phase 05 Points panel supports taking in sources, proposing and settling wording, merging working branches and inspecting clause history. Phase 06 adds linked review views, session checkpoints, partial commits, a room window and landscape Word tables. The project log supports undo and redo across sessions. Phase 07 adds two bilingual samples, first-use help, [published limits](WEB_PROTOTYPE.md) and automated release scenarios. Phase 08 has a Mac app, and Phase 11 a first Linux and Windows app, all over one [desktop host](ARCHITECTURE.md#desktop-host), and joins two copies of a project. The Mac preview gate is not passed: it needs a real Mac and a projector. See [development and evidence](DEVELOPMENT.md).
+**Status, 26 December 2026:** the code planned for V1 is written, and no gate after Phase 06 is formally closed. What remains is mostly checking with real machines, applications, accounts and people. [Where things stand](#where-things-stand) sums up each phase, and [Next steps](#next-steps) says what to do, in order.
 
 The hardest promise in the PRD is that nothing is flattened: every position, session and decision stays separate and can be found again. So the plan builds the history first, then import, and the toolbar later. The first useful build lets someone import two returned files, settle some points, commit with the others still open, close the browser and carry on the next day.
+
+## Where things stand
+
+“Built” means written, with automated tests that pass on Linux. It does not mean that the gate is closed.
+
+| Phase | State | What keeps it open |
+|---|---|---|
+| 00 Risks | Measured on models and published texts | Files edited in Microsoft Word. Sessions with drafters |
+| 01 to 06 Window, history, editor, files, points, views | Built | Usability sessions in both languages |
+| 07 Web prototype | [Released](https://docgit-demo.vercel.app) | The mock session by someone who drafts for a living |
+| 08 Mac app | Built. The first alpha ran on a real Mac | The Swift code changed since and was not compiled. Projector, VoiceOver |
+| 09 Comments and full exchange | Built, with Writer files | Word itself. Pictures in cells and headers |
+| 10 Larger negotiations | Built | Performance budgets on reference hardware |
+| 11 Windows and Linux | Built. Alpha 2 is published | Nobody has used the Windows app. Signed updates are not built |
+| 12 Pages | Built | Native print on each system, approved reference pages |
+| 14 Agent | Built, experimental | Real accounts and models, Antigravity, Mac and Windows |
+| 13 Release | [Evidence is being collected](QUALIFICATION.md) | Everything above |
+
+The GitHub workflows are turned off, so every check is run by hand. See the [handover](HANDOVER.md#build-and-check).
+
+## Next steps
+
+In this order. A step names who can do it and how to see that it is done.
+
+### 1. The agent with real accounts
+
+*The owner, half a day, on a Mac or a Linux computer. No code first.*
+
+1. Install one agent with the command shown in the pane, and sign in from the pane.
+2. With the River Marel sample, run the six ideas of the empty conversation, in French, with **Ask before changes**.
+3. Then ask for a whole task: “Compare the two branches, prepare a compromise on the deadline and commit it.”
+4. Write down each time the agent used the wrong tool, lost its way or asked twice for the same thing.
+5. Repeat with the two others. **Antigravity has never been run**, so expect to adapt how its calls are recognised in [`chat.ts`](../web/agent/chat.ts).
+
+**Done when** each agent finishes the task without help and no change appears without its card. Then correct the [skills](../web/agent/skills) from the notes, decide on the terms of each maker, and remove the word “Experimental” for the agents that passed.
+
+### 2. The Mac app
+
+*The owner, one day.*
+
+1. Run `sh mac/build.sh` and fix what does not compile. [`Page.swift`](../mac/Sources/Page.swift) changed for the agent.
+2. Go through the [trial list](DESKTOP.md#to-try-on-a-real-mac), which now has the agent, the new pane and the settings.
+3. Check that no process of the agent is left after closing the window and after quitting.
+
+**Done when** every line of the list is ticked or has an issue.
+
+### 3. Word and Writer
+
+*Anyone with Microsoft Word, two hours.*
+
+1. Open a Word copy with comments and one with tracked changes. Answer, accept, save and import them again.
+2. Repeat with a long numbered agreement, landscape pages and a table of contents.
+
+**Done when** the losses are on the [list of limits](WEB_PROTOTYPE.md#supported-files-and-limits), with a test for each repair.
+
+### 4. Desktop updates
+
+*A decision of the owner, then about a week of work. The **Updates** settings show this part disabled until then.*
+
+1. Decide who holds the signing key and where. A key on the owner’s computer is safer than one in GitHub Actions.
+2. Host: read a signed manifest from GitHub Releases for the chosen channel, check the signature and the checksum before anything is opened, and keep the running version.
+3. Page: enable **Check for updates of the desktop app** and **Check now**, show the notes of the release, let the person wait, and save before restarting.
+4. Tests: offline, a wrong signature, an interrupted download, a full disk, and a failed start that returns to the version before.
+
+**Done when** alpha 3 updates itself to alpha 4 on the three systems.
+
+### 5. Workflows and alpha 3
+
+*When GitHub runs the jobs of this account again, planned for early January 2027.*
+
+1. Enable the three workflows and get them to pass on `main`.
+2. Build the four packages, check them with `npm run verify:release`, and publish alpha 3 with notes in both languages.
+3. Add its project to the [fixtures](../fixtures/projects/README.md).
+4. Have someone use the Windows app for the three scenarios.
+
+### 6. People
+
+*Five English-speaking and five French-speaking people per round.*
+
+1. Run the [usability checks](PRD.md#how-success-will-be-measured), without the agent, so that the core is judged alone.
+2. Then a short session with the agent: do people read the cards, and do they know what was sent and to whom?
+3. Have a French speaker review every text, a screen reader user on each system, and someone the pages in print.
+
+### 7. Release
+
+Close the open requirements of the [qualification record](QUALIFICATION.md), freeze a candidate and follow the [rehearsal](QUALIFICATION.md#rehearsal).
+
+### Small work that needs nobody
+
+- Pictures inside table cells, headers and footers.
+- Filters for an author, for comments and for whitespace in Tracks.
+- Agent: an **Agent** entry in the View menu of the Mac, a proposed commit message inside the Commit dialog, and a test with a 30,000-word document.
+- Approved reference pages for print and PDF, with fixed fonts.
 
 ## Delivery map
 
@@ -24,7 +117,8 @@ Each phase ends with something that can be shown and tested. The order suits one
 | 10 | Six sources, version series, reports, full history tools | 07 | Internal |
 | 11 | Windows, Linux, portable projects | 08, 09, 10 | **Review beta** |
 | 12 | Print and page comparison | 09 | Internal |
-| 13 | Qualification and release | 11, 12 | **V1** |
+| 14 | The agent beside the text, moved into V1 by the owner | 08, 09 | Internal |
+| 13 | Qualification and release | 11, 12, 14 | **V1** |
 
 Estimate dates after 00, from measured results and the people available.
 
@@ -206,7 +300,7 @@ Not checked in Word itself. To settle with the owner: whether the changes of eac
 
 On 26 December 2026, in this order until the owner says otherwise. The first three come before the rest of Phase 09.
 
-1. **Built.** Write a compromise in its cell of **Compare → Columns**, and read a version in **Tracks**. A disabled **Agent** tab holds the place of the assistant in the right pane.
+1. **Built.** Write a compromise in its cell of **Compare → Columns**, and read a version in **Tracks**. The **Agent** tab of the right pane is built as [Phase 14](#phase-14-the-agent).
 2. **A stronger editor**, which also decides what Word and Writer files can keep. Bring the [editing checklist](PRD.md#essential-editing-in-v1) forward. Each part arrives with its reading and writing in DOCX, then ODT.
    - **Built:** fonts, size, colour, highlighting, superscript and subscript, code, alignment, indentation, spacing, page breaks, merged cells, tables without lines, and pictures. They are saved, compared and carried by Word copies in both directions.
    - Column widths round-trip through Word and Writer. Find and replace, a word count, a focus mode and a list of every command are **built**. Pictures in headers and tables remain open.
@@ -214,13 +308,17 @@ On 26 December 2026, in this order until the owner says otherwise. The first thr
    - For formal documents: headers, footers, page numbers, page format, margins, a table of contents, clause numbers such as 1.1, a) or i), and signature blocks are **built**, and kept in Word copies.
 3. **PDF export** is **built**, moved up from Phase 12, in the browser and in the apps, with footnotes and page numbers. Browser printing and PDF tags for titles, lists, tables, notes and figures are built. Verify them with screen readers, and desktop printing. Page comparison is available in Tracks under Phase 12.
 4. **A real guide**: **a first version is built**, with a drawing for each of six ideas and the glossary below. A worked negotiation is included. A short animated introduction greets people who have no project. Extend both after user trials.
-5. **Better settings**: name, language, appearance, storage and a list of shortcuts are **built**. Page and text size for new documents are available. A setting adds version IDs to exported filenames. Further export defaults remain open. The owner has not chosen the list yet.
+5. **Better settings**: name, language, appearance, storage and a list of shortcuts are **built**. They are in seven categories: General, Appearance, Documents, AI agent, Storage, Shortcuts and Updates. Page and text size for new documents are available. A setting adds version IDs to exported filenames. Further export defaults remain open. The owner has not chosen the list yet.
 6. **Zoom** and **two pages side by side** are **built**, on the same pages as the PDF.
 7. A **GitHub** button beside Help and Settings is **built**.
 8. **Compare without preparation** is **built**. The owner could not get a table out of a new project. **Compare → Table** now shows at once how the branches differ, and an empty view names the next step with its button. The table of points stays the place to settle them.
 9. **A sweep of the whole interface** once this phase is done. **A first, short pass is built**: one line of tools beside the pane, and an empty **Points** or **Lens** that names the next step. To go on: simplify each screen, and walk the way from a new project to an exported document to make each step clear. **A second pass is built**, over every screen and dialog in both languages and at four widths. Wherever a person can be stuck, one short line says what to do and a button does it. Then everything goes to `main`.
 10. **Builds on the owner’s Mac**: `sh mac/build.sh` checks the tools, says what is missing, then builds. **Written, not yet tried on a Mac.** GitHub’s runners are out of reach until early January 2027, so until then only the Linux app is built and tested, and changes to the Mac app stay unchecked.
 11. **One line of tools**, with the others behind a button, and a **menu on the right mouse button** in the text: **built**. The browser’s own menu, with its spelling, comes with Shift.
+12. **An agent for V1** is **built**, with Mistral Vibe, Codex and Antigravity. See [Phase 14](#phase-14-the-agent).
+13. **The right pane** has an icon, a name and a count on each tab: **built**.
+14. **Undo and redo reach every action**: **built**. Comments, page setup and project actions share one order with the typing. Masking a text for good is the one exception. Undoing a commit or a merge returns its words to the working copy, as the [PRD](PRD.md#4-changes-and-saving-follow-git) says.
+15. **Desktop updates** in the settings are shown disabled until [step 4](#4-desktop-updates).
 
 ## Phase 09: Comments, suggestions and full exchange
 
@@ -269,6 +367,16 @@ Plan automatic desktop updates through GitHub Releases for macOS, Windows and Li
 **Progress.** Tracks offers paired thumbnails, highlighted pages and an adjustable overlay. Browser print uses named paper sizes. Chromium tests exercise margin reflow, a French wording edit and landscape Letter printing. Desktop print commands are wired. Native output checks and approved fixture comparisons remain open.
 
 **Gate.** Changing margins shows reflow and no text change. Print and PDF match the approved fixtures with pinned fonts. If page comparison is the last item open, apply D4 and release without it.
+
+## Phase 14: The agent
+
+The owner moved this into V1 on 26 December 2026. The [agent mode](AGENT_MODE.md) document describes what is built.
+
+1. **Built:** a process host and a local tool server in the desktop crate, 33 tools and six skills, the conversation in the right pane, consent, three levels of permission, a card for each change, history on this computer, and settings.
+2. **Checked on Linux:** the stand-in agent in the browser tests, and the real programs of Vibe and Codex with a scripted model.
+3. **To do:** [step 1](#1-the-agent-with-real-accounts) and [step 2](#2-the-mac-app) above.
+
+**Gate.** With each agent that is offered, a person with a real account compares two branches, writes a compromise and commits it, in both languages, on each system. No change appears without the permission that was given, no process is left behind, and nothing private leaves.
 
 ## Phase 13: Qualify and release V1
 
@@ -329,10 +437,4 @@ Split each phase into reviewable tasks. Name the PRD requirement, the fixture an
 | R34 several additions kept | 05 |
 | R35 export to Git | 02, 10 |
 
-**After V1.** AI, live collaboration, hosted projects, exchange with remote Git repositories and more formats stay outside this plan. Decide on them from what people run into.
-
-The first candidates for [optional AI](PRD.md#11-optional-ai-after-v1), each off until the person turns it on. The [agent mode plan](AGENT_MODE.md) describes how, with Mistral Vibe, Codex and Antigravity:
-
-- summaries linked to individual changes, and lists of unresolved questions
-- proposed wording for a selected conflict
-- **a commit message written from the changes**, in place of the simple one of phase 06, always editable and never committed by itself
+**After V1.** Live collaboration, hosted projects, exchange with remote Git repositories and more formats stay outside this plan. Decide on them from what people run into. So do local models and a [summary linked to each change](PRD.md#11-optional-ai) without an agent.

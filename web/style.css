@@ -3535,6 +3535,7 @@ body.projection {
 .threads {
   display: grid;
   gap: 10px;
+  padding-top: 0.9rem;
 }
 .threads > .pointTools {
   justify-content: space-between;

@@ -292,6 +292,16 @@ Unused objects are kept until the cleanup planned for Phase 10.
 
 Pictures in headers or tables are not built. Screen readers get headings, lists, tables, footnotes and marked insertions as such, but none has been tried.
 
+## The agent
+
+[`tests/agent/vibe-acp`](../tests/agent/vibe-acp) stands in for an agent. The desktop tests put it on the `PATH`, so the real host starts it and the real tools run. Its messages are its script:
+
+```bash
+npx playwright test agent
+```
+
+To add a tool, describe it in [`web/agent/tools.ts`](../web/agent/tools.ts) with a label in both languages, a preview for the card, and the kind that decides when it asks. Name it in the [skills](../web/agent/skills) if the agent needs a hint. Then add a line to the table in [agent mode](AGENT_MODE.md#tools).
+
 ## Browser storage benchmark
 
 Run `npm run bench:storage` for Chromium or `npm run bench:storage -- firefox` for Firefox. The runner uses Playwright browsers by default and detects Debian Chromium. Set `DOCGIT_BROWSER` for another Chromium executable or `DOCGIT_FIREFOX` for stock Firefox. The optional `webkit` argument runs Playwright WebKit. Safari still needs independent validation on macOS. The benchmark requires Git with SHA-256 support, the pinned toolchains and a browser with OPFS synchronous access handles.

@@ -1,68 +1,137 @@
-# DocGit
+<p align="center"><img src="docs/images/icon.png" width="112" alt=""></p>
+<h1 align="center">DocGit</h1>
+<p align="center"><strong>The document editor that keeps every version, every position and every decision.</strong><br>
+For texts that several parties negotiate or write together.</p>
+<p align="center">
+<a href="https://docgit-demo.vercel.app"><strong>Try it in the browser</strong></a> ·
+<a href="https://github.com/kilianvivien/DocGit/releases">Download the alpha</a> ·
+<a href="docs/WEB_PROTOTYPE.md">Limits</a> ·
+<a href="#français">Français</a>
+</p>
 
-A document editor for texts that several parties negotiate or write together.
+<p align="center"><img src="docs/images/compare-en.png" width="860" alt="A table with the starting version, the Assembly, the Council and the compromise side by side, with the changed words marked"></p>
 
-[Français](#français) · [Product requirements](docs/PRD.md) · [Architecture](docs/ARCHITECTURE.md) · [Implementation plan](docs/IMPLEMENTATION_PLAN.md) · [Interface mockup](docs/mockups/index.html)
-
-**[Try the web prototype](https://docgit-demo.vercel.app)** with the River Marel negotiation or the regional climate plan. Use only fictional or public texts. [Supported formats, limits and recovery](docs/WEB_PROTOTYPE.md).
-
-**Local use.** [Run it locally](docs/DEVELOPMENT.md) to start a project from a Word, Writer, Markdown or text file, then import the copies that come back. DocGit finds the version each one started from, lists what its author changed, including changes they did not mark, and commits it on its own branch with the original file. Projects have branches, commits and a railway map of the history. They are saved in your browser and downloadable as one file. The editor has headings, numbered articles, lists, tables, footnotes, links and emphasis, and keeps them when a Word document starts a project. You can see the text as pages, with headers, footers and page numbers, and export a committed version as a new Word file or a PDF. Pictures, comments and suggestions are kept with the text, and open comments can go to Word and back. Use **Points** to compare source positions, propose wording, record decisions and merge working branches. **Compare** shows the changes, a table with a column per source and the session. Export the visible columns as a landscape Word table or preview one clause and publish it to a separate room window. After V1, an [agent of your own](docs/AGENT_MODE.md) is planned beside the text. The [interactive mockup](docs/mockups/index.html) illustrates the wider product plan.
-
-**Page comparison.** In Tracks, choose two versions and select **Compare pages**. Use the paired thumbnails or adjust the overlay. Shading includes text that moved when margins changed. List only the wording, the formatting or the moves, or start a **new branch from this review** with the changes you choose.
-
-**Review and exchange.** The current source also exchanges Writer files as fully as Word ones, exports Markdown and plain text, and supports one or more non-overlapping suggestions as tracked changes and ordered version imports on a new branch. Use Compare → Table to take a single change. The project menu offers HTML reports and a ZIP containing a bare SHA-256 Git repository. Reports may expose deleted words. Git includes committed discussions and originals. Private notes stay on this device. If a project went on in two copies, **Join another copy…** brings the branches of one beside those of the other. See the [limits](docs/WEB_PROTOTYPE.md).
-
-**Assembling a document.** To see what changed between two files, choose **Compare two files** on the first screen. Choose **Import documents** to review several files in any order. Choose **Separate contribution** for a chapter written independently. Review where each passage belongs before committing. The arrows beside DocGit undo and redo project actions, even after reopening a project.
-
-## Why
+> [!WARNING]
+> DocGit is a preview. Use it only with fictional or public texts.
 
 Two delegations return the same draft agreement. One asks for payment within 45 days, the other within 60. The proposal said 30. In a word processor, accepting one change erases the other. Three sessions later, nobody can say who asked for what, or why the text reads as it does.
 
-The same happens to a plan or a report assembled from the contributions of five departments.
+DocGit keeps all of it: each source’s text, each session, each decision and its reason. It borrows this from Git, the system programmers use to work on the same code without losing anything. You need neither Git nor a command line.
 
-DocGit is designed to keep all of it: each source’s text, each session, each decision and its reason. It borrows this from Git, the system programmers use to work on the same code without losing anything. You won’t need Git or a command line.
+## What it does
 
-## What is planned
+### Keeps disagreements open
 
-- **Branches.** Each party or contributor has a branch. So does any idea you want to try.
-- **Import.** Drop in a returned file. DocGit is designed to find the version it started from and list what its author changed, including changes they did not mark.
-- **Commits.** End a session with a commit, even with points still open. They stay in the text, in square brackets, with every alternative.
-- **Three ways to compare.** Tracked changes, a table with one column per source, and a lens that shows another source’s text in place.
-- **History as a railway map.** One line per branch, with commits as stations and merges as interchanges.
-- **Drafting in the room.** Show one clause on the projector. The room sees only what you choose to show.
-- **Ordinary files.** Exchange Word (.docx), LibreOffice Writer (.odt), Markdown (.md) and text (.txt) files with people who don’t use DocGit.
+Drop in a returned Word or Writer file. DocGit finds the version it started from, lists what its author changed, marked or not, and puts it on its own branch. Where the sources disagree, the clause becomes a **point** that holds every wording until you decide. You can commit a session with points still open.
 
-The web prototype keeps documents in your browser. [Apps for Mac, Linux and Windows](docs/DESKTOP.md) are available as an [alpha for testing](https://github.com/kilianvivien/DocGit/releases). All of them in English and French.
+<img src="docs/images/points-en.png" width="860" alt="The page with a clause highlighted, and the pane on the right with the starting version and the wording of the Assembly and the Council">
+
+### Shows the history as a railway map
+
+One line per branch, commits as stations, merges as interchanges. Open any version, compare two, or start a branch from the changes you choose. Undo reaches your typing, your comments and the actions of the project.
+
+<img src="docs/images/tracks-en.png" width="860" alt="Three coloured lines for main, the Council and the Assembly, with the changes of one commit below">
+
+### Works with the agent you already have
+
+In the desktop apps, **Mistral Vibe, Codex or Antigravity** can work beside the text with your own account. Ask for a comparison, a compromise, a commit or a merge. It shows the words it wants to change and waits for you, unless you decide otherwise.
+
+<img src="docs/images/agent-en.png" width="860" alt="The Agent tab, where Mistral Vibe compares two branches and asks to edit one sentence, with the buttons Allow and Refuse">
+
+*The picture shows a scripted conversation. The agent is new and experimental. It is in the source code and will be in the next alpha. It has not been tried yet with real accounts. What it reads goes to its maker. [What it can do, and what is not checked](docs/AGENT_MODE.md).*
+
+### And the rest of the work
+
+| | |
+|---|---|
+| **Write** | Headings, numbered clauses, tables, footnotes, pictures, fonts, contents, signature blocks, headers and footers, and a view of the pages |
+| **Compare** | Tracked changes, a column for each source, a lens over the text, and whole pages |
+| **Discuss** | Comments, suggestions, and private notes that never leave your device |
+| **Meet** | One clause on the projector. The room sees only what you publish |
+| **Exchange** | Word and Writer with comments and tracked changes, Markdown, text, PDF, HTML reports, and a real Git repository |
+| **Settle in** | English and French, light and dark, from the keyboard |
+
+## Get it
+
+| | |
+|---|---|
+| **Browser** | [docgit-demo.vercel.app](https://docgit-demo.vercel.app), in a recent Chromium browser. Start with the River Marel sample |
+| **Mac, Linux, Windows** | [Alpha builds](https://github.com/kilianvivien/DocGit/releases) and [how to install them](docs/DESKTOP.md) |
+| **From the source** | [Development guide](docs/DEVELOPMENT.md) |
+
+Documents stay in your browser or in a file on your computer. DocGit has no account and no server for them.
+
+## How far it is
+
+The features planned for version 1 are written, apart from a [short list](docs/HANDOVER.md#left-out-of-v1-or-waiting). What remains is mostly trying them: Microsoft Word, real Macs and Windows computers, agents with real accounts, and people who draft for a living. The [plan](docs/IMPLEMENTATION_PLAN.md#next-steps) has the next steps.
+
+**Planned:** updates of the desktop apps from the app itself. **Later:** working on one text at the same time.
+
+[Product requirements](docs/PRD.md) · [Architecture](docs/ARCHITECTURE.md) · [Plan](docs/IMPLEMENTATION_PLAN.md) · [Evidence so far](docs/QUALIFICATION.md)
+
+---
 
 ## Français
 
-**[Essayer le prototype web](https://docgit-demo.vercel.app)** avec l’accord sur la rivière Marel ou le plan climat régional. Utilisez uniquement des textes fictifs ou publics. [Formats, limites et récupération](docs/WEB_PROTOTYPE.md#docgit-sur-le-web).
+**L’éditeur de documents qui garde chaque version, chaque position et chaque décision.** Pour les textes négociés ou écrits à plusieurs.
 
-**Utilisation locale.** [Lancez-le en local](docs/DEVELOPMENT.md) pour créer un projet à partir d’un fichier Word, Writer, Markdown ou texte, puis importer les copies qui vous reviennent. DocGit retrouve la version de départ de chacune, liste ce que son auteur a changé, y compris ce qu’il n’a pas signalé, et la valide sur sa propre branche avec le fichier d’origine. Un projet a des branches, des commits et un historique en plan de métro. Il est enregistré dans votre navigateur et téléchargeable en un seul fichier. L’éditeur gère les titres, les articles numérotés, les listes, les tableaux, les notes, les liens et les mises en valeur, et les conserve quand un document Word ouvre un projet. Vous pouvez voir le texte en pages, avec en-têtes, pieds de page et numéros, et exporter une version validée en Word ou en PDF. Les images, les commentaires et les propositions sont conservés avec le texte, et les commentaires ouverts peuvent faire l’aller-retour avec Word. Dans **Points**, vous pouvez comparer les positions, proposer une formulation, consigner les décisions et fusionner des branches de travail. **Comparer** montre les modifications, un tableau avec une colonne par source et la séance. Exportez les colonnes visibles dans un tableau Word en paysage ou prévisualisez une clause avant de la projeter dans une fenêtre distincte. Après la V1, [votre propre agent](docs/AGENT_MODE.md) pourra travailler à côté du texte. La [maquette interactive](docs/mockups/index.html) illustre le projet complet.
+**[Essayer dans le navigateur](https://docgit-demo.vercel.app)** · [Télécharger l’alpha](https://github.com/kilianvivien/DocGit/releases) · [Limites](docs/WEB_PROTOTYPE.md#docgit-sur-le-web)
 
-DocGit est un éditeur de documents pour les textes négociés ou écrits à plusieurs.
+<p align="center"><img src="docs/images/compare-fr.png" width="860" alt="Un tableau avec la version de départ, l’Assemblée, le Conseil et le compromis côte à côte, et les mots modifiés signalés"></p>
 
-**Comparaison des pages.** Dans Pistes, choisissez deux versions puis **Comparer les pages**. Parcourez les vignettes côte à côte ou réglez la superposition. Les zones colorées incluent le texte déplacé par un changement de marges. Ne listez que la rédaction, la mise en forme ou les déplacements, ou créez une **nouvelle branche depuis cette comparaison** avec les modifications choisies.
-
-**Révision et échange.** Le code actuel échange les fichiers Writer aussi complètement que ceux de Word, exporte en Markdown et en texte brut, et prend en charge le suivi de plusieurs propositions sans chevauchement et l’import ordonné de versions sur une nouvelle branche. Utilisez Comparer → Tableau pour reprendre une modification. Le menu du projet propose des rapports HTML et une archive ZIP contenant un dépôt Git nu SHA-256. Les rapports peuvent révéler des mots supprimés. Git inclut les discussions validées et les originaux. Les notes privées restent sur cet appareil. Si un projet a continué dans deux copies, **Réunir avec une autre copie…** ajoute les branches de l’une à côté de celles de l’autre. Consultez les [limites](docs/WEB_PROTOTYPE.md#docgit-sur-le-web).
-
-**Assembler un document.** Pour voir ce qui change entre deux fichiers, choisissez **Comparer deux fichiers** sur le premier écran. Choisissez **Importer des documents** pour examiner plusieurs fichiers dans l’ordre souhaité. Pour un chapitre rédigé séparément, choisissez **Contribution distincte**. Vérifiez la place de chaque passage avant de valider. Les flèches à côté de DocGit permettent d’annuler et de rétablir les actions du projet, même après sa réouverture.
+> [!WARNING]
+> DocGit est un aperçu. Utilisez uniquement des textes fictifs ou publics.
 
 Deux délégations renvoient le même projet d’accord. L’une demande un paiement sous 45 jours, l’autre sous 60. La proposition en prévoyait 30. Dans un traitement de texte, accepter une modification efface l’autre. Trois séances plus tard, personne ne sait plus qui a demandé quoi, ni pourquoi le texte est rédigé ainsi.
 
-Il en va de même pour un plan ou un rapport composé à partir des contributions de cinq services.
+DocGit garde tout : le texte de chaque source, chaque séance, chaque décision et sa raison. Il s’inspire de Git, l’outil avec lequel les développeurs travaillent à plusieurs sur un même code sans rien perdre. Aucune connaissance de Git n’est nécessaire.
 
-DocGit est conçu pour tout garder : le texte de chaque source, chaque séance, chaque décision et sa raison. Il s’inspire de Git, l’outil avec lequel les développeurs travaillent à plusieurs sur un même code sans rien perdre. Aucune connaissance de Git ne sera nécessaire.
+### Les désaccords restent ouverts
 
-- **Branches.** Chaque partie ou contributeur a sa branche. Une idée à essayer aussi.
-- **Import.** Déposez un fichier reçu. DocGit est conçu pour retrouver la version de départ et lister ce que l’auteur a changé, y compris ce qu’il n’a pas signalé.
-- **Commits.** Terminez la séance par un commit, même s’il reste des points ouverts. Ils restent dans le texte, entre crochets, avec toutes les variantes.
-- **Trois façons de comparer.** Le suivi des modifications, un tableau avec une colonne par source et une loupe qui montre sur place le texte d’une autre source.
-- **Un historique en plan de métro.** Une ligne par branche, avec les commits pour stations et les fusions pour correspondances.
-- **Rédiger en séance.** Projetez une seule clause. La salle ne voit que ce que vous décidez de montrer.
-- **Fichiers courants.** Échangez des fichiers Word (.docx), LibreOffice Writer (.odt), Markdown (.md) et texte (.txt) avec ceux qui n’utilisent pas DocGit.
+Déposez un fichier Word ou Writer reçu. DocGit retrouve la version de départ, liste ce que l’auteur a changé, signalé ou non, et le place sur sa propre branche. Quand les sources s’opposent, la clause devient un **point** qui garde toutes les rédactions jusqu’à votre décision. Vous pouvez valider une séance avec des points encore ouverts.
 
-Le prototype web conserve les documents dans votre navigateur. Des [applications pour Mac, Linux et Windows](docs/DESKTOP.md#docgit-sur-votre-ordinateur) sont disponibles en [version alpha pour essai](https://github.com/kilianvivien/DocGit/releases). Toutes sont en français et en anglais.
+<img src="docs/images/points-fr.png" width="860" alt="La page avec une clause surlignée, et le volet droit avec la version de départ et les rédactions de l’Assemblée et du Conseil">
+
+### L’historique est un plan de métro
+
+Une ligne par branche, les commits pour stations, les fusions pour correspondances. Ouvrez une version, comparez-en deux ou créez une branche avec les modifications choisies. L’annulation couvre la saisie, les commentaires et les actions du projet.
+
+<img src="docs/images/tracks-fr.png" width="860" alt="Trois lignes de couleur pour main, le Conseil et l’Assemblée, et les modifications d’un commit en dessous">
+
+### Il travaille avec l’agent que vous avez déjà
+
+Dans les applications de bureau, **Mistral Vibe, Codex ou Antigravity** peut travailler à côté du texte avec votre propre compte. Demandez une comparaison, un compromis, un commit ou une fusion. Il montre les mots qu’il veut changer et attend votre accord, sauf si vous en décidez autrement.
+
+<img src="docs/images/agent-fr.png" width="860" alt="L’onglet Agent, où Mistral Vibe compare deux branches et demande à modifier une phrase, avec les boutons pour autoriser ou refuser">
+
+*L’image montre une conversation scénarisée. L’agent est nouveau et expérimental. Il est dans le code source et sera dans la prochaine alpha. Il n’a pas encore été essayé avec de vrais comptes. Ce qu’il lit est transmis à son éditeur. [Ce qu’il peut faire et ce qui reste à vérifier](docs/AGENT_MODE.md) (en anglais).*
+
+### Et le reste du travail
+
+| | |
+|---|---|
+| **Rédiger** | Titres, clauses numérotées, tableaux, notes, images, polices, sommaire, blocs de signature, en-têtes et pieds de page, et une vue des pages |
+| **Comparer** | Suivi des modifications, une colonne par source, une loupe sur le texte et des pages entières |
+| **Discuter** | Commentaires, propositions, et notes privées qui ne quittent pas votre appareil |
+| **Se réunir** | Une seule clause au projecteur. La salle ne voit que ce que vous publiez |
+| **Échanger** | Word et Writer avec commentaires et suivi des modifications, Markdown, texte, PDF, rapports HTML et un vrai dépôt Git |
+| **S’installer** | Français et anglais, clair et sombre, au clavier |
+
+### L’obtenir
+
+| | |
+|---|---|
+| **Navigateur** | [docgit-demo.vercel.app](https://docgit-demo.vercel.app), dans un navigateur Chromium récent. Commencez par l’exemple de la rivière Marel |
+| **Mac, Linux, Windows** | [Versions alpha](https://github.com/kilianvivien/DocGit/releases) et [leur installation](docs/DESKTOP.md#docgit-sur-votre-ordinateur) |
+| **Depuis le code source** | [Guide de développement](docs/DEVELOPMENT.md#essai-en-français) |
+
+Vos documents restent dans votre navigateur ou dans un fichier sur votre ordinateur. DocGit n’a ni compte ni serveur pour eux.
+
+### Où en est le projet
+
+Les fonctions prévues pour la version 1 sont écrites, sauf une [courte liste](docs/HANDOVER.md#left-out-of-v1-or-waiting). Il reste surtout à les essayer : Microsoft Word, de vrais Mac et PC sous Windows, des agents avec de vrais comptes, et des personnes dont le métier est de rédiger. Le [plan](docs/IMPLEMENTATION_PLAN.md#next-steps) décrit la suite.
+
+**Prévu :** la mise à jour des applications de bureau depuis l’application. **Plus tard :** écrire à plusieurs en même temps.
 
 ## License / Licence
 

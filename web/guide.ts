@@ -89,6 +89,14 @@ const en = {
       "Restore adds an old version as a new commit. The project arrows undo or redo recent actions. Undoing a commit keeps your text on the page.",
     ],
     [
+      "Undo anything",
+      "Ctrl or ⌘ + Z goes back through your typing, comments, page setup and project actions of this session, in the order you did them. The arrows beside DocGit go further back. Only the permanent masking of a text cannot be undone.",
+    ],
+    [
+      "The agent (desktop app)",
+      "Open the pane and choose Agent to work with Mistral Vibe, Codex or Antigravity, with your own account. It reads, edits, comments, compares, commits and merges. You choose whether it may only read, has to ask before each change, or may go ahead. What it reads goes to its maker. It is experimental, so commit first.",
+    ],
+    [
       "A deadline in two versions",
       "Commit “30 days” on main. Make a Council branch, replace 30 with 45 and commit. Return to main and open Compare → Table. Take just the deadline or bring the positions into Points. Record the agreed wording and check the room preview before showing it.",
     ],
@@ -206,6 +214,14 @@ const fr: typeof en = {
     [
       "Restaurer, annuler et rétablir",
       "Restaurer ajoute une ancienne version sous forme de nouveau commit. Les flèches du projet annulent ou rétablissent les actions récentes. Annuler un commit conserve le texte sur la page.",
+    ],
+    [
+      "Tout annuler",
+      "Ctrl ou ⌘ + Z revient sur la saisie, les commentaires, la mise en page et les actions du projet de cette session, dans l’ordre où vous les avez faits. Les flèches à côté de DocGit remontent plus loin. Seul le masquage définitif d’un texte ne s’annule pas.",
+    ],
+    [
+      "L’agent (application de bureau)",
+      "Ouvrez le volet et choisissez Agent pour travailler avec Mistral Vibe, Codex ou Antigravity, avec votre propre compte. Il lit, modifie, commente, compare, valide et fusionne. Vous choisissez s’il peut seulement lire, s’il doit demander avant chaque modification ou s’il peut agir. Ce qu’il lit est transmis à son éditeur. Il est expérimental : validez d’abord.",
     ],
     [
       "Un délai en deux versions",
