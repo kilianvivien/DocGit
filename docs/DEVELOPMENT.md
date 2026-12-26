@@ -30,14 +30,14 @@ A change made only of spaces or tabs of one kind has a visible label. The charac
 
 Choose **New project** to start from an empty page or a pasted text. The toolbar has styles, bold, italic, underline, strikethrough, links, footnotes, tables and search. It stays on one line: the tools of a table come with the table, and what does not fit is behind **⋯**. The right mouse button offers what fits the place. With Shift, it gives the menu of the system, with its spelling. The **Aa** button hides or shows it. A bar in the margin marks what was written since the last commit, and **Show changes** adds the words. The outline in the sidebar leads to each heading. Its arrows move an article with everything under it.
 
-| Keys | Action |
-|---|---|
-| Ctrl or ⌘ + B, I, U, K, F | Bold, italic, underline, link, find |
-| Ctrl or ⌘ + Alt + 0 to 4 | Text, headings 1 to 3, numbered article |
-| Ctrl or ⌘ + Alt + F | Footnote. Enter goes back to the text |
-| Alt + ↑ or ↓ | Move the paragraph, or the article from its heading |
-| Tab, Shift + Tab | Level of a list item, next or previous cell. Elsewhere, leave the text |
-| Shift + Enter | Line break |
+| Keys                      | Action                                                                 |
+| ------------------------- | ---------------------------------------------------------------------- |
+| Ctrl or ⌘ + B, I, U, K, F | Bold, italic, underline, link, find                                    |
+| Ctrl or ⌘ + Alt + 0 to 4  | Text, headings 1 to 3, numbered article                                |
+| Ctrl or ⌘ + Alt + F       | Footnote. Enter goes back to the text                                  |
+| Alt + ↑ or ↓              | Move the paragraph, or the article from its heading                    |
+| Tab, Shift + Tab          | Level of a list item, next or previous cell. Elsewhere, leave the text |
+| Shift + Enter             | Line break                                                             |
 
 Projects are saved in this browser. The text is saved 0.8 s after a pause and every 8 s during typing. **Commit** shows the changes before adding them to the history. The ⋯ menu holds branches, undo, the Word export and project deletion. The icons at the bottom of the sidebar import documents, download the project, and open the guide and the settings. Without the sidebar, the menu has them. The right mouse button, or the menu key, gives the actions of a project, a branch or a station. **Tracks** shows the history as a railway map. Choose a station to see its changes, read it, compare it with any other version, tag it, restore it, or start a branch from it. Hide the sidebar to write on a plain page. **Download project** gives a `.docgit` file, and **Open project** adds a copy of one. Browsers may clear their storage, so keep a downloaded copy. Settings shows how much is used.
 
@@ -90,15 +90,19 @@ After `npm run build`, run `node bench/negotiation.js`. It creates a disposable 
 
 ## Writer exchange
 
-[OpenDocument text](../src/formats/odt.rs) uses a separate reader and writer. The test below verifies both readings of a bilingual text after LibreOffice saves it again. It requires `soffice` on the path.
+[OpenDocument text](../src/formats/odt/mod.rs) has its own [reader](../src/formats/odt/read.rs) and [writer](../src/formats/odt/write.rs). Numbering, notes, comments and the comparison behind tracked changes are the ones used for Word, so both formats keep the same things: styles, numbered clauses, notes, pictures, tables with joined cells and column widths, contents, page setup, comments with their answers, and tracked words, paragraphs, rows and tables. A file written here is read again before it is offered, and refused if anything differs.
+
+The tests write files, read them back and name what is not kept. To check them in LibreOffice Writer too, which must be on the path as `soffice`:
 
 ```bash
 export DOCGIT_ODT="$(mktemp -d)"
 mkdir "$DOCGIT_ODT/returned"
-cargo test --locked --test tracked writer_exchange
-soffice "-env:UserInstallation=file://$DOCGIT_ODT/profile" --headless --convert-to odt --outdir "$DOCGIT_ODT/returned" "$DOCGIT_ODT/review.odt"
-test -s "$DOCGIT_ODT/returned/review.odt" && cargo test --locked --test tracked writer_exchange
+cargo test --locked --test writer
+soffice "-env:UserInstallation=file://$DOCGIT_ODT/profile" --headless --convert-to odt --outdir "$DOCGIT_ODT/returned" "$DOCGIT_ODT/everything.odt"
+test -s "$DOCGIT_ODT/returned/everything.odt" && cargo test --locked --test writer
 ```
+
+The [tracked check](#markdown-and-word-copies) below accepts and refuses every change of each copy, in both formats. On 26 December 2026, Writer 24.2 read 97 copies that way without a difference in their words. In 13 of them an empty line was added or missing: Writer needs a paragraph around a table, and drops a paragraph it has emptied.
 
 ## Markdown and Word copies
 
@@ -106,7 +110,7 @@ test -s "$DOCGIT_ODT/returned/review.odt" && cargo test --locked --test tracked 
 
 [Word export](../src/formats/export.rs) builds a fresh package from committed blocks. It includes visible text, links, footnotes and the page setup. Check the content before sharing, especially hidden text that became visible on import. Original XML, revision history and author metadata are omitted. Open comments are written only when the dialog says so, with their answers. A suggestion becomes a comment with the proposed words. A comment that comes back is known by its author, minute and text, so it is not added twice, and two branches that receive it agree on its name. Word does not say who settled a comment. `DOCGIT_COMMENTS=folder cargo test --test comments` writes a copy to look at. Layout, list numbering and styling may change. The app reads the package again and refuses a mismatch in text, structure, footnote text or page setup. Links in footnotes currently prevent export. Test in Microsoft Word and Writer before relying on fidelity.
 
-A copy with tracked changes compares two committed versions block by block. A moved passage is removed in one place and added in the other. New styles and formatting are written as they are now, and listed in the dialog because Word cannot track them here. When the last paragraph is added or removed, refusing the changes can leave it with the style of its neighbour. The text is exact. `cargo test --test tracked` checks both readings. To check them in LibreOffice Writer too, which accepts and refuses every change of each copy:
+A copy with tracked changes compares two committed versions block by block. A moved passage is removed in one place and added in the other. New styles and formatting are written as they are now, and listed in the dialog because Word cannot track them here. When the last paragraph is added or removed, refusing the changes can leave it with the style of its neighbour. The text is exact. `cargo test --test tracked` checks both readings. Each case also writes an ODT copy. To check them in LibreOffice Writer too, which accepts and refuses every change of each copy:
 
 ```bash
 mkdir -p /tmp/tracked && DOCGIT_TRACKED=/tmp/tracked cargo test --test tracked && python3 tests/writer.py /tmp/tracked
@@ -135,15 +139,15 @@ DOCGIT_PDF=/tmp/pages.pdf cargo test --test pages
 
 [`src/formats`](../src/formats/docx.rs) reads a `.docx`, and [`src/received.rs`](../src/received.rs) compares it with the version it started from. This is the first part of [Phase 04](IMPLEMENTATION_PLAN.md#phase-04-import-and-export).
 
-| What | How |
-|---|---|
-| Structure | Headings, from styles or outline levels, with numbered articles. Clauses such as 1.1, lists with four levels, counted 1, a or i, quotes, tables with merged cells or without lines, a table of contents, footnotes, links, marks, fonts, sizes, colours, alignment, indentation and spacing. The paragraphs of a cell become lines of one text |
-| Simplified, and said so | Nested tables become text. Endnotes become footnotes. A fixed line height follows the size of the text. A list whose numbers would come out differently is reported |
-| Tracked changes | Insertions, deletions, moves, joined and split paragraphs, table rows and cells. The file is read twice, with them accepted and rejected |
-| Pictures | PNG and JPEG in the text, with their size and description. One that stood in a line, floated or was cropped gets its own line, whole, and the review says so |
-| Comments | With their answers, authors, dates and state. One whose words were deleted needs a place |
-| Not read, and said so | Pictures of other formats or in tables, headers and footnotes, text boxes, equations, embedded objects |
-| Refused | Passwords, the old `.doc` format, damaged packages, repeated part names, document types and entities, more than 20 MB, a text above 32 MB of XML or 2 MB of text |
+| What                    | How                                                                                                                                                                                                                                                                                                                                            |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Structure               | Headings, from styles or outline levels, with numbered articles. Clauses such as 1.1, lists with four levels, counted 1, a or i, quotes, tables with merged cells or without lines, a table of contents, footnotes, links, marks, fonts, sizes, colours, alignment, indentation and spacing. The paragraphs of a cell become lines of one text |
+| Simplified, and said so | Nested tables become text. Endnotes become footnotes. A fixed line height follows the size of the text. A list whose numbers would come out differently is reported                                                                                                                                                                            |
+| Tracked changes         | Insertions, deletions, moves, joined and split paragraphs, table rows and cells. The file is read twice, with them accepted and rejected                                                                                                                                                                                                       |
+| Pictures                | PNG and JPEG in the text, with their size and description. One that stood in a line, floated or was cropped gets its own line, whole, and the review says so                                                                                                                                                                                   |
+| Comments                | With their answers, authors, dates and state. One whose words were deleted needs a place                                                                                                                                                                                                                                                       |
+| Not read, and said so   | Pictures of other formats or in tables, headers and footnotes, text boxes, equations, embedded objects                                                                                                                                                                                                                                         |
+| Refused                 | Passwords, the old `.doc` format, damaged packages, repeated part names, document types and entities, more than 20 MB, a text above 32 MB of XML or 2 MB of text                                                                                                                                                                               |
 
 - **The original file** is kept byte for byte in `import/`, with a record of its hash, its starting version and the reason for it, the answers given and the unmarked changes. It belongs to its own commit: later commits do not repeat it.
 - **The starting version** is checked against receipts by file digest, then by exact text with tracked changes rejected. Multiple matching commits require a choice. Without a matching receipt, DocGit checks all reachable versions for the same text. Otherwise it is the one that shares the most lines, apart from their numbers. When two versions tie, or none shares half, the person chooses.
@@ -183,13 +187,13 @@ The edit experiment only changes one unique text node in the generated XML. It c
 
 [`src/store`](../src/store/mod.rs) holds the first part of [Phase 02](IMPLEMENTATION_PLAN.md#phase-02-history): Git objects, references, the operation log, transactions, working copies and the `.docgit` file. It runs in memory for tests, natively on SQLite 3.55.0, which needs a C compiler to build, and in the browser on the official WebAssembly build of the same version. The [SQL](../src/store/sql.rs) is shared.
 
-| Action | What happens |
-|---|---|
-| Save | Edits are stored for one branch. An edit that returns to the committed text is forgotten |
-| Preview and commit | Both use the same prepared tree. Text saved after the preview stays uncommitted. If the branch has moved, nothing is written |
-| Restore | The text of an old commit comes back as a new commit. Refused while there is uncommitted text |
-| Delete a branch | Its commits and its uncommitted text are kept, and come back with undo |
-| Undo | A new action that puts the references back, and can itself be undone. Undoing a commit returns its changes to the working copy. Text typed since a restore stays as it is. Refused if the branch has moved since |
+| Action             | What happens                                                                                                                                                                                                     |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Save               | Edits are stored for one branch. An edit that returns to the committed text is forgotten                                                                                                                         |
+| Preview and commit | Both use the same prepared tree. Text saved after the preview stays uncommitted. If the branch has moved, nothing is written                                                                                     |
+| Restore            | The text of an old commit comes back as a new commit. Refused while there is uncommitted text                                                                                                                    |
+| Delete a branch    | Its commits and its uncommitted text are kept, and come back with undo                                                                                                                                           |
+| Undo               | A new action that puts the references back, and can itself be undone. Undoing a commit returns its changes to the working copy. Text typed since a restore stays as it is. Refused if the branch has moved since |
 
 `cargo test --test store` checks invariants I1 to I4 of the plan:
 
@@ -295,11 +299,11 @@ The [worker](../bench/worker.js) uses SQLite 3.55.0 and its OPFS access handle p
 
 The [runner](../bench/run.js) reports nearest-rank p95 for 500 commits, excluding the initial load, and 30 reopens. Reopen timings include worker creation, module loading with browser caching, one read transaction with a 16 MiB cache allowance, decompression, verification and close. They exclude editor layout and paint. The download estimate sums the uncompressed app assets and each fetched benchmark asset once. A budget miss or correctness failure exits nonzero. Timing checks run separately from `npm test` to avoid treating shared CI hardware as a reference machine.
 
-| Linux cloud run, four CPU quota | Commit p95 | Reopen p95 | Combined assets |
-|---|---:|---:|---:|
-| Chromium 156 | 9.2 ms | 462.4 ms | 2,140,871 bytes |
-| Firefox ESR 153 | 33 ms | 602 ms | 2,140,871 bytes |
-| Phase 00 budget | < 200 ms | ≤ 2,000 ms | < 5,000,000 bytes |
+| Linux cloud run, four CPU quota | Commit p95 | Reopen p95 |   Combined assets |
+| ------------------------------- | ---------: | ---------: | ----------------: |
+| Chromium 156                    |     9.2 ms |   462.4 ms |   2,140,871 bytes |
+| Firefox ESR 153                 |      33 ms |     602 ms |   2,140,871 bytes |
+| Phase 00 budget                 |   < 200 ms | ≤ 2,000 ms | < 5,000,000 bytes |
 
 Both runs produced a 9,461,760-byte database. This experiment uses synthetic text, simplified metadata and a single branch. Production storage, crash recovery, the image-heavy variant and the reference Mac remain unverified.
 
@@ -307,13 +311,13 @@ Both runs produced a 9,461,760-byte database. This experiment uses synthetic tex
 
 `cargo test --test public` compares five published revisions of licence agreements, three in English and two in French. The [sources and annotations](../fixtures/public/README.md) are in the repository. The matches were written from reading the texts, before the matcher ran on them. This check is native only.
 
-| Agreement | Blocks | Questions | Wrong and not flagged |
-|---|---:|---:|---:|
-| CeCILL 2.0 → 2.1, English | 127 | 2 (1.6%) | 0 |
-| EUPL 1.1 → 1.2, English | 88 | 4 (4.5%) | 0 |
-| CeCILL 1.0 → 2.0, French | 123 | 7 (5.7%) | 0 |
-| LiLiQ-R → LiLiQ-P 1.1, French | 47 | 1 (2.1%) | 0 |
-| CeCILL 1.1 → 2.0, English, not used to set thresholds | 123 | 12 (9.8%) | 0 |
+| Agreement                                             | Blocks | Questions | Wrong and not flagged |
+| ----------------------------------------------------- | -----: | --------: | --------------------: |
+| CeCILL 2.0 → 2.1, English                             |    127 |  2 (1.6%) |                     0 |
+| EUPL 1.1 → 1.2, English                               |     88 |  4 (4.5%) |                     0 |
+| CeCILL 1.0 → 2.0, French                              |    123 |  7 (5.7%) |                     0 |
+| LiLiQ-R → LiLiQ-P 1.1, French                         |     47 |  1 (2.1%) |                     0 |
+| CeCILL 1.1 → 2.0, English, not used to set thresholds |    123 | 12 (9.8%) |                     0 |
 
 The previous matcher asked about 9%, 16%, 21% and 2% of the first four and missed one match without a flag. A second test moves every article of each text and renumbers the headings. It finds no wrong match and at most six more questions.
 
@@ -325,10 +329,10 @@ The previous matcher asked about 9%, 16%, 21% and 2% of the first four and misse
 
 Run `npm run bench:typing`. It needs Chromium, like the browser tests. The [runner](../bench/typing.js) opens the app itself on 150,000 words in 6,000 blocks, with 100 tables, 300 numbered articles and 1,200 uncommitted changes shown in the text. It sends keys and dead-key compositions through the browser’s input pipeline at about 15 a second, and measures from the input to the first task after the next frame. The app saves and compares meanwhile, as it does for a person.
 
-| Linux cloud run, Chromium 159 | p95, all | Start | Middle | End | Table cell |
-|---|---:|---:|---:|---:|---:|
-| The app | 48.3 ms | 37.5 ms | 42.3 ms | 53.4 ms | 45.2 ms |
-| Budget | ≤ 50 ms | | | | |
+| Linux cloud run, Chromium 159 | p95, all |   Start |  Middle |     End | Table cell |
+| ----------------------------- | -------: | ------: | ------: | ------: | ---------: |
+| The app                       |  48.3 ms | 37.5 ms | 42.3 ms | 53.4 ms |    45.2 ms |
+| Budget                        |  ≤ 50 ms |         |         |         |            |
 
 **The margin is thin**, and the end of the document alone exceeds the budget, on a headless browser without a graphics card. Most of the time is the browser’s layout and paint. `content-visibility: auto` on top-level blocks lets it skip those far from the window, and is **required**: on the earlier test page, laying out every block took 117 ms.
 
@@ -352,16 +356,16 @@ Confirmation recomputes the plan under the write lock. SQLite secure deletion is
 
 The [four synthetic pairs](../fixtures/drafts.json) have [handwritten expectations](../fixtures/expected.json). Each entry maps a returned block to its zero-based original index, a review request or an addition. Native tests use these expectations. Randomized checks reconstruct both strings from the comparison.
 
-| Question | Current evidence | Still needed |
-|---|---|---|
-| 1. Matching | [Five published revisions](#matching-published-agreements) without a wrong unflagged match. Questions on 1.6% to 9.8% of blocks | At most 5% on heavy rewrites, and annotations checked by a drafter |
-| 2. Word comparison | [Twelve bilingual examples](../fixtures/words.json) with exact change boundaries in native Rust and Chromium, plus randomized reconstruction | Drafter review of grouping and missed changes |
-| 3. Office save | LibreOfficeDev 26.8.0.0.alpha0 preserved the checked text in 20 synthetic DOCX files | Microsoft Word, additional editor versions and production reader |
-| 4. Targeted edits | Five generated copies passed package checks and Writer text checks | Microsoft Word, layout and complex real-world file preservation |
-| 5. Browser core | Rust and SQLite passed the large storage benchmark in Chromium and Firefox | Safari and reference hardware |
-| 6. Typing | [Benchmark](#typing-benchmark) passes in the app in Chromium when distant blocks are not laid out | Firefox, Safari, real input methods and reference hardware |
-| 7. Interface | Untested | Moderated sessions |
-| 8. Removal | [Model](#permanent-removal-experiment) passes on 40 random projects | The same checks on the Rust store and in the browser |
+| Question           | Current evidence                                                                                                                             | Still needed                                                       |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| 1. Matching        | [Five published revisions](#matching-published-agreements) without a wrong unflagged match. Questions on 1.6% to 9.8% of blocks              | At most 5% on heavy rewrites, and annotations checked by a drafter |
+| 2. Word comparison | [Twelve bilingual examples](../fixtures/words.json) with exact change boundaries in native Rust and Chromium, plus randomized reconstruction | Drafter review of grouping and missed changes                      |
+| 3. Office save     | LibreOfficeDev 26.8.0.0.alpha0 preserved the checked text in 20 synthetic DOCX files                                                         | Microsoft Word, additional editor versions and production reader   |
+| 4. Targeted edits  | Five generated copies passed package checks and Writer text checks                                                                           | Microsoft Word, layout and complex real-world file preservation    |
+| 5. Browser core    | Rust and SQLite passed the large storage benchmark in Chromium and Firefox                                                                   | Safari and reference hardware                                      |
+| 6. Typing          | [Benchmark](#typing-benchmark) passes in the app in Chromium when distant blocks are not laid out                                            | Firefox, Safari, real input methods and reference hardware         |
+| 7. Interface       | Untested                                                                                                                                     | Moderated sessions                                                 |
+| 8. Removal         | [Model](#permanent-removal-experiment) passes on 40 random projects                                                                          | The same checks on the Rust store and in the browser               |
 
 The [word comparison](../src/words.rs) starts from Unicode word boundaries. It recognizes common French elisions, numbered references and signed decimal amounts. It joins adjacent prose replacements across a single space or a short connector such as “of” or “du”. An unchanged comma, a substantive word or a numeric replacement keeps the edits separate. The handwritten examples check the exact visible changes, including spacing. They do not measure how often a professional drafter would prefer a different grouping.
 

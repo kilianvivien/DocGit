@@ -193,7 +193,6 @@ const en = {
     "The text is kept with its styles, numbers, tables, footnotes, links, fonts, colours, spacing and page setup.",
   accepted: "The project starts with its tracked changes accepted.",
   found: {
-    odt: "ODT keeps text, headings and simple tables. Formatting, numbering, page settings and complex revisions can change. Pictures and footnotes require Word export.",
     metadata: "Front matter stays in the original Markdown file.",
     unsafeLink:
       "Some links were kept as text. Only web and email links are active.",
@@ -222,6 +221,7 @@ const en = {
     numbering:
       "Some numbers are written or counted in another way here. Check the numbered lists against the file.",
     spacing: "Fixed line spacing follows the size of the text here.",
+    shades: "Some highlight colours are replaced by the nearest one here.",
     hidden: "Hidden text is shown here like any other text.",
     symbols: "Some symbols cannot be shown. They appear as \ufffd.",
     objects: "Embedded objects and files are not read.",
@@ -283,6 +283,7 @@ const en = {
   commentsFound: "Comments in the file",
   commentsNew: "New comments",
   exportOk: "Download .docx",
+  exportOdt: "Download .odt",
   trackSince: "Show the changes since",
   trackNothing: "None, a plain copy",
   tracked: "Tracked changes",
@@ -601,7 +602,6 @@ const fr: typeof en = {
     "Le texte est conservé avec ses styles, numéros, tableaux, notes, liens, polices, couleurs, espacements et sa mise en page.",
   accepted: "Le projet commence avec ses modifications suivies acceptées.",
   found: {
-    odt: "Le format ODT conserve le texte, les titres et les tableaux simples. Les styles, la numérotation, la mise en page et les révisions complexes peuvent changer. Utilisez Word pour les images et les notes.",
     metadata: "Les métadonnées restent dans le fichier Markdown d’origine.",
     unsafeLink:
       "Certains liens restent en texte simple. Seuls les liens web et les adresses électroniques sont actifs.",
@@ -629,6 +629,8 @@ const fr: typeof en = {
     numbering:
       "Certains numéros sont écrits ou comptés autrement ici. Comparez les listes numérotées avec le fichier.",
     spacing: "Un interligne fixe suit ici la taille du texte.",
+    shades:
+      "Certaines couleurs de surlignage sont remplacées ici par la plus proche.",
     hidden: "Le texte masqué est affiché ici comme le reste.",
     symbols:
       "Certains symboles ne peuvent pas être affichés. Ils apparaissent sous la forme \ufffd.",
@@ -694,6 +696,7 @@ const fr: typeof en = {
   commentsFound: "Commentaires dans le fichier",
   commentsNew: "Nouveaux commentaires",
   exportOk: "Télécharger le .docx",
+  exportOdt: "Télécharger le .odt",
   trackSince: "Montrer les modifications depuis",
   trackNothing: "Aucune, une copie simple",
   tracked: "Modifications suivies",
@@ -3635,10 +3638,8 @@ function exportOffice(writer: boolean) {
   dialog(
     {
       title: label.replace("…", "") + " · " + (reading?.title ?? branch),
-      hint:
-        (writer ? copy.found.odt : copy.exportHint) +
-        (has ? "\n" + copy.bracketHint : ""),
-      ok: writer ? "Writer (.odt)" : copy.exportOk,
+      hint: copy.exportHint + (has ? "\n" + copy.bracketHint : ""),
+      ok: writer ? copy.exportOdt : copy.exportOk,
       preview: [],
       fields: [
         {

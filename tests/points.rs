@@ -637,7 +637,9 @@ fn three_sessions_with_word_and_writer_mandates_and_a_late_return() {
         let (name, file) = if source == "Assembly" {
             (
                 "mandate.odt",
-                docgit_core::formats::odt::write(&blocks, &[], None).unwrap(),
+                docgit_core::formats::odt::write(&blocks, &Default::default(), &[], None)
+                    .unwrap()
+                    .unwrap(),
             )
         } else {
             (

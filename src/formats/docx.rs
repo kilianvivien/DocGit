@@ -179,16 +179,16 @@ impl Theme {
 
 /// Emphasis that a style or a run sets, or takes away.
 #[derive(Clone, Default)]
-struct Look {
+pub(super) struct Look {
     /// Bold, italic, underlined, struck.
-    on: [Option<bool>; 4],
+    pub(super) on: [Option<bool>; 4],
     /// These say `Some(None)` where they take away what a style sets.
-    color: Option<Option<u32>>,
-    highlight: Option<Option<&'static str>>,
-    raised: Option<Option<bool>>,
-    size: Option<u16>,
-    font: Option<String>,
-    code: Option<bool>,
+    pub(super) color: Option<Option<u32>>,
+    pub(super) highlight: Option<Option<&'static str>>,
+    pub(super) raised: Option<Option<bool>>,
+    pub(super) size: Option<u16>,
+    pub(super) font: Option<String>,
+    pub(super) code: Option<bool>,
 }
 
 impl Look {
@@ -226,7 +226,7 @@ impl Look {
     }
 
     /// What a paragraph style says of all its text is the look of that style, and not of words.
-    fn plain(self) -> Self {
+    pub(super) fn plain(self) -> Self {
         Self {
             on: self.on,
             ..Self::default()
@@ -234,7 +234,7 @@ impl Look {
     }
 
     /// This look, then whatever it leaves open.
-    fn over(self, below: Self) -> Self {
+    pub(super) fn over(self, below: Self) -> Self {
         let mut on = self.on;
         for (on, below) in on.iter_mut().zip(below.on) {
             *on = on.or(below);
@@ -280,12 +280,12 @@ struct Named {
 
 /// The indentation of a paragraph and the space around it, as far as it is said.
 #[derive(Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
-struct Space {
-    indent: Option<i32>,
-    first: Option<i32>,
-    before: Option<u16>,
-    after: Option<u16>,
-    line: Option<u16>,
+pub(super) struct Space {
+    pub(super) indent: Option<i32>,
+    pub(super) first: Option<i32>,
+    pub(super) before: Option<u16>,
+    pub(super) after: Option<u16>,
+    pub(super) line: Option<u16>,
 }
 
 impl Space {
@@ -312,13 +312,31 @@ impl Space {
         }
     }
 
-    fn over(self, below: Self) -> Self {
+    pub(super) fn over(self, below: Self) -> Self {
         Self {
             indent: self.indent.or(below.indent),
             first: self.first.or(below.first),
             before: self.before.or(below.before),
             after: self.after.or(below.after),
             line: self.line.or(below.line),
+        }
+    }
+}
+
+impl Space {
+    pub(super) fn layout(self, align: Align, page: bool, form: Form) -> Layout {
+        let indent = self.indent.unwrap_or(0).max(0);
+        let first = self.first.unwrap_or(0).clamp(-4000, 4000).max(-indent);
+        Layout {
+            align,
+            page,
+            indent: indent as u16,
+            first: first as i16,
+            before: self.before,
+            after: self.after,
+            line: self.line,
+            form,
+            ..Layout::default()
         }
     }
 }
@@ -346,13 +364,13 @@ fn outline(properties: Option<Node>) -> Option<u64> {
 }
 
 #[derive(Default)]
-struct Styles {
+pub(super) struct Styles {
     named: BTreeMap<String, Named>,
     /// The style of paragraphs that name none.
-    usual: Option<String>,
+    pub(super) usual: Option<String>,
     /// What the file says of all its text.
-    font: Option<String>,
-    size: Option<u16>,
+    pub(super) font: Option<String>,
+    pub(super) size: Option<u16>,
 }
 
 impl Styles {
@@ -438,26 +456,26 @@ impl Styles {
 
 /// How each level of each list is numbered.
 #[derive(Default)]
-struct Lists(BTreeMap<String, List>);
+pub(super) struct Lists(BTreeMap<String, List>);
 
 #[derive(Clone, Default)]
-struct List {
+pub(super) struct List {
     /// Lists of the same shape count together.
-    shape: String,
-    levels: Rc<Levels>,
+    pub(super) shape: String,
+    pub(super) levels: Rc<Levels>,
     /// Where this list starts again.
-    starts: BTreeMap<usize, usize>,
+    pub(super) starts: BTreeMap<usize, usize>,
 }
 
-type Levels = BTreeMap<usize, Level>;
+pub(super) type Levels = BTreeMap<usize, Level>;
 
 #[derive(Clone, Default)]
-struct Level {
+pub(super) struct Level {
     /// The name of the way of counting: `bullet`, `decimal`…
-    kind: String,
+    pub(super) kind: String,
     /// `%1.%2` stands for the numbers of the first two levels.
-    words: String,
-    start: usize,
+    pub(super) words: String,
+    pub(super) start: usize,
 }
 
 impl Lists {
@@ -508,16 +526,16 @@ impl Lists {
 
 /// Everything in the package that the text refers to.
 #[derive(Default)]
-struct Parts {
+pub(super) struct Parts {
     theme: Theme,
-    styles: Styles,
-    lists: Lists,
+    pub(super) styles: Styles,
+    pub(super) lists: Lists,
     /// Where links lead, by their number in the main part.
-    links: BTreeMap<String, Mark>,
+    pub(super) links: BTreeMap<String, Mark>,
     /// The files of the pictures, by their number in the main part.
-    pictures: BTreeMap<String, Vec<u8>>,
+    pub(super) pictures: BTreeMap<String, Vec<u8>>,
     /// The place of each comment in the list, by its number in the main part.
-    remarks: BTreeMap<String, usize>,
+    pub(super) remarks: BTreeMap<String, usize>,
 }
 
 /// A picture in the text, or nothing when there is another kind of drawing.
@@ -578,60 +596,60 @@ fn gather<'n>(parent: Node<'n, 'n>, wanted: &str, out: &mut Vec<Node<'n, 'n>>) {
     }
 }
 
-struct Reader<'a> {
-    accept: bool,
+pub(super) struct Reader<'a> {
+    pub(super) accept: bool,
     /// Changes of this author and time are part of the text already.
-    settled: Option<&'a Stamp>,
-    parts: &'a Parts,
+    pub(super) settled: Option<&'a Stamp>,
+    pub(super) parts: &'a Parts,
     /// Footnotes and endnotes by kind and number, already read.
-    notes: &'a BTreeMap<(&'static str, String), Block>,
-    blocks: Vec<Block>,
-    text: String,
-    marks: Marks,
-    held: Vec<Block>,
+    pub(super) notes: &'a BTreeMap<(&'static str, String), Block>,
+    pub(super) blocks: Vec<Block>,
+    pub(super) text: String,
+    pub(super) marks: Marks,
+    pub(super) held: Vec<Block>,
     /// The pictures of the paragraph, each with its place in the text.
-    drawn: Vec<(usize, Picture)>,
+    pub(super) drawn: Vec<(usize, Picture)>,
     /// The end of the last paragraph was itself added or deleted, so the next one continues it.
-    joined: bool,
+    pub(super) joined: bool,
     /// The style of the paragraph being read, and the look of its text.
-    style: Style,
-    layout: Layout,
-    look: Look,
-    link: Option<Mark>,
+    pub(super) style: Style,
+    pub(super) layout: Layout,
+    pub(super) look: Look,
+    pub(super) link: Option<Mark>,
     /// Where a page break stands in the text of the paragraph.
-    broken: Option<usize>,
+    pub(super) broken: Option<usize>,
     /// The next paragraph starts a new page.
-    turned: bool,
-    tracked: bool,
-    found: Found,
-    repeated: usize,
+    pub(super) turned: bool,
+    pub(super) tracked: bool,
+    pub(super) found: Found,
+    pub(super) repeated: usize,
     /// How far each list has counted, and which ones have begun.
-    counts: BTreeMap<String, [usize; 9]>,
-    begun: BTreeSet<String>,
+    pub(super) counts: BTreeMap<String, [usize; 9]>,
+    pub(super) begun: BTreeSet<String>,
     /// How many numbers the last numbered heading shows, such as 2 for `1.2`.
-    depth: usize,
+    pub(super) depth: usize,
     /// The number of the paragraph being read with how many the file shows, and those of the
     /// blocks.
-    number: Option<(usize, usize)>,
-    numbers: BTreeMap<usize, (usize, usize)>,
+    pub(super) number: Option<(usize, usize)>,
+    pub(super) numbers: BTreeMap<usize, (usize, usize)>,
     /// The paragraph being read is an entry of a table of contents.
-    entry: bool,
+    pub(super) entry: bool,
     /// Comments whose words are being read, those that have some, and those without any here.
-    open: BTreeSet<usize>,
-    marked: BTreeSet<usize>,
-    bare: BTreeSet<usize>,
+    pub(super) open: BTreeSet<usize>,
+    pub(super) marked: BTreeSet<usize>,
+    pub(super) bare: BTreeSet<usize>,
     /// Those that are about a paragraph, because they stand between its words.
-    whole: BTreeSet<usize>,
+    pub(super) whole: BTreeSet<usize>,
     /// Those about a block without words, such as a picture, by its place. Not in tables.
-    pinned: Vec<(usize, usize)>,
-    deep: bool,
+    pub(super) pinned: Vec<(usize, usize)>,
+    pub(super) deep: bool,
 }
 
 /// More than these at one place are read, but not placed.
 const TOGETHER: usize = 50;
 
 impl<'a> Reader<'a> {
-    fn new(
+    pub(super) fn new(
         accept: bool,
         settled: Option<&'a Stamp>,
         parts: &'a Parts,
@@ -673,7 +691,7 @@ impl<'a> Reader<'a> {
     }
 
     /// Count one more paragraph of a list, as Word does.
-    fn count(&mut self, id: &str, list: &List, at: usize) -> usize {
+    pub(super) fn count(&mut self, id: &str, list: &List, at: usize) -> usize {
         let counts = self.counts.entry(list.shape.clone()).or_default();
         if self.begun.insert(id.to_owned()) {
             for (level, start) in &list.starts {
@@ -694,7 +712,7 @@ impl<'a> Reader<'a> {
     }
 
     /// Whether the numbers that DocGit gives are those of the file.
-    fn recount(&mut self) {
+    pub(super) fn recount(&mut self) {
         let mut numbers = Numbers::default();
         for (i, block) in self.blocks.iter().enumerate() {
             let own = numbers.next(block);
@@ -706,7 +724,7 @@ impl<'a> Reader<'a> {
     }
 
     /// Whether there is room to repeat this much.
-    fn room(&mut self, size: usize) -> bool {
+    pub(super) fn room(&mut self, size: usize) -> bool {
         self.repeated = self.repeated.saturating_add(size);
         self.repeated <= REPEATED
     }
@@ -750,7 +768,7 @@ impl<'a> Reader<'a> {
         }
     }
 
-    fn end(&mut self) {
+    pub(super) fn end(&mut self) {
         let text = std::mem::take(&mut self.text);
         let mut marks = std::mem::take(&mut self.marks);
         let bare = std::mem::take(&mut self.bare);
@@ -825,14 +843,14 @@ impl<'a> Reader<'a> {
     }
 
     /// Nothing follows a joined paragraph here, so what it holds stands alone.
-    fn close(&mut self) {
+    pub(super) fn close(&mut self) {
         if self.joined && !(self.text.is_empty() && self.drawn.is_empty()) {
             self.end();
         }
         self.joined = false;
     }
 
-    fn write(&mut self, text: &str, look: Look) {
+    pub(super) fn write(&mut self, text: &str, look: Look) {
         let mut with = BTreeSet::new();
         let kinds = [Mark::Strong, Mark::Em, Mark::Underline, Mark::Strike];
         for (mark, on) in kinds.into_iter().zip(look.on) {
@@ -847,7 +865,7 @@ impl<'a> Reader<'a> {
             }
         }
         // The usual colours of links say nothing more than the link.
-        let usual = [0x255da0, 0x0563c1, 0x0000ff, 0x467886];
+        let usual = [0x255da0, 0x0563c1, 0x0000ff, 0x467886, 0x000080];
         let color = look.color.flatten();
         let color = color.filter(|n| self.link.is_none() || !usual.contains(n));
         with.extend(color.map(|n| Mark::Color(format!("#{n:06x}"))));
@@ -1012,7 +1030,7 @@ impl<'a> Reader<'a> {
     }
 
     /// A cell is one text. Its paragraphs become lines of it.
-    fn cell(&mut self, style: Style, inner: &[Block]) -> Block {
+    pub(super) fn cell(&mut self, style: Style, inner: &[Block]) -> Block {
         if inner.iter().any(|b| b.style == Style::Table) {
             self.found.insert("merged");
         }
@@ -1059,7 +1077,31 @@ impl<'a> Reader<'a> {
             let list = self.parts.lists.0.get(&id).cloned().unwrap_or_default();
             (id, list)
         });
+        // Level 9 stands for body text.
+        let heading = outline(properties).or(named.heading).filter(|n| *n < 9);
         self.entry = named.entry;
+        let (style, form) = self.listed(list, at, heading, named.quote);
+        let mut fixed = false;
+        let space = Space::read(properties, &mut fixed).over(named.space);
+        if fixed {
+            self.found.insert("spacing");
+        }
+        self.layout = space.layout(
+            align(properties).or(named.align).unwrap_or_default(),
+            on(properties.and_then(|p| child(p, "pageBreakBefore"))),
+            form,
+        );
+        (style, named.look.plain())
+    }
+
+    /// The style of a paragraph at this level of a list, and how it counts.
+    pub(super) fn listed(
+        &mut self,
+        list: Option<(String, List)>,
+        at: usize,
+        heading: Option<u64>,
+        quote: bool,
+    ) -> (Style, Form) {
         let own = |(_, list): &(String, List)| list.levels.get(&at).cloned().unwrap_or_default();
         let shape = list.as_ref().map(own);
         let counts = shape
@@ -1069,7 +1111,7 @@ impl<'a> Reader<'a> {
         let words = shape.as_ref().map_or("", |l| l.words.as_str());
         let shown = words.matches('%').count();
         self.number = match &list {
-            Some((id, list)) if counts && at < 9 && !named.entry => {
+            Some((id, list)) if counts && at < 9 && !self.entry => {
                 Some((self.count(id, list, at), shown))
             }
             _ => None,
@@ -1083,8 +1125,6 @@ impl<'a> Reader<'a> {
         let many = shown > 1 || (shown == 1 && plain == format!("%{}", at + 1));
         let mut form = Form::Usual;
         let mut exact = true;
-        // Level 9 stands for body text.
-        let heading = outline(properties).or(named.heading).filter(|n| *n < 9);
         let style = if let Some(level) = heading {
             let numbered = counts && shown > 0;
             if numbered && !words.to_lowercase().starts_with("article") {
@@ -1129,7 +1169,7 @@ impl<'a> Reader<'a> {
                 level: level.min(4) as u64,
                 ordered: counts,
             }
-        } else if named.quote {
+        } else if quote {
             Style::Quote
         } else {
             Style::Paragraph
@@ -1137,25 +1177,7 @@ impl<'a> Reader<'a> {
         if !exact {
             self.found.insert("numbering");
         }
-        let mut fixed = false;
-        let space = Space::read(properties, &mut fixed).over(named.space);
-        if fixed {
-            self.found.insert("spacing");
-        }
-        let indent = space.indent.unwrap_or(0).max(0);
-        let first = space.first.unwrap_or(0).clamp(-4000, 4000).max(-indent);
-        self.layout = Layout {
-            align: align(properties).or(named.align).unwrap_or_default(),
-            page: on(properties.and_then(|p| child(p, "pageBreakBefore"))),
-            indent: indent as u16,
-            first: first as i16,
-            before: space.before,
-            after: space.after,
-            line: space.line,
-            form,
-            ..Layout::default()
-        };
-        (style, named.look.plain())
+        (style, form)
     }
 
     fn paragraph(&mut self, node: Node) {
@@ -1680,6 +1702,104 @@ fn setup(
     Ok(page)
 }
 
+/// The text as one reading gives it, whether it has tracked changes, what it leaves out, and the
+/// comments about whole paragraphs or about blocks without words.
+pub(super) type Reading = (
+    Vec<Block>,
+    bool,
+    Found,
+    BTreeSet<usize>,
+    Vec<(usize, usize)>,
+);
+
+impl Reader<'_> {
+    pub(super) fn conclude(mut self) -> Result<Reading, Error> {
+        self.close();
+        if self.blocks.is_empty() {
+            self.end();
+        }
+        self.recount();
+        match self.repeated > REPEATED {
+            true => Err(Error::TooLarge),
+            false => Ok((
+                self.blocks,
+                self.tracked,
+                self.found,
+                self.whole,
+                self.pinned,
+            )),
+        }
+    }
+}
+
+/// Both readings of a file together. The page has only the size and the font of its text.
+pub(super) fn settle(
+    (mut blocks, one, mut found, whole, pinned): Reading,
+    (mut rejected, other, more, before, _): Reading,
+    mut remarks: Vec<Remark>,
+    size_below: Option<u16>,
+    font_below: Option<String>,
+) -> Word {
+    let mut about = places(&blocks);
+    for (block, number) in pinned {
+        let line = leaves(&blocks[..block]).count();
+        let (from, to) = (0, 0);
+        let place = about.entry(number).or_default();
+        place.0.push(Spot { line, from, to });
+        place.0.sort_by_key(|spot| spot.line);
+    }
+    let size = usual(&blocks, |m| matches!(m, Mark::Size(_)));
+    let font = usual(&blocks, |m| matches!(m, Mark::Font(_)));
+    let size = match size {
+        Some(Mark::Size(size)) => Some(size),
+        _ => size_below,
+    };
+    let font = match font {
+        Some(Mark::Font(font)) => Some(font),
+        _ => font_below,
+    };
+    for block in &mut blocks {
+        if let Some(size) = size {
+            block.unmark(&Mark::Size(size));
+        }
+        if let Some(font) = &font {
+            block.unmark(&Mark::Font(font.clone()));
+        }
+    }
+    let earlier = places(&rejected);
+    for (number, remark) in remarks.iter_mut().enumerate() {
+        // About deleted words, which are not in the text any more.
+        let said = earlier.get(&number).is_some_and(|e| !e.1.is_empty());
+        let bare = |about: &(Vec<Spot>, String)| about.1.is_empty();
+        let bare = whole.contains(&number) || about.get(&number).is_some_and(bare);
+        let gone = bare && said && !before.contains(&number);
+        if let Some((_, quote)) = earlier.get(&number) {
+            remark.quote = quote.clone();
+        }
+        if let Some((places, quote)) = about.get(&number).filter(|_| !gone) {
+            (remark.places, remark.quote) = (places.clone(), quote.clone());
+        }
+    }
+    let read = blocks.iter_mut().chain(&mut rejected);
+    read.for_each(Block::unremark);
+    found.extend(more);
+    let page = Page {
+        text: size.unwrap_or(22).clamp(12, 48),
+        // The font of DocGit has letters as wide as those of this one.
+        font: font.filter(|f| f != "Times New Roman").unwrap_or_default(),
+        ..Page::default()
+    };
+    let lines = |blocks: &[Block]| leaves(blocks).map(Block::bare).collect();
+    Word {
+        lines: lines(&blocks),
+        page,
+        rejected: (one || other).then(|| lines(&rejected)),
+        blocks,
+        found,
+        remarks,
+    }
+}
+
 pub fn read(file: &[u8]) -> Result<Word, Error> {
     read_after(file, None)
 }
@@ -1722,7 +1842,7 @@ pub fn read_after(file: &[u8], settled: Option<&Stamp>) -> Result<Word, Error> {
             pictures.insert(link.id.clone(), bytes);
         }
     }
-    let (mut remarks, ids) = remarks(part("comments")?, part("commentsExtended")?)?;
+    let (remarks, ids) = remarks(part("comments")?, part("commentsExtended")?)?;
     let parts = Parts {
         remarks: ids,
         styles: part("styles")?.map_or(Ok(Styles::default()), |xml| Styles::read(&xml, &theme))?,
@@ -1747,67 +1867,15 @@ pub fn read_after(file: &[u8], settled: Option<&Stamp>) -> Result<Word, Error> {
         let mut reader = Reader::new(accept, settled, &parts, &found);
         reader.tracked = tracked;
         reader.body(body);
-        reader.close();
-        if reader.blocks.is_empty() {
-            reader.end();
-        }
-        reader.recount();
-        match reader.repeated > REPEATED {
-            true => Err(Error::TooLarge),
-            false => Ok((
-                reader.blocks,
-                reader.tracked,
-                reader.found,
-                reader.whole,
-                reader.pinned,
-            )),
-        }
+        reader.conclude()
     };
-    let (mut blocks, one, mut found, whole, pinned) = reading(true)?;
-    let mut about = places(&blocks);
-    for (block, number) in pinned {
-        let line = leaves(&blocks[..block]).count();
-        let (from, to) = (0, 0);
-        let place = about.entry(number).or_default();
-        place.0.push(Spot { line, from, to });
-        place.0.sort_by_key(|spot| spot.line);
-    }
-    let size = usual(&blocks, |m| matches!(m, Mark::Size(_)));
-    let font = usual(&blocks, |m| matches!(m, Mark::Font(_)));
-    let size = match size {
-        Some(Mark::Size(size)) => Some(size),
-        _ => parts.styles.size,
-    };
-    let font = match font {
-        Some(Mark::Font(font)) => Some(font),
-        _ => parts.styles.font.clone(),
-    };
-    for block in &mut blocks {
-        if let Some(size) = size {
-            block.unmark(&Mark::Size(size));
-        }
-        if let Some(font) = &font {
-            block.unmark(&Mark::Font(font.clone()));
-        }
-    }
-    let (mut rejected, other, more, before, _) = reading(false)?;
-    let earlier = places(&rejected);
-    for (number, remark) in remarks.iter_mut().enumerate() {
-        // About deleted words, which are not in the text any more.
-        let said = earlier.get(&number).is_some_and(|e| !e.1.is_empty());
-        let bare = |about: &(Vec<Spot>, String)| about.1.is_empty();
-        let bare = whole.contains(&number) || about.get(&number).is_some_and(bare);
-        let gone = bare && said && !before.contains(&number);
-        if let Some((_, quote)) = earlier.get(&number) {
-            remark.quote = quote.clone();
-        }
-        if let Some((places, quote)) = about.get(&number).filter(|_| !gone) {
-            (remark.places, remark.quote) = (places.clone(), quote.clone());
-        }
-    }
-    let read = blocks.iter_mut().chain(&mut rejected);
-    read.for_each(Block::unremark);
-    found.extend(more);
+    let mut word = settle(
+        reading(true)?,
+        reading(false)?,
+        remarks,
+        parts.styles.size,
+        parts.styles.font.clone(),
+    );
     let load = |id: &str| -> Result<Option<String>, Error> {
         let Some(link) = near.iter().find(|l| l.id == id && !l.outside) else {
             return Ok(None);
@@ -1817,17 +1885,11 @@ pub fn read_after(file: &[u8], settled: Option<&Stamp>) -> Result<Word, Error> {
             .map(text)
             .transpose()
     };
-    let mut page = setup(body, &load, &mut found)?;
-    page.text = size.unwrap_or(22).clamp(12, 48);
-    // The font of DocGit has letters as wide as those of this one.
-    page.font = font.filter(|f| f != "Times New Roman").unwrap_or_default();
-    let lines = |blocks: &[Block]| leaves(blocks).map(Block::bare).collect();
-    Ok(Word {
-        lines: lines(&blocks),
-        page,
-        rejected: (one || other).then(|| lines(&rejected)),
-        blocks,
-        found,
-        remarks,
-    })
+    let page = setup(body, &load, &mut word.found)?;
+    word.page = Page {
+        text: word.page.text,
+        font: std::mem::take(&mut word.page.font),
+        ..page
+    };
+    Ok(word)
 }

@@ -51,6 +51,14 @@ fn markdown(name: &str) -> bool {
     })
 }
 
+fn writer_copy(
+    doc: &Document,
+    talk: &[formats::Remark],
+) -> std::result::Result<Vec<u8>, formats::Error> {
+    let copy = formats::odt::write(&doc.blocks, &doc.page, talk, None)?;
+    copy.ok_or(formats::Error::Unreadable)
+}
+
 /// The document, and the files its commit keeps beside the text.
 fn received(request: &Value, file: &[u8]) -> Result<Received> {
     let name = text(request, "file")?;
@@ -349,8 +357,13 @@ impl<B: Backend> Project<B> {
                 since["date"] = json!(stamp.date);
             }
             let copy = if writer {
-                formats::odt::write_with(&proposed, &[], Some((&doc.blocks, &stamp)), edits)
-                    .map(Some)
+                formats::odt::write_with(
+                    &proposed,
+                    &doc.page,
+                    &[],
+                    Some((&doc.blocks, None)),
+                    edits,
+                )
             } else {
                 formats::export::tracked_with(&doc.blocks, &proposed, &doc.page, None, &[], edits)
             };
@@ -367,7 +380,7 @@ impl<B: Backend> Project<B> {
             since = json!({"from": from.to_string(), "who": stamp.who, "date": stamp.date});
             let old = self.sent(from)?.blocks;
             let copy = if writer {
-                formats::odt::write(&doc.blocks, &talk, Some((&old, &stamp))).map(Some)
+                formats::odt::write(&doc.blocks, &doc.page, &talk, Some((&old, &stamp)))
             } else {
                 formats::export::tracked(&old, &doc.blocks, &doc.page, stamp, &talk)
             };
@@ -391,7 +404,7 @@ impl<B: Backend> Project<B> {
             let copy = match pdf {
                 true => formats::pdf::write(&mut layout(&doc), &doc.title)
                     .ok_or(formats::Error::Unreadable),
-                false if writer => formats::odt::write(&doc.blocks, &talk, None),
+                false if writer => writer_copy(&doc, &talk),
                 false => formats::export::commented(&doc.blocks, &doc.page, &talk),
             };
             (copy, marked)
@@ -478,7 +491,7 @@ impl<B: Backend> Project<B> {
 
     /// Our own tracked changes come back in a returned file. They are not its author's.
     fn own(&self, new: &mut Received) -> Result<()> {
-        if new.word.rejected.is_none() || markdown(&new.name) || odt(&new.name) {
+        if new.word.rejected.is_none() || markdown(&new.name) {
             return Ok(());
         }
         let mut tried = BTreeSet::new();
@@ -495,7 +508,11 @@ impl<B: Backend> Project<B> {
                 who: who.to_owned(),
                 date: date.to_owned(),
             };
-            let word = docx::read_after(&new.file, Some(&stamp)).map_err(Error::Document)?;
+            let word = match odt(&new.name) {
+                true => formats::odt::read_after(&new.file, Some(&stamp)),
+                false => docx::read_after(&new.file, Some(&stamp)),
+            }
+            .map_err(Error::Document)?;
             let start = word.rejected.as_ref().unwrap_or(&word.lines);
             let lines = record["lines"].as_array().into_iter().flatten();
             if tried.insert((who.to_owned(), date.to_owned(), start.clone()))
@@ -512,9 +529,10 @@ impl<B: Backend> Project<B> {
 
     pub fn ordinary_odt(&self, branch: &str) -> Result<Vec<u8>> {
         let files = self.store.current(branch)?;
-        let doc = Document::read(&files)?;
+        let mut doc = Document::read(&files)?;
+        self.fill(&mut doc)?;
         let talk = crate::comments::remarks(&files, &doc, true, false)?.0;
-        formats::odt::write(&doc.blocks, &talk, None).map_err(Error::Document)
+        writer_copy(&doc, &talk).map_err(Error::Document)
     }
 
     /// The text on screen as an ordinary file, for a document edited without a project.

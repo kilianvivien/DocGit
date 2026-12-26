@@ -1,5 +1,9 @@
 //! Word copies with tracked changes: refusing them gives the earlier text, accepting the new one.
-use docgit_core::{formats::docx, project::Project, store::Memory};
+use docgit_core::{
+    formats::{docx, odt},
+    project::Project,
+    store::Memory,
+};
 use serde_json::{Value, json};
 mod common;
 use common::{fresh, paragraph, text};
@@ -33,16 +37,29 @@ fn versions(old: &Value, new: &Value) -> (P, String, String) {
     (p, ids.pop().unwrap(), new)
 }
 fn copy(p: &mut P, from: &str, to: &str) -> Vec<u8> {
-    let request = json!({"do": "export", "commit": to, "since": from});
+    save(p, from, to, "docx")
+}
+fn writer_copy(p: &mut P, from: &str, to: &str) -> Vec<u8> {
+    save(p, from, to, "odt")
+}
+fn save(p: &mut P, from: &str, to: &str, format: &str) -> Vec<u8> {
+    let request = json!({"do": "export", "commit": to, "since": from, "format": format});
     let file = p.export(&stamp(request, 1_700_001_000)).unwrap();
     // For the check in Writer, described in docs/DEVELOPMENT.md.
     if let Some(folder) = std::env::var_os("DOCGIT_TRACKED") {
         let name = format!("{}-{}", &from[..8], &to[..8]);
         let folder = std::path::Path::new(&folder);
-        let word = docx::read(&file).unwrap();
+        let word = match format {
+            "odt" => odt::read(&file).unwrap(),
+            _ => docx::read(&file).unwrap(),
+        };
         let lines = json!({"accepted": word.lines, "rejected": word.rejected});
-        std::fs::write(folder.join(format!("{name}.docx")), &file).unwrap();
-        std::fs::write(folder.join(format!("{name}.json")), lines.to_string()).unwrap();
+        std::fs::write(folder.join(format!("{name}.{format}")), &file).unwrap();
+        std::fs::write(
+            folder.join(format!("{name}.{format}.json")),
+            lines.to_string(),
+        )
+        .unwrap();
     }
     file
 }
@@ -63,6 +80,11 @@ fn check(old: Value, new: Value) -> (P, String, String, Vec<u8>) {
     let (mut p, from, to) = versions(&old, &new);
     let file = copy(&mut p, &from, &to);
     let word = docx::read(&file).unwrap();
+    assert_eq!(word.lines, lines(&new));
+    assert_eq!(word.rejected.unwrap(), lines(&old));
+    // The copy for Writer says the same.
+    let file_odt = writer_copy(&mut p, &from, &to);
+    let word = odt::read(&file_odt).unwrap();
     assert_eq!(word.lines, lines(&new));
     assert_eq!(word.rejected.unwrap(), lines(&old));
     (p, from, to, file)
@@ -354,7 +376,6 @@ fn edited(file: &[u8], change: impl Fn(&str) -> String) -> Vec<u8> {
 
 #[test]
 fn writer_exchange() {
-    use docgit_core::formats::odt;
     let (mut p, from, to) = versions(
         &json!([
             paragraph(A, "Délai : 30 jours"),

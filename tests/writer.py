@@ -62,22 +62,26 @@ desktop = make("com.sun.star.frame.Desktop", context)
 dispatcher = make("com.sun.star.frame.DispatchHelper", context)
 hidden = PropertyValue()
 hidden.Name, hidden.Value = "Hidden", True
-wrong = 0
-copies = sorted(folder.glob("*.docx"))
+wrong = blank = 0
+copies = sorted([*folder.glob("*.docx"), *folder.glob("*.odt")])
 for copy in copies:
-    expected = json.loads(copy.with_suffix(".json").read_text())
+    expected = json.loads(copy.with_name(copy.name + ".json").read_text())
     for reading, command in ("accepted", "Accept"), ("rejected", "Reject"):
         document = desktop.loadComponentFromURL(copy.as_uri(), "_blank", 0, (hidden,))
         frame = document.CurrentController.Frame
         dispatcher.executeDispatch(frame, f".uno:{command}AllTrackedChanges", "", 0, ())
-        if lines(document) != expected[reading]:
+        found, wanted = lines(document), expected[reading]
+        # Writer adds or drops blank lines beside tables and changes in OpenDocument files.
+        if copy.suffix == ".odt" and found != wanted and list(filter(None, found)) == list(filter(None, wanted)):
+            blank += 1
+        elif found != wanted:
             wrong += 1
-            print("Different", copy.name, reading, lines(document), expected[reading])
+            print("Different", copy.name, reading, found, wanted)
         document.close(True)
 try:
     desktop.terminate()
 except Exception:
     pass
 writer.wait(20)
-print(len(copies), "copies,", wrong, "differences")
+print(len(copies), "copies,", wrong, "differences,", blank, "with other blank lines only")
 sys.exit(wrong > 0 or not copies)

@@ -32,12 +32,12 @@ pub(super) fn escape(s: &str) -> String {
 
 /// A list of the copy. DocGit gives each block its number, and the list has to count up to it.
 #[derive(Default)]
-struct Counter {
+pub(super) struct Counter {
     /// The numbers under the headings: `1.2`. Whether the first one is that of an article.
-    legal: Option<bool>,
-    forms: [Option<Form>; 9],
-    starts: [usize; 9],
-    counts: [usize; 9],
+    pub(super) legal: Option<bool>,
+    pub(super) forms: [Option<Form>; 9],
+    pub(super) starts: [usize; 9],
+    pub(super) counts: [usize; 9],
 }
 
 impl Counter {
@@ -122,7 +122,7 @@ pub struct Stamp {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Kind {
+pub(super) enum Kind {
     Same,
     Ins,
     Del,
@@ -141,15 +141,15 @@ pub(crate) fn runs(old: &Block, new: &Block, edits: &mut Revisions) -> Vec<Revis
 }
 
 /// A character of a paragraph. A footnote comes with its body, and with the earlier one.
-struct Piece<'a> {
-    author: Option<Arc<Stamp>>,
-    char: char,
-    marks: BTreeSet<Mark>,
-    kind: Kind,
-    note: Option<(&'a Block, Option<&'a Block>)>,
+pub(super) struct Piece<'a> {
+    pub(super) author: Option<Arc<Stamp>>,
+    pub(super) char: char,
+    pub(super) marks: BTreeSet<Mark>,
+    pub(super) kind: Kind,
+    pub(super) note: Option<(&'a Block, Option<&'a Block>)>,
 }
 
-fn whole(block: &Block, kind: Kind) -> Vec<Piece<'_>> {
+pub(super) fn whole(block: &Block, kind: Kind) -> Vec<Piece<'_>> {
     let mut notes = block.notes.iter();
     let piece = |(char, marks)| Piece {
         author: None,
@@ -165,7 +165,7 @@ fn whole(block: &Block, kind: Kind) -> Vec<Piece<'_>> {
 }
 
 /// The words that go, stay and come. What stays has the marks of the new text.
-fn both<'a>(old: &'a Block, new: &'a Block, edits: &mut Revisions) -> Vec<Piece<'a>> {
+pub(super) fn both<'a>(old: &'a Block, new: &'a Block, edits: &mut Revisions) -> Vec<Piece<'a>> {
     let (mut was, mut now) = (
         whole(old, Kind::Del).into_iter(),
         whole(new, Kind::Ins).into_iter(),
@@ -196,26 +196,26 @@ fn both<'a>(old: &'a Block, new: &'a Block, edits: &mut Revisions) -> Vec<Piece<
 }
 
 /// A place in the text of a block, whether a comment ends, starts or stands there, and which one.
-type Edge = (usize, u8, usize);
+pub(super) type Edge = (usize, u8, usize);
 
 #[derive(Default)]
-struct Parts {
-    links: String,
-    notes: String,
-    count: usize,
-    stamp: Option<Stamp>,
-    revisions: Revisions,
+pub(super) struct Parts {
+    pub(super) links: String,
+    pub(super) notes: String,
+    pub(super) count: usize,
+    pub(super) stamp: Option<Stamp>,
+    pub(super) revisions: Revisions,
     /// The files of the pictures by their hash.
-    pictures: BTreeMap<String, Arc<Vec<u8>>>,
-    drawings: usize,
-    changes: usize,
-    numbers: Numbers,
-    lists: Vec<Counter>,
+    pub(super) pictures: BTreeMap<String, Arc<Vec<u8>>>,
+    pub(super) drawings: usize,
+    pub(super) changes: usize,
+    pub(super) numbers: Numbers,
+    pub(super) lists: Vec<Counter>,
     /// The comments, and by the ID of a block those that start and end in it.
-    remarks: Vec<Remark>,
-    edges: BTreeMap<String, Vec<Edge>>,
+    pub(super) remarks: Vec<Remark>,
+    pub(super) edges: BTreeMap<String, Vec<Edge>>,
     /// The headings by ID: their level, name and page. Only for a table of contents.
-    headings: Vec<(String, u8, String, usize)>,
+    pub(super) headings: Vec<(String, u8, String, usize)>,
 }
 
 impl Parts {
@@ -240,7 +240,7 @@ impl Parts {
     }
 
     /// Where the comments go. One that is about several paragraphs spans them.
-    fn remark(&mut self, blocks: &[Block], remarks: &[Remark]) {
+    pub(super) fn remark(&mut self, blocks: &[Block], remarks: &[Remark]) {
         let ids: Vec<_> = leaves(blocks).map(|b| &b.id).collect();
         for remark in remarks {
             // An answer stands where its question does.
@@ -285,7 +285,7 @@ impl Parts {
     }
 
     /// Read the headings when a table of contents needs them.
-    fn index(&mut self, blocks: &[Block], page: &Page) {
+    pub(super) fn index(&mut self, blocks: &[Block], page: &Page) {
         if blocks.iter().any(|b| b.style == Style::Contents) {
             let doc = Document::draft(blocks.to_vec(), page.clone());
             let outline = pages::layout(&doc).outline.into_iter();
@@ -380,7 +380,7 @@ impl Parts {
     }
 
     /// The list and the level in it that give a block its number.
-    fn place(&mut self, number: &Number, level: u64) -> (usize, usize) {
+    pub(super) fn place(&mut self, number: &Number, level: u64) -> (usize, usize) {
         let legal = number.form.is_none().then_some(number.article);
         let at = match legal {
             Some(_) => number.parts.len() - 1,
@@ -722,7 +722,7 @@ impl Parts {
     }
 }
 
-enum Step<'a, T> {
+pub(super) enum Step<'a, T> {
     Keep(&'a T, &'a T),
     Del(&'a T),
     Ins(&'a T),
@@ -730,7 +730,7 @@ enum Step<'a, T> {
 
 /// Both orders in one: without what came it is the old one, without what went it is the new one.
 /// Something that moved goes in one place and comes in another.
-fn steps<'a, T, K: Ord>(
+pub(super) fn steps<'a, T, K: Ord>(
     old: &'a [T],
     new: &'a [T],
     key: impl Fn(&T) -> K,
@@ -758,7 +758,7 @@ fn steps<'a, T, K: Ord>(
 }
 
 /// A block as the pages show it: joined cells fit together, and a picture fits the page.
-fn ready(block: &Block, page: &Page) -> Block {
+pub(super) fn ready(block: &Block, page: &Page) -> Block {
     let mut block = block.tidy();
     if let Style::Image(picture) = &mut block.style {
         let (w, h) = page.size();
@@ -961,7 +961,7 @@ fn write_copy(
 }
 
 /// Whether every comment with a place was read again as it was written.
-fn heard(written: &[Remark], read: &[Remark]) -> bool {
+pub(super) fn heard(written: &[Remark], read: &[Remark]) -> bool {
     let placed = |r: &&Remark| match r.parent {
         Some(parent) => !written[parent].places.is_empty(),
         None => !r.places.is_empty(),
@@ -1218,7 +1218,7 @@ fn package(content: &str, parts: Parts, page: &Page) -> Result<Vec<u8>, Error> {
     Ok(zip.finish().map_err(|_| Error::Unreadable)?.into_inner())
 }
 
-fn same(a: &[Block], b: &[Block]) -> bool {
+pub(super) fn same(a: &[Block], b: &[Block]) -> bool {
     a.len() == b.len()
         && a.iter().zip(b).all(|(x, y)| {
             x.text == y.text

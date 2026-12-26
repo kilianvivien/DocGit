@@ -228,6 +228,7 @@ export const words = {
       "DocGit cannot use its folder on this computer. Check the free space and the access rights, then start DocGit again.",
     download: "Save a copy of the project…",
     exportOk: "Save .docx…",
+    exportOdt: "Save .odt…",
     bracketed: "With brackets…",
     deleteHint:
       "The file moves to the Trash, with its history. To keep it, remove it from the list instead.",
@@ -245,6 +246,7 @@ export const words = {
       "DocGit ne peut pas utiliser son dossier sur cet ordinateur. Vérifiez l’espace libre et les droits d’accès, puis relancez DocGit.",
     download: "Enregistrer une copie du projet…",
     exportOk: "Enregistrer le .docx…",
+    exportOdt: "Enregistrer le .odt…",
     bracketed: "Avec crochets…",
     deleteHint:
       "Le fichier va dans la corbeille, avec son historique. Pour le garder, retirez-le plutôt de la liste.",
