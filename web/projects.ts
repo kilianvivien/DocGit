@@ -114,6 +114,14 @@ const en = {
   startNew: "Write a new text",
   startDocument: "Start from a document",
   startFormats: "Word, Writer, Markdown and text files.",
+  compareFiles: "Compare two files",
+  compareHint:
+    "The earlier file starts a project. What the later one changes is then listed for you to review. Neither file is changed.",
+  earlier: "Earlier file",
+  later: "Later file",
+  chooseFile: "Choose…",
+  noFile: "None yet",
+  swapFiles: "Swap",
   openPoints: "Points and lens",
   showCompare: "Compare",
   paneWidth: "Width of the pane",
@@ -552,6 +560,14 @@ const fr: typeof en = {
   startNew: "Écrire un nouveau texte",
   startDocument: "Partir d’un document",
   startFormats: "Fichiers Word, Writer, Markdown et texte.",
+  compareFiles: "Comparer deux fichiers",
+  compareHint:
+    "Le fichier le plus ancien ouvre un projet. Ce que le plus récent change est ensuite listé pour examen. Aucun des deux n’est modifié.",
+  earlier: "Fichier ancien",
+  later: "Fichier récent",
+  chooseFile: "Choisir…",
+  noFile: "À choisir",
+  swapFiles: "Inverser",
   openPoints: "Points et loupe",
   showCompare: "Comparer",
   paneWidth: "Largeur du volet",
@@ -1790,9 +1806,12 @@ let first = false;
 /** Choose a document that starts a project, or one that comes back to the project shown. */
 function chooseDocument(starts: boolean) {
   first = starts;
+  picked = undefined;
   documentPicker.multiple = !starts;
   documentPicker.click();
 }
+/** Where the chosen files go, when a dialog asked for them. */
+let picked: ((files: File[]) => void) | undefined;
 el("startDocument").onclick = () => chooseDocument(true);
 // ---- The pane beside the text, and the views that compare ----
 
@@ -2136,6 +2155,7 @@ el("importDocument").onclick = () => chooseDocument(false);
 documentPicker.onchange = async () => {
   const files = Array.from(documentPicker.files ?? []);
   documentPicker.value = "";
+  if (picked) return picked(files);
   if (files.length) await openDocuments(files, first || !shown || !state);
 };
 // Waiting files stay in memory. Only the chosen one goes to the worker.
@@ -2348,6 +2368,92 @@ async function startFrom(chosen: File) {
       }),
   );
 }
+
+/** Two files and nothing else: the first starts a project, the second comes back to it. */
+el("compareFiles").onclick = () => {
+  const pair: (File | undefined)[] = [undefined, undefined];
+  const rows = document.createElement("div");
+  rows.className = "twoFiles";
+  const draw = (focus?: number) => {
+    rows.replaceChildren(
+      ...[copy.earlier, copy.later].map((label, i) => {
+        const row = document.createElement("p");
+        const name = document.createElement("span");
+        name.textContent = pair[i]?.name ?? copy.noFile;
+        name.classList.toggle("dim", !pair[i]);
+        const title = document.createElement("small");
+        title.textContent = label;
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "plain";
+        button.textContent = copy.chooseFile;
+        button.setAttribute("aria-label", `${label}, ${copy.chooseFile}`);
+        button.onclick = () => {
+          picked = (files) => {
+            if (!files.length || !ask.open) return;
+            pair[i] = files[0];
+            // Both can be chosen at once.
+            if (files[1]) pair[1 - i] = files[1];
+            draw(i);
+          };
+          documentPicker.multiple = !pair[0] && !pair[1];
+          documentPicker.click();
+        };
+        row.append(title, name, button);
+        return row;
+      }),
+    );
+    const ready = !!pair[0] && !!pair[1];
+    el<HTMLButtonElement>("askOk").disabled = !ready;
+    el<HTMLButtonElement>("askExtra").disabled = !ready;
+    if (focus !== undefined) rows.querySelectorAll("button")[focus].focus();
+  };
+  let later: File | undefined;
+  dialog(
+    {
+      title: copy.compareFiles,
+      hint: guide(copy === fr).warning + "\n" + copy.compareHint,
+      preview: [rows],
+      ok: copy.showCompare,
+      fields: [{ key: "who", label: copy.name, value: remembered() }],
+      extra: { label: copy.swapFiles, run: () => (pair.reverse(), draw()) },
+    },
+    async ({ who }) => {
+      const [before, after] = pair as [File, File];
+      const error = await act(async () => {
+        const bytes = await bytesOf(before);
+        if (typeof bytes === "string") return bytes;
+        // The other one is read first, so that a file that cannot be used makes no project.
+        const next = await bytesOf(after);
+        if (typeof next === "string") return next;
+        const check = await send("inspect", {
+          request: { file: after.name },
+          bytes: next,
+        });
+        if (check.error) return fileError(after.name, check.error);
+        const reply = await send("create", {
+          request: {
+            file: before.name,
+            ...stamp(who),
+            title: bare(before.name),
+            message: copy.first,
+          },
+          bytes,
+        });
+        if (reply.error) return fileError(before.name, reply.error);
+        remember(who);
+        await added(reply);
+        later = after;
+      });
+      if (error) return error;
+      const next = later;
+      if (next)
+        ask.addEventListener("close", () => void receive(next), { once: true });
+    },
+  );
+  draw();
+  rows.querySelector("button")!.focus();
+};
 
 async function receive(chosen: File) {
   let found: Incoming | undefined;
@@ -4246,6 +4352,7 @@ function render() {
     "startNew",
     "startDocument",
     "startFormats",
+    "compareFiles",
     "startOpen",
     "branchOld",
     "back",
@@ -4290,6 +4397,7 @@ function render() {
   el<HTMLButtonElement>("startNew").disabled = !ready;
   el<HTMLButtonElement>("startOpen").disabled = !ready;
   el<HTMLButtonElement>("startDocument").disabled = !ready;
+  el<HTMLButtonElement>("compareFiles").disabled = !ready;
   el("start").hidden = shown;
   const about = {
     ready: "",

@@ -535,6 +535,17 @@ impl Block {
         inner.for_each(|block| block.unmark(mark));
     }
 
+    /// Give this mark to the words that have none of its kind, here and in the cells.
+    pub(crate) fn fill(&mut self, mark: &Mark, kind: &impl Fn(&Mark) -> bool) {
+        let mut marks = self.marks();
+        for own in marks.iter_mut().filter(|own| !own.iter().any(kind)) {
+            own.insert(mark.clone());
+        }
+        self.spans = spans(&marks);
+        let cells = self.rows.iter_mut().flatten();
+        cells.for_each(|block| block.fill(mark, kind));
+    }
+
     /// Forget what the comments of the file were about, once that is known.
     pub(crate) fn unremark(&mut self) {
         self.spans.retain(|s| !matches!(s.mark, Mark::Remark(_)));

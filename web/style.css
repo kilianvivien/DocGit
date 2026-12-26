@@ -3275,3 +3275,28 @@ body.projection {
     min-height: 2.9em;
   }
 }
+
+.twoFiles p {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 0 12px;
+  margin: 0;
+  padding: 8px 0;
+}
+.twoFiles p + p {
+  border-top: 1px solid var(--line);
+}
+.twoFiles small {
+  color: var(--dim);
+}
+.twoFiles span {
+  grid-row: 2;
+  overflow-wrap: anywhere;
+}
+.twoFiles .dim {
+  color: var(--dim);
+}
+.twoFiles button {
+  grid-area: 1 / 2 / 3;
+}

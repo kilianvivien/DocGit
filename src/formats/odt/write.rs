@@ -1015,6 +1015,7 @@ pub(crate) fn write_with(
     }
     let file = package(&body, writer, page)?;
     let check = read_after(&file, None)?;
+    let (new, page) = &super::super::export::settled(&new, page);
     let sorted = |list: &[Remark]| {
         let mut list = list.to_vec();
         list.sort_by_key(|r| (r.date.clone(), r.who.clone(), r.text.clone(), r.done));
@@ -1038,7 +1039,7 @@ pub(crate) fn write_with(
         })
         .collect();
     let lines: Vec<_> = leaves(&old).map(Block::bare).collect();
-    let good = same(&new, &check.blocks)
+    let good = same(new, &check.blocks)
         && check.page == *page
         && check.rejected == tracked.then_some(lines)
         && heard(&sorted(&placed), &sorted(&check.remarks));

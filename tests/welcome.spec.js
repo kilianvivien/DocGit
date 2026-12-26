@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { useFrench } from "./window.js";
+import { choose, useFrench } from "./window.js";
 
 const steps = (page) => page.locator("#tourSteps button");
 
@@ -63,4 +63,37 @@ test("the first screen fits a phone and leaves with the first project", async ({
   await page.reload();
   await expect(page.locator("#startDocument")).toBeEnabled();
   await expect(page.locator("#tour")).toBeHidden();
+});
+
+test("two files are compared from the first screen", async ({ page }) => {
+  const file = (name) => `fixtures/documents/${name}`;
+  await page.goto("/");
+  await page.locator("#compareFiles").click();
+  await expect(page.locator("#askOk")).toBeDisabled();
+  const rows = page.locator(".twoFiles button");
+  await choose(page, rows.nth(0), file("en-ferry-returned.docx"));
+  await choose(page, rows.nth(1), file("en-ferry-original.docx"));
+  // They were chosen the wrong way round.
+  await page.getByRole("button", { name: "Swap" }).click();
+  await expect(page.locator(".twoFiles span").first()).toHaveText(
+    "en-ferry-original.docx",
+  );
+  await page.getByLabel("Your name").fill("Ana");
+  await page.locator("#askOk").click();
+  await expect(page.locator("#incoming")).toBeVisible();
+  await expect(page.locator("#incomingList ins").first()).toBeVisible();
+  await expect(page.locator("#projectTitle")).toHaveText("en-ferry-original");
+});
+
+test("a file that cannot be read makes no project", async ({ page }) => {
+  await page.goto("/");
+  await page.locator("#compareFiles").click();
+  const rows = page.locator(".twoFiles button");
+  const broken = { mimeType: "x", buffer: Buffer.from("no") };
+  await choose(page, rows.nth(0), "fixtures/documents/terms.md");
+  await choose(page, rows.nth(1), { name: "later.docx", ...broken });
+  await page.getByLabel("Your name").fill("Ana");
+  await page.locator("#askOk").click();
+  await expect(page.locator("#askFeedback")).not.toBeEmpty();
+  await expect(page.locator("#projectList button")).toHaveCount(0);
 });

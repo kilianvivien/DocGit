@@ -1,8 +1,12 @@
 //! Writer documents hold what Word copies hold. Set `DOCGIT_ODT` to a folder to write the files
 //! that LibreOffice then opens and saves, as docs/DEVELOPMENT.md describes.
 use docgit_core::{
-    document::{Block, Document, Ids, Page, Style},
-    formats::{Error, Remark, Spot, docx::Word, odt},
+    document::{Block, Document, Ids, Mark, Page, Style},
+    formats::{
+        Error, Remark, Spot,
+        docx::{self, Word},
+        export, odt,
+    },
     picture::Picture,
     store::Memory,
 };
@@ -540,4 +544,52 @@ fn a_project_starts_from_a_writer_document() {
         &plain(&odt::read(&again).unwrap().blocks),
         &plain(&doc.blocks),
     );
+}
+
+/// Someone selects everything and picks one size or one font.
+#[test]
+fn a_copy_keeps_a_size_or_a_font_given_to_all() {
+    let words = "Every word of this text was given the same look at once.";
+    let cases = [
+        json!([[words, "size:30"]]),
+        json!([[words, "size:90"]]),
+        json!([[words, "font:Georgia"]]),
+        json!([[words, "font:Georgia", "size:18"], [" no"]]),
+        json!([[words, "size:30"], [" no", "size:22"]]),
+    ];
+    for runs in cases {
+        for font in ["", "Arial"] {
+            let paragraph = json!({"id": common::fresh(), "kind": "paragraph", "runs": runs});
+            let heading = json!({"id": common::fresh(), "kind": "heading", "level": 1, "runs": [["Title", "size:30"]]});
+            let start = Document::new("x", "", &mut Ids::new(SEED).unwrap());
+            let mut doc = start
+                .edited(&json!([heading, paragraph]), 1_000_000)
+                .unwrap();
+            doc.page.font = font.into();
+            let word = export::clean(&doc.blocks, &doc.page).unwrap();
+            let writer = odt::write(&doc.blocks, &doc.page, &[], None).unwrap();
+            for read in [docx::read(&word), odt::read(&writer.unwrap())] {
+                let read = read.unwrap();
+                // Each word looks the same, whether the page or the word says it.
+                let look = |blocks: &[docgit_core::document::Block], page: &Page| {
+                    let marks = blocks[1].marks().into_iter();
+                    marks
+                        .map(|own| {
+                            let (mut size, mut font) = (page.text, page.font.clone());
+                            for mark in own {
+                                match mark {
+                                    Mark::Size(n) => size = n,
+                                    Mark::Font(name) => font = name,
+                                    _ => {}
+                                }
+                            }
+                            (size, font.replace("Times New Roman", ""))
+                        })
+                        .collect::<Vec<_>>()
+                };
+                assert_eq!(look(&read.blocks, &read.page), look(&doc.blocks, &doc.page));
+                assert_eq!(read.blocks[0].marks(), doc.blocks[0].marks());
+            }
+        }
+    }
 }

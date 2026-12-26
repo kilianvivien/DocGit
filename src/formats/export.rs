@@ -908,6 +908,7 @@ pub(crate) fn tracked_with(
     }
     let file = package(&body, parts, page)?;
     let check = docx::read(&file)?;
+    let (new, page) = &settled(new, page);
     let lines: Vec<_> = leaves(old).map(Block::bare).collect();
     let kept = heard(remarks, &check.remarks);
     match same(new, &check.blocks) && check.rejected == Some(lines) && check.page == *page && kept {
@@ -953,11 +954,25 @@ fn write_copy(
     }
     let file = package(&body, parts, page)?;
     let check = docx::read(&file)?;
+    let (blocks, page) = &settled(blocks, page);
     let kept = heard(remarks, &check.remarks) && check.rejected.is_none();
     match kept && same(blocks, &check.blocks) && check.page == *page {
         true => Ok(file),
         false => Err(Error::Unreadable),
     }
+}
+
+/// The document as it is read again: the size and the font of nearly all words are of the page.
+pub(super) fn settled(blocks: &[Block], page: &Page) -> (Vec<Block>, Page) {
+    let mut blocks = blocks.to_vec();
+    let font = Some(page.font.clone()).filter(|font| !font.is_empty());
+    let (text, font) = docx::plainly(&mut blocks, Some(page.text), font);
+    let page = Page {
+        text,
+        font,
+        ..page.clone()
+    };
+    (blocks, page)
 }
 
 /// Whether every comment with a place was read again as it was written.

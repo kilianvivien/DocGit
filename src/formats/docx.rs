@@ -1460,6 +1460,52 @@ fn usual(blocks: &[Block], kind: fn(&Mark) -> bool) -> Option<Mark> {
     (found.1 * 10 >= all * 9).then_some(found.0)
 }
 
+/// Move the usual size and font of the words to the page. The few words that named none keep the
+/// one they had. `size` and `font` are those of the document, if it says.
+pub(super) fn plainly(
+    blocks: &mut [Block],
+    size: Option<u16>,
+    font: Option<String>,
+) -> (u16, String) {
+    // The font of DocGit has letters as wide as those of this one.
+    const OWN: &str = "Times New Roman";
+    let sizes = |m: &Mark| matches!(m, Mark::Size(12..=48));
+    let fonts = |m: &Mark| matches!(m, Mark::Font(_));
+    let below = size.unwrap_or(22).clamp(12, 48);
+    let under = font.unwrap_or_else(|| OWN.into());
+    let mut out = (below, under.clone());
+    if let Some(mark) = usual(blocks, sizes) {
+        settled(blocks, &mark, Mark::Size(below));
+        if let Mark::Size(size) = mark {
+            out.0 = size;
+        }
+    }
+    if let Some(mark) = usual(blocks, fonts) {
+        settled(blocks, &mark, Mark::Font(under));
+        if let Mark::Font(font) = mark {
+            out.1 = font;
+        }
+    }
+    out.1 = Some(out.1).filter(|f| f != OWN).unwrap_or_default();
+    out
+}
+fn settled(blocks: &mut [Block], usual: &Mark, before: Mark) {
+    let same = |a: &Mark| std::mem::discriminant(a) == std::mem::discriminant(usual);
+    for block in blocks {
+        // A heading has a size of its own when it names none.
+        if matches!(
+            (&block.style, usual),
+            (Style::Heading { .. }, Mark::Size(_))
+        ) {
+            continue;
+        }
+        if before != *usual && !matches!(block.style, Style::Heading { .. }) {
+            block.fill(&before, &same);
+        }
+        block.unmark(usual);
+    }
+}
+
 /// The footnotes or endnotes of a document, by their number.
 fn notes(
     xml: &str,
@@ -1756,24 +1802,7 @@ pub(super) fn settle(
         place.0.push(Spot { line, from, to });
         place.0.sort_by_key(|spot| spot.line);
     }
-    let size = usual(&blocks, |m| matches!(m, Mark::Size(_)));
-    let font = usual(&blocks, |m| matches!(m, Mark::Font(_)));
-    let size = match size {
-        Some(Mark::Size(size)) => Some(size),
-        _ => size_below,
-    };
-    let font = match font {
-        Some(Mark::Font(font)) => Some(font),
-        _ => font_below,
-    };
-    for block in &mut blocks {
-        if let Some(size) = size {
-            block.unmark(&Mark::Size(size));
-        }
-        if let Some(font) = &font {
-            block.unmark(&Mark::Font(font.clone()));
-        }
-    }
+    let (size, font) = plainly(&mut blocks, size_below, font_below);
     let earlier = places(&rejected);
     for (number, remark) in remarks.iter_mut().enumerate() {
         // About deleted words, which are not in the text any more.
@@ -1792,9 +1821,8 @@ pub(super) fn settle(
     read.for_each(Block::unremark);
     found.extend(more);
     let page = Page {
-        text: size.unwrap_or(22).clamp(12, 48),
-        // The font of DocGit has letters as wide as those of this one.
-        font: font.filter(|f| f != "Times New Roman").unwrap_or_default(),
+        text: size,
+        font,
         ..Page::default()
     };
     let lines = |blocks: &[Block]| leaves(blocks).map(Block::bare).collect();
