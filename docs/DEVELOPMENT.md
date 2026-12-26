@@ -290,7 +290,7 @@ Unused objects are kept until the cleanup planned for Phase 10.
 
 - **A picture** is a block of its own, up to 10 MB. PNG and JPEG files are kept byte for byte, with any hidden details they carry, such as the place where a photo was taken. Other formats are turned into PNG by the browser, and photos held sideways are written upright. The corner resizes it. A double click, or Space on the selected picture, opens its description and width.
 
-Column widths and pictures in headers or tables are not built. Screen readers get headings, lists, tables, footnotes and marked insertions as such, but none has been tried.
+Pictures in headers or tables are not built. Screen readers get headings, lists, tables, footnotes and marked insertions as such, but none has been tried.
 
 ## Browser storage benchmark
 

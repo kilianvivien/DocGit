@@ -4,11 +4,11 @@
 
 ## Linux qualification run
 
-- Rust 1.90, Node 24.22.3 and Chromium 156 on Linux x86-64. The workspace passed 158 Rust tests, including SQLite rollback and retry after a simulated full database. The process-kill test invokes its own ignored child helper. Clippy passed with warnings denied.
-- All 92 Chromium tests passed. The joined-copy case compared uncommitted text from both branches in Tracks. The offline case edited, committed and downloaded a backup after loading the app, recorded no HTTP or WebSocket requests during that work, found no seeded identifiers in console messages or browser errors and restored into a fresh profile. Narrow-screen keyboard navigation passed eight repeat runs after the transition fix.
-- LibreOfficeDev 26.8 reopened and saved the bilingual tracked ODT fixture. DocGit recovered both readings. Microsoft Word was unavailable.
+- Rust 1.90, Node 22 and Chromium 159 on Linux x86-64. The workspace passed 181 Rust tests, including SQLite rollback and retry after a simulated full database. The process-kill test invokes its own ignored child helper. Clippy passed with warnings denied.
+- All 108 Chromium tests passed. The offline case edited, committed and downloaded a backup after loading the app, recorded no HTTP or WebSocket requests during that work, found no seeded identifiers in console messages or browser errors and restored into a fresh profile.
+- LibreOffice 24.2 opened and saved the Writer sample with every feature, and accepted and refused every change of 38 tracked copies in both formats with no difference in their words. Microsoft Word was unavailable.
 - The verifier accepted the four published [alpha 2 downloads](https://github.com/kilianvivien/DocGit/releases/tag/v0.1.0-alpha.2). Both ZIP archives passed decompression checks and the Debian package listed the amd64 binary. Synthetic missing, duplicate, malformed-path and corrupted packages were rejected. No packages were installed. GTK and WebKitGTK development files were unavailable for a fresh Linux build.
-- GitHub reported four open dependency alerts on the baseline. The integration could not read alert details. Resolve or assess them before freezing a candidate.
+- `npm audit` found nothing. `cargo audit` found six advisories in `zip` 2.6, which the app no longer contains, and three notices with no fix within reach (`ttf-parser`, `proc-macro-error`, `glib` 0.18). GitHub reported four alerts on the baseline and refused their details. Compare them before freezing a candidate.
 
 ## Performance observations
 
@@ -16,6 +16,8 @@ One Chromium run on the Linux cloud machine with the optimized WebAssembly build
 
 - `node bench/negotiation.js` completed all views with six sources and 200 points. Write took 1,138 ms, Points 300 ms, Lens 254 ms, Changes 1,525 ms, Table 416 ms, Session 553 ms and Tracks 114 ms. These timings include browser interaction and rendering.
 - `node bench/typing.js` initially measured 191.8 ms at the 95th percentile. After the numbering and heading optimizations the 150,000-word fixture opened in 909 ms. Across 576 samples the 95th percentile was 45.4 ms (start 38.9, middle 42.6, end 48.9, table cell 47.1). The slowest sample was 58.5 ms. Input checks and three saves passed. This single cloud run met the 50 ms target.
+- A later run on another cloud machine, slower and shared: views from 130 ms (Tracks) to 899 ms (Changes). Typing took 58.0 and 62.0 ms at the 95th percentile, where the `c3c5927` baseline took 82.9 and 85.7 ms in the same minutes. **The 50 ms budget was missed there**, for both. Repeat on the reference hardware.
+- Comparing two Markdown files of 150,000 words, with 1,140 passages edited and 20 moved, took 5.5 s from the button to the list. A sign appears after 0.4 s, and **Cancel** answers at once. The budget is 15 s.
 - The [PRD budgets](PRD.md#proposed-performance-budgets) still require repeated measurements, the complete fixtures, memory, cancellation and native startup checks.
 
 ## Evidence by requirement
@@ -39,21 +41,21 @@ The [PRD](PRD.md#14-requirements-by-release) defines the acceptance criteria. Th
 | R13 | [Six sources and 200 points](../bench/negotiation.js)                                     | Full large fixture and reference machines                           |
 | R14 | [Structured editing and page setup](../tests/editor.spec.js)                              | Complete the essential editing checklist manually                   |
 | R15 | [Ordinary files, save and recovery](../desktop/tests/desk.rs)                             | Native dialogs and permissions                                      |
-| R16 | [Comments and uncertain anchors](../tests/comments.spec.js)                               | Deleted and structural anchors                                      |
-| R17 | [Markdown subset and inert input](../tests/documents.rs)                                  | Independent editor round trips and loss warnings                    |
+| R16 | [Comments and uncertain anchors](../tests/comments.spec.js) | Placement of uncertain anchors with users |
+| R17 | [Markdown subset, plain text, inert input](../tests/documents.rs) and [listed losses](../tests/tools.spec.js) | Independent editor round trips |
 | R18 | [Word revisions and tables](../tests/tracked.rs)                                          | Microsoft Word acceptance and rejection                             |
-| R19 | [Writer exchange](DEVELOPMENT.md#writer-exchange)                                         | Complex tables, structural revisions and images                     |
+| R19 | [Writer keeps what Word keeps](../tests/writer.rs), [opened in LibreOffice](DEVELOPMENT.md#writer-exchange) | Files from other versions of Writer |
 | R20 | [Copies and column export](../tests/projects.spec.js)                                     | Inspect recipients’ files in Word and Writer                        |
-| R21 | [Suggestion acceptance and undo](../tests/comments.spec.js)                               | Edited returns with multiple authors                                |
+| R21 | [Suggestion acceptance and undo](../tests/comments.spec.js), [several authors and edited returns](../tests/comments.rs) | Returns from Microsoft Word |
 | R22 | [Margin reflow, paired pages, overlay and print](../tests/editor.spec.js)                 | Native printing and approved pinned-font fixtures                   |
 | R23 | [English and French scenarios](../tests/release.spec.js)                                  | French speaker review of every surface                              |
-| R24 | [Keyboard and toolbar](../tests/editor.spec.js)                                           | WCAG 2.2 AA audit, screen readers and both key layouts              |
+| R24 | [Keyboard and toolbar](../tests/editor.spec.js), [every command by keyboard](../tests/tools.spec.js), PDF tags | WCAG 2.2 AA audit, screen readers and both key layouts |
 | R25 | [Mac trial list](DESKTOP.md#to-try-on-a-real-mac)                                         | Fresh install on Apple silicon                                      |
 | R26 | [Desktop bridge tests](../tests/desktop.spec.js)                                          | Install and launch Windows and Linux packages                       |
-| R27 | [Old projects](../tests/versions.rs), [joins](../tests/join.spec.js) and backup restore   | Actual sync conflicts, cross-device transfer and pre-upgrade backup |
-| R28 | [Typing](../bench/typing.js) and six-source timings                                       | Reference hardware, 30 runs, memory and cancellation                |
+| R27 | [Old projects](../tests/versions.rs), [joins](../tests/join.spec.js), backup restore and the copy before an upgrade | Actual sync conflicts and cross-device transfer |
+| R28 | [Typing](../bench/typing.js), six-source timings and one large comparison | Reference hardware, 30 runs and memory |
 | R29 | [Hostile inputs](../tests/documents.rs) and [offline recovery](../tests/release.spec.js)  | Native network and crash-log inspection                             |
-| R30 | [Removal experiment](DEVELOPMENT.md#permanent-removal-experiment)                         | Historical variants and raw inspection of project and backups       |
+| R30 | [Every wording, pictures, raw inspection](../tests/removal.rs) | Physical disks, and old backups people keep |
 | R31 | [Receipts and unmarked changes](../tests/documents.rs)                                    | Edited files from Microsoft Word                                    |
 | R32 | [Separate contribution](../tests/documents.rs)                                            | Timed chapter assembly in both languages                            |
 | R33 | [Ordered series](../tests/documents.spec.js)                                              | Check manual ordering with users                                    |

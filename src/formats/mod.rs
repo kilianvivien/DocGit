@@ -7,7 +7,7 @@ pub mod odt;
 pub mod pdf;
 mod tags;
 pub mod text;
-mod zip;
+pub(crate) mod zip;
 
 /// A comment as a file has it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

@@ -6,7 +6,7 @@ Follow the [repository instructions](../AGENTS.md) to fetch and verify main befo
 
 See the [qualification record](QUALIFICATION.md) for all 35 requirements, the three scenario checks, remaining evidence and a bilingual tester notice. No candidate is frozen. Verify four downloaded packages with `npm run verify:release -- DIRECTORY` using a trusted checksum manifest. All four published alpha 2 packages matched their checksums. Neither the installers nor the apps were run.
 
-The Linux run passed 158 Rust tests, 92 Chromium tests, Clippy, the web build and the Writer ODT round trip. Six sources and 200 points worked across all views. After caching numbering and avoiding unnecessary heading scans, the typing 95th percentile fell from 191.8 ms to 45.4 ms in one cloud run on the 150,000-word fixture. See [measurements](QUALIFICATION.md#performance-observations).
+**The code planned for V1 is written, apart from [what is listed below](#left-out-of-v1-or-waiting).** What remains is mostly checking on machines, in applications and with people that a cloud machine does not have. The last Linux run passed 181 Rust tests, 108 Chromium tests, Clippy, the web build, the release verifier and the removal model. See [measurements](QUALIFICATION.md#performance-observations).
 
 **The GitHub workflows are turned off.** The owner asked for it on 26 December 2026. GitHub was not starting their jobs for this account, and marked every one as failed after two seconds. The red marks on earlier commits say nothing about the code. Checks, Desktop and Release are disabled in the Actions settings of the repository, and their files are unchanged. Until they are back, run the [checks](#build-and-check) by hand. To turn them on again, use **Enable workflow** on the page of each one, or:
 
@@ -14,13 +14,7 @@ The Linux run passed 158 Rust tests, 92 Chromium tests, Clippy, the web build an
 for name in checks desktop release; do gh api -X PUT "repos/kilianvivien/DocGit/actions/workflows/$name.yml/enable"; done
 ```
 
-**What to do next.** Without a Mac, Word or a decision from the owner:
-
-1. Run the keyboard checks on available platforms and record the results against R24.
-2. Test the wider [Phase 10](#phase-10) removal model against the application, including multiple historical wordings and raw backup inspection.
-3. Test several suggestions at once and edited returns, in both languages, for the gate of [Phase 09](#phase-09).
-4. Build the recoverable copy that must precede a storage upgrade, before the format first changes.
-5. Repeat tracked typing and measure the [performance budgets](PRD.md#proposed-performance-budgets) on the large fixture. Results from a cloud machine do not close the gate.
+**What to do next.** Every step here needs something this machine does not have. The [qualification record](QUALIFICATION.md) has the full list.
 
 With the owner:
 
@@ -29,31 +23,49 @@ With the owner:
 3. Open a Word copy with comments and one with tracked changes in Microsoft Word.
 4. Once the account can run them, enable the workflows, check that they pass on `main`, then publish alpha 3 and add [its project](../fixtures/projects/README.md) to the fixtures.
 
+## Built last
+
+- **The first screen** shows a short animated introduction to people who have no project, in [`web/welcome.ts`](../web/welcome.ts). It stays still for those who asked their system for less motion. From there people start from a document, write, open a project or **compare two files**: the earlier one starts a project and the later one opens in the import review.
+- **Tools.** Find and replace, a word count, a focus mode, and a list of every command (Ctrl or ⌘ + Shift + P, or F1) in [`web/commands.ts`](../web/commands.ts). A note appears when something takes more than 0.4 s.
+- **Files.** Writer files keep what Word files keep. Plain text and Markdown can be exported, and the dialog lists what they leave out. A text whose words were all given one size or font used to be refused by both exports. It is not any more.
+- **PDF tags** name titles, lists, tables, notes and figures, and leave out repeated headers. [`src/formats/tags.rs`](../src/formats/tags.rs) writes them. There is no language entry, and links have a description but no element of their own.
+- **HTML reports** name versions and titles, say whether the comments are in them, and can include them.
+- **Permanent removal** masks a passage with every wording it had. An [upgrade](ARCHITECTURE.md) of the storage first leaves a copy beside the project.
+- **A sweep of the interface** in both languages, at 390, 640, 900 and 1,280 pixels, light and dark.
+- **Dependencies.** `cargo audit` listed six advisories, all in `zip` 2.6 and about unpacking archives. DocGit now writes archives [as it reads them](../src/formats/zip.rs), with its own code, and `zip` 9 only checks the result in the tests. In the app it cannot be used: it needs a source of random numbers that stops the browser version from starting. Three notices remain with no fix available to us: `ttf-parser` and `proc-macro-error` are unmaintained, and `glib` 0.18, which GTK brings to the Linux app, has an unsound iterator. `npm audit` finds nothing.
+- **The [agent mode](AGENT_MODE.md)** is planned in detail for after V1. Nothing of it is built.
+
+## Left out of V1, or waiting
+
+- Pictures inside table cells, headers and footers. They are on the [owner’s list](IMPLEMENTATION_PLAN.md#asked-for-by-the-owner) and not in the [editing checklist](PRD.md#essential-editing-in-v1). An import says when it leaves one out.
+- The landscape column table is a Word file only.
+- Signed desktop updates, until the owner decides who keeps the key.
+
 ## Phase 11 and Phase 12
 
 - Browser and desktop exports now suggest names that avoid Windows device names and leave room for extensions on disks with byte limits. The project title stays intact. Desktop recovery stops on filename lookup errors and leaves a failed copy attempt alone. Check the destination for incomplete files after disk errors.
 - In Tracks, select two versions under Changes and choose **Compare pages**. The [page viewer](../web/pages.ts) pairs pages by number at the same scale. Orange and blue mark differing drawing items, including text moved by reflow. A new page can shift all following pairs. The overlay has a keyboard-adjustable opacity slider. Page setup changes alone offer no text decision.
 - Browser print requests the document’s paper and orientation. Chromium printed a landscape Letter fixture with the expected dimensions and page count. The Linux workspace tests, Clippy, web build and nine focused Chromium cases passed, including a French wording change, a margin-only commit and a project transfer through native SQLite.
-- Neither gate is closed. Test actual systems, removable media, assistive technology and keyboard layouts. Desktop printing now uses the page view through the system print dialog, with a WKWebView print operation on macOS. Verify native output on each platform. Signed desktop updates and pre-upgrade backups remain open. Compare approved print and PDF fixtures with pinned fonts, including missing-font cases.
+- Neither gate is closed. Test actual systems, removable media, assistive technology and keyboard layouts. Desktop printing now uses the page view through the system print dialog, with a WKWebView print operation on macOS. Verify native output on each platform. Signed desktop updates remain open. Compare approved print and PDF fixtures with pinned fonts, including missing-font cases.
 
 ## Phase 09
 
 - The editor supports fonts, colours, spacing, numbered clauses, contents, signature blocks, tables, pictures, headers, footers, page numbers and side-by-side pages. Unequal column widths pass through DOCX. New documents can have default paper and text sizes. An optional setting adds a short version ID to exported filenames.
-- The guide includes a worked negotiation. Browser printing uses the page view. The PDF has basic tags for text and figures. Check semantic structure, reading order and screen readers. Native print verification, pictures inside cells and headers, richer export preferences and another usability pass remain on [the owner’s list](IMPLEMENTATION_PLAN.md#asked-for-by-the-owner).
-- Public comments and suggestions follow the text through commits and merges. Uncertain anchors need placement. Session can attach a discussion to an uncommitted passage edit. Deleted passages and structural changes still need anchors. Private notes have separate history in local storage on this device. They stay out of copies, Git and the room. Clearing site data loses these notes.
-- Export one or all eligible suggestions as tracked changes in DOCX or ODT. Overlaps require separate exports. Tests check repeated wording, authors and unchanged returns. Check edited returns in both languages before closing the gate.
-- [ODT](../src/formats/odt.rs) supports paragraphs, headings, basic lists, simple tables, annotations and tracked text changes within corresponding paragraphs. The reference negotiation uses a Writer contribution. LibreOfficeDev 26.8 reopened and saved a bilingual tracked sample and DocGit recovered both readings. See [Development](DEVELOPMENT.md). Formatting and layout can change. Complex tables, pictures, footnotes, contents and structural revisions need further work. Keep originals.
+- The guide includes a worked negotiation. Browser printing uses the page view. The PDF has tags for titles, lists, tables, notes and figures. Check them with screen readers. Native print verification, pictures inside cells and headers, richer export preferences and another usability pass remain on [the owner’s list](IMPLEMENTATION_PLAN.md#asked-for-by-the-owner).
+- Public comments and suggestions follow the text through commits and merges. Uncertain anchors need placement. Session offers a comment on every uncommitted change, a deleted passage included. Private notes have separate history in local storage on this device. They stay out of copies, Git and the room. Clearing site data loses these notes.
+- Export one or all eligible suggestions as tracked changes in DOCX or ODT. Overlaps require separate exports. Tests cover several suggestions, edited returns and unchanged ones in both languages.
+- [ODT](../src/formats/odt/mod.rs) keeps what DOCX keeps, tracked changes and comments included. LibreOffice opened and saved the samples and DocGit read them again. See [Development](DEVELOPMENT.md).
 
 ## Phase 10
 
 - Review and reorder files before importing them as successive commits. Use partial commits to choose what to keep, or take an individual change from Compare. The six-source test with 200 open points passed in the core and in Chromium across all views. Run the [browser check](DEVELOPMENT.md#six-source-negotiation) after building. Exercise every view on the large fixture and measure the [performance budgets](PRD.md#proposed-performance-budgets) on reference hardware.
 - [HTML reports](../src/report.rs) cover committed session points, a comparison and the last first-parent change to each passage. Reports can disclose deleted text. [Git export](../src/store/git.rs) creates a zipped bare SHA-256 repository with reachable branch and tag history, including any committed originals. Private notes are always excluded. The store test checks the graph with Git and runs `git fsck --strict`.
-- [Cleanup](../src/store/maintenance.rs) counts at least 90 days from first observing an unused object. Exact masking previews occurrences in history and working copies. It stops on pictures or unused objects. Embedded originals require separate consent to remove all of them. A stale preview or failed rewrite leaves history intact. Rebuilding the SQLite file happens after commit and can fail independently. **Do not rely on this to sanitize a project.** The [removal model](DEVELOPMENT.md#permanent-removal-experiment) covers more historical variants. Older backups and private notes remain separate.
+- [Cleanup](../src/store/maintenance.rs) counts at least 90 days from first observing an unused object. Exact masking previews occurrences in history and working copies. Pictures and unused objects that hold the text are named and removed with it. Embedded originals require separate consent to remove all of them. A stale preview or failed rewrite leaves history intact. Rebuilding the SQLite file happens after commit and can fail independently. The [removal model](DEVELOPMENT.md#permanent-removal-experiment) is tested against the application, by reading the raw file. Older backups and private notes remain separate.
 
 ## Phase 11
 
 - **Join another copy…** in the project menu brings the branches of a second copy of the project beside ours, with their uncommitted text. It shows a preview, merges nothing and is undone in one step. The rules are in [`src/store/join.rs`](../src/store/join.rs) and the [architecture](ARCHITECTURE.md#9-the-file-on-disk). Deleted branches and the undo log of the other copy are not brought. The message about a sync conflict points to it.
-- [Projects written by alpha 1 and alpha 2](../fixtures/projects/README.md) are fixtures. Add one for each release. Both have the same storage version as today, so upgrades and the recoverable copy before them remain to be built with the first new version.
+- [Projects written by alpha 1 and alpha 2](../fixtures/projects/README.md) are fixtures. Add one for each release. Both have the same storage version as today. The copy made before an upgrade is built and tested with a made-up older version.
 - Still to do: signed desktop updates, real moves between systems, removable disks, screen readers on each system, and a review by a French speaker. Updates need a signing key. The owner has to decide where it is kept.
 
 ## Updates
@@ -66,8 +78,8 @@ The [web demo](WEB_PROTOTYPE.md) checks a same-origin build ID on startup, retur
 - **Microsoft Word.** Files were checked in DocGit and LibreOffice Writer only.
 - **Join another copy…** in a real synced folder, and through the system dialogs of the three apps. Tests play the dialogs.
 - Windows, Firefox and WebKit since alpha 2, and **Paste** from the right-click menu in the Mac and Linux windows.
-- Check the overflow menu with a physical keyboard. In Chromium, switching to a narrow screen let the sidebar and pane animations move tools during arrow-key navigation. “The tools stay on one line” failed twice in five runs. With width transitions disabled at narrow sizes, eight repeat runs passed.
-- GitHub reported four [dependency alerts](https://github.com/kilianvivien/DocGit/security/dependabot) on `main` at `d494583`, including one critical and one high. The integration received HTTP 403 for alert details. `npm audit --omit=optional` found none in its scope. Review all four before release.
+- The overflow menu with a physical keyboard. “The tools stay on one line” failed now and then because the test looked before the window had settled. It waits now, and passed twelve runs in a row.
+- GitHub reported four [dependency alerts](https://github.com/kilianvivien/DocGit/security/dependabot) and refused their details. They are probably those of `zip`, which the app no longer contains. Look at the page to be sure.
 
 ## Build and check
 

@@ -1,4 +1,5 @@
 //! Write a new package from public blocks only, and read it again before anyone gets it.
+use super::super::zip::Archive;
 use super::{
     super::{
         Error, Remark, docx,
@@ -14,12 +15,7 @@ use crate::{
     document::{Align, BREAK, Block, Form, Join, Mark, NOTE, Page, Style, leaves},
     numbers::Number,
 };
-use std::{
-    collections::BTreeMap,
-    io::{Cursor, Write as _},
-    mem::take,
-};
-use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
+use std::{collections::BTreeMap, mem::take};
 
 const SPACES: &str = r#"xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:loext="urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0" office:version="1.3""#;
 
@@ -1099,12 +1095,9 @@ fn package(body: &str, writer: Writer, page: &Page) -> Result<Vec<u8>, Error> {
         r#"<manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.3">{list}</manifest:manifest>"#
     );
     files.push(("META-INF/manifest.xml".into(), manifest.into_bytes()));
-    let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
+    let mut zip = Archive::default();
     for (path, data) in files {
-        let options = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
-        zip.start_file(path, options)
-            .map_err(|_| Error::Unreadable)?;
-        zip.write_all(&data).map_err(|_| Error::TooLarge)?;
+        zip.add(&path, &data)?;
     }
-    Ok(zip.finish().map_err(|_| Error::Unreadable)?.into_inner())
+    zip.finish()
 }

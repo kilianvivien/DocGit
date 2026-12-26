@@ -1,7 +1,8 @@
-//! The parts of an Office package. Only the parts asked for are unpacked.
+//! The parts of an Office package. Only the parts asked for are unpacked. Copies are written here
+//! too, without compression.
 use super::Error;
 use miniz_oxide::inflate::{TINFLStatus, decompress_to_vec_with_limit};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// The largest part that is unpacked. Text of 100 pages takes about 3 MB.
 const PART: usize = 32 << 20;
@@ -121,6 +122,118 @@ impl<'a> Package<'a> {
         match bytes.len() == part.size && crc(&bytes) == part.check {
             true => Ok(Some(bytes)),
             false => Err(Error::Unreadable),
+        }
+    }
+}
+/// A new archive, one file after the other.
+#[derive(Default)]
+pub(crate) struct Archive {
+    data: Vec<u8>,
+    list: Vec<u8>,
+    names: BTreeSet<String>,
+}
+
+impl Archive {
+    pub fn add(&mut self, name: &str, file: &[u8]) -> Result<(), Error> {
+        let long = |n: usize| u32::try_from(n).map_err(|_| Error::TooLarge);
+        let (at, size) = (long(self.data.len())?, long(file.len())?);
+        let length = u16::try_from(name.len()).map_err(|_| Error::TooLarge)?;
+        if !self.names.insert(name.to_owned()) {
+            return Err(Error::Unreadable);
+        }
+        // What both records of a file say: version, UTF-8 names, no compression, the first day of
+        // 1980, the check, both sizes and the length of the name.
+        let mut about = Vec::with_capacity(26);
+        for n in [20_u16, 1 << 11, 0, 0, 0x21] {
+            about.extend(n.to_le_bytes());
+        }
+        for n in [crc(file), size, size] {
+            about.extend(n.to_le_bytes());
+        }
+        about.extend(length.to_le_bytes());
+        about.extend([0; 2]);
+
+        self.data.extend(b"PK\x03\x04");
+        self.data.extend(&about);
+        self.data.extend(name.as_bytes());
+        self.data.extend(file);
+
+        self.list.extend(b"PK\x01\x02");
+        self.list.extend(20_u16.to_le_bytes());
+        self.list.extend(&about);
+        self.list.extend([0; 10]);
+        self.list.extend(at.to_le_bytes());
+        self.list.extend(name.as_bytes());
+        Ok(())
+    }
+
+    pub fn finish(self) -> Result<Vec<u8>, Error> {
+        let Self {
+            mut data,
+            list,
+            names,
+        } = self;
+        let long = |n: usize| u32::try_from(n).map_err(|_| Error::TooLarge);
+        let (at, size) = (long(data.len())?, long(list.len())?);
+        data.extend(list);
+        let count = u16::try_from(names.len()).unwrap_or(u16::MAX);
+        if count == u16::MAX {
+            // A long history has more objects than the old record can count.
+            let end = data.len() as u64;
+            data.extend(b"PK\x06\x06");
+            data.extend(44_u64.to_le_bytes());
+            data.extend([45, 0, 45, 0]);
+            data.extend([0; 8]);
+            for n in [names.len() as u64; 2] {
+                data.extend(n.to_le_bytes());
+            }
+            for n in [u64::from(size), u64::from(at)] {
+                data.extend(n.to_le_bytes());
+            }
+            data.extend(b"PK\x06\x07");
+            data.extend([0; 4]);
+            data.extend(end.to_le_bytes());
+            data.extend(1_u32.to_le_bytes());
+        }
+        data.extend(b"PK\x05\x06");
+        data.extend([0; 4]);
+        for n in [count; 2] {
+            data.extend(n.to_le_bytes());
+        }
+        for n in [size, at] {
+            data.extend(n.to_le_bytes());
+        }
+        data.extend([0; 2]);
+        Ok(data)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Read;
+
+    #[test]
+    fn others_read_what_is_written() {
+        // More files than the first version of the format can count.
+        for count in [3, 70_000] {
+            let mut out = Archive::default();
+            for i in 0..count {
+                out.add(&format!("dossier/été {i}"), format!("n° {i}").as_bytes())
+                    .unwrap();
+            }
+            assert!(out.add("dossier/été 1", b"").is_err());
+            let file = out.finish().unwrap();
+            if let Some(path) = std::env::var_os("DOCGIT_ZIP") {
+                std::fs::write(path, &file).unwrap();
+            }
+            let mut read = ::zip::ZipArchive::new(std::io::Cursor::new(&file)).unwrap();
+            assert_eq!(read.len(), count);
+            let mut last = String::new();
+            let name = format!("dossier/été {}", count - 1);
+            let mut part = read.by_name(&name).unwrap();
+            part.read_to_string(&mut last).unwrap();
+            assert_eq!(last, format!("n° {}", count - 1));
         }
     }
 }

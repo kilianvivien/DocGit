@@ -1,5 +1,6 @@
 //! Build a fresh package from public document blocks only. Never copy unknown parts,
 //! revision XML, author metadata or attachments from an imported file.
+use super::zip::Archive;
 use super::{Error, Remark, docx};
 use crate::{
     compare,
@@ -10,12 +11,10 @@ use crate::{
 };
 use std::{
     collections::{BTreeMap, BTreeSet},
-    io::{Cursor, Write},
     iter::Peekable,
     sync::Arc,
     vec,
 };
-use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
 
 const W: &str = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const R: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -1153,15 +1152,8 @@ fn package(content: &str, parts: Parts, page: &Page) -> Result<Vec<u8>, Error> {
         r#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>"#,
     );
     let mut rels = format!(r#"<Relationships xmlns="{REL}">{}"#, parts.links);
-    let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
-    let mut add = |name: &str, data: &[u8]| -> Result<(), Error> {
-        zip.start_file(
-            name,
-            SimpleFileOptions::default().compression_method(CompressionMethod::Stored),
-        )
-        .map_err(|_| Error::Unreadable)?;
-        zip.write_all(data).map_err(|_| Error::Unreadable)
-    };
+    let mut zip = Archive::default();
+    let mut add = |name: &str, data: &[u8]| zip.add(name, data);
     add(
         "_rels/.rels",
         &format!(
@@ -1230,7 +1222,7 @@ fn package(content: &str, parts: Parts, page: &Page) -> Result<Vec<u8>, Error> {
     let rels = rels + "</Relationships>";
     add("word/_rels/document.xml.rels", rels.as_bytes())?;
     add("[Content_Types].xml", (types + "</Types>").as_bytes())?;
-    Ok(zip.finish().map_err(|_| Error::Unreadable)?.into_inner())
+    zip.finish()
 }
 
 pub(super) fn same(a: &[Block], b: &[Block]) -> bool {

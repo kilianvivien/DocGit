@@ -12,7 +12,7 @@ A document editor for texts that several parties negotiate or write together.
 
 **Review and exchange.** The current source also exchanges Writer files as fully as Word ones, exports Markdown and plain text, and supports one or more non-overlapping suggestions as tracked changes and ordered version imports on a new branch. Use Compare → Table to take a single change. The project menu offers HTML reports and a ZIP containing a bare SHA-256 Git repository. Reports may expose deleted words. Git includes committed discussions and originals. Private notes stay on this device. If a project went on in two copies, **Join another copy…** brings the branches of one beside those of the other. See the [limits](docs/WEB_PROTOTYPE.md).
 
-**Assembling a document.** Choose **Import documents** to review several files in any order. Choose **Separate contribution** for a chapter written independently. Review where each passage belongs before committing. The arrows beside DocGit undo and redo project actions, even after reopening a project.
+**Assembling a document.** To see what changed between two files, choose **Compare two files** on the first screen. Choose **Import documents** to review several files in any order. Choose **Separate contribution** for a chapter written independently. Review where each passage belongs before committing. The arrows beside DocGit undo and redo project actions, even after reopening a project.
 
 ## Why
 
@@ -46,7 +46,7 @@ DocGit est un éditeur de documents pour les textes négociés ou écrits à plu
 
 **Révision et échange.** Le code actuel échange les fichiers Writer aussi complètement que ceux de Word, exporte en Markdown et en texte brut, et prend en charge le suivi de plusieurs propositions sans chevauchement et l’import ordonné de versions sur une nouvelle branche. Utilisez Comparer → Tableau pour reprendre une modification. Le menu du projet propose des rapports HTML et une archive ZIP contenant un dépôt Git nu SHA-256. Les rapports peuvent révéler des mots supprimés. Git inclut les discussions validées et les originaux. Les notes privées restent sur cet appareil. Si un projet a continué dans deux copies, **Réunir avec une autre copie…** ajoute les branches de l’une à côté de celles de l’autre. Consultez les [limites](docs/WEB_PROTOTYPE.md#docgit-sur-le-web).
 
-**Assembler un document.** Choisissez **Importer des documents** pour examiner plusieurs fichiers dans l’ordre souhaité. Pour un chapitre rédigé séparément, choisissez **Contribution distincte**. Vérifiez la place de chaque passage avant de valider. Les flèches à côté de DocGit permettent d’annuler et de rétablir les actions du projet, même après sa réouverture.
+**Assembler un document.** Pour voir ce qui change entre deux fichiers, choisissez **Comparer deux fichiers** sur le premier écran. Choisissez **Importer des documents** pour examiner plusieurs fichiers dans l’ordre souhaité. Pour un chapitre rédigé séparément, choisissez **Contribution distincte**. Vérifiez la place de chaque passage avant de valider. Les flèches à côté de DocGit permettent d’annuler et de rétablir les actions du projet, même après sa réouverture.
 
 Deux délégations renvoient le même projet d’accord. L’une demande un paiement sous 45 jours, l’autre sous 60. La proposition en prévoyait 30. Dans un traitement de texte, accepter une modification efface l’autre. Trois séances plus tard, personne ne sait plus qui a demandé quoi, ni pourquoi le texte est rédigé ainsi.
 

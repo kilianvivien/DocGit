@@ -1,18 +1,15 @@
 //! A bare SHA-256 repository. Follow only published heads and tags. In particular,
 //! never enumerate all objects (which would disclose deleted branches and receipts).
 use super::*;
-use std::io::{Cursor, Write};
-use zip::{ZipWriter, write::SimpleFileOptions};
+use crate::formats::zip::Archive;
 
 impl<B: Backend> Store<B> {
     pub fn git_archive(&self, branch: &str) -> Result<Vec<u8>> {
-        let mut archive = ZipWriter::new(Cursor::new(Vec::new()));
-        let failed = |_| Error::Storage("Git archive".into());
+        let mut archive = Archive::default();
         let mut write = |name: &str, data: &[u8]| -> Result<()> {
             archive
-                .start_file(format!("project.git/{name}"), SimpleFileOptions::default())
-                .map_err(failed)?;
-            archive.write_all(data).map_err(|_| Error::TooLarge)
+                .add(&format!("project.git/{name}"), data)
+                .map_err(Error::Document)
         };
         let mut refs = BTreeMap::new();
         for (prefix, points) in [(HEADS, self.branches()?), (TAGS, self.tags()?)] {
@@ -37,7 +34,7 @@ impl<B: Backend> Store<B> {
             )?;
             Ok(())
         })?;
-        Ok(archive.finish().map_err(failed)?.into_inner())
+        archive.finish().map_err(Error::Document)
     }
 }
 
