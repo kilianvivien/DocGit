@@ -17,9 +17,6 @@ const en = {
   sampleTip: "Open Points to compare the sources and settle a wording.",
   dismiss: "Got it",
   backup: "Download backup",
-  commit: "A commit saves a named version on this branch.",
-  branch:
-    "A branch lets you try changes without editing the original line of work.",
   glossary: [
     [
       "Working copy",
@@ -94,9 +91,6 @@ const fr: typeof en = {
     "Ouvrez Points pour comparer les sources et fixer une formulation.",
   dismiss: "Compris",
   backup: "Télécharger une copie",
-  commit: "Valider enregistre une version nommée sur cette branche.",
-  branch:
-    "Une branche permet de tester des modifications sans changer la version de départ.",
   glossary: [
     [
       "Copie de travail",

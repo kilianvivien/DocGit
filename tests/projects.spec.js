@@ -26,7 +26,7 @@ async function start(page) {
   await expect(page.locator("#newProject")).toBeEnabled();
 }
 async function create(page, title = "Ferry", body = text) {
-  await page.locator("#newProject").click();
+  await page.locator("#newProject:visible, #startNew:visible").first().click();
   await page.getByLabel("Title").fill(title);
   await page.getByLabel("Your name").fill("Chair");
   await page.getByLabel("Text", { exact: true }).fill(body);
@@ -62,13 +62,17 @@ const saved = (page, committed = false) =>
 async function download(page, path) {
   const [file] = await Promise.all([
     page.waitForEvent("download"),
-    more(page, "Download project"),
+    page.locator("#backup").click(),
   ]);
   await file.saveAs(path);
   return file.suggestedFilename();
 }
 const openFile = (page, path) =>
-  choose(page, page.locator("#openProject"), path);
+  choose(
+    page,
+    page.locator("#openProject:visible, #startOpen:visible").first(),
+    path,
+  );
 
 /** A page with nothing but a way to talk to the projects worker. */
 async function bare(page) {
@@ -436,7 +440,10 @@ test("other files are refused and leave nothing behind", async ({
 test("a project works in French with the keyboard", async ({ page }) => {
   await start(page);
   await useFrench(page);
-  await page.locator("#newProject").press("Enter");
+  await page
+    .locator("#newProject:visible, #startNew:visible")
+    .first()
+    .press("Enter");
   await expect(page.getByLabel("Titre")).toBeFocused();
   await page.keyboard.type("Traversée");
   await page.keyboard.press("Tab");
@@ -458,7 +465,7 @@ test("a project works in French with the keyboard", async ({ page }) => {
   await page.keyboard.press("Enter");
   await expect(page.locator("#askFeedback")).toContainText("espace");
   await page.keyboard.press("Escape");
-  await more(page, "Réglages");
+  await page.locator("#quickSettings").click();
   await expect(page.locator("#storage")).toContainText("Mo");
 });
 

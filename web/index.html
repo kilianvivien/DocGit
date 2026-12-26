@@ -17,15 +17,17 @@
       <symbol id="i-branch" viewBox="0 0 18 18">
         <circle cx="5" cy="4" r="2" />
         <circle cx="5" cy="14" r="2" />
-        <circle cx="13" cy="6" r="2" />
-        <path d="M5 6v6M13 8c0 3-8 1-8 4" />
+        <circle cx="13" cy="5.500" r="2" />
+        <path d="M5 6v6M13 7.500c0 3.500-8 1.500-8 4.500" />
       </symbol>
       <symbol id="i-commit" viewBox="0 0 18 18">
         <circle cx="9" cy="9" r="3.2" />
         <path d="M1.5 9h4.3M12.2 9h4.3" />
       </symbol>
       <symbol id="i-write" viewBox="0 0 18 18">
-        <path d="M3 15l.8-3.5L12.500 2.800l2.700 2.700L6.500 14.200z" />
+        <path
+          d="M3 15l.8-3.500L12.200 3.100a1.200 1.200 0 0 1 1.700 0l1 1a1.200 1.200 0 0 1 0 1.700L6.500 14.200zM10.800 4.500l2.700 2.700"
+        />
       </symbol>
       <symbol id="i-tracks" viewBox="0 0 18 18">
         <path d="M1.500 5h2M7.500 5h9M5.500 7c0 5 1 6 4 6M13.500 13h3" />
@@ -37,23 +39,48 @@
         <path d="M9 5v4l3 2" />
       </symbol>
       <symbol id="i-page" viewBox="0 0 18 18">
-        <path d="M4 2h7l3 3v11H4z" />
+        <path
+          d="M10.500 2.500H5A1 1 0 0 0 4 3.500v11a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V6zM10.500 2.500V6H14"
+        />
       </symbol>
       <symbol id="i-side" viewBox="0 0 18 18">
         <rect x="2" y="3" width="14" height="12" rx="2.5" />
         <path d="M7 3v12" />
       </symbol>
       <symbol id="i-into" viewBox="0 0 18 18">
-        <path d="M9 2v9M5.500 7.500L9 11l3.500-3.500M3 12v3h12v-3" />
+        <path
+          d="M7 4.500V3.500a1 1 0 0 1 1-1h4L15.500 6v8.500a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V13.500M12 2.500V6h3.500M2 9h8.500M8 6.500 10.500 9 8 11.500"
+        />
+      </symbol>
+      <symbol id="i-down-to" viewBox="0 0 18 18">
+        <path d="M9 2.500v8.500M5.500 7.500 9 11l3.500-3.500M3.500 15h11" />
+      </symbol>
+      <symbol id="i-folder" viewBox="0 0 18 18">
+        <path
+          d="M2.500 13.500v-9a1 1 0 0 1 1-1h3.200l1.800 2h6a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1z"
+        />
+      </symbol>
+      <symbol id="i-stop" viewBox="0 0 18 18">
+        <circle cx="9" cy="9" r="3" />
+      </symbol>
+      <symbol id="i-help" viewBox="0 0 18 18">
+        <circle cx="9" cy="9" r="6.500" />
+        <path
+          d="M7.200 7.300a1.800 1.800 0 1 1 2.700 1.500c-.6.400-.9.700-.9 1.300M9 12.500h.01"
+        />
+      </symbol>
+      <symbol id="i-left" viewBox="0 0 18 18">
+        <path d="M11 4.500 6.500 9l4.500 4.500" />
+      </symbol>
+      <symbol id="i-right" viewBox="0 0 18 18">
+        <path d="M7 4.500 11.500 9 7 13.500" />
       </symbol>
       <symbol id="i-plus" viewBox="0 0 18 18">
         <path d="M9 3v12M3 9h12" />
       </symbol>
       <symbol id="i-format" viewBox="0 0 18 18">
-        <path
-          d="M1.500 14L5.500 4l4 10M3 10.500h5M11 14.500V9.800M16.500 9v5.500"
-        />
-        <circle cx="13.700" cy="11.800" r="2.700" />
+        <path d="M1.500 14 5 4.500 8.500 14M2.700 11h4.600M16 9v5" />
+        <circle cx="13.500" cy="11.500" r="2.500" />
       </symbol>
       <symbol id="i-link" viewBox="0 0 18 18">
         <path
@@ -124,7 +151,7 @@
         </button>
         <button id="openProject" class="row" disabled>
           <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
-            <use href="#i-page" /></svg
+            <use href="#i-folder" /></svg
           ><span></span>
         </button>
         <div id="branchPart" hidden>
@@ -148,20 +175,28 @@
           <ol id="outline"></ol>
         </nav>
         <div class="pinned">
-          <button id="backup" class="row" hidden>
+          <button id="importDocument" class="round" hidden>
             <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
-              <path d="M9 2v10m-4-4 4 4 4-4M2 12v4h14v-4" /></svg
-            ><span></span>
+              <use href="#i-into" />
+            </svg>
           </button>
-          <button id="openPoints" class="row" hidden>
+          <button id="backup" class="round" hidden>
             <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
-              <path d="M2 4h2m3 0h9M2 9h2m3 0h9M2 14h2m3 0h9" /></svg
-            ><span></span>
+              <use href="#i-down-to" />
+            </svg>
           </button>
-          <button id="importDocument" class="row" hidden>
+          <i></i>
+          <button id="quickGuide" class="round">
             <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
-              <use href="#i-into" /></svg
-            ><span></span>
+              <use href="#i-help" />
+            </svg>
+          </button>
+          <button id="quickSettings" class="round">
+            <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
+              <path d="M2.500 5.500h6m4 0h3M2.500 12.500h3m4 0h6" />
+              <circle cx="10.500" cy="5.500" r="2" />
+              <circle cx="7.500" cy="12.500" r="2" />
+            </svg>
           </button>
         </div>
         <input id="picker" type="file" accept=".docgit" hidden />
@@ -201,6 +236,11 @@
                 <use href="#i-format" />
               </svg>
             </button>
+            <button id="openPoints" class="plain" hidden>
+              <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
+                <path d="M2 4h2m3 0h9M2 9h2m3 0h9M2 14h2m3 0h9" /></svg
+              ><span></span>
+            </button>
             <details id="moreMenu" class="drop">
               <summary id="more" class="round">
                 <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
@@ -221,15 +261,14 @@
                   <button id="saveFileAs" hidden></button>
                   <button id="watchFolder" hidden></button>
                   <button id="exportWord"></button>
-                  <button id="download"></button>
+                  <button id="download" class="twin"></button>
                   <button id="deleteProject"></button>
                   <hr />
                 </div>
-                <small id="appGroup">DocGit</small>
                 <button id="openFile" hidden></button>
                 <button id="newWindow" hidden></button>
-                <button id="settings"></button>
-                <button id="guide"></button>
+                <button id="settings" class="twin"></button>
+                <button id="guide" class="twin"></button>
                 <button id="examples" hidden></button>
                 <button id="resetSample" hidden></button>
               </div>
@@ -244,7 +283,6 @@
         </div>
         <div id="orientation" class="banner" hidden>
           <span id="orientationText"></span
-          ><button id="openingHelp" class="plain"></button
           ><button id="dismissGuide" class="plain"></button>
         </div>
         <p id="notice" class="banner" role="alert" hidden></p>
@@ -346,7 +384,6 @@
                 </button>
               </div>
             </section>
-            <button id="startHelp" class="plain"></button>
           </div>
         </div>
         <section

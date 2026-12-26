@@ -31,7 +31,7 @@ const ids = (page) =>
   blocks(page).evaluateAll((all) => all.map((node) => node.dataset.id));
 async function create(page, text) {
   await page.goto("/");
-  await page.locator("#newProject").click();
+  await page.locator("#newProject:visible, #startNew:visible").first().click();
   await page.getByLabel("Title").fill("Ferry");
   await page.getByLabel("Your name").fill("Chair");
   await page.getByLabel("Text", { exact: true }).fill(text);

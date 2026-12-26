@@ -2,8 +2,12 @@ import { expect } from "@playwright/test";
 
 /** What several tests do in the window. */
 export async function useFrench(page) {
-  await page.locator("#more").click();
-  await page.locator("#settings").click();
+  if (await page.locator("#quickSettings").isVisible())
+    await page.locator("#quickSettings").click();
+  else {
+    await page.locator("#more").click();
+    await page.locator("#settings").click();
+  }
   await page.locator("#french").click();
   await page.keyboard.press("Escape");
 }

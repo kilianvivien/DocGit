@@ -212,7 +212,7 @@ const en = {
   renameBranch: "Rename branch",
   rename: "Rename",
   deleteProject: "Delete project",
-  deleteThis: "Delete this project?",
+  deleteThis: (name: string) => `Delete “${name}”?`,
   deleteHint:
     "The text, its branches and its history are erased from this browser for good. Download the project first to keep a copy.",
   remove: "Delete",
@@ -530,7 +530,7 @@ const fr: typeof en = {
   renameBranch: "Renommer la branche",
   rename: "Renommer",
   deleteProject: "Supprimer le projet",
-  deleteThis: "Supprimer ce projet\u00a0?",
+  deleteThis: (name: string) => `Supprimer «\u00a0${name}\u00a0»\u00a0?`,
   deleteHint:
     "Le texte, ses branches et son historique seront définitivement effacés de ce navigateur. Téléchargez d’abord le projet pour en garder une copie.",
   remove: "Supprimer",
@@ -1184,17 +1184,14 @@ el("dismissGuide").onclick = () => {
   render();
   editor.focus();
 };
-el("openingHelp").onclick =
-  el("startHelp").onclick =
-  el("guide").onclick =
-    () => {
-      const g = guide(copy === fr);
-      dialog({
-        title: g.help,
-        hint: g.warning + " " + g.storage,
-        preview: [guideContent(copy === fr)],
-      });
-    };
+el("quickGuide").onclick = el("guide").onclick = () => {
+  const g = guide(copy === fr);
+  dialog({
+    title: g.help,
+    hint: g.warning + " " + g.storage,
+    preview: [guideContent(copy === fr)],
+  });
+};
 async function sample(kind: string, french = copy === fr) {
   return act(async () => {
     const reply = await send("sample", {
@@ -1240,11 +1237,8 @@ function renderGuide(ready: boolean) {
     publicOnly: g.warning,
     sampleTitle: g.samples,
     guide: g.help,
-    startHelp: g.help,
-    openingHelp: g.help,
     examples: g.samples,
     resetSample: g.reset,
-    backup: g.backup,
     dismissGuide: g.dismiss,
   }))
     set(el(id), value);
@@ -1259,8 +1253,10 @@ function renderGuide(ready: boolean) {
   }
   el("examples").hidden = !shown;
   el("resetSample").hidden = !shown || !sampleType();
-  // On a computer the project is already a file, and the menu can copy it.
-  el("backup").hidden = native || !shown || !state;
+  el("backup").hidden = !shown;
+  iconName("backup", native ? copy.download : g.backup);
+  iconName("quickGuide", g.help);
+  iconName("importDocument", copy.importDocument);
   el<HTMLButtonElement>("backup").disabled = !ready;
   el("orientation").hidden =
     !shown || !state || view !== "write" || !firstUse();
@@ -2011,11 +2007,11 @@ el("commit").onclick = async () => {
       ok: copy.commit,
       preview: rows,
       hint:
-        guide(french).commit +
-        " " +
-        (french
-          ? "Les passages décochés restent sur la page. Les changements de structure sont liés."
-          : "Unchecked edits stay on the page. Structural changes are grouped."),
+        checks.size > 1
+          ? french
+            ? "Les passages décochés restent sur la page."
+            : "Unchecked edits stay on the page."
+          : "",
       fields: [
         { key: "message", label: copy.message, value: suggested },
         { key: "who", label: copy.name, value: remembered() },
@@ -2040,7 +2036,7 @@ function newBranch(hint: string, at?: string) {
   dialog(
     {
       title: copy.newBranch,
-      hint: guide(copy === fr).branch + " " + hint,
+      hint,
       ok: copy.create,
       fields: [{ key: "name", label: copy.branchName }],
     },
@@ -2206,9 +2202,8 @@ el("deleteProject").onclick = () => {
   };
   dialog(
     {
-      title: copy.deleteThis,
+      title: copy.deleteThis(title ?? copy.unreadable),
       hint: copy.deleteHint,
-      preview: title ? [new Text(title)] : undefined,
       ok: copy.remove,
       extra: native
         ? {
@@ -2361,7 +2356,8 @@ function branchRows(list: HTMLElement) {
   const names = state?.branches ?? [];
   while (list.children.length > names.length) list.lastChild!.remove();
   names.forEach((name, i) => {
-    const button = row(list, i, "branch");
+    // As on the tracks: a full stop for where you are.
+    const button = row(list, i, "stop");
     set(button, name);
     button.setAttribute("aria-current", String(name === state!.branch));
     button.onclick = () => act(() => change({ do: "state", branch: name }));
@@ -2510,6 +2506,12 @@ function set(node: HTMLElement, text: string) {
   if (node.textContent !== text) node.textContent = text;
 }
 
+/** The name of a button that shows only an icon. */
+function iconName(id: string, name: string) {
+  el(id).title = name;
+  el(id).setAttribute("aria-label", name);
+}
+
 let closeOld: (() => void) | undefined;
 function render() {
   for (const key of [
@@ -2525,7 +2527,6 @@ function render() {
     "startNew",
     "startDocument",
     "startOpen",
-    "importDocument",
     "branchOld",
     "back",
     "newBranch",

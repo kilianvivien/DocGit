@@ -20,7 +20,7 @@ Only the tabs that exist are shown.
 ## How it behaves
 
 - The page and the pane follow each other. Selecting a clause with a point selects the point. Selecting a point scrolls the page to its clause and marks it.
-- It opens from the toolbar, from a point or with a shortcut. Closing it restores the width and the caret. Each window remembers whether it is open.
+- It shows and hides like the left sidebar, with its own button at the right end of the toolbar, a shortcut and a menu command. Choosing a point also opens it. Hiding it restores the width and the caret. Each window remembers whether it is shown. The owner confirmed the right side and the button on 26 December 2026.
 - It is about 380 points wide and can be resized. When the text would become too narrow, the pane lies over it. On a small screen it takes the whole width.
 - Points can be settled only when the working copy is committed. While there are uncommitted edits, the pane stays readable and says so in one line, with a button to commit.
 - The result is still checked before anything is committed.

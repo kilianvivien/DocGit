@@ -189,6 +189,22 @@ function button(label: string, action: () => void, primary = false) {
   b.onclick = action;
   return b;
 }
+/** A round button that shows only an icon of the page. */
+function iconButton(icon: string, name: string, action: () => void) {
+  const b = button("", action);
+  b.className = "round";
+  b.title = name;
+  b.setAttribute("aria-label", name);
+  const space = "http://www.w3.org/2000/svg";
+  const image = document.createElementNS(space, "svg");
+  image.setAttribute("class", "ic");
+  image.setAttribute("aria-hidden", "true");
+  const use = document.createElementNS(space, "use");
+  use.setAttribute("href", "#i-" + icon);
+  image.append(use);
+  b.append(image);
+  return b;
+}
 function field(name: string, value = "") {
   const label = node("label", name);
   const input = node("input");
@@ -215,7 +231,9 @@ export function openPoints(host: Host) {
   // Rarely changed, so folded while it is filled in.
   const signature = node("details", "", "fold");
   const signed = node("summary");
-  signature.append(signed, author.label);
+  // The line above already names the field.
+  author.input.setAttribute("aria-label", t.author);
+  signature.append(signed, author.input);
   author.input.oninput = () => {
     signed.textContent = [t.author, author.input.value.trim()]
       .filter(Boolean)
@@ -677,18 +695,18 @@ export function openPoints(host: Host) {
         [order[i], order[i + d]] = [order[i + d], order[i]];
         paint();
       };
-      const prev = button("←", () => move(-1)),
-        next = button("→", () => move(1));
+      const prev = iconButton(
+          "left",
+          tr("Move left ", "Déplacer à gauche ") + s,
+          () => move(-1),
+        ),
+        next = iconButton(
+          "right",
+          tr("Move right ", "Déplacer à droite ") + s,
+          () => move(1),
+        );
       prev.disabled = !i;
       next.disabled = i === order.length - 1;
-      prev.setAttribute(
-        "aria-label",
-        tr("Move left ", "Déplacer à gauche ") + s,
-      );
-      next.setAttribute(
-        "aria-label",
-        tr("Move right ", "Déplacer à droite ") + s,
-      );
       manage.append(tools(toggle, prev, next));
     });
     const all = tools(manage);
@@ -895,16 +913,17 @@ export function openPoints(host: Host) {
       selected = active()[0]?.key ?? "";
       paint();
     };
-    const back = button("←", () => step(-1)),
-      next = button("→", () => step(1));
+    const back = iconButton(
+        "left",
+        tr("Previous article", "Article précédent"),
+        () => step(-1),
+      ),
+      next = iconButton("right", tr("Next article", "Article suivant"), () =>
+        step(1),
+      );
     back.disabled = at === 0;
     next.disabled = at === groups.length - 1;
     const page = node("div", "", "paper lensPage");
-    back.setAttribute(
-      "aria-label",
-      tr("Previous article", "Article précédent"),
-    );
-    next.setAttribute("aria-label", tr("Next article", "Article suivant"));
     desk.append(
       tools(
         choices(
@@ -1002,35 +1021,28 @@ export function openPoints(host: Host) {
     );
     const current = points[pos];
     if (current) selected = current.key;
+    desk.dataset.view = view;
     if (view !== "lens") desk.append(filters());
-    if (current) {
+    // The lens goes from article to article instead.
+    if (current && view !== "lens") {
       const step = (delta: number) => {
         selected = points[pos + delta].key;
         paint();
         desk.querySelector(".chosen")?.scrollIntoView({ block: "nearest" });
       };
-      const arrow = (sign: string, name: string, delta: number) => {
-        const b = button(sign, () => step(delta));
-        b.className = "round";
-        b.setAttribute("aria-label", name);
-        b.title = name;
-        return b;
-      };
-      const prev = arrow("↑", tr("Previous point", "Point précédent"), -1),
-        next = arrow("↓", tr("Next point", "Point suivant"), 1);
+      const prev = iconButton(
+          "up",
+          tr("Previous point", "Point précédent"),
+          () => step(-1),
+        ),
+        next = iconButton("down", tr("Next point", "Point suivant"), () =>
+          step(1),
+        );
       prev.disabled = !pos;
       next.disabled = pos === points.length - 1;
       nav.append(prev, next);
     }
     if (view === "lens") {
-      if (current) {
-        const indicator = node(
-          "small",
-          "№ " + current.number + " · " + status(current),
-        );
-        indicator.dataset.point = current.key;
-        desk.append(indicator);
-      }
       lens(current);
       return;
     }
@@ -1079,7 +1091,6 @@ export function openPoints(host: Host) {
         );
       }
     }
-    if (view === "changes") desk.append(compareTime());
     if (view === "columns") {
       const wrap = node("div", "", "columnWrap"),
         table = node("table"),

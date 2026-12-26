@@ -55,6 +55,9 @@ function render() {
     el(key).textContent = copy[key];
   el("more").setAttribute("aria-label", copy.more);
   el("toggle").setAttribute("aria-label", copy.sidebar);
+  const settings = copy.settings.replace("…", "");
+  el("quickSettings").setAttribute("aria-label", settings);
+  el("quickSettings").title = settings;
   el("english").setAttribute("aria-pressed", String(copy === en));
   el("french").setAttribute("aria-pressed", String(copy === fr));
 }
@@ -81,6 +84,7 @@ el("settings").onclick = () => {
   describeStorage();
   dialog.showModal();
 };
+el("quickSettings").onclick = () => el("settings").click();
 for (const [key, next] of [
   ["english", en],
   ["french", fr],

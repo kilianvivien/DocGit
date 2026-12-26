@@ -189,7 +189,11 @@ test("no outgoing requests during document processing, intact recovery in empty 
     const recovery = await clean.newPage();
     await start(recovery);
     await expect(recovery.locator("#projectList button")).toHaveCount(0);
-    await choose(recovery, recovery.locator("#openProject"), path);
+    await choose(
+      recovery,
+      recovery.locator("#openProject:visible, #startOpen:visible").first(),
+      path,
+    );
     await expect(recovery.locator("#writing")).toContainText(
       "Synthetic clause 17 revised",
     );
@@ -238,7 +242,7 @@ test("keyboard help lists both language editions and preserves a sample across a
   page,
 }) => {
   await start(page);
-  await page.locator("#startHelp").press("Enter");
+  await page.locator("#quickGuide").press("Enter");
   await expect(page.locator(".guide")).toContainText("32 MiB");
   await expect(page.locator(".guide")).toContainText("Working copy");
   await page.keyboard.press("Escape");
@@ -246,7 +250,7 @@ test("keyboard help lists both language editions and preserves a sample across a
   await expect(page.locator("#writing")).toContainText("solar power");
   const original = await read(page);
   await useFrench(page);
-  await page.locator("#openingHelp").press("Enter");
+  await page.locator("#quickGuide").press("Enter");
   await expect(page.locator(".guide")).toContainText("Copie de travail");
   await expect(page.locator(".guide")).toContainText("32 Mio");
   await page.keyboard.press("Escape");
