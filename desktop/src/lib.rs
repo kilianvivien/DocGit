@@ -101,7 +101,7 @@ impl Desk {
                     (Some(_), _) => {
                         let folder = self.folder.join("Samples");
                         std::fs::create_dir_all(&folder).map_err(disk)?;
-                        unique(&folder, &name)
+                        unique(&folder, &name).map_err(disk)?
                     }
                     (None, Some(path)) => path.to_owned(),
                     (None, None) => return Ok(ask("save", &name)),
@@ -445,18 +445,21 @@ impl Desk {
         }
         let (path, window) = (open.path.clone(), open.window);
         let title = self.library.get(id).map(|e| e.title.clone());
-        let copy = beside(&path, "DocGit");
-        let ours = (open.project.store().backend().copy_to(&copy))
-            .and_then(|()| Sqlite::hold(&copy))
-            .and_then(|db| {
-                // A file changed in place, not replaced, may have mixed the two.
-                let sound = db.sound()?;
-                let project = Project::open(db)?;
-                match sound && project.store().verify()?.is_empty() {
-                    true => Ok(project),
-                    false => Err(Error::Storage("mixed".into())),
-                }
-            });
+        let copy = beside(&path, "DocGit").map_err(|_| "replaced")?;
+        open.project
+            .store()
+            .backend()
+            .copy_to(&copy)
+            .map_err(|_| "replaced")?;
+        let ours = Sqlite::hold(&copy).and_then(|db| {
+            // A file changed in place, not replaced, may have mixed the two.
+            let sound = db.sound()?;
+            let project = Project::open(db)?;
+            match sound && project.store().verify()?.is_empty() {
+                true => Ok(project),
+                false => Err(Error::Storage("mixed".into())),
+            }
+        });
         let project = match ours {
             Ok(project) => project,
             Err(_) => {

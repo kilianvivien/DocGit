@@ -68,7 +68,7 @@ impl Library {
                 Ok(entries) => entries,
                 Err(_) => {
                     // Keep the odd list for inspection. The projects themselves are not in it.
-                    std::fs::rename(&file, files::beside(&file, "damaged"))?;
+                    std::fs::rename(&file, files::beside(&file, "damaged")?)?;
                     Vec::new()
                 }
             },

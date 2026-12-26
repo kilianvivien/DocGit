@@ -212,7 +212,7 @@ On 26 December 2026, in this order until the owner says otherwise. The first thr
    - Column widths now round-trip through Word. Pictures in headers and tables remain open.
    - **Fonts**, built: the desktop apps offer every font installed on the computer. The browser offers the built-in one and what it can name. A Word copy keeps the font’s name. Pages and PDF measure the real font and put it inside the file, unless its licence flags forbid it. Where a font is missing, DocGit says so and shows a substitute.
    - For formal documents: headers, footers, page numbers, page format, margins, a table of contents, clause numbers such as 1.1, a) or i), and signature blocks are **built**, and kept in Word copies.
-3. **PDF export** is **built**, moved up from Phase 12, in the browser and in the apps, with footnotes and page numbers. Browser printing and basic PDF tags are implemented. Verify reading order, semantic structure and desktop printing. Page comparison stays in Phase 12.
+3. **PDF export** is **built**, moved up from Phase 12, in the browser and in the apps, with footnotes and page numbers. Browser printing and basic PDF tags are implemented. Verify reading order, semantic structure and desktop printing. Page comparison is available in Tracks under Phase 12.
 4. **A real guide**: **a first version is built**, with a drawing for each of six ideas and the glossary below. A worked negotiation is included. Extend it after user trials.
 5. **Better settings**: name, language, appearance, storage and a list of shortcuts are **built**. Page and text size for new documents are available. A setting adds version IDs to exported filenames. Further export defaults remain open. The owner has not chosen the list yet.
 6. **Zoom** and **two pages side by side** are **built**, on the same pages as the PDF.
@@ -255,12 +255,16 @@ Plan automatic desktop updates through GitHub Releases for macOS, Windows and Li
 3. Test backup, restore, upgrades from every earlier project version, and refusal of a newer one.
 4. Test keyboard and screen reader use on each system, on AZERTY and QWERTY. Have a French speaker review every surface.
 
+**Progress.** Browser and desktop filename suggestions handle Windows device names and long Unicode titles. Desktop recovery distinguishes missing names from lookup failures. The browser transfer test checks a reserved filename and verifies project integrity with native SQLite. Cross-platform qualification and joining divergent histories remain open.
+
 **Review beta gate.** The three PRD scenarios pass in both languages on each platform, and the finished project opens on another with the same hashes.
 
 ## Phase 12: Pages
 
 1. Add page settings and print, with lists, tables, footnotes and missing fonts.
 2. Compare pages: thumbnails, paired pages, overlay. Label a layout change as such and offer no text decision for it.
+
+**Progress.** Tracks offers paired thumbnails, highlighted pages and an adjustable overlay. Browser print uses named paper sizes. Chromium tests exercise margin reflow, a French wording edit and landscape Letter printing. Native printing and approved fixture comparisons remain open.
 
 **Gate.** Changing margins shows reflow and no text change. Print and PDF match the approved fixtures with pinned fonts. If page comparison is the last item open, apply D4 and release without it.
 

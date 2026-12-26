@@ -123,7 +123,8 @@ impl Desk {
                 kept = false;
             }
             if !kept {
-                files::write(&files::beside(&old, "original"), &now).map_err(disk)?;
+                files::write(&files::beside(&old, "original").map_err(disk)?, &now)
+                    .map_err(disk)?;
                 kept = true;
             }
         }
@@ -176,7 +177,7 @@ impl Desk {
         let folder = self.folder.join("Recovered");
         fs::create_dir_all(&folder).map_err(disk)?;
         let name = files::safe_name(&entry.title) + ".docgit";
-        let to = files::unique(&folder, &name);
+        let to = files::unique(&folder, &name).map_err(disk)?;
         let from = entry.path.clone();
         self.open.remove(id);
         fs::rename(&from, &to).map_err(disk)?;

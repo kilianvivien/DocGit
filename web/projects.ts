@@ -36,6 +36,7 @@ import {
   type Page,
   Pages,
   printPages,
+  comparePages,
   missingText,
   pageNotes,
   setPagesLanguage,
@@ -1194,6 +1195,23 @@ function select(key: string) {
   compare(parent ?? "", key);
 }
 
+const side = (key: string) =>
+  key.startsWith("=") ? { branch: key.slice(1) } : key ? { commit: key } : null;
+
+el("comparePages").onclick = () => {
+  const keys = [sides.from, sides.to];
+  const labels = keys.map((key) => names(true).get(key) ?? key);
+  const only = !!changes?.length && changes.every((c) => c.page);
+  void act(() =>
+    comparePages(
+      askCore,
+      keys.map((key) => side(key)!),
+      labels,
+      only,
+    ),
+  );
+};
+
 /** Show what changes from one side to the other. Only the latest request counts. */
 async function compare(from: string, to: string) {
   sides = { from, to };
@@ -1201,12 +1219,6 @@ async function compare(from: string, to: string) {
   compareError = "";
   const turn = ++comparison;
   render();
-  const side = (key: string) =>
-    key.startsWith("=")
-      ? { branch: key.slice(1) }
-      : key
-        ? { commit: key }
-        : null;
   const request = { do: "compare", from: side(from), to: side(to) };
   const reply = await send("run", { file, request });
   if (turn !== comparison) return;
@@ -2921,7 +2933,22 @@ function offer(
   }
   const link = document.createElement("a");
   link.href = URL.createObjectURL(new Blob([bytes], { type }));
-  link.download = name.replace(/[\\/:*?"<>|\p{Cc}]+/gu, "-").slice(0, 80) + end;
+  // Keep the suggested stem portable, as in desktop/src/files.rs.
+  const encoder = new TextEncoder();
+  let clean = "";
+  for (const c of name.replace(/[\\/:*?"<>|\p{Cc}]/gu, "-")) {
+    if ([...clean].length >= 80 || encoder.encode(clean + c).length > 200)
+      break;
+    clean += c;
+  }
+  clean = clean.replace(/^[.\s]+|[.\s]+$/gu, "") || "DocGit";
+  if (
+    /^(con|prn|aux|nul|conin\$|conout\$|(?:com|lpt)[0-9¹²³])$/i.test(
+      clean.split(".")[0].trim(),
+    )
+  )
+    clean = "_" + clean;
+  link.download = clean + end;
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
 }
@@ -4350,6 +4377,9 @@ function renderTracks(editable: boolean) {
     choice.replaceChildren(...options);
     choice.value = sides[key];
   }
+  set(el("comparePages"), copy === fr ? "Comparer les pages" : "Compare pages");
+  el("comparePages").hidden =
+    showsText || !sides.from || !changes || !!compareError;
   el("differences").setAttribute("aria-pressed", String(!showsText));
   el("versionText").setAttribute("aria-pressed", String(showsText));
   el("version").hidden = !showsText;

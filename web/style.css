@@ -2799,3 +2799,74 @@ body.projection {
     break-after: auto;
   }
 }
+
+#pageComparison {
+  width: min(1200px, 96vw);
+  overflow-wrap: anywhere;
+}
+#pageComparison > button,
+#pageComparison > input {
+  margin-right: 1em;
+}
+#pageComparison .thumbnails {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 5px;
+}
+#pageComparison .thumbnails button {
+  flex: 0 0 124px;
+  height: 83px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3px;
+  align-items: start;
+  padding: 4px;
+  background: var(--line);
+}
+#pageComparison [aria-current] {
+  outline: 2px solid currentColor;
+}
+#pageComparison svg {
+  display: block;
+  background: white;
+  outline: 1px solid #8886;
+}
+#pageComparison .proof {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  max-height: 58vh;
+  overflow: auto;
+  padding: 5px;
+  background: #8882;
+}
+#pageComparison .proof.overlay {
+  grid-template-columns: 1fr;
+}
+#pageComparison .overlay > div {
+  grid-area: 1/1;
+}
+#pageComparison .overlay > div + div {
+  opacity: var(--opacity, 0.5);
+}
+
+@page a4Wide {
+  size: a4 landscape;
+  margin: 0;
+}
+
+@page a4Tall {
+  size: a4 portrait;
+  margin: 0;
+}
+
+@page letterWide {
+  size: letter landscape;
+  margin: 0;
+}
+
+@page letterTall {
+  size: letter portrait;
+  margin: 0;
+}

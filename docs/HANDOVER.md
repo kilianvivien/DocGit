@@ -1,6 +1,13 @@
 # Handover
 
-Updated during [Phase 09](IMPLEMENTATION_PLAN.md#phase-09-comments-suggestions-and-full-exchange) and [Phase 10](IMPLEMENTATION_PLAN.md#phase-10-larger-negotiations). Both gates are open. Update this file at the end of each stretch. The latest published desktop build at the start of this work was [alpha 2](https://github.com/kilianvivien/DocGit/releases/tag/v0.1.0-alpha.2).
+Earlier work covered [Phase 09](IMPLEMENTATION_PLAN.md#phase-09-comments-suggestions-and-full-exchange) and [Phase 10](IMPLEMENTATION_PLAN.md#phase-10-larger-negotiations). Both gates remain open. Update this file at the end of each stretch. The latest published desktop build at the start of this work was [alpha 2](https://github.com/kilianvivien/DocGit/releases/tag/v0.1.0-alpha.2).
+
+## Phase 11 and Phase 12
+
+- Browser and desktop exports now suggest names that avoid Windows device names and leave room for extensions on disks with byte limits. The project title stays intact. Desktop recovery stops on filename lookup errors and leaves a failed copy attempt alone. Check the destination for incomplete files after disk errors.
+- In Tracks, select two versions under Changes and choose **Compare pages**. The [page viewer](../web/pages.ts) pairs pages by number at the same scale. Orange and blue mark differing drawing items, including text moved by reflow. A new page can shift all following pairs. The overlay has a keyboard-adjustable opacity slider. Page setup changes alone offer no text decision.
+- Browser print requests the document’s paper and orientation. Chromium printed a landscape Letter fixture with the expected dimensions and page count. The Linux workspace tests, Clippy, web build and nine focused Chromium cases passed, including a French wording change, a margin-only commit and a project transfer through native SQLite.
+- Neither gate is closed. Test actual systems, removable media, assistive technology and keyboard layouts. Joining divergent copies, signed desktop updates, migration coverage and native printing remain open. Compare approved print and PDF fixtures with pinned fonts, including missing-font cases. Run the full browser suite before release.
 
 ## Phase 09
 

@@ -64,7 +64,7 @@ pub fn same(a: &Path, b: &Path) -> bool {
 
 /// A title as a file name that every system accepts, without an extension.
 pub fn safe_name(title: &str) -> String {
-    let clean: String = title
+    let mut clean: String = title
         .chars()
         .map(|c| match c {
             '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|' => '-',
@@ -73,14 +73,20 @@ pub fn safe_name(title: &str) -> String {
         })
         .take(80)
         .collect();
-    let clean = clean.trim().trim_matches('.').trim();
+    while clean.len() > 200 {
+        clean.pop();
+    }
+    let clean = clean.trim_matches(|c: char| c == '.' || c.is_whitespace());
     let stem = clean.split('.').next().unwrap_or_default().trim();
-    let taken = ["con", "prn", "aux", "nul"].contains(&&*stem.to_lowercase())
-        || (stem.len() == 4
-            && ["com", "lpt"].iter().any(|port| {
-                stem.get(..3)
-                    .is_some_and(|start| start.eq_ignore_ascii_case(port))
-            }));
+    let lower = stem.to_ascii_lowercase();
+    let taken = matches!(
+        lower.as_str(),
+        "con" | "prn" | "aux" | "nul" | "conin$" | "conout$"
+    ) || ["com", "lpt"].iter().any(|prefix| {
+        lower
+            .strip_prefix(prefix)
+            .is_some_and(|n| n.chars().count() == 1 && "0123456789¹²³".contains(n))
+    });
     match clean {
         "" => "DocGit".into(),
         clean if taken => format!("_{clean}"),
@@ -89,19 +95,23 @@ pub fn safe_name(title: &str) -> String {
 }
 
 /// A free name in a folder, with a number if needed.
-pub fn unique(folder: &Path, name: &str) -> PathBuf {
+pub fn unique(folder: &Path, name: &str) -> io::Result<PathBuf> {
     let (stem, end) = name.rsplit_once('.').unwrap_or((name, ""));
-    (1..)
-        .map(|n| match n {
-            1 => folder.join(name),
-            n => folder.join(format!("{stem} ({n}).{end}")),
-        })
-        .find(|path| path.symlink_metadata().is_err())
-        .expect("a free number")
+    for path in (1..).map(|n| match n {
+        1 => folder.join(name),
+        n => folder.join(format!("{stem} ({n}).{end}")),
+    }) {
+        match path.symlink_metadata() {
+            Ok(_) => continue,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(path),
+            Err(e) => return Err(e),
+        }
+    }
+    unreachable!()
 }
 
 /// `Name.docx` becomes `Name (label).docx`, in the same folder.
-pub fn beside(path: &Path, label: &str) -> PathBuf {
+pub fn beside(path: &Path, label: &str) -> io::Result<PathBuf> {
     let stem = path.file_stem().unwrap_or_default().to_string_lossy();
     let end = path.extension().unwrap_or_default().to_string_lossy();
     unique(
@@ -167,4 +177,13 @@ pub fn read(path: &Path) -> Result<Vec<u8>, &'static str> {
 pub fn odt(path: &Path) -> bool {
     path.extension()
         .is_some_and(|ext| ext.eq_ignore_ascii_case("odt"))
+}
+
+#[test]
+fn portable_names() {
+    assert_eq!(safe_name("COM¹.été"), "_COM¹.été");
+    assert_eq!(safe_name("Comp"), "Comp");
+    assert_eq!(safe_name(" . . "), "DocGit");
+    assert_eq!(safe_name(&"📄".repeat(80)), "📄".repeat(50));
+    assert!(unique(Path::new("."), "bad\0name").is_err());
 }

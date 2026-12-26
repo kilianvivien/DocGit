@@ -508,6 +508,8 @@ export async function printPages(ask: Ask, request: object) {
   }
   const pages = document.createElement("section");
   pages.id = "printPages";
+  pages.style.page =
+    sheets.page.paper + (sheets.page.landscape ? "Wide" : "Tall");
   for (let i = 0; i < sheets.pages.length; i++) pages.append(sheet(sheets, i));
   document.body.append(pages);
   try {
@@ -517,4 +519,139 @@ export async function printPages(ask: Ask, request: object) {
   } finally {
     pages.remove();
   }
+}
+
+/** Pair by page number. Coordinates stay in points even when the paper changes. */
+export async function comparePages(
+  ask: Ask,
+  sides: object[],
+  labels: string[],
+  layoutOnly: boolean,
+) {
+  const pair: Sheets[] = await Promise.all(
+    sides.map((side) => ask({ do: "pages", ...side })),
+  );
+  for (const s of pair) if (s.error) return s.error;
+  await loadFonts(ask, [...new Set(pair.flatMap((s) => fontsOn(s)))]);
+  const french = copy === fr;
+  const dialog = document.createElement("dialog");
+  dialog.id = "pageComparison";
+  dialog.setAttribute(
+    "aria-label",
+    french ? "Comparer les pages" : "Compare pages",
+  );
+  const close = document.createElement("button");
+  close.textContent = french ? "Fermer" : "Close";
+  close.onclick = () => dialog.close();
+  const mode = document.createElement("button");
+  mode.textContent = french ? "Superposer" : "Overlay";
+  mode.setAttribute("aria-pressed", "false");
+  const slider = document.createElement("input");
+  slider.type = "range";
+  slider.hidden = true;
+  slider.setAttribute(
+    "aria-label",
+    french ? "Opacité de la deuxième version" : "Second version opacity",
+  );
+  const caption = document.createElement("p");
+  caption.textContent = labels.join(" → ");
+  const info = document.createElement("p");
+  info.textContent = [
+    layoutOnly
+      ? french
+        ? "Mise en page uniquement. Texte du corps inchangé."
+        : "Layout only. Body text unchanged."
+      : french
+        ? "Les zones colorées indiquent les différences visuelles."
+        : "Shading marks visual differences.",
+    ...new Set(pair.flatMap(missingText)),
+  ].join(" ");
+  const rail = document.createElement("div");
+  rail.className = "thumbnails";
+  const stage = document.createElement("div");
+  stage.className = "proof";
+  const status = document.createElement("output");
+  dialog.append(close, mode, slider, status, caption, info, rail, stage);
+  const w = Math.max(...pair.map((s) => s.width)),
+    h = Math.max(...pair.map((s) => s.height));
+  const count = Math.max(...pair.map((s) => s.pages.length));
+  function draw(at: number, root: HTMLElement) {
+    const keys = pair.map(
+      (s) =>
+        s.pages[at]?.items.map((item) =>
+          JSON.stringify(
+            item.length === 7 ? [...item, s.fonts[item[3]]] : item,
+          ),
+        ) ?? [],
+    );
+    const sets = keys.map((items) => new Set(items));
+    root.replaceChildren(
+      ...pair.map((s, i) => {
+        const frame = document.createElement("div");
+        frame.style.aspectRatio = w + " / " + h;
+        if (!s.pages[at]) {
+          frame.textContent = "—";
+          return frame;
+        }
+        const svg = sheet(s, at);
+        svg.style.width = (100 * s.width) / w + "%";
+        const marks = document.createElementNS(drawing, "g");
+        s.pages[at].items.forEach((item, j) => {
+          if (sets[1 - i].has(keys[i][j])) return;
+          const text = item.length === 7;
+          const rect = document.createElementNS(drawing, "rect");
+          rect.setAttribute("x", String(item[0]));
+          rect.setAttribute("y", String(item[1] - (text ? item[2] : 0)));
+          rect.setAttribute("width", String(text ? item[6] : item[2]));
+          rect.setAttribute("height", String(text ? item[2] * 1.25 : item[3]));
+          marks.append(rect);
+        });
+        marks.setAttribute("fill", i ? "#0089ff" : "#ff8b00");
+        marks.setAttribute("opacity", "0.23");
+        svg.append(marks);
+        frame.append(svg);
+        return frame;
+      }),
+    );
+  }
+  const near = new IntersectionObserver(
+    (entries) => {
+      for (const { target, isIntersecting } of entries) {
+        const node = target as HTMLElement;
+        if (isIntersecting) draw(Number(node.dataset.index), node);
+        else node.replaceChildren();
+      }
+    },
+    { root: rail },
+  );
+  function select(at: number) {
+    rail.querySelector("[aria-current]")?.removeAttribute("aria-current");
+    rail.children[at].setAttribute("aria-current", "page");
+    status.textContent =
+      copy.page + " " + (at + 1) + " " + copy.of + " " + count;
+    draw(at, stage);
+    stage.scrollTop = 0;
+  }
+  for (let at = 0; at < count; at++) {
+    const button = document.createElement("button");
+    button.setAttribute("aria-label", copy.page + " " + (at + 1));
+    button.dataset.index = String(at);
+    button.onclick = () => select(at);
+    rail.append(button);
+    near.observe(button);
+  }
+  mode.onclick = () => {
+    const overlay = stage.classList.toggle("overlay");
+    slider.hidden = !overlay;
+    mode.setAttribute("aria-pressed", String(overlay));
+  };
+  slider.oninput = () =>
+    stage.style.setProperty("--opacity", String(slider.valueAsNumber / 100));
+  dialog.onclose = () => {
+    near.disconnect();
+    dialog.remove();
+  };
+  document.body.append(dialog);
+  select(0);
+  dialog.showModal();
 }

@@ -1027,6 +1027,9 @@ test("column widths survive reopening and printing includes the working text", a
   expect(await widths()).toEqual([first, second]);
   await page.evaluate(() => {
     window.print = () => {
+      window.paper = getComputedStyle(
+        document.querySelector("#printPages"),
+      ).page;
       window.printed = document.querySelector("#printPages")?.textContent;
     };
   });
@@ -1036,6 +1039,7 @@ test("column widths survive reopening and printing includes the working text", a
   await expect
     .poll(() => page.evaluate(() => window.printed))
     .toContain("Adult");
+  expect(await page.evaluate(() => window.paper)).toBe("a4Tall");
   await expect(page.locator("#printPages")).toHaveCount(0);
 });
 
@@ -1062,4 +1066,83 @@ test("export names and update preferences persist on this device", async ({
   ]);
   expect(copy.suggestedFilename()).toMatch(/^Ferry [0-9a-f]{12}\.docx$/);
   expect(checks).toBe(0);
+});
+
+test("margin reflow can be compared without a text decision", async ({
+  page,
+}) => {
+  await create(page, "Boats leave at noon. ".repeat(600));
+  await page.locator("#more").click();
+  await page.locator("#pageSetupOpen").click();
+  await page.getByLabel("Margins (cm), Left").fill("5");
+  await page.locator("#setupOk").click();
+  await page.locator("#commit").click();
+  await page.locator("#askOk").click();
+  await page.locator("#showTracks").click();
+  await page.locator("#stations button").nth(1).click();
+  await expect(page.locator("#changed")).toHaveText("Page setup · Margins");
+  await page.locator("#comparePages").click();
+  const dialog = page.locator("#pageComparison");
+  await expect(dialog).toContainText("Layout only");
+  await expect(dialog.locator(".proof svg")).toHaveCount(2);
+  await expect(dialog.locator(".proof g rect").first()).toBeVisible();
+  await expect(dialog.locator(".thumbnails svg").first()).toBeVisible();
+  await dialog.getByRole("button", { name: "Page 2", exact: true }).click();
+  await expect(dialog.locator("output")).toContainText("Page 2");
+  await dialog.getByRole("button", { name: "Overlay" }).click();
+  await dialog.getByRole("slider").press("ArrowRight");
+  await expect(dialog.locator(".proof > div").last()).toHaveCSS(
+    "opacity",
+    "0.51",
+  );
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+});
+
+test("French page comparison distinguishes a wording edit", async ({
+  page,
+}) => {
+  await create(page, "Départ à midi.");
+  await write(page, "Départ à quinze heures.");
+  await useFrench(page);
+  await page.locator("#showTracks").click();
+  await page.locator("#stations button").last().click();
+  await page.getByRole("button", { name: "Comparer les pages" }).click();
+  const dialog = page.locator("#pageComparison");
+  await expect(dialog).toContainText("différences visuelles");
+  await expect(dialog.locator(".proof svg").first()).toContainText("midi");
+  await expect(dialog.locator(".proof svg").last()).toContainText("quinze");
+  await dialog.getByRole("button", { name: "Fermer" }).click();
+});
+
+test("Chromium prints the selected landscape paper with the preview page count", async ({
+  page,
+  browserName,
+}) => {
+  test.skip(browserName !== "chromium");
+  await create(page, "Arrivée prévue à midi. ".repeat(600));
+  await page.locator("#more").click();
+  await page.locator("#pageSetupOpen").click();
+  await page.locator("#paper").selectOption("letter");
+  await page.locator("#landscape").click();
+  await page.locator("#setupOk").click();
+  await page.evaluate(() => {
+    window.print = () => {
+      window.proof = document.querySelector("#printPages").cloneNode(true);
+    };
+  });
+  await page.locator("#more").click();
+  await page.locator("#print").click();
+  await page.locator("#askOk").click();
+  await page.waitForFunction(() => !!window.proof);
+  const count = await page.evaluate(() => {
+    document.body.append(window.proof);
+    return window.proof.children.length;
+  });
+  expect(count).toBeGreaterThan(1);
+  const bytes = (await page.pdf({ preferCSSPageSize: true })).toString(
+    "latin1",
+  );
+  expect(bytes).toMatch(/\/MediaBox\s*\[0 0 792 612\]/);
+  expect(bytes.match(/\/Type\s*\/Page\b/g)).toHaveLength(count);
 });

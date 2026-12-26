@@ -345,11 +345,11 @@ test("project files move between the browser and the desktop", async ({
   browser,
 }, info) => {
   await start(page);
-  await create(page, "Ferry: été");
+  await create(page, "COM¹.Ferry: été");
   await branch(page, "rival");
   await write(page, longer);
   const path = info.outputPath("project.docgit");
-  expect(await download(page, path)).toBe("Ferry- été.docgit");
+  expect(await download(page, path)).toBe("_COM¹.Ferry- été.docgit");
   const [main, verified] = native(path);
   expect(verified).toEqual({ damaged: 0 });
   expect(main.branches).toEqual(["main", "rival"]);
@@ -359,7 +359,7 @@ test("project files move between the browser and the desktop", async ({
   const other = await context.newPage();
   await start(other);
   await openFile(other, path);
-  await expect(other.locator("#projectTitle")).toHaveText("Ferry: été");
+  await expect(other.locator("#projectTitle")).toHaveText("COM¹.Ferry: été");
   await go(other, "rival");
   await expectText(other, longer);
   await saved(other);
