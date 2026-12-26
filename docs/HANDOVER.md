@@ -6,7 +6,7 @@ Follow the [repository instructions](../AGENTS.md) to fetch and verify main befo
 
 See the [qualification record](QUALIFICATION.md) for all 35 requirements, the three scenario checks, remaining evidence and a bilingual tester notice. No candidate is frozen. Verify four downloaded packages with `npm run verify:release -- DIRECTORY` using a trusted checksum manifest. All four published alpha 2 packages matched their checksums. Neither the installers nor the apps were run.
 
-**The code planned for V1 is written, apart from [what is listed below](#left-out-of-v1-or-waiting).** What remains is mostly checking on machines, in applications and with people that a cloud machine does not have. The last Linux run, with the agent, passed 185 Rust tests, 124 Chromium tests, Clippy, the web build and the release verifier. The removal model ran before the agent was added. See [measurements](QUALIFICATION.md#performance-observations).
+**The code planned for V1 is written, apart from [what is listed below](#left-out-of-v1-or-waiting).** What remains is mostly checking on machines, in applications and with people that a cloud machine does not have. The last Linux run passed 194 Rust tests, 133 Chromium tests, Clippy, the web build, the release verifier and the removal model. See [measurements](QUALIFICATION.md#performance-observations).
 
 **The GitHub workflows are turned off.** The owner asked for it on 26 December 2026. GitHub was not starting their jobs for this account, and marked every one as failed after two seconds. The red marks on earlier commits say nothing about the code. Checks, Desktop and Release are disabled in the Actions settings of the repository, and their files are unchanged. Until they are back, run the [checks](#build-and-check) by hand. To turn them on again, use **Enable workflow** on the page of each one, or:
 
@@ -18,6 +18,11 @@ for name in checks desktop release; do gh api -X PUT "repos/kilianvivien/DocGit/
 
 ## Built last
 
+- **Pictures** stand in table cells, headers and footers too, up to 20 in a cell and one in each place of a header or footer. They go to PDF, Word and Writer and come back. A picture that floated in a header goes to its side, and the import says so.
+- **Filters in Tracks** for spaces alone, for passages with comments and for the person who edited. The person comes from the commits between the two versions. In a merge, only what is in none of the joined versions counts for the one who merged. A change whose author is not known is never hidden by a name.
+- **The commit message** is composed from the changes, such as “Moved Article 2, edited 1 passage in Article 1”, in [`web/message.ts`](../web/message.ts). It is in the language of the text, or of the interface when the text is too short to tell.
+- **[Reference pages](../fixtures/pages/README.md)** for print and PDF. They showed two faults that are now corrected. **Print and Compare pages dropped the space after each word and stretched its letters.** A table that went on to the next page was not closed by a line.
+- **The agent on 30,000 words**, with the stand-in. Searches, changes, comments and points used to stop at the first 30,000 characters without a way to go on. They now give the rest in parts, as reading did.
 - **The [agent](AGENT_MODE.md)**, moved into V1 by the owner. Mistral Vibe, Codex or Antigravity works in the open project through 33 tools, in the desktop apps. The real programs of Vibe and Codex completed a conversation on Linux with a scripted model. **No real account and no real model was used, and Antigravity was never run.**
 - **The right pane** has an icon and a count on each tab. The name is a tooltip and is read by screen readers.
 - **Settings** are in seven categories. The part of **Updates** about the desktop app is shown disabled, because nothing is behind it yet.
@@ -26,7 +31,7 @@ for name in checks desktop release; do gh api -X PUT "repos/kilianvivien/DocGit/
 - **The first screen** shows a short animated introduction to people who have no project, in [`web/welcome.ts`](../web/welcome.ts). It stays still for those who asked their system for less motion. From there people start from a document, write, open a project or **compare two files**: the earlier one starts a project and the later one opens in the import review.
 - **Tools.** Find and replace, a word count, a focus mode, and a list of every command (Ctrl or ⌘ + Shift + P, or F1) in [`web/commands.ts`](../web/commands.ts). A note appears when something takes more than 0.4 s.
 - **Files.** Writer files keep what Word files keep. Plain text and Markdown can be exported, and the dialog lists what they leave out. A text whose words were all given one size or font used to be refused by both exports. It is not any more.
-- **Reviews in Tracks.** The changes between two versions can be listed by kind, with the number hidden and one button to show all. **New branch from this review** starts a branch at the first version with the chosen changes, in one step to undo. Moves, new passages and tables are kept or left out together. The comparison has no filter for an author, for comments or for whitespace alone, which the [PRD](PRD.md#6-comparison-is-the-primary-review-tool) asks for.
+- **Reviews in Tracks.** The changes between two versions can be listed by kind, with the number hidden and one button to show all. **New branch from this review** starts a branch at the first version with the chosen changes, in one step to undo. Moves, new passages and tables are kept or left out together.
 - **PDF tags** name titles, lists, tables, notes and figures, and leave out repeated headers. [`src/formats/tags.rs`](../src/formats/tags.rs) writes them. There is no language entry, and links have a description but no element of their own.
 - **HTML reports** name versions and titles, say whether the comments are in them, and can include them.
 - **Permanent removal** masks a passage with every wording it had. An [upgrade](ARCHITECTURE.md) of the storage first leaves a copy beside the project.
@@ -35,7 +40,7 @@ for name in checks desktop release; do gh api -X PUT "repos/kilianvivien/DocGit/
 
 ## Left out of V1, or waiting
 
-- Pictures inside table cells, headers and footers. They are on the [owner’s list](IMPLEMENTATION_PLAN.md#asked-for-by-the-owner) and not in the [editing checklist](PRD.md#essential-editing-in-v1). An import says when it leaves one out.
+- Pictures in footnotes, and tables in headers. An import says when it leaves one out.
 - The landscape column table is a Word file only.
 - Signed desktop updates, until the owner decides who keeps the key.
 
@@ -44,12 +49,12 @@ for name in checks desktop release; do gh api -X PUT "repos/kilianvivien/DocGit/
 - Browser and desktop exports now suggest names that avoid Windows device names and leave room for extensions on disks with byte limits. The project title stays intact. Desktop recovery stops on filename lookup errors and leaves a failed copy attempt alone. Check the destination for incomplete files after disk errors.
 - In Tracks, select two versions under Changes and choose **Compare pages**. The [page viewer](../web/pages.ts) pairs pages by number at the same scale. Orange and blue mark differing drawing items, including text moved by reflow. A new page can shift all following pairs. The overlay has a keyboard-adjustable opacity slider. Page setup changes alone offer no text decision.
 - Browser print requests the document’s paper and orientation. Chromium printed a landscape Letter fixture with the expected dimensions and page count. The Linux workspace tests, Clippy, web build and nine focused Chromium cases passed, including a French wording change, a margin-only commit and a project transfer through native SQLite.
-- Neither gate is closed. Test actual systems, removable media, assistive technology and keyboard layouts. Desktop printing now uses the page view through the system print dialog, with a WKWebView print operation on macOS. Verify native output on each platform. Signed desktop updates remain open. Compare approved print and PDF fixtures with pinned fonts, including missing-font cases.
+- Neither gate is closed. Test actual systems, removable media, assistive technology and keyboard layouts. Desktop printing now uses the page view through the system print dialog, with a WKWebView print operation on macOS. Verify native output on each platform. Signed desktop updates remain open.
 
 ## Phase 09
 
 - The editor supports fonts, colours, spacing, numbered clauses, contents, signature blocks, tables, pictures, headers, footers, page numbers and side-by-side pages. Unequal column widths pass through DOCX. New documents can have default paper and text sizes. An optional setting adds a short version ID to exported filenames.
-- The guide includes a worked negotiation. Browser printing uses the page view. The PDF has tags for titles, lists, tables, notes and figures. Check them with screen readers. Native print verification, pictures inside cells and headers, richer export preferences and another usability pass remain on [the owner’s list](IMPLEMENTATION_PLAN.md#asked-for-by-the-owner).
+- The guide includes a worked negotiation. Browser printing uses the page view. The PDF has tags for titles, lists, tables, notes and figures. Check them with screen readers. Native print verification, richer export preferences and another usability pass remain on [the owner’s list](IMPLEMENTATION_PLAN.md#asked-for-by-the-owner).
 - Public comments and suggestions follow the text through commits and merges. Uncertain anchors need placement. Session offers a comment on every uncommitted change, a deleted passage included. Private notes have separate history in local storage on this device. They stay out of copies, Git and the room. Clearing site data loses these notes.
 - Export one or all eligible suggestions as tracked changes in DOCX or ODT. Overlaps require separate exports. Tests cover several suggestions, edited returns and unchanged ones in both languages.
 - [ODT](../src/formats/odt/mod.rs) keeps what DOCX keeps, tracked changes and comments included. LibreOffice opened and saved the samples and DocGit read them again. See [Development](DEVELOPMENT.md).

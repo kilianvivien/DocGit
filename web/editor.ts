@@ -90,6 +90,8 @@ export type Block = Layout &
   Partial<Picture> & {
     id: string;
     kind: string;
+    /** Those of a cell stand above its words. */
+    pictures?: Picture[];
     level?: number;
     numbered?: boolean;
     ordered?: boolean;
@@ -198,6 +200,23 @@ function columnWidths(table: Node): number[] {
   );
   return widths;
 }
+/** Pictures of a cell that come from the clipboard, if they were seen here. */
+function picturesOf(dom: HTMLElement): Picture[] {
+  try {
+    const all = JSON.parse(dom.dataset.pictures ?? "[]") as Picture[];
+    const fits = ({ asset, width, height, alt }: Picture) =>
+      /^[\da-f]{64}$/.test(asset) &&
+      seen(asset) &&
+      [width, height].every((n) => Number.isInteger(n) && n > 0 && n < 65536) &&
+      (alt === undefined || typeof alt === "string");
+    return all.filter(fits).slice(0, inCell);
+  } catch {
+    return [];
+  }
+}
+/** The core reads no more than these from one cell. */
+const inCell = 20;
+const none: Picture[] = [];
 const tables = tableNodes({
   tableGroup: "block",
   cellContent: "cell",
@@ -355,7 +374,30 @@ const nodes: Record<string, NodeSpec> = {
     parseDOM: [{ tag: "nav.contents" }],
     toDOM: (node) => ["nav", { class: "contents", ...placed(node) }],
   },
-  cell: named("p", { content: "inline*", attrs: { align: place.align } }),
+  cell: {
+    ...named("p", {
+      content: "inline*",
+      attrs: { align: place.align, pictures: { default: none } },
+      parseDOM: [
+        {
+          tag: "p[data-pictures]",
+          context: "table_cell/|table_header/",
+          priority: 60,
+          getAttrs: (dom) => ({
+            align: placeOf(dom).align,
+            pictures: picturesOf(dom),
+          }),
+        },
+      ],
+    }),
+    toDOM: (node) => {
+      const { pictures } = node.attrs;
+      const own = pictures.length && {
+        "data-pictures": JSON.stringify(pictures),
+      };
+      return ["p", { ...placed(node), ...own }, 0];
+    },
+  },
   notes: {
     content: "note+",
     isolating: true,
@@ -615,6 +657,9 @@ function toBlock(node: Node, bodies: Map<string, Node>): Block {
             kind: "cell",
             ...header,
             ...(inner.attrs.align && { align: inner.attrs.align }),
+            ...(inner.attrs.pictures.length && {
+              pictures: inner.attrs.pictures,
+            }),
             runs: runsOf(inner, bodies),
           };
         const { covered, colspan } = cell.attrs;
@@ -842,7 +887,8 @@ function tidy(html: string, lost: () => void) {
     cell.removeAttribute("colspan");
     cell.removeAttribute("rowspan");
   }
-  const flat = "td p, th p, td div, th div, td li, th li, li p, td h1, td h2";
+  const flat =
+    "td p:not([data-pictures]), th p:not([data-pictures]), td div, th div, td li, th li, li p, td h1, td h2";
   for (const part of page.querySelectorAll(flat)) {
     if (part.previousSibling && part.textContent)
       part.before(page.createElement("br"));
@@ -908,7 +954,7 @@ type Heading = {
   label: string;
   text: string;
 };
-function headingsOf(doc: Node): Heading[] {
+export function headingsOf(doc: Node): Heading[] {
   const labels = new Map(numbersOf(doc).map(({ pos, n }) => [pos, n]));
   const found: Heading[] = [];
   doc.forEach((node, pos, index) => {
@@ -1067,7 +1113,64 @@ const pictureView: NodeViewConstructor = (first, view, getPos) => {
     },
   };
 };
-const pictures = new Plugin({ props: { nodeViews: { image: pictureView } } });
+/** The pictures of a cell stand above its words, and are no part of the text. */
+const cellView: NodeViewConstructor = (node, view, getPos) => {
+  const words = document.createElement("p");
+  for (const [name, value] of Object.entries(placed(node)))
+    if (value !== null) words.setAttribute(name, value as string);
+  const all = node.attrs.pictures as Picture[];
+  if (!all.length) return { dom: words, contentDOM: words };
+  const dom = document.createElement("div");
+  const above = document.createElement("div");
+  above.contentEditable = "false";
+  above.className = "pictures";
+  const open = (at: number) => {
+    if (!view.editable) return;
+    const { tr, doc } = view.state;
+    const end = getPos()! + 1 + node.content.size;
+    view.dispatch(tr.setSelection(Selection.near(doc.resolve(end), -1)));
+    view.dom.dispatchEvent(new CustomEvent("picture", { detail: at }));
+  };
+  for (const [at, { asset, width, height, alt = "" }] of all.entries()) {
+    const figure = document.createElement("figure");
+    if (node.attrs.align) figure.dataset.align = node.attrs.align;
+    figure.style.setProperty("--wide", pt(width));
+    figure.style.setProperty("--ratio", String(width / height));
+    const image = document.createElement("img");
+    image.draggable = false;
+    image.alt = alt;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.tabIndex = -1;
+    button.textContent = "⋯";
+    button.title = settings;
+    button.setAttribute("aria-label", settings);
+    button.onclick = () => open(at);
+    image.ondblclick = () => open(at);
+    figure.append(image, button);
+    above.append(figure);
+    void source(asset).then((url) => url && (image.src = url));
+  }
+  dom.append(above, words);
+  return {
+    dom,
+    contentDOM: words,
+    ignoreMutation: (change) =>
+      change.type !== "selection" && !words.contains(change.target),
+    stopEvent: ({ target }) => (target as Element).closest?.("button") !== null,
+  };
+};
+const pictures = new Plugin({
+  props: { nodeViews: { image: pictureView, cell: cellView } },
+});
+/** The cell around the caret, and where it starts. */
+function cellAt({ selection }: EditorState) {
+  const { $head } = selection;
+  for (let depth = $head.depth; depth > 0; depth--) {
+    const node = $head.node(depth);
+    if (node.type === type.cell) return { node, pos: $head.before(depth) };
+  }
+}
 
 const numbers = new Plugin<{ key: string; set: DecorationSet }>({
   state: {
@@ -1772,6 +1875,10 @@ const join: Command = (state, dispatch) => {
   const first = table.nodeAt(places[0])!;
   const parts: Node[] = [];
   const covered: string[] = [];
+  const shown = places.flatMap(
+    (at) => table.nodeAt(at)!.firstChild!.attrs.pictures as Picture[],
+  );
+  if (shown.length > inCell) return true;
   for (let r = top; r < bottom; r++)
     for (let c = left; c < right; c++) {
       const at = map.map[r * map.width + c];
@@ -1794,7 +1901,7 @@ const join: Command = (state, dispatch) => {
       covered,
       colwidth: columnWidths(table).slice(left, right),
     },
-    type.cell.create(first.firstChild!.attrs, parts),
+    type.cell.create({ ...first.firstChild!.attrs, pictures: shown }, parts),
   );
   const start = tableStart + places[0];
   tr.replaceWith(start, start + first.nodeSize, whole);
@@ -1935,7 +2042,7 @@ type Host = {
   /** Pictures that came with a pasted text, perhaps from another project. */
   brought(assets: string[]): void;
   /** The selected picture is to be described or resized. */
-  picture(): void;
+  picture(at?: number): void;
   /** Write about what is selected. */
   comment(): void;
   /** The mark of a discussion was clicked. */
@@ -2080,7 +2187,12 @@ export class Editor {
       },
       handleDoubleClickOn: (_, __, node) =>
         node.type === type.image && (host.picture(), true),
-      handleDOMEvents: { picture: () => (host.picture(), true) },
+      handleDOMEvents: {
+        picture: (_, event) => (
+          host.picture((event as CustomEvent<number>).detail ?? undefined),
+          true
+        ),
+      },
       handleKeyDown: (_, event) => {
         const what = undoing(event);
         if (what) host.step(what, event.repeat);
@@ -2090,6 +2202,7 @@ export class Editor {
         const assets = new Set<string>();
         slice.content.descendants((node) => {
           if (node.type === type.image) assets.add(node.attrs.asset);
+          for (const { asset } of node.attrs.pictures ?? []) assets.add(asset);
         });
         if (assets.size) host.brought([...assets]);
         return slice;
@@ -2165,8 +2278,25 @@ export class Editor {
     this.#host.pictures(all);
     return true;
   }
-  /** Put a picture after the block with the caret. */
+  /** Put a picture into the cell with the caret, or after the block that has it. */
   insertPicture(picture: Picture) {
+    const { state } = this.#view;
+    const cell = cellAt(state);
+    const own = cell?.node.attrs.pictures as Picture[];
+    if (cell && own.length < inCell) {
+      const { node } = this.#view.domAtPos(cell.pos + 1);
+      const here = node instanceof Element ? node : node.parentElement;
+      const box = here?.closest("td, th");
+      const table = box?.closest("table");
+      const share = box && table ? box.clientWidth / table.clientWidth : 1;
+      // The padding of the cell stays free.
+      const room = Math.max(Math.round(widest * share) - 200, 200);
+      const wide = Math.min(picture.width, room);
+      const high = Math.round((picture.height * wide) / picture.width);
+      const next = { ...picture, width: wide, height: Math.max(high, 1) };
+      this.#setCell([...own, next]);
+      return;
+    }
     const width = Math.min(picture.width, widest);
     const height = Math.round((picture.height * width) / picture.width);
     const attrs = { ...picture, width, height: Math.max(height, 1) };
@@ -2175,6 +2305,27 @@ export class Editor {
       this.#view.dispatch,
     );
     this.#view.focus();
+  }
+  #setCell(pictures: Picture[]) {
+    const { state } = this.#view;
+    const cell = cellAt(state);
+    if (!cell) return;
+    const { tr } = state;
+    tr.setNodeAttribute(cell.pos, "pictures", pictures);
+    this.#view.dispatch(closeHistory(tr));
+    this.#view.focus();
+  }
+  /** The pictures of the cell with the caret. */
+  get cellPictures(): Picture[] {
+    return cellAt(this.#view.state)?.node.attrs.pictures ?? none;
+  }
+  /** Change one of them, or take it away. */
+  setCellPicture(at: number, change?: Partial<Picture>) {
+    this.#setCell(
+      this.cellPictures.flatMap((picture, i) =>
+        i !== at ? [picture] : change ? [{ ...picture, ...change }] : [],
+      ),
+    );
   }
   /** The selected picture. */
   get picture(): Picture | undefined {

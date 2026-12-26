@@ -93,10 +93,9 @@ Close the open requirements of the [qualification record](QUALIFICATION.md), fre
 
 ### Small work that needs nobody
 
-- Pictures inside table cells, headers and footers.
-- Filters for an author, for comments and for whitespace in Tracks.
-- Agent: an **Agent** entry in the View menu of the Mac, a proposed commit message inside the Commit dialog, and a test with a 30,000-word document.
-- Approved reference pages for print and PDF, with fixed fonts.
+- Agent: an **Agent** entry in the View menu of the Mac.
+
+Done on 26 December 2026: pictures in table cells, headers and footers; filters for a person, for comments and for spaces in Tracks; a commit message composed from the changes; an agent test on 30,000 words; and [approved reference pages](../fixtures/pages/README.md) for print and PDF.
 
 ## Delivery map
 
@@ -303,7 +302,7 @@ On 26 December 2026, in this order until the owner says otherwise. The first thr
 1. **Built.** Write a compromise in its cell of **Compare → Columns**, and read a version in **Tracks**. The **Agent** tab of the right pane is built as [Phase 14](#phase-14-the-agent).
 2. **A stronger editor**, which also decides what Word and Writer files can keep. Bring the [editing checklist](PRD.md#essential-editing-in-v1) forward. Each part arrives with its reading and writing in DOCX, then ODT.
    - **Built:** fonts, size, colour, highlighting, superscript and subscript, code, alignment, indentation, spacing, page breaks, merged cells, tables without lines, and pictures. They are saved, compared and carried by Word copies in both directions.
-   - Column widths round-trip through Word and Writer. Find and replace, a word count, a focus mode and a list of every command are **built**. Pictures in headers and tables remain open.
+   - Column widths round-trip through Word and Writer. Find and replace, a word count, a focus mode and a list of every command are **built**. So are pictures in table cells, headers and footers.
    - **Fonts**, built: the desktop apps offer every font installed on the computer. The browser offers the built-in one and what it can name. A Word copy keeps the font’s name. Pages and PDF measure the real font and put it inside the file, unless its licence flags forbid it. Where a font is missing, DocGit says so and shows a substitute.
    - For formal documents: headers, footers, page numbers, page format, margins, a table of contents, clause numbers such as 1.1, a) or i), and signature blocks are **built**, and kept in Word copies.
 3. **PDF export** is **built**, moved up from Phase 12, in the browser and in the apps, with footnotes and page numbers. Browser printing and PDF tags for titles, lists, tables, notes and figures are built. Verify them with screen readers, and desktop printing. Page comparison is available in Tracks under Phase 12.
@@ -364,7 +363,7 @@ Plan automatic desktop updates through GitHub Releases for macOS, Windows and Li
 1. Add page settings and print, with lists, tables, footnotes and missing fonts.
 2. Compare pages: thumbnails, paired pages, overlay. Label a layout change as such and offer no text decision for it.
 
-**Progress.** Tracks offers paired thumbnails, highlighted pages and an adjustable overlay. Browser print uses named paper sizes. Chromium tests exercise margin reflow, a French wording edit and landscape Letter printing. Desktop print commands are wired. Native output checks and approved fixture comparisons remain open.
+**Progress.** Tracks offers paired thumbnails, highlighted pages and an adjustable overlay. Browser print uses named paper sizes. Chromium tests exercise margin reflow, a French wording edit and landscape Letter printing. Desktop print commands are wired. [Approved pages](../fixtures/pages/README.md) with the fonts of DocGit, a missing font included, are compared with the layout and the PDF in the core and in Chromium, and with what Chromium would print. Native output checks remain open.
 
 **Gate.** Changing margins shows reflow and no text change. Print and PDF match the approved fixtures with pinned fonts. If page comparison is the last item open, apply D4 and release without it.
 

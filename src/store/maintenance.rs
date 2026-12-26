@@ -1,7 +1,7 @@
 //! SQLite maintenance. Take the write lock before computing the plan, and
 //! recompute it on confirmation. Never retain the search term in a log.
 use super::*;
-use crate::document::NOTE;
+use crate::document::{NOTE, Page};
 use serde_json::{Value as Json, json};
 use std::collections::BTreeSet;
 
@@ -202,7 +202,8 @@ pub(super) fn run<C: Sql>(db: &mut Database<C>, request: &Json, who: &Signature)
                 matches += count;
             }
             if &next != data {
-                edits.insert(path.clone(), Some(next));
+                let kept = !usual(path, &next);
+                edits.insert(path.clone(), kept.then_some(next));
             }
         }
         if !edits.is_empty() {
@@ -270,7 +271,11 @@ pub(super) fn run<C: Sql>(db: &mut Database<C>, request: &Json, who: &Signature)
             matches += count;
             if next != data {
                 working.push(json!({"branch":branch,"file":path,"count":count}));
-                pending.push((branch.clone(), path.clone(), Some(next.clone())));
+                let kept = !usual(&path, &next);
+                pending.push((branch.clone(), path.clone(), kept.then(|| next.clone())));
+                if !kept {
+                    continue;
+                }
             }
             files.insert(path, next);
         }
@@ -377,6 +382,15 @@ fn drafts<C: Sql>(db: &Database<C>) -> Result<Vec<String>> {
         .collect()
 }
 
+/// The usual setup of the pages has no file.
+fn usual(path: &str, data: &[u8]) -> bool {
+    path == "page"
+        && serde_json::from_slice(data)
+            .ok()
+            .and_then(|value| Page::parse(&value))
+            .is_some_and(|page| page == Page::default())
+}
+
 /// The words are somewhere they cannot be replaced.
 fn fixed() -> Error {
     Error::Unknown("fixed".into())
@@ -480,9 +494,38 @@ impl Goal {
     }
 
     fn picture(&mut self, block: &Json) {
-        self.pictures
-            .extend(block["asset"].as_str().map(str::to_owned));
-        self.word(block["alt"].as_str().unwrap_or_default());
+        let own = block["pictures"].as_array().into_iter().flatten();
+        for picture in own.chain([block]) {
+            self.pictures
+                .extend(picture["asset"].as_str().map(str::to_owned));
+            self.word(picture["alt"].as_str().unwrap_or_default());
+        }
+    }
+
+    /// The pictures of a cell, and those of a header or a footer, leave no trace.
+    fn cleared(&self, value: &mut Json, whole: bool) -> usize {
+        let mut count = 0;
+        if let Some(all) = value.get_mut("pictures").and_then(Json::as_array_mut) {
+            let before = all.len();
+            all.retain(|p| !self.gone(p, whole));
+            count += before - all.len();
+            if all.is_empty() {
+                value.as_object_mut().map(|v| v.remove("pictures"));
+            }
+        }
+        for name in ["headerPictures", "footerPictures"] {
+            let Some(all) = value.get_mut(name).and_then(Json::as_array_mut) else {
+                continue;
+            };
+            for picture in all.iter_mut().filter(|p| self.gone(p, false)) {
+                *picture = Json::Null;
+                count += 1;
+            }
+            if all.iter().all(Json::is_null) {
+                value.as_object_mut().map(|v| v.remove(name));
+            }
+        }
+        count
     }
 
     /// With and without the places of its notes, which files and exports leave out.
@@ -631,9 +674,15 @@ impl Goal {
 
     /// The address of a link and the description of a picture say things too.
     fn header(&self, header: &mut Json, whole: bool) -> Result<usize> {
-        let mut count = 0;
+        let mut count = self.cleared(header, whole);
         if let Some(Json::String(alt)) = header.get_mut("alt") {
             count += self.cover(alt);
+        }
+        let own = header.get_mut("pictures").and_then(Json::as_array_mut);
+        for picture in own.into_iter().flatten() {
+            if let Some(Json::String(alt)) = picture.get_mut("alt") {
+                count += self.cover(alt);
+            }
         }
         if let Some(marks) = header.get_mut("marks").and_then(Json::as_array_mut) {
             let before = marks.len();
@@ -677,6 +726,7 @@ impl Goal {
                     *count += 1;
                     return Ok(());
                 }
+                *count += self.cleared(value, whole);
                 let lines = value.get_mut("lines").and_then(Json::as_array_mut);
                 for line in lines.into_iter().flatten() {
                     if self.owns(&line[0])

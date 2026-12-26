@@ -710,3 +710,32 @@ fn titles_that_come_again_are_read_once() {
     });
     assert_eq!(read.count(), 1);
 }
+
+#[test]
+fn a_table_is_closed_where_a_page_cuts_it() {
+    let table = |rows: usize, more: Value| {
+        let rows: Vec<_> = (0..rows).map(|n| json!([n.to_string(), "Row"])).collect();
+        with(cells(json!(rows)), more)
+    };
+    // Lines over the whole width, by page.
+    let across = |table: Value| -> Vec<Vec<f64>> {
+        let pages = layout(&document(json!([table, p("End")]), Page::default())).json();
+        let all = pages["pages"].as_array().unwrap().iter();
+        all.map(|page| {
+            let items = page["items"].as_array().unwrap().iter();
+            items
+                .filter(|i| i.as_array().unwrap().len() == 5 && i[2].as_f64().unwrap() > 400.0)
+                .map(|i| i[1].as_f64().unwrap())
+                .collect()
+        })
+        .collect()
+    };
+    let found = across(table(60, json!({})));
+    assert_eq!(found.len(), 2);
+    // One under the first part, one over the rest, at the top margin.
+    assert!(found[0].len() == 1 && found[0][0] > 700.0, "{found:?}");
+    assert!(found[1].len() == 1 && found[1][0] < 72.0, "{found:?}");
+    assert_eq!(across(table(5, json!({}))), [vec![0.0; 0]]);
+    let bare = across(table(60, json!({"bare": true})));
+    assert!(bare.iter().all(Vec::is_empty), "{bare:?}");
+}

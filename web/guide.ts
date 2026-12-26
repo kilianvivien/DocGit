@@ -62,7 +62,7 @@ const en = {
     ],
     [
       "Commit",
-      "A saved version with an author and a message. The history in Tracks keeps earlier versions.",
+      "A saved version with an author and a message. DocGit proposes the message from the changes, and you can write your own. Tracks keeps earlier versions, and lists what changed by kind, by person or with comments only.",
     ],
     [
       "Tag",
@@ -189,7 +189,7 @@ const fr: typeof en = {
     ],
     [
       "Commit et validation",
-      "Valider crée un commit, une version accompagnée d’un nom et d’un message. Pistes conserve les versions antérieures.",
+      "Valider crée un commit, une version accompagnée d’un nom et d’un message. DocGit propose le message à partir des modifications, et vous pouvez écrire le vôtre. Pistes conserve les versions antérieures et liste les modifications par type, par personne ou seulement avec commentaires.",
     ],
     [
       "Étiquette",

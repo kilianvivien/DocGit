@@ -304,7 +304,26 @@ fn a_picture_goes_and_the_other_stays() {
     let mut again = now[1].clone();
     again["id"] = json!(common::fresh());
     now.as_array_mut().unwrap().push(again);
+    // And in a cell beside the other one, and at the head of the pages.
+    let small = |at: usize, alt: &str| {
+        let asset = &now[at]["asset"];
+        json!({"asset": asset, "width": 1000, "height": 500, "alt": alt})
+    };
+    let hidden = small(1, "The hidden emblem");
+    let cell = json!({
+        "id": common::fresh(), "kind": "cell", "runs": [["Kept words"]],
+        "pictures": [hidden, small(2, "A ferry at sea")],
+    });
+    let page = {
+        let mut page = docgit_core::document::Page::default().json();
+        page["headerPictures"] = json!([hidden, null, null]);
+        page["footerPictures"] = json!([hidden, small(2, "A ferry at sea"), null]);
+        page
+    };
+    let table = json!({"id": common::fresh(), "kind": "table", "rows": [[cell]]});
+    now.as_array_mut().unwrap().push(table);
     run(&mut p, json!({"do": "save", "doc": now}));
+    run(&mut p, json!({"do": "page", "page": page}));
     commit(&mut p, "main", "Pictures");
     let places = json!([{"block": now[1]["id"], "from": 0, "to": 0, "whole": true}]);
     run(
@@ -320,14 +339,31 @@ fn a_picture_goes_and_the_other_stays() {
         assert_eq!(after["doc"][at]["kind"], "paragraph");
         assert_eq!(common::line(&after["doc"][at]), "████");
     }
+    let cell = &after["doc"][4]["rows"][0][0];
+    assert_eq!(cell["runs"], json!([["Kept words"]]));
+    assert_eq!(cell["pictures"].as_array().unwrap().len(), 1);
+    assert_eq!(cell["pictures"][0]["asset"], now[2]["asset"]);
+    assert!(after["page"]["headerPictures"].is_null());
+    assert!(after["page"]["footerPictures"][0].is_null());
+    assert_eq!(after["page"]["footerPictures"][1]["alt"], "A ferry at sea");
     assert_eq!(
         p.original(&json!({"asset": now[2]["asset"]})).unwrap(),
         FERRY
     );
     assert!(p.original(&json!({"asset": now[1]["asset"]})).is_err());
+    // A cell that goes takes its pictures along.
+    let plan = remove(&mut p, &cell["id"]);
+    assert_eq!(plan["pictures"], 1, "{plan}");
+    let after = run(&mut p, json!({"do": "state"}));
+    assert!(after["doc"][4]["rows"][0][0]["pictures"].is_null());
+    assert!(after["page"]["footerPictures"].is_null());
     assert!(p.store().verify().unwrap().is_empty());
     drop(p);
-    let gone = [LOGO[40..120].to_vec(), b"The hidden emblem".to_vec()];
+    let gone = [
+        FERRY[..80].to_vec(),
+        LOGO[40..120].to_vec(),
+        b"The hidden emblem".to_vec(),
+    ];
     assert_eq!(search(&path, &gone), Vec::<String>::new());
 }
 

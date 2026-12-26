@@ -96,7 +96,7 @@ They are kept on this computer beside the list of projects, never in the project
 2. **Antigravity** at all. Its program was not available. If it names its calls in another way, DocGit asks twice instead of once, and changes nothing without a question.
 3. The Mac and Windows apps: finding the programs, choosing one, signing in through the browser, and ending all processes.
 4. The [terms of the three makers](https://antigravity.google/terms) for this use, and the wording of the consent.
-5. A long document and a long conversation. A tool gives at most about 30,000 characters at a time.
+5. A long conversation, and a real model on a long document. With the stand-in, the tools read, styled, edited, compared and undid a text of 30,000 words. A tool gives at most about 30,000 characters at a time, and says where to go on.
 
 ## Risks
 

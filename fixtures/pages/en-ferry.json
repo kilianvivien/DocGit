@@ -1,0 +1,835 @@
+{
+  "title": "Ferry agreement",
+  "page": {
+    "paper": "a4",
+    "landscape": false,
+    "margins": [1417, 1417, 1417, 1417],
+    "header": ["Ferry agreement", "", ""],
+    "footer": ["", "Page {page} / {pages}", ""],
+    "cover": true,
+    "font": "",
+    "text": 22,
+    "headerPictures": [
+      null,
+      null,
+      {
+        "asset": "8fcfb2d2cf6ac3403b1cae6d4af9b7d2abaf53e3d6753d2b41d2c9700bc52743",
+        "width": 1200,
+        "height": 600
+      }
+    ]
+  },
+  "blocks": [
+    {
+      "id": "0000000000000024",
+      "kind": "heading",
+      "runs": [["Ferry agreement"]],
+      "level": 1,
+      "align": "center"
+    },
+    {
+      "id": "0000000000000025",
+      "kind": "contents",
+      "runs": []
+    },
+    {
+      "id": "0000000000000026",
+      "kind": "heading",
+      "runs": [["Purpose"]],
+      "level": 2,
+      "numbered": true
+    },
+    {
+      "id": "0000000000000027",
+      "kind": "paragraph",
+      "runs": [
+        [
+          "The operator runs the ferry between the two quays every day, in summer and in winter, and tells the council at least two weeks before any change to the timetable, the fares or the boats. The operator runs the ferry between the two quays every day, in summer and in winter, and tells the council at least two weeks before any change to the timetable, the fares or the boats. "
+        ]
+      ],
+      "align": "justify"
+    },
+    {
+      "id": "0000000000000028",
+      "kind": "item",
+      "runs": [["The council pays the operator each month."]],
+      "level": 1,
+      "ordered": true,
+      "form": "decimal"
+    },
+    {
+      "id": "0000000000000029",
+      "kind": "item",
+      "runs": [["The operator keeps:"]],
+      "level": 1,
+      "ordered": true,
+      "form": "decimal"
+    },
+    {
+      "id": "000000000000002a",
+      "kind": "item",
+      "runs": [["the boats in good order;"]],
+      "level": 2,
+      "ordered": true,
+      "form": "letter"
+    },
+    {
+      "id": "000000000000002b",
+      "kind": "item",
+      "runs": [["the quays clean."]],
+      "level": 2,
+      "ordered": true,
+      "form": "letter"
+    },
+    {
+      "id": "000000000000002c",
+      "kind": "paragraph",
+      "runs": [
+        ["Boats leave at "],
+        ["noon", "strong"],
+        {
+          "note": {
+            "id": "0000000000000001",
+            "kind": "note",
+            "runs": [
+              ["Except when the harbour is closed by a "],
+              ["storm", "em"],
+              ["."]
+            ]
+          }
+        },
+        [", see "],
+        ["the timetable", "link:https://example.org/timetable"],
+        [". The words "],
+        ["new", "highlight:yellow"],
+        [", "],
+        ["red", "color:#c00000"],
+        [", "],
+        ["gone", "strike"],
+        [", m"],
+        ["2", "super"],
+        [" and H"],
+        ["2", "sub"],
+        ["O keep their looks, and so does "],
+        ["LARGE", "size:40"],
+        [" text."]
+      ]
+    },
+    {
+      "id": "000000000000002d",
+      "kind": "quote",
+      "runs": [["A ferry that waits for no one arrives alone."]]
+    },
+    {
+      "id": "000000000000002e",
+      "kind": "image",
+      "runs": [],
+      "asset": "d975c57963f6fc0b0f4d7129be7fde88da4c021c66cf3a659dfa3d017743e40b",
+      "width": 4800,
+      "height": 2700,
+      "alt": "A ferry on the water",
+      "align": "center"
+    },
+    {
+      "id": "000000000000002f",
+      "kind": "heading",
+      "runs": [["Prices"]],
+      "level": 2,
+      "numbered": true
+    },
+    {
+      "id": "0000000000000030",
+      "kind": "item",
+      "runs": [["One list"]],
+      "level": 1
+    },
+    {
+      "id": "0000000000000031",
+      "kind": "item",
+      "runs": [["inside another"]],
+      "level": 2
+    },
+    {
+      "id": "0000000000000032",
+      "kind": "item",
+      "runs": [["and back"]],
+      "level": 1
+    },
+    {
+      "id": "000000000000006f",
+      "kind": "table",
+      "rows": [
+        [
+          {
+            "id": "0000000000000003",
+            "kind": "cell",
+            "runs": [["Route"]],
+            "header": true
+          },
+          {
+            "id": "0000000000000004",
+            "kind": "cell",
+            "runs": [["Boat"]],
+            "header": true
+          },
+          {
+            "id": "0000000000000005",
+            "kind": "cell",
+            "runs": [["Price"]],
+            "header": true,
+            "align": "end"
+          }
+        ],
+        [
+          {
+            "id": "0000000000000033",
+            "kind": "cell",
+            "runs": [["Route 1"]]
+          },
+          {
+            "id": "0000000000000034",
+            "kind": "cell",
+            "runs": [["Large boat"]]
+          },
+          {
+            "id": "0000000000000006",
+            "kind": "cell",
+            "runs": [["127.50 €"]],
+            "align": "end"
+          }
+        ],
+        [
+          {
+            "id": "0000000000000035",
+            "kind": "cell",
+            "runs": [["Route 2"]]
+          },
+          {
+            "id": "0000000000000036",
+            "kind": "cell",
+            "runs": [["Small boat"]]
+          },
+          {
+            "id": "0000000000000007",
+            "kind": "cell",
+            "runs": [["134.50 €"]],
+            "align": "end"
+          }
+        ],
+        [
+          {
+            "id": "0000000000000037",
+            "kind": "cell",
+            "runs": [["Route 3"]]
+          },
+          {
+            "id": "0000000000000038",
+            "kind": "cell",
+            "runs": [["Large boat"]]
+          },
+          {
+            "id": "0000000000000008",
+            "kind": "cell",
+            "runs": [["141.50 €"]],
+            "align": "end"
+          }
+        ],
+        [
+          {
+            "id": "0000000000000039",
+            "kind": "cell",
+            "runs": [["Route 4"]]
+          },
+          {
+            "id": "000000000000003a",
+            "kind": "cell",
+            "runs": [["Small boat"]]
+          },
+          {
+            "id": "0000000000000009",
+            "kind": "cell",
+            "runs": [["148.50 €"]],
+            "align": "end"
+          }
+        ],
+        [
+          {
+            "id": "000000000000003b",
+            "kind": "cell",
+            "runs": [["Route 5"]]
+          },
+          {
+            "id": "000000000000003c",
+            "kind": "cell",
+            "runs": [["Large boat"]]
+          },
+          {
+            "id": "000000000000000a",
+            "kind": "cell",
+            "runs": [["155.50 €"]],
+            "align": "end"
+          }
+        ],
+        [
+          {
+            "id": "000000000000003d",
+            "kind": "cell",
+            "runs": [["Route 6"]]
+          },
+          {
+            "id": "000000000000003e",
+            "kind": "cell",
+            "runs": [["Small boat"]]
+          },
+          {
+            "id": "000000000000000b",
+            "kind": "cell",
+            "runs": [["162.50 €"]],
+            "align": "end"
+          }
+        ],
+        [
+          {
+            "id": "000000000000003f",
+            "kind": "cell",
+            "runs": [["Route 7"]]
+          },
+          {
+            "id": "0000000000000040",
+            "kind": "cell",
+            "runs": [["Large boat"]]
+          },
+          {
+            "id": "000000000000000c",
+            "kind": "cell",
+            "runs": [["169.50 €"]],
+            "align": "end"
+          }
+        ],
+        [
+          {
+            "id": "0000000000000041",
+            "kind": "cell",
+            "runs": [["Route 8"]]
+          },
+          {
+            "id": "0000000000000042",
+            "kind": "cell",
+            "runs": [["Small boat"]]
+          },
+          {
+            "id": "000000000000000d",
+            "kind": "cell",
+            "runs": [["176.50 €"]],
+            "align": "end"
+          }
+        ],
+        [
+          {
+            "id": "0000000000000043",
+            "kind": "cell",
+            "runs": [["Route 9"]]
+          },
+          {
+            "id": "0000000000000044",
+            "kind": "cell",
+            "runs": [["Large boat"]]
+          },
+          {
+            "id": "000000000000000e",
+            "kind": "cell",
+            "runs": [["183.50 €"]],
+            "align": "end"
+          }
+        ],
+        [
+          {
+            "id": "0000000000000045",
+            "kind": "cell",
+            "runs": [["Route 10"]]
+          },
+          {
+            "id": "0000000000000046",
+            "kind": "cell",
+            "runs": [["Small boat"]]
+          },
+          {
+            "id": "000000000000000f",
+            "kind": "cell",
+            "runs": [["190.50 €"]],
+            "align": "end"
+          }
+        ],
+        [
+          {
+            "id": "0000000000000047",
+            "kind": "cell",
+            "runs": [["Route 11"]]
+          },
+          {
+            "id": "0000000000000048",
+            "kind": "cell",
+            "runs": [["Large boat"]]
+          },
+          {
+            "id": "0000000000000010",
+            "kind": "cell",
+            "runs": [["197.50 €"]],
+            "align": "end"
+          }
+        ],
+        [
+          {
+            "id": "0000000000000049",
+            "kind": "cell",
+            "runs": [["Route 12"]]
+          },
+          {
+            "id": "000000000000004a",
+            "kind": "cell",
+            "runs": [["Small boat"]]
+          },
+          {
+            "id": "0000000000000011",
+            "kind": "cell",
+            "runs": [["204.50 €"]],
+            "align": "end"
+          }
+        ],
+        [
+          {
+            "id": "000000000000004b",
+            "kind": "cell",
+            "runs": [["Route 13"]]
+          },
+          {
+            "id": "000000000000004c",
+            "kind": "cell",
+            "runs": [["Large boat"]]
+          },
+          {
+            "id": "0000000000000012",
+            "kind": "cell",
+            "runs": [["211.50 €"]],
+            "align": "end"
+          }
+        ],
+        [
+          {
+            "id": "000000000000004d",
+            "kind": "cell",
+            "runs": [["Route 14"]]
+          },
+          {
+            "id": "000000000000004e",
+            "kind": "cell",
+            "runs": [["Small boat"]]
+          },
+          {
+            "id": "0000000000000013",
+            "kind": "cell",
+            "runs": [["218.50 €"]],
+            "align": "end"
+          }
+        ],
+        [
+          {
+            "id": "000000000000004f",
+            "kind": "cell",
+            "runs": [["Route 15"]]
+          },
+          {
+            "id": "0000000000000050",
+            "kind": "cell",
+            "runs": [["Large boat"]]
+          },
+          {
+            "id": "0000000000000014",
+            "kind": "cell",
+            "runs": [["225.50 €"]],
+            "align": "end"
+          }
+        ],
+        [
+          {
+            "id": "0000000000000051",
+            "kind": "cell",
+            "runs": [["Route 16"]]
+          },
+          {
+            "id": "0000000000000052",
+            "kind": "cell",
+            "runs": [["Small boat"]]
+          },
+          {
+            "id": "0000000000000015",
+            "kind": "cell",
+            "runs": [["232.50 €"]],
+            "align": "end"
+          }
+        ],
+        [
+          {
+            "id": "0000000000000053",
+            "kind": "cell",
+            "runs": [["Route 17"]]
+          },
+          {
+            "id": "0000000000000054",
+            "kind": "cell",
+            "runs": [["Large boat"]]
+          },
+          {
+            "id": "0000000000000016",
+            "kind": "cell",
+            "runs": [["239.50 €"]],
+            "align": "end"
+          }
+        ],
+        [
+          {
+            "id": "0000000000000055",
+            "kind": "cell",
+            "runs": [["Route 18"]]
+          },
+          {
+            "id": "0000000000000056",
+            "kind": "cell",
+            "runs": [["Small boat"]]
+          },
+          {
+            "id": "0000000000000017",
+            "kind": "cell",
+            "runs": [["246.50 €"]],
+            "align": "end"
+          }
+        ],
+        [
+          {
+            "id": "0000000000000057",
+            "kind": "cell",
+            "runs": [["Route 19"]]
+          },
+          {
+            "id": "0000000000000058",
+            "kind": "cell",
+            "runs": [["Large boat"]]
+          },
+          {
+            "id": "0000000000000018",
+            "kind": "cell",
+            "runs": [["253.50 €"]],
+            "align": "end"
+          }
+        ],
+        [
+          {
+            "id": "0000000000000059",
+            "kind": "cell",
+            "runs": [["Route 20"]]
+          },
+          {
+            "id": "000000000000005a",
+            "kind": "cell",
+            "runs": [["Small boat"]]
+          },
+          {
+            "id": "0000000000000019",
+            "kind": "cell",
+            "runs": [["260.50 €"]],
+            "align": "end"
+          }
+        ],
+        [
+          {
+            "id": "000000000000005b",
+            "kind": "cell",
+            "runs": [["Route 21"]]
+          },
+          {
+            "id": "000000000000005c",
+            "kind": "cell",
+            "runs": [["Large boat"]]
+          },
+          {
+            "id": "000000000000001a",
+            "kind": "cell",
+            "runs": [["267.50 €"]],
+            "align": "end"
+          }
+        ],
+        [
+          {
+            "id": "000000000000005d",
+            "kind": "cell",
+            "runs": [["Route 22"]]
+          },
+          {
+            "id": "000000000000005e",
+            "kind": "cell",
+            "runs": [["Small boat"]]
+          },
+          {
+            "id": "000000000000001b",
+            "kind": "cell",
+            "runs": [["274.50 €"]],
+            "align": "end"
+          }
+        ],
+        [
+          {
+            "id": "000000000000005f",
+            "kind": "cell",
+            "runs": [["Route 23"]]
+          },
+          {
+            "id": "0000000000000060",
+            "kind": "cell",
+            "runs": [["Large boat"]]
+          },
+          {
+            "id": "000000000000001c",
+            "kind": "cell",
+            "runs": [["281.50 €"]],
+            "align": "end"
+          }
+        ],
+        [
+          {
+            "id": "0000000000000061",
+            "kind": "cell",
+            "runs": [["Route 24"]]
+          },
+          {
+            "id": "0000000000000062",
+            "kind": "cell",
+            "runs": [["Small boat"]]
+          },
+          {
+            "id": "000000000000001d",
+            "kind": "cell",
+            "runs": [["288.50 €"]],
+            "align": "end"
+          }
+        ],
+        [
+          {
+            "id": "0000000000000063",
+            "kind": "cell",
+            "runs": [["Route 25"]]
+          },
+          {
+            "id": "0000000000000064",
+            "kind": "cell",
+            "runs": [["Large boat"]]
+          },
+          {
+            "id": "000000000000001e",
+            "kind": "cell",
+            "runs": [["295.50 €"]],
+            "align": "end"
+          }
+        ],
+        [
+          {
+            "id": "0000000000000065",
+            "kind": "cell",
+            "runs": [["Route 26"]]
+          },
+          {
+            "id": "0000000000000066",
+            "kind": "cell",
+            "runs": [["Small boat"]]
+          },
+          {
+            "id": "000000000000001f",
+            "kind": "cell",
+            "runs": [["302.50 €"]],
+            "align": "end"
+          }
+        ],
+        [
+          {
+            "id": "0000000000000067",
+            "kind": "cell",
+            "runs": [["Route 27"]]
+          },
+          {
+            "id": "0000000000000068",
+            "kind": "cell",
+            "runs": [["Large boat"]]
+          },
+          {
+            "id": "0000000000000020",
+            "kind": "cell",
+            "runs": [["309.50 €"]],
+            "align": "end"
+          }
+        ],
+        [
+          {
+            "id": "0000000000000069",
+            "kind": "cell",
+            "runs": [["Route 28"]]
+          },
+          {
+            "id": "000000000000006a",
+            "kind": "cell",
+            "runs": [["Small boat"]]
+          },
+          {
+            "id": "0000000000000021",
+            "kind": "cell",
+            "runs": [["316.50 €"]],
+            "align": "end"
+          }
+        ],
+        [
+          {
+            "id": "000000000000006b",
+            "kind": "cell",
+            "runs": [["Route 29"]]
+          },
+          {
+            "id": "000000000000006c",
+            "kind": "cell",
+            "runs": [["Large boat"]]
+          },
+          {
+            "id": "0000000000000022",
+            "kind": "cell",
+            "runs": [["323.50 €"]],
+            "align": "end"
+          }
+        ],
+        [
+          {
+            "id": "000000000000006d",
+            "kind": "cell",
+            "runs": [["Route 30"]]
+          },
+          {
+            "id": "000000000000006e",
+            "kind": "cell",
+            "runs": [["Small boat"]]
+          },
+          {
+            "id": "0000000000000023",
+            "kind": "cell",
+            "runs": [["330.50 €"]],
+            "align": "end"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "0000000000000070",
+      "kind": "paragraph",
+      "runs": [
+        ["The council may ask for more boats"],
+        {
+          "note": {
+            "id": "0000000000000002",
+            "kind": "note",
+            "runs": [["Amounts are without tax."]]
+          }
+        },
+        [
+          ". The operator runs the ferry between the two quays every day, in summer and in winter, and tells the council at least two weeks before any change to the timetable, the fares or the boats. "
+        ]
+      ]
+    },
+    {
+      "id": "0000000000000071",
+      "kind": "heading",
+      "runs": [["Signatures"]],
+      "level": 2,
+      "numbered": true,
+      "page": true
+    },
+    {
+      "id": "0000000000000076",
+      "kind": "table",
+      "rows": [
+        [
+          {
+            "id": "0000000000000072",
+            "kind": "cell",
+            "runs": [["For the council"]],
+            "pictures": [
+              {
+                "asset": "8fcfb2d2cf6ac3403b1cae6d4af9b7d2abaf53e3d6753d2b41d2c9700bc52743",
+                "width": 1800,
+                "height": 900,
+                "alt": "Seal of the council"
+              }
+            ]
+          },
+          {
+            "id": "0000000000000073",
+            "kind": "cell",
+            "runs": [["For the operator"]]
+          }
+        ],
+        [
+          {
+            "id": "0000000000000074",
+            "kind": "cell",
+            "runs": [["Name:"]]
+          },
+          {
+            "id": "0000000000000075",
+            "kind": "cell",
+            "runs": [["Name:"]]
+          }
+        ]
+      ],
+      "bare": true
+    },
+    {
+      "id": "0000000000000077",
+      "kind": "paragraph",
+      "runs": [
+        [
+          "The operator runs the ferry between the two quays every day, in summer and in winter, and tells the council at least two weeks before any change to the timetable, the fares or the boats. The operator runs the ferry between the two quays every day, in summer and in winter, and tells the council at least two weeks before any change to the timetable, the fares or the boats. The operator runs the ferry between the two quays every day, in summer and in winter, and tells the council at least two weeks before any change to the timetable, the fares or the boats. "
+        ]
+      ]
+    },
+    {
+      "id": "0000000000000078",
+      "kind": "paragraph",
+      "runs": [
+        [
+          "The operator runs the ferry between the two quays every day, in summer and in winter, and tells the council at least two weeks before any change to the timetable, the fares or the boats. The operator runs the ferry between the two quays every day, in summer and in winter, and tells the council at least two weeks before any change to the timetable, the fares or the boats. The operator runs the ferry between the two quays every day, in summer and in winter, and tells the council at least two weeks before any change to the timetable, the fares or the boats. "
+        ]
+      ]
+    },
+    {
+      "id": "0000000000000079",
+      "kind": "paragraph",
+      "runs": [
+        [
+          "The operator runs the ferry between the two quays every day, in summer and in winter, and tells the council at least two weeks before any change to the timetable, the fares or the boats. The operator runs the ferry between the two quays every day, in summer and in winter, and tells the council at least two weeks before any change to the timetable, the fares or the boats. The operator runs the ferry between the two quays every day, in summer and in winter, and tells the council at least two weeks before any change to the timetable, the fares or the boats. "
+        ]
+      ]
+    },
+    {
+      "id": "000000000000007a",
+      "kind": "paragraph",
+      "runs": [
+        [
+          "The operator runs the ferry between the two quays every day, in summer and in winter, and tells the council at least two weeks before any change to the timetable, the fares or the boats. The operator runs the ferry between the two quays every day, in summer and in winter, and tells the council at least two weeks before any change to the timetable, the fares or the boats. The operator runs the ferry between the two quays every day, in summer and in winter, and tells the council at least two weeks before any change to the timetable, the fares or the boats. "
+        ]
+      ]
+    },
+    {
+      "id": "000000000000007b",
+      "kind": "paragraph",
+      "runs": [
+        [
+          "The operator runs the ferry between the two quays every day, in summer and in winter, and tells the council at least two weeks before any change to the timetable, the fares or the boats. The operator runs the ferry between the two quays every day, in summer and in winter, and tells the council at least two weeks before any change to the timetable, the fares or the boats. The operator runs the ferry between the two quays every day, in summer and in winter, and tells the council at least two weeks before any change to the timetable, the fares or the boats. "
+        ]
+      ]
+    }
+  ]
+}

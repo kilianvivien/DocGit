@@ -22,6 +22,13 @@ const REL: &str = "http://schemas.openxmlformats.org/package/2006/relationships"
 const DRAWING: &str = "http://schemas.openxmlformats.org/drawingml/2006";
 const PICTURE: &str = "http://schemas.openxmlformats.org/drawingml/2006/picture";
 
+/// The names that a part with pictures uses.
+fn spaces() -> String {
+    format!(
+        r#"xmlns:w="{W}" xmlns:r="{R}" xmlns:wp="{DRAWING}/wordprocessingDrawing" xmlns:a="{DRAWING}/main" xmlns:pic="{PICTURE}""#
+    )
+}
+
 pub(super) fn escape(s: &str) -> String {
     s.replace('&', "&amp;")
         .replace('<', "&lt;")
@@ -337,8 +344,8 @@ impl Parts {
         out
     }
 
-    /// A picture, alone in its paragraph.
-    fn picture(&mut self, block: &Block, picture: &Picture, kind: Kind) -> Result<String, Error> {
+    /// A picture among the words of a paragraph.
+    fn drawing(&mut self, picture: &Picture) -> Result<String, Error> {
         let file = picture.bytes.0.clone().ok_or(Error::Unreadable)?;
         self.pictures.insert(picture.asset.clone(), file);
         self.drawings += 1;
@@ -348,6 +355,25 @@ impl Parts {
             u32::from(picture.width) * 635,
             u32::from(picture.height) * 635,
         );
+        Ok(format!(
+            r#"<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="{w}" cy="{h}"/><wp:docPr id="{id}" name="Picture {id}" descr="{alt}"/><a:graphic><a:graphicData uri="{PICTURE}"><pic:pic><pic:nvPicPr><pic:cNvPr id="{id}" name="Picture {id}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="p{name}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="{w}" cy="{h}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>"#
+        ))
+    }
+
+    /// The pictures of a cell, each in a paragraph above the words.
+    fn pictured(&mut self, cell: &Block, kind: Kind) -> Result<String, Error> {
+        let mut xml = String::new();
+        for picture in cell.style.pictures() {
+            let mut alone = Block::new(String::new(), Style::Image(picture.clone()), "");
+            alone.layout.align = cell.layout.align;
+            xml += &self.picture(&alone, picture, kind)?;
+        }
+        Ok(xml)
+    }
+
+    /// A picture, alone in its paragraph.
+    fn picture(&mut self, block: &Block, picture: &Picture, kind: Kind) -> Result<String, Error> {
+        let drawing = self.drawing(picture)?;
         let mut xml = String::from("<w:p><w:pPr>");
         if block.layout.page {
             xml += "<w:pageBreakBefore/>";
@@ -355,7 +381,8 @@ impl Parts {
         xml += match block.layout.align {
             Align::Center => r#"<w:jc w:val="center"/>"#,
             Align::End => r#"<w:jc w:val="right"/>"#,
-            _ => "",
+            Align::Justify => r#"<w:jc w:val="both"/>"#,
+            Align::Start => "",
         };
         let mut edges = self.edges(block);
         let mut around = [String::new(), String::new()];
@@ -372,10 +399,7 @@ impl Parts {
             open = before.to_owned() + &open;
             close += after;
         }
-        Ok(xml
-            + &format!(
-                r#"</w:pPr>{open}<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="{w}" cy="{h}"/><wp:docPr id="{id}" name="Picture {id}" descr="{alt}"/><a:graphic><a:graphicData uri="{PICTURE}"><pic:pic><pic:nvPicPr><pic:cNvPr id="{id}" name="Picture {id}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="p{name}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="{w}" cy="{h}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>{close}</w:p>"#
-            ))
+        Ok(xml + &format!("</w:pPr>{open}{drawing}{close}</w:p>"))
     }
 
     /// The list and the level in it that give a block its number.
@@ -621,7 +645,7 @@ impl Parts {
         places: &[Option<(usize, usize)>],
     ) -> Result<String, Error> {
         let mut xml = String::from("<w:tr>");
-        let header = (new.iter()).all(|cell| cell.style == Style::Cell { header: true });
+        let header = (new.iter()).all(|cell| cell.style.titled());
         if header || kind != Kind::Same {
             xml += "<w:trPr>";
             if header {
@@ -653,7 +677,11 @@ impl Parts {
                 _ => "",
             };
             xml += "</w:tcPr>";
-            xml += &self.written(cell, pieces, Kind::Same)?;
+            xml += &self.pictured(cell, kind)?;
+            // Without words, the last paragraph is that of the picture.
+            if cell.vacant() || !pieces.is_empty() || self.edges.contains_key(&cell.id) {
+                xml += &self.written(cell, pieces, Kind::Same)?;
+            }
             xml += "</w:tc>";
         }
         match xml.len() > docx::LIMIT {
@@ -677,8 +705,7 @@ impl Parts {
             r#"<w:tbl><w:tblPr><w:tblStyle w:val="Grid"/><w:tblW w:w="5000" w:type="pct"/><w:tblLook w:val="0000" w:firstRow="0"/></w:tblPr><w:tblGrid>"#
         });
         // The first row stands out only when it holds titles.
-        let titles = (new.rows.first())
-            .is_some_and(|row| row.iter().all(|c| c.style == Style::Cell { header: true }));
+        let titles = (new.rows.first()).is_some_and(|row| row.iter().all(|c| c.style.titled()));
         if titles {
             xml = xml.replace(r#""0000" w:firstRow="0""#, r#""0020" w:firstRow="1""#);
         }
@@ -759,11 +786,9 @@ pub(super) fn steps<'a, T, K: Ord>(
 /// A block as the pages show it: joined cells fit together, and a picture fits the page.
 pub(super) fn ready(block: &Block, page: &Page) -> Block {
     let mut block = block.tidy();
-    if let Style::Image(picture) = &mut block.style {
-        let (w, h) = page.size();
-        let [top, right, bottom, left] = page.margins;
-        (picture.width, picture.height) = picture.fitted(w - left - right, h - top - bottom);
-    }
+    let (w, h) = page.size();
+    let [top, right, bottom, left] = page.margins;
+    block.fit(w - left - right, h - top - bottom);
     block
 }
 
@@ -787,6 +812,7 @@ pub(crate) fn tracked_with(
     remarks: &[Remark],
     revisions: Revisions,
 ) -> Result<Option<Vec<u8>>, Error> {
+    let page = &page.fitted();
     let mut parts = Parts {
         stamp,
         revisions,
@@ -933,6 +959,7 @@ fn write_copy(
     remarks: &[Remark],
     wide: bool,
 ) -> Result<Vec<u8>, Error> {
+    let page = &page.fitted();
     let mut parts = Parts::default();
     let blocks = &(blocks.iter().map(|b| ready(b, page))).collect::<Vec<_>>();
     if !wide {
@@ -1044,26 +1071,38 @@ fn discussion(remarks: &[Remark]) -> [(&'static str, String); 2] {
 }
 
 /// The setup of the pages, the parts it needs and how the document finds them.
-fn section(page: &Page) -> (String, Vec<(&'static str, String)>) {
+type Section = (String, Vec<(&'static str, String)>);
+
+fn section(page: &Page, all: &mut Parts, spaces: &str) -> Result<Section, Error> {
     let mut out = String::from("<w:sectPr>");
     let mut parts = Vec::new();
     let (w, h) = page.size();
     let [top, right, bottom, left] = page.margins;
     let width = w - left - right;
-    for (name, tag, texts) in [
-        ("header", "hdr", &page.header),
-        ("footer", "ftr", &page.footer),
+    for (name, tag, texts, pictures) in [
+        ("header", "hdr", &page.header, &page.header_pictures),
+        ("footer", "ftr", &page.footer, &page.footer_pictures),
     ] {
-        if texts.iter().all(String::is_empty) {
+        let none = |from: usize| {
+            texts[from..].iter().all(String::is_empty)
+                && pictures[from..].iter().all(Option::is_none)
+        };
+        if none(0) {
             continue;
         }
         let mut line = String::new();
         for (i, text) in texts.iter().enumerate() {
-            if texts[i..].iter().all(String::is_empty) {
+            if none(i) {
                 break;
             }
             if i > 0 {
                 line += "<w:r><w:tab/></w:r>";
+            }
+            if let Some(picture) = &pictures[i] {
+                line += &all.drawing(picture)?;
+                if !text.is_empty() {
+                    line += r#"<w:r><w:t xml:space="preserve"> </w:t></w:r>"#;
+                }
             }
             let run = |text: &str| match text.is_empty() {
                 true => String::new(),
@@ -1091,11 +1130,16 @@ fn section(page: &Page) -> (String, Vec<(&'static str, String)>) {
             }
             line += &run(rest);
         }
+        // The words stand in the middle of the picture, as on our pages.
+        let middle = match pictures.iter().any(Option::is_some) {
+            true => r#"<w:textAlignment w:val="center"/>"#,
+            false => "",
+        };
         out += &format!(r#"<w:{name}Reference w:type="default" r:id="{name}"/>"#);
         parts.push((
             name,
             format!(
-                r#"<w:{tag} xmlns:w="{W}"><w:p><w:pPr><w:pStyle w:val="PageText"/><w:tabs><w:tab w:val="center" w:pos="{}"/><w:tab w:val="right" w:pos="{width}"/></w:tabs></w:pPr>{line}</w:p></w:{tag}>"#,
+                r#"<w:{tag} {spaces}><w:p><w:pPr><w:pStyle w:val="PageText"/><w:tabs><w:tab w:val="center" w:pos="{}"/><w:tab w:val="right" w:pos="{width}"/></w:tabs>{middle}</w:pPr>{line}</w:p></w:{tag}>"#,
                 width / 2
             ),
         ));
@@ -1107,21 +1151,20 @@ fn section(page: &Page) -> (String, Vec<(&'static str, String)>) {
     };
     out += &format!(
         r#"<w:pgSz w:w="{w}" w:h="{h}"{turned}/><w:pgMar w:top="{top}" w:right="{right}" w:bottom="{bottom}" w:left="{left}" w:header="{}" w:footer="{}" w:gutter="0"/>"#,
-        (top / 2).saturating_sub(90),
-        (bottom / 2).saturating_sub(90)
+        page.start(false),
+        page.start(true)
     );
     if page.cover {
         // Without a header of its own, the first page has none.
         out += "<w:titlePg/>";
     }
-    (out + "</w:sectPr>", parts)
+    Ok((out + "</w:sectPr>", parts))
 }
 
-fn package(content: &str, parts: Parts, page: &Page) -> Result<Vec<u8>, Error> {
-    let mut body = format!(
-        r#"<w:document xmlns:w="{W}" xmlns:r="{R}" xmlns:wp="{DRAWING}/wordprocessingDrawing" xmlns:a="{DRAWING}/main" xmlns:pic="{PICTURE}"><w:body>{content}"#
-    );
-    let (setup, around) = section(page);
+fn package(content: &str, mut parts: Parts, page: &Page) -> Result<Vec<u8>, Error> {
+    let spaces = spaces();
+    let mut body = format!(r#"<w:document {spaces}><w:body>{content}"#);
+    let (setup, around) = section(page, &mut parts, &spaces)?;
     body += &setup;
     body += "</w:body></w:document>";
     // The same measures as in `pages.rs`, so that both cut the text at about the same places.
@@ -1201,17 +1244,26 @@ fn package(content: &str, parts: Parts, page: &Page) -> Result<Vec<u8>, Error> {
         );
         rels += &format!(r#"<Relationship Id="{kind}" Type="{R}/{kind}" Target="{kind}1.xml"/>"#);
         add(&format!("word/{kind}1.xml"), data.as_bytes())?;
+        let all = match kind {
+            "header" => &page.header_pictures,
+            _ => &page.footer_pictures,
+        };
+        let mut links = BTreeMap::new();
+        for picture in all.iter().flatten() {
+            let file = parts.pictures.get(&picture.asset);
+            links.insert(&picture.asset, file.ok_or(Error::Unreadable)?);
+        }
+        if !links.is_empty() {
+            let links: String = (links.iter())
+                .map(|(name, data)| linked(name, data))
+                .collect();
+            let links = format!(r#"<Relationships xmlns="{REL}">{links}</Relationships>"#);
+            add(&format!("word/_rels/{kind}1.xml.rels"), links.as_bytes())?;
+        }
     }
     for (name, data) in &parts.pictures {
-        let name = &name[..40];
-        let kind = if data.starts_with(b"\x89PNG") {
-            "png"
-        } else {
-            "jpeg"
-        };
-        rels += &format!(
-            r#"<Relationship Id="p{name}" Type="{R}/image" Target="media/{name}.{kind}"/>"#
-        );
+        rels += &linked(name, data);
+        let (name, kind) = (&name[..40], kind(data));
         add(&format!("word/media/{name}.{kind}"), data)?;
     }
     if !parts.pictures.is_empty() {
@@ -1223,6 +1275,19 @@ fn package(content: &str, parts: Parts, page: &Page) -> Result<Vec<u8>, Error> {
     add("word/_rels/document.xml.rels", rels.as_bytes())?;
     add("[Content_Types].xml", (types + "</Types>").as_bytes())?;
     zip.finish()
+}
+
+fn kind(file: &[u8]) -> &'static str {
+    match file.starts_with(b"\x89PNG") {
+        true => "png",
+        false => "jpeg",
+    }
+}
+
+/// What leads from a part to the file of a picture.
+fn linked(name: &str, data: &[u8]) -> String {
+    let (name, kind) = (&name[..40], kind(data));
+    format!(r#"<Relationship Id="p{name}" Type="{R}/image" Target="media/{name}.{kind}"/>"#)
 }
 
 pub(super) fn same(a: &[Block], b: &[Block]) -> bool {

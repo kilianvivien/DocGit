@@ -118,8 +118,7 @@ impl Tree {
                     let block = block.tidy();
                     for (r, places) in block.grid().iter().enumerate() {
                         let row = tree.add(node, "TR", String::new());
-                        let title =
-                            |c: usize| block.rows[r][c].style == Style::Cell { header: true };
+                        let title = |c: usize| block.rows[r][c].style.titled();
                         let titles = (0..places.len()).all(title);
                         for (c, place) in places.iter().enumerate() {
                             let Some((wide, high)) = place else { continue };
@@ -140,6 +139,19 @@ impl Tree {
                             }
                             let cell = tree.add(row, role, more + ">>");
                             let (row, column) = (r, c);
+                            for (i, picture) in block.rows[r][c].style.pictures().iter().enumerate()
+                            {
+                                let alt = format!("/Alt {}", words(&picture.alt));
+                                let node = tree.add(cell, "Figure", alt);
+                                let part = Part::Figure(i);
+                                let own = Tag {
+                                    part,
+                                    row,
+                                    column,
+                                    ..tag
+                                };
+                                tree.fill(node, marks, &own);
+                            }
                             tree.fill(cell, marks, &Tag { row, column, ..tag });
                         }
                     }

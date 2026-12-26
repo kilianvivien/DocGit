@@ -71,6 +71,7 @@ const en = {
   image: "Image…",
   imageSettings: "Image options",
   replaced: "Another image",
+  cellPictures: "Images",
   resized: "Size",
   described: "Description",
   automatic: "Automatic",
@@ -204,6 +205,7 @@ const fr: typeof en = {
   image: "Image…",
   imageSettings: "Options de l’image",
   replaced: "Autre image",
+  cellPictures: "Images",
   resized: "Taille",
   described: "Description",
   automatic: "Automatique",
@@ -309,6 +311,9 @@ function styleName(style: Omit<Block, "id"> = { kind: "paragraph" }) {
   }
   return header ? copy.headerCell : copy.styles[kind];
 }
+/** Whether the pictures of a cell are not the same ones, or not of the same size. */
+const repictured = ({ was, style }: Change) =>
+  JSON.stringify(was?.pictures) !== JSON.stringify(style?.pictures);
 /** What a change is, beyond its words. */
 export function notesOf(change: Change): string[] {
   const { style, was, marks = [], size, moved, count } = change;
@@ -326,6 +331,12 @@ export function notesOf(change: Change): string[] {
     if (spaced.some((name) => was[name] !== style?.[name]))
       notes.push(copy.spaced);
     if (was.join !== style?.join) notes.push(copy.joined);
+    if (repictured(change)) {
+      const count = (all?: unknown[]) => all?.length ?? 0;
+      notes.push(
+        `${copy.cellPictures}: ${count(was.pictures)} → ${count(style?.pictures)}`,
+      );
+    }
     if (was.asset !== style?.asset) notes.push(copy.replaced);
     else if (was.width !== style?.width || was.height !== style?.height)
       notes.push(copy.resized);
@@ -340,6 +351,8 @@ export function notesOf(change: Change): string[] {
     ["table", "note", "contents", "image"].includes(style.kind)
   )
     notes.push([styleName(style), style.alt].filter(Boolean).join(": "));
+  if (!was && style?.kind === "cell" && style.pictures)
+    notes.push(`${copy.cellPictures}: ${style.pictures.length}`);
   if (size) {
     const [before, after] = size.map((two) => two.join(" × "));
     const from = size[0][0] ? `${before} → ` : "";
@@ -358,8 +371,15 @@ export function notesOf(change: Change): string[] {
   return copy === fr ? notes.map((n) => n.replace(/: /, "\u00a0: ")) : notes;
 }
 /** Empty cells say nothing: the size of the table is listed already. */
-export const worthListing = ({ style, runs }: Change) =>
-  style?.kind !== "cell" || runs.length !== 1 || !!runs[0][1];
+export const worthListing = (change: Change) => {
+  const { style, runs } = change;
+  return (
+    style?.kind !== "cell" ||
+    runs.length !== 1 ||
+    !!runs[0][1] ||
+    repictured(change)
+  );
+};
 export const emptied = (change: Change) =>
   change.style?.kind === "cell" ? copy.empty : copy.emptied;
 

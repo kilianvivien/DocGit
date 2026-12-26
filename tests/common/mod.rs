@@ -57,3 +57,23 @@ pub fn write(p: &mut Project<Memory>, branch: &str, text: &str) -> Value {
         .collect();
     p.run(&json!({"do": "save", "branch": branch, "doc": doc}))
 }
+
+/// The same package with another main part.
+#[allow(dead_code)]
+pub fn edited(file: &[u8], part: &str, change: impl Fn(&str) -> String) -> Vec<u8> {
+    let mut from = zip::ZipArchive::new(std::io::Cursor::new(file)).unwrap();
+    let mut to = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    for i in 0..from.len() {
+        let mut own = from.by_index(i).unwrap();
+        let mut data = Vec::new();
+        std::io::Read::read_to_end(&mut own, &mut data).unwrap();
+        if own.name().unwrap() == part {
+            data = change(std::str::from_utf8(&data).unwrap()).into_bytes();
+        }
+        let how = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Stored);
+        to.start_file(own.name().unwrap(), how).unwrap();
+        std::io::Write::write_all(&mut to, &data).unwrap();
+    }
+    to.finish().unwrap().into_inner()
+}

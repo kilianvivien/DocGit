@@ -929,7 +929,8 @@ main.over.paned #zoom {
   width: 100%;
   height: 100%;
 }
-:is(.leaf, #setupPreview) text {
+/* Wherever a page is drawn, on screen or on paper. A word is as wide as its space makes it. */
+.drawn text {
   white-space: pre;
 }
 
@@ -1122,6 +1123,17 @@ main.over.paned #zoom {
   height: 26px;
   border-radius: 8px;
   background: light-dark(#fffffff0, #2c2c2ef0);
+}
+.text td .pictures,
+.text th .pictures {
+  user-select: none;
+}
+.text .pictures figure {
+  margin-block: 0 0.3em;
+}
+[aria-readonly="false"].text .pictures figure:is(:hover, :focus-within) button {
+  display: block;
+  position: absolute;
 }
 .text table[data-bare] :is(td, th) {
   border: 1px dashed light-dark(#00000014, #ffffff1c);
@@ -1511,6 +1523,31 @@ dialog h2 {
 }
 #pageSetup .three input:nth-child(3) {
   text-align: right;
+}
+#pageSetup .logos {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin-top: 4px;
+}
+#pageSetup .logos > div {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+#pageSetup .logos img {
+  width: 28px;
+  height: 24px;
+  object-fit: contain;
+}
+#pageSetup .logos input {
+  padding: 3px 8px;
+  min-width: 0;
+  flex: 1;
+}
+#pageSetup .logos button {
+  padding: 2px 6px;
 }
 #pageSetup .check {
   display: flex;
@@ -4079,7 +4116,7 @@ body.projection {
   gap: 6px;
   margin: 10px 0;
 }
-#changeKinds button {
+#changeKinds :is(button, select) {
   padding: 3px 11px;
   border-radius: 99px;
   font: 13px/1.5 var(--ui);
@@ -4090,6 +4127,11 @@ body.projection {
   color: inherit;
   background: var(--fill);
   box-shadow: none;
+}
+#changeKinds select {
+  max-width: 220px;
+  background: none;
+  border: 0;
 }
 #changeKinds .all {
   color: var(--blue);

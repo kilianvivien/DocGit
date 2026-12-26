@@ -47,7 +47,7 @@ The [PRD](PRD.md#14-requirements-by-release) defines the acceptance criteria. Th
 | R19 | [Writer keeps what Word keeps](../tests/writer.rs), [opened in LibreOffice](DEVELOPMENT.md#writer-exchange) | Files from other versions of Writer |
 | R20 | [Copies and column export](../tests/projects.spec.js)                                     | Inspect recipients’ files in Word and Writer                        |
 | R21 | [Suggestion acceptance and undo](../tests/comments.spec.js), [several authors and edited returns](../tests/comments.rs) | Returns from Microsoft Word |
-| R22 | [Margin reflow, paired pages, overlay and print](../tests/editor.spec.js)                 | Native printing and approved pinned-font fixtures                   |
+| R22 | [Margin reflow, paired pages, overlay and print](../tests/editor.spec.js), [approved pages](../fixtures/pages/README.md) | Native printing                                                     |
 | R23 | [English and French scenarios](../tests/release.spec.js)                                  | French speaker review of every surface                              |
 | R24 | [Keyboard and toolbar](../tests/editor.spec.js), [every command by keyboard](../tests/tools.spec.js), PDF tags | WCAG 2.2 AA audit, screen readers and both key layouts |
 | R25 | [Mac trial list](DESKTOP.md#to-try-on-a-real-mac)                                         | Fresh install on Apple silicon                                      |

@@ -108,10 +108,22 @@ fn simple(blocks: &[Block], page: &Page, markdown: bool) -> (Vec<Block>, Found) 
                             found.insert("merged");
                         }
                         let mut new = words(cell, markdown, &mut notes, &mut found);
+                        let mut about = String::new();
+                        for picture in cell.style.pictures() {
+                            found.insert("pictures");
+                            if !picture.alt.trim().is_empty() {
+                                about += &format!("[{}] ", picture.alt.trim());
+                            }
+                        }
+                        if !about.is_empty() {
+                            let layout = new.layout;
+                            lead(&mut new, &about);
+                            new.layout = layout;
+                        }
                         // A row stays on one line.
                         new.text = new.text.replace([BREAK, '\t'], " ");
                         // Markdown always starts a table with its headings.
-                        new.style = Style::Cell { header: i == 0 };
+                        new.style = Style::cell(i == 0);
                         new
                     });
                     table.rows.push(cells.collect());

@@ -138,6 +138,8 @@ The project records generated copies under `refs/docgit/exports`, independently 
 DOCGIT_PDF=/tmp/pages.pdf cargo test --test pages
 ```
 
+The [reference pages](../fixtures/pages/README.md) are pages that somebody has looked at and approved. `cargo test --test reference` compares the layout and the PDF with them exactly, and `npx playwright test reference` does so in the browser, print included. When a change is intended, renew them as their page says.
+
 ## Word documents
 
 [`src/formats`](../src/formats/docx.rs) reads a `.docx`, and [`src/received.rs`](../src/received.rs) compares it with the version it started from. This is the first part of [Phase 04](IMPLEMENTATION_PLAN.md#phase-04-import-and-export).
@@ -147,9 +149,9 @@ DOCGIT_PDF=/tmp/pages.pdf cargo test --test pages
 | Structure               | Headings, from styles or outline levels, with numbered articles. Clauses such as 1.1, lists with four levels, counted 1, a or i, quotes, tables with merged cells or without lines, a table of contents, footnotes, links, marks, fonts, sizes, colours, alignment, indentation and spacing. The paragraphs of a cell become lines of one text |
 | Simplified, and said so | Nested tables become text. Endnotes become footnotes. A fixed line height follows the size of the text. A list whose numbers would come out differently is reported                                                                                                                                                                            |
 | Tracked changes         | Insertions, deletions, moves, joined and split paragraphs, table rows and cells. The file is read twice, with them accepted and rejected                                                                                                                                                                                                       |
-| Pictures                | PNG and JPEG in the text, with their size and description. One that stood in a line, floated or was cropped gets its own line, whole, and the review says so                                                                                                                                                                                   |
+| Pictures                | PNG and JPEG in the text, table cells, headers and footers, with their size and description. One that stood in a line, floated or was cropped gets its own line, whole, and the review says so                                                                                                                                                                                   |
 | Comments                | With their answers, authors, dates and state. One whose words were deleted needs a place                                                                                                                                                                                                                                                       |
-| Not read, and said so   | Pictures of other formats or in tables, headers and footnotes, text boxes, equations, embedded objects                                                                                                                                                                                                                                         |
+| Not read, and said so   | Pictures of other formats or in footnotes, tables in headers, text boxes, equations, embedded objects                                                                                                                                                                                                                                         |
 | Refused                 | Passwords, the old `.doc` format, damaged packages, repeated part names, document types and entities, more than 20 MB, a text above 32 MB of XML or 2 MB of text                                                                                                                                                                               |
 
 - **The original file** is kept byte for byte in `import/`, with a record of its hash, its starting version and the reason for it, the answers given and the unmarked changes. It belongs to its own commit: later commits do not repeat it.
@@ -253,7 +255,7 @@ Run `cargo test --test points` for decision snapshots, revised mandates, indepen
 
 [Points](../web/points.ts) keeps one selection and one set of decisions when switching views. [Word groups](../src/words.rs) align touching edits against the starting wording. Row numbers derive from the stable block and facet key. [The pane](decisions/0003-inspector.md) and the Compare view are the same component in two places. It reads the points again when the branch, its last commit or its uncommitted state changes. Unfinished wordings are kept per point until the page closes. The lens reads an article at the commit taken in from a source, and stands beside the page. A missing heading is reported. The lens is read-only. On histories longer than 20 stations, Tracks folds quiet runs while keeping tags, selected stations and junctions visible.
 
-- **Commit** lets you leave edits on the page. Structural edits are grouped to keep moves and dependencies together. The suggested message is local, editable and follows the selection until you write your own.
+- **Commit** lets you leave edits on the page. Structural edits are grouped to keep moves and dependencies together. The [suggested message](../web/message.ts) names the articles that moved, came or went, and counts the rest, in the language of the text. It uses no model. It is editable and follows the selection until you write your own.
 - **Session** shows current decisions and uncommitted edits. Commit text edits before closing a session. Each recorded decision remains independently reversible. Closing creates a checkpoint even with unresolved points. Comparisons use the previous checkpoint along the first parent, or the initial version before there is one. Each source can be compared with its first parent.
 - **Room preview** starts with no source selected. Published copies contain status, wording and the selected positions with numbered labels. The room has no application script or opener. Editing the preview or hiding the pane leaves the published copy unchanged. Clear the display before changing audiences. A browser may require pop-up permission.
 - **Export visible columns** creates a landscape DOCX from the committed version and records a receipt. The table contains visible point rows and source names in display order. Check that the names can be shared. Wording is plain text. Formatting and placement should be reviewed in the project. Keep headers and row numbers intact on return. A recognized return supports one changed wording cell per text row. Competing edits in one row and structural revisions require a separate review. A table with altered identifiers may be treated as an ordinary document. Check the starting version before importing.
@@ -290,7 +292,9 @@ Unused objects are kept until the cleanup planned for Phase 10.
 
 - **A picture** is a block of its own, up to 10 MB. PNG and JPEG files are kept byte for byte, with any hidden details they carry, such as the place where a photo was taken. Other formats are turned into PNG by the browser, and photos held sideways are written upright. The corner resizes it. A double click, or Space on the selected picture, opens its description and width.
 
-Pictures in headers or tables are not built. Screen readers get headings, lists, tables, footnotes and marked insertions as such, but none has been tried.
+- **In tables, headers and footers** too. A cell holds up to 20 pictures above its words, never cut by a page. A header or footer has a place for one at the left, in the middle and at the right, in **Page setup**. A picture too large for its place is drawn smaller.
+
+Screen readers get headings, lists, tables, footnotes and marked insertions as such, but none has been tried.
 
 ## The agent
 

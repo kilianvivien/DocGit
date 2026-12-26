@@ -462,10 +462,20 @@ impl<B: Backend> Project<B> {
 
     /// Bring the pictures of a document that is about to be written as a file.
     fn fill(&self, doc: &mut Document) -> Result<()> {
-        for block in &mut doc.blocks {
-            if let Style::Image(picture) = &mut block.style {
-                let id = Id::parse(&picture.asset).ok_or(Error::Unsupported)?;
-                picture.bytes = Bytes(Some(Arc::new(self.store.asset(id)?)));
+        for picture in doc.pictures_mut() {
+            let id = Id::parse(&picture.asset).ok_or(Error::Unsupported)?;
+            picture.bytes = Bytes(Some(Arc::new(self.store.asset(id)?)));
+        }
+        Ok(())
+    }
+
+    /// Copied from another project, a picture has to come first.
+    fn owns<'a>(&self, all: impl Iterator<Item = &'a Picture>, before: &Files) -> Result<()> {
+        for picture in all {
+            if !before.contains_key(&format!("assets/{}", picture.asset))
+                && !self.store.has(commit(&json!(picture.asset))?)?
+            {
+                return Err(Error::Unknown("picture".into()));
             }
         }
         Ok(())
@@ -648,15 +658,7 @@ impl<B: Backend> Project<B> {
             "save" => {
                 let before = self.store.current(&branch)?;
                 let next = Document::read(&before)?.edited(&request["doc"], LIMIT)?;
-                for block in &next.blocks {
-                    // Copied from another project, a picture has to come first.
-                    if let Style::Image(picture) = &block.style
-                        && !before.contains_key(&format!("assets/{}", picture.asset))
-                        && !self.store.has(commit(&json!(picture.asset))?)?
-                    {
-                        return Err(Error::Unknown("picture".into()));
-                    }
-                }
+                self.owns(next.pictures(), &before)?;
                 let mut edits = next.edits(&before);
                 let discussed = before
                     .keys()
@@ -726,6 +728,7 @@ impl<B: Backend> Project<B> {
                 let before = self.store.current(&branch)?;
                 let mut next = Document::read(&before)?;
                 next.page = Page::parse(&request["page"]).ok_or(Error::Unsupported)?;
+                self.owns(next.page.pictures(), &before)?;
                 self.store.save(&branch, &next.edits(&before))?;
             }
             "picture" => {
@@ -858,6 +861,7 @@ impl<B: Backend> Project<B> {
                 }
                 return Ok(answer);
             }
+            "about" => return self.about(&request["from"], &request["to"]),
             // A new branch at the first side, with a commit of what was chosen from the second.
             "choose" => {
                 let from = match request["from"]["branch"].as_str() {
@@ -1332,11 +1336,8 @@ impl<B: Backend> Project<B> {
             }
             // A picture that nobody asked to compare must not go unnoticed.
             let assets = |blocks: &[Block]| -> BTreeSet<String> {
-                let asset = |b: &Block| match &b.style {
-                    Style::Image(picture) => Some(picture.asset.clone()),
-                    _ => None,
-                };
-                blocks.iter().filter_map(asset).collect()
+                let all = leaves(blocks).flat_map(|b| b.style.pictures());
+                all.map(|picture| picture.asset.clone()).collect()
             };
             let kept = assets(&text.blocks);
             let pictures = !assets(&new.word.blocks).is_subset(&kept);
@@ -1526,6 +1527,75 @@ impl<B: Backend> Project<B> {
         Document::read(&files).map(Some)
     }
 
+    /// Who edited each passage between two sides, and which ones are discussed. A person without
+    /// a name has edits that are not committed.
+    fn about(&self, from: &Value, to: &Value) -> Result<Value> {
+        let end = |side: &Value| match side["branch"].as_str() {
+            Some(branch) => self.head(branch),
+            None => commit(&side["commit"]),
+        };
+        let mut people: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+        let mut discussed = BTreeSet::new();
+        let sides: Vec<_> = [from, to].into_iter().filter(|s| !s.is_null()).collect();
+        let mut ends = Vec::new();
+        for side in &sides {
+            let head = end(side)?;
+            ends.push(head);
+            let mut files = self.store.files(head)?;
+            if let Some(branch) = side["branch"].as_str() {
+                let now = self.store.current(branch)?;
+                let paths = files.keys().chain(now.keys());
+                let paths = paths.filter(|p| files.get(*p) != now.get(*p)).cloned();
+                let read =
+                    |after, path: &str| Ok((if after { &now } else { &files }).get(path).cloned());
+                for id in touched(&paths.collect(), read)? {
+                    people.entry(id).or_default().insert(String::new());
+                }
+                files = now;
+            }
+            for thread in crate::comments::list(&files, &Document::read(&files)?)? {
+                let places = thread["places"].as_array().into_iter().flatten();
+                discussed.extend(places.filter_map(|p| Some(p["block"].as_str()?.to_owned())));
+            }
+        }
+        // What only one of the two sides has.
+        let of = |ends: &[Id]| self.store.history(ends);
+        let mut shared = BTreeSet::new();
+        if let [one, other] = ends[..] {
+            let one: BTreeSet<_> = of(&[one])?.into_iter().map(|(id, _)| id).collect();
+            let other = of(&[other])?.into_iter().map(|(id, _)| id);
+            shared = other.filter(|id| one.contains(id)).collect();
+        }
+        for (id, commit) in of(&ends)? {
+            if shared.contains(&id) {
+                continue;
+            }
+            let mut ids: Option<BTreeSet<String>> = None;
+            for parent in &commit.parents {
+                let read =
+                    |after, path: &str| self.store.file(if after { id } else { *parent }, path);
+                let own = touched(&self.store.changed(*parent, id)?, read)?;
+                // A merge only says what is in none of the versions that it joins.
+                ids = Some(match ids {
+                    Some(ids) => ids.intersection(&own).cloned().collect(),
+                    None => own,
+                });
+            }
+            let ids = match ids {
+                Some(ids) => ids,
+                None => {
+                    let all = self.store.files(id)?.into_keys().collect();
+                    touched(&all, |_, _| Ok(None))?
+                }
+            };
+            for id in ids {
+                let own = people.entry(id).or_default();
+                own.insert(commit.author.name.clone());
+            }
+        }
+        Ok(json!({"people": people, "discussed": discussed}))
+    }
+
     fn map(&self) -> Result<Value> {
         let map = map::map(&self.store)?;
         let mut tags: BTreeMap<Id, Vec<String>> = BTreeMap::new();
@@ -1606,6 +1676,66 @@ impl<B: Backend> Project<B> {
             false => Ok((changes, discussed)),
         }
     }
+}
+
+/// The passages that a version changed or moved. Only the files that differ are read, because
+/// a history can be long.
+fn touched(
+    paths: &BTreeSet<String>,
+    read: impl Fn(bool, &str) -> Result<Option<Vec<u8>>>,
+) -> Result<BTreeSet<String>> {
+    let mut out = BTreeSet::new();
+    // For the outline and each section, what it holds before and after.
+    let mut lists: Vec<[Vec<String>; 2]> = Vec::new();
+    for path in paths {
+        let last = path.rsplit('/').next().unwrap_or_default();
+        if path == "page" || path.starts_with("blocks/") {
+            out.insert(last.to_owned());
+        } else if path == "outline" || path.starts_with("sections/") {
+            let list = |after| -> Result<Option<Vec<String>>> {
+                let Some(data) = read(after, path)? else {
+                    return Ok(None);
+                };
+                let text = String::from_utf8(data).map_err(|_| Error::Unsupported)?;
+                if path == "outline" {
+                    return Ok(Some(text.lines().map(str::to_owned).collect()));
+                }
+                let content: Value = serde_json::from_str(&text).map_err(|_| Error::Unsupported)?;
+                let all = content["blocks"].as_array().into_iter().flatten();
+                Ok(Some(
+                    all.filter_map(|id| id.as_str().map(str::to_owned))
+                        .collect(),
+                ))
+            };
+            // A section that comes or goes moves no passage of those around it.
+            if let Some(both) = list(false)?.zip(list(true)?) {
+                lists.push([both.0, both.1]);
+            }
+        }
+    }
+    let mut left = BTreeSet::new();
+    for [before, after] in &lists {
+        let places: HashMap<_, _> = before.iter().enumerate().map(|(i, id)| (id, i)).collect();
+        let kept: Vec<_> = after.iter().filter(|id| places.contains_key(id)).collect();
+        let order: Vec<_> = kept.iter().map(|id| places[id]).collect();
+        let stays = crate::document::steady(&order);
+        out.extend(
+            kept.iter()
+                .zip(stays)
+                .filter(|(_, stays)| !stays)
+                .map(|(id, _)| (*id).clone()),
+        );
+        let now: BTreeSet<_> = after.iter().collect();
+        left.extend(before.iter().filter(|id| !now.contains(id)));
+    }
+    // What left one section for another.
+    for [before, after] in &lists {
+        let new = after
+            .iter()
+            .filter(|id| left.contains(id) && !before.contains(id));
+        out.extend(new.cloned());
+    }
+    Ok(out)
 }
 
 /// The passages both versions have. A change of one of these can be left out alone.

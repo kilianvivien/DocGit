@@ -39,6 +39,8 @@ pub enum Part {
     /// The number or the point before an item.
     Label,
     Note,
+    /// A picture of a cell, by its place there.
+    Figure(usize),
 }
 
 #[derive(Clone, Debug)]
@@ -214,7 +216,12 @@ struct Line {
     notes: Vec<usize>,
     /// It stays on the page of the next one.
     keep: bool,
+    /// A picture goes on from this line to the next one, so no page ends here.
+    glue: bool,
     turn: bool,
+    /// The width of the table with lines that it is a part of. Where a page cuts the table, a line
+    /// closes it, and another opens the rest.
+    cut: f32,
     /// The first rows of its table, which come again on each page.
     head: Option<Rc<Vec<Line>>>,
     block: String,
@@ -483,8 +490,9 @@ impl Setter {
 
     fn table(&mut self, block: &Block, width: f32) -> Vec<Line> {
         const PAD: f32 = 5.0;
-        const BORDER: u32 = 0x9a9a9f;
-        let block = &block.tidy();
+        let mut block = block.tidy();
+        block.fit((width * 20.0) as u16, (self.room * 20.0) as u16);
+        let block = &block;
         let grid = block.grid();
         let widths = block
             .rows
@@ -500,7 +508,8 @@ impl Setter {
         }
         let bare = block.layout.bare;
         let size = self.body - 1.0;
-        let titled = |row: &Vec<Block>| row.iter().all(|c| c.style == Style::Cell { header: true });
+        let titled = |row: &Vec<Block>| row.iter().all(|c| c.style.titled());
+        let least = self.look(&BTreeSet::new(), size, false).tall * LINE;
         let mut cells: Vec<Vec<Vec<Line>>> = Vec::new();
         for (row, places) in block.rows.iter().zip(&grid) {
             let mut own = Vec::new();
@@ -509,7 +518,7 @@ impl Setter {
                     own.push(Vec::new());
                     continue;
                 };
-                let bold = cell.style == Style::Cell { header: true };
+                let bold = cell.style.titled();
                 let glyphs = self.glyphs(cell, size, bold, true);
                 let shape = Shape {
                     left: edges[i] + PAD,
@@ -519,7 +528,15 @@ impl Setter {
                     line: LINE,
                     none: Rc::new(self.look(&BTreeSet::new(), size, bold)),
                 };
-                let mut lines = self.text(&glyphs, &shape);
+                let pictures = cell.style.pictures();
+                let mut lines = Vec::new();
+                for (n, picture) in pictures.iter().enumerate() {
+                    let words = !cell.text.is_empty() || n + 1 < pictures.len();
+                    lines.extend(shown(picture, n, &shape, least, words));
+                }
+                if !cell.text.is_empty() || pictures.is_empty() {
+                    lines.extend(self.text(&glyphs, &shape));
+                }
                 tagged(&mut lines, |tag| {
                     (tag.row, tag.column) = (cells.len(), i);
                 });
@@ -564,7 +581,6 @@ impl Setter {
                         }
                     }
                 }
-                let least = self.look(&BTreeSet::new(), size, false).tall * LINE;
                 let tall = parts.iter().map(|l| l.height).fold(0.0, f32::max);
                 let tall = if parts.is_empty() { least } else { tall };
                 let height = above + tall + below;
@@ -572,6 +588,8 @@ impl Setter {
                     height,
                     gap: if out.is_empty() { 8.0 } else { 0.0 },
                     keep: !last || joined || (titles && r + 1 < high),
+                    glue: parts.iter().any(|l| l.glue),
+                    cut: if bare { 0.0 } else { width },
                     block: block.id.clone(),
                     ..Line::default()
                 };
@@ -579,7 +597,7 @@ impl Setter {
                     |x, y, w, h, color| line.items.push(Item::Rect { x, y, w, h, color });
                 let row = &block.rows[r];
                 for (i, cell) in row.iter().enumerate().filter(|_| !bare) {
-                    if cell.style == (Style::Cell { header: true }) {
+                    if cell.style.titled() {
                         rect(edges[i], 0.0, edges[i + 1] - edges[i], height, 0xf0f0f2);
                     }
                 }
@@ -609,8 +627,22 @@ impl Setter {
                     rect(width - 0.25, 0.0, 0.5, height, BORDER);
                 }
                 for part in parts {
-                    let items = part.items.iter().map(|item| item.shifted(0.0, above));
-                    line.items.extend(items);
+                    for item in &part.items {
+                        let Item::Picture { y: back, .. } = item else {
+                            line.items.push(item.shifted(0.0, above));
+                            continue;
+                        };
+                        // It comes with its last line, over what the others paint, and starts in
+                        // its first one.
+                        let first = out.len() - *back as usize;
+                        let up: f32 = out[first..].iter().map(|l| l.height).sum();
+                        let inset = if starts.contains(&first) {
+                            PAD - 1.0
+                        } else {
+                            0.0
+                        };
+                        line.items.push(item.shifted(0.0, inset - up - back));
+                    }
                     line.notes.extend(&part.notes);
                 }
                 out.push(line);
@@ -631,6 +663,45 @@ impl Setter {
         }
         out
     }
+}
+
+/// A picture of a cell. It takes as many lines as it needs, so that those of the other cells keep
+/// their distance. Until the rows are known, its place is the number of its lines before the last.
+fn shown(picture: &Picture, n: usize, shape: &Shape, least: f32, more: bool) -> Vec<Line> {
+    let (w, h) = (
+        f32::from(picture.width) / 20.0,
+        f32::from(picture.height) / 20.0,
+    );
+    let gap = if more { 3.0 } else { 0.0 };
+    let count = (((h + gap) / least).ceil() as usize).max(1);
+    let mut lines = vec![
+        Line {
+            height: least,
+            glue: true,
+            ..Line::default()
+        };
+        count
+    ];
+    let free = shape.width - w;
+    let last = &mut lines[count - 1];
+    last.glue = false;
+    last.items.push(Item::Picture {
+        tag: Tag {
+            part: Part::Figure(n),
+            ..Tag::default()
+        },
+        x: shape.left
+            + match shape.align {
+                Align::Center => free / 2.0,
+                Align::End => free,
+                _ => 0.0,
+            },
+        y: (count - 1) as f32,
+        w,
+        h,
+        picture: picture.clone(),
+    });
+    lines
 }
 
 /// Where letters stand in a line of this height.
@@ -1001,8 +1072,11 @@ fn filled(text: &str, page: usize, pages: usize) -> String {
         .replace("{page}", &page.to_string())
 }
 
+/// The lines of a table.
+const BORDER: u32 = 0x9a9a9f;
+
 pub fn layout(doc: &Document) -> Pages {
-    let page: &Page = &doc.page;
+    let page: &Page = &doc.page.fitted();
     let point = |n: u16| f32::from(n) / 20.0;
     let (w, h) = page.size();
     let (w, h) = (point(w), point(h));
@@ -1081,6 +1155,13 @@ pub fn layout(doc: &Document) -> Pages {
             while back > start && lines[back - 1].keep {
                 back -= 1;
             }
+            if back == start {
+                // What is too tall for a page is cut, but not in a picture.
+                back = end;
+                while back > start && lines[back - 1].glue {
+                    back -= 1;
+                }
+            }
             if back > start {
                 end = back;
             }
@@ -1092,10 +1173,27 @@ pub fn layout(doc: &Document) -> Pages {
             let items = line.items.iter().map(|item| item.shifted(left, y));
             sheet.items.extend(items);
         };
+        // The line between two parts of a table, where the first one ends a page.
+        let cut = |at: usize, y: f32, sheet: &mut Sheet| {
+            let before = at.checked_sub(1).and_then(|at| lines.get(at));
+            let Some((before, after)) = before.zip(lines.get(at)) else {
+                return;
+            };
+            if before.cut > 0.0 && before.block == after.block {
+                sheet.items.push(Item::Rect {
+                    x: left - 0.25,
+                    y: y - 0.25,
+                    w: before.cut + 0.5,
+                    h: 0.5,
+                    color: BORDER,
+                });
+            }
+        };
         for line in head.iter().flat_map(|h| h.iter()) {
             put(line, y, &mut sheet);
             y += line.height;
         }
+        cut(start, y, &mut sheet);
         for (i, line) in lines.iter().enumerate().take(end).skip(start) {
             y += gap(i);
             put(line, y, &mut sheet);
@@ -1116,6 +1214,7 @@ pub fn layout(doc: &Document) -> Pages {
             y += line.height;
             waiting.extend(line.notes.iter().flat_map(|n| notes[*n].iter().cloned()));
         }
+        cut(end, y, &mut sheet);
         // What does not fit under the text goes on with the next page.
         while let Some(line) = waiting.front().filter(|_| !stuck) {
             if foot + line.height + RULE > top + room - y {
@@ -1163,20 +1262,36 @@ pub fn layout(doc: &Document) -> Pages {
         if i == 0 && page.cover {
             continue;
         }
-        for (texts, y) in [
-            (&page.header, top / 2.0 + 3.0),
-            (&page.footer, h - bottom / 2.0 + 3.0),
+        for (texts, pictures, middle) in [
+            (&page.header, &page.header_pictures, top / 2.0),
+            (&page.footer, &page.footer_pictures, h - bottom / 2.0),
         ] {
-            for (at, text) in texts.iter().enumerate() {
+            for (at, (text, picture)) in texts.iter().zip(pictures).enumerate() {
                 let text: String = filled(text, i + 1, count).nfc().collect();
+                let size = fonts.width(plain.font, SMALL, &text);
+                let space = fonts.width(plain.font, SMALL, " ");
+                let wide = (picture.as_ref()).map_or(0.0, |p| {
+                    point(p.width) + if text.is_empty() { 0.0 } else { space }
+                });
+                let x = left + (width - size - wide) * at as f32 / 2.0;
+                if let Some(picture) = picture {
+                    let (w, h) = (point(picture.width), point(picture.height));
+                    sheet.items.push(Item::Picture {
+                        tag: Tag::default(),
+                        x,
+                        y: middle - h / 2.0,
+                        w,
+                        h,
+                        picture: picture.clone(),
+                    });
+                }
                 if text.is_empty() {
                     continue;
                 }
-                let size = fonts.width(plain.font, SMALL, &text);
                 sheet.items.push(Item::Text {
                     tag: Tag::default(),
-                    x: left + (width - size) * at as f32 / 2.0,
-                    y,
+                    x: x + wide,
+                    y: middle + 3.0,
                     size: SMALL,
                     font: plain.font,
                     color: 0x55555a,

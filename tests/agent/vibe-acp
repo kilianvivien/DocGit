@@ -4,6 +4,7 @@
 // written in the message, one step a line:
 //   say Hello          an answer
 //   call tool {json}   a tool of DocGit. "@word" stands for the ID of the passage with that word.
+//   all tool {json}    the same tool until there is no more, and how much it gave
 //   own command        asks to use a tool of its own
 //   wait | end         goes on until it is stopped | its program ends
 import { createInterface } from "node:readline";
@@ -47,9 +48,22 @@ const use = async (name, given) => {
   return [content[0].text, isError];
 };
 async function call(name, words) {
-  for (const [found, word] of words.matchAll(/"@([^"]+)"/g)) {
-    const [text] = await use("docgit_find", { words: word });
-    words = words.replace(found, JSON.stringify(JSON.parse(text).passages[0].id));
+  const named = [...words.matchAll(/"@([^"]+)"/g)];
+  // For many passages, it reads the text once instead of searching for each.
+  const known = [];
+  for (let from = 0; named.length > 5 && from !== null; ) {
+    const [text] = await use("docgit_read", { from });
+    const { passages, next } = JSON.parse(text);
+    known.push(...passages);
+    from = next;
+  }
+  for (const [found, word] of named) {
+    let passage = known.find((p) => p.text?.includes(word));
+    if (!passage) {
+      const [text] = await use("docgit_find", { words: word });
+      [passage] = JSON.parse(text).passages;
+    }
+    words = words.replace(found, JSON.stringify(passage.id));
   }
   const toolCallId = "call" + ++count;
   const full = `mcp_${server.name}.${name}`;
@@ -71,6 +85,25 @@ async function call(name, words) {
   update({ sessionUpdate: "tool_call_update", toolCallId, status: "completed" });
   say(`\n\n[${name}] ${failed ? "failed: " : ""}${text}\n\n`);
 }
+/** Reads to the end, as an agent does with a long text. */
+async function all(name, words, place) {
+  const given = JSON.parse(words || "{}");
+  const passages = new Set();
+  let [parts, largest, items] = [0, 0, 0];
+  for (let next = 0; next !== null; parts++) {
+    const [text, failed] = await use(name, { ...given, [place]: next });
+    if (failed) return say(`[${name}] failed: ${text}`);
+    const answer = JSON.parse(text);
+    largest = Math.max(largest, text.length);
+    const list = answer.passages ?? answer.changes ?? answer.comments;
+    items += list.length;
+    for (const { id, passage } of list) passages.add(id ?? passage);
+    if (answer.next !== null && !(answer.next > next)) return say("stuck");
+    next = answer.next;
+  }
+  const small = largest < 40_000 ? "small" : `large: ${largest}`;
+  say(`[${name}] ${items} items, ${passages.size} apart, ${small}, ${parts} parts`);
+}
 async function prompt(text, now) {
   for (const line of text.split("\n")) {
     if (turn !== now) return "cancelled";
@@ -85,6 +118,10 @@ async function prompt(text, now) {
     else if (what === "call") {
       const [name] = rest.split(" ", 1);
       await call(name, rest.slice(name.length + 1));
+    } else if (what === "all") {
+      const [name] = rest.split(" ", 1);
+      const place = name === "docgit_compare" ? "next" : "from";
+      await all(name, rest.slice(name.length + 1), place);
     } else if (what === "own") {
       const toolCallId = "own" + ++count;
       // The name of the server in a command proves nothing.

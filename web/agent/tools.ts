@@ -425,10 +425,14 @@ export const tools: Tool[] = [
     description:
       "Find words in the document. Answers with the passages that have them. Capitals do not matter.",
     inputSchema: object(
-      { words: text("The words to find."), version: text(versionHelp) },
+      {
+        words: text("The words to find."),
+        version: text(versionHelp),
+        from: whole("Where to go on, from `next`."),
+      },
       "words",
     ),
-    async run({ words, version }, desk) {
+    async run({ words, version, from = 0 }, desk) {
       if (!words?.trim()) refuse("Say which words to find.");
       const wanted = words.toLowerCase();
       const has = (said?: string) => !!said?.toLowerCase().includes(wanted);
@@ -438,8 +442,8 @@ export const tools: Tool[] = [
           p.notes?.some((n) => has(n.text)) ||
           p.rows?.flat().some((cell) => has(cell.text)),
       );
-      const { part, next } = fitting(found);
-      return { found: found.length, passages: part, more: next !== null };
+      const { part, next } = fitting(found, from);
+      return { found: found.length, passages: part, next };
     },
   },
   {
@@ -510,12 +514,12 @@ export const tools: Tool[] = [
     label: ["Looked at the changes", "Modifications en cours"],
     description:
       "What has changed on this branch since its last commit: what a commit would record.",
-    inputSchema: object({}),
-    async run(_, desk) {
+    inputSchema: object({ from: whole("Where to go on, from `next`.") }),
+    async run({ from = 0 }, desk) {
       await saved(desk);
       const { changes, uncommitted } = desk.now();
-      const { part, next } = fitting(changes.map(changeOf));
-      return { uncommitted, changes: part, more: next !== null };
+      const { part, next } = fitting(changes.map(changeOf), from);
+      return { uncommitted, total: changes.length, changes: part, next };
     },
   },
   {
@@ -535,15 +539,16 @@ export const tools: Tool[] = [
       "The comments and suggestions on this branch, with their replies.",
     inputSchema: object({
       state: one(["open", "closed", "all"], "Without it, the open ones."),
+      from: whole("Where to go on, from `next`."),
     }),
-    async run({ state = "open" }, desk) {
+    async run({ state = "open", from = 0 }, desk) {
       await saved(desk);
       const all = desk.now().comments ?? [];
       const wanted = all.filter(
         (t) => state === "all" || (t.state === "open") === (state === "open"),
       );
-      const { part, next } = fitting(wanted.map(threadOf));
-      return { total: wanted.length, comments: part, more: next !== null };
+      const { part, next } = fitting(wanted.map(threadOf), from);
+      return { total: wanted.length, comments: part, next };
     },
   },
   {
@@ -552,17 +557,18 @@ export const tools: Tool[] = [
     label: ["Read the points", "Lecture des points"],
     description:
       "The points: passages where branches disagree, each branch’s wording and what was decided. Without points, it says how the branches differ.",
-    inputSchema: object({}),
-    async run(_, desk) {
+    inputSchema: object({ from: whole("Where to go on, from `next`.") }),
+    async run({ from = 0 }, desk) {
       const panel = await asked(desk, { do: "points" });
       const live = panel.points.length
         ? panel
         : await asked(desk, { do: "differ" });
-      const { part, next } = fitting(live.points.map(pointOf));
+      const { part, next } = fitting(live.points.map(pointOf), from);
       return {
         recorded: !!panel.points.length,
+        total: live.points.length,
         points: part,
-        more: next !== null,
+        next,
       };
     },
   },

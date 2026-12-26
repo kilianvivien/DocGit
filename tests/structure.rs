@@ -101,6 +101,67 @@ fn a_moved_and_edited_article_is_one_move_with_one_edit_inside() {
 }
 
 #[test]
+fn a_comparison_knows_who_edited_and_what_is_discussed() {
+    let doc = ["One", "Two", "Three", "Four"].map(|line| paragraph(&fresh(), line));
+    let mut p = project(&doc);
+    let head = |p: &mut Project<Memory>| p.run(&json!({"do": "state"}))["history"][0]["id"].clone();
+    let start = head(&mut p);
+    let edit = |p: &mut Project<Memory>, branch: &str, who: &str, at: usize, words: &str| {
+        let now = p.run(&json!({"do": "state", "branch": branch}))["doc"].clone();
+        let mut now = now.as_array().unwrap().clone();
+        now[at]["runs"] = json!([[words]]);
+        let saved = p.run(&request(
+            json!({"do": "save", "branch": branch, "doc": now}),
+        ));
+        assert!(saved["error"].is_null(), "{saved}");
+        p.run(&request(json!({"do": "prepare", "branch": branch})));
+        let mut ask = request(json!({"do": "commit", "branch": branch, "message": "Edit"}));
+        ask["who"] = json!(who);
+        assert!(p.run(&ask)["error"].is_null());
+    };
+    edit(&mut p, "main", "Ana", 0, "One by Ana");
+    p.run(&request(json!({"do": "branch", "name": "other"})));
+    edit(&mut p, "other", "Bo", 1, "Two by Bo");
+    edit(&mut p, "main", "Cy", 0, "One by Ana and Cy");
+    // The person who joins both edits nothing.
+    let points = p.run(&json!({"do": "points", "branch": "main"}));
+    let taken = p.run(&request(json!({
+        "do": "negotiate", "branch": "main", "head": points["head"], "mode": "merge",
+        "sources": ["other"],
+    })));
+    let done = p.run(&request(json!({
+        "do": "finish", "branch": "main", "token": taken["token"], "message": "Join",
+    })));
+    assert!(done["error"].is_null(), "{done}");
+    let mut now = done["doc"].as_array().unwrap().clone();
+    now.swap(2, 3);
+    p.run(&request(
+        json!({"do": "save", "branch": "main", "doc": now}),
+    ));
+    let places = json!([{"block": doc[1]["id"], "from": 0, "to": 3}]);
+    let said = p.run(&request(json!({
+        "do": "discuss", "act": "start", "branch": "main", "places": places, "text": "Why?",
+    })));
+    assert!(said["error"].is_null(), "{said}");
+    let about = |p: &mut Project<Memory>, from: Value| {
+        p.run(&json!({"do": "about", "from": from, "to": {"branch": "main"}}))
+    };
+    let found = about(&mut p, json!({"commit": start}));
+    let who = |found: &Value, at: usize| found["people"][doc[at]["id"].as_str().unwrap()].clone();
+    assert_eq!(who(&found, 0), json!(["Ana", "Cy"]));
+    assert_eq!(who(&found, 1), json!(["Bo"]));
+    let moved = [who(&found, 2), who(&found, 3)];
+    assert!(moved.contains(&json!([""])), "{found}");
+    assert_eq!(found["discussed"], json!([doc[1]["id"]]));
+    // Seen from the other branch, only what the two do not share counts.
+    let found = about(&mut p, json!({"branch": "other"}));
+    assert_eq!(who(&found, 0), json!(["Cy"]));
+    // From nothing, everything has someone.
+    let found = about(&mut p, json!(null));
+    assert_eq!(who(&found, 1).as_array().unwrap().len(), 2);
+}
+
+#[test]
 fn style_marks_tables_and_footnotes_are_compared() {
     let note = with(json!({"kind": "note"}), "In summer only.");
     let mut text = paragraph(&fresh(), "");

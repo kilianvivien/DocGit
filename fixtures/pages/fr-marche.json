@@ -1,0 +1,216 @@
+{
+  "title": "Marché de l’été",
+  "page": {
+    "paper": "letter",
+    "landscape": true,
+    "margins": [1417, 1417, 1417, 1417],
+    "header": ["", "", ""],
+    "footer": ["Confidentiel", "", "{page}"],
+    "cover": false,
+    "font": "Arial",
+    "text": 22
+  },
+  "blocks": [
+    {
+      "id": "000000000000007c",
+      "kind": "heading",
+      "runs": [["Marché de l’été"]],
+      "level": 1,
+      "align": "center"
+    },
+    {
+      "id": "000000000000007d",
+      "kind": "paragraph",
+      "runs": [["Entre la ville d’Évreux et l’entreprise « Œuvres & Cie » :"]],
+      "align": "center"
+    },
+    {
+      "id": "000000000000007e",
+      "kind": "heading",
+      "runs": [["Objet"]],
+      "level": 2,
+      "numbered": true
+    },
+    {
+      "id": "000000000000007f",
+      "kind": "paragraph",
+      "runs": [
+        [
+          "Les parties conviennent que le présent accord s’applique aux services décrits à l’annexe, sous réserve des conditions énoncées ci-après et de leurs modifications écrites. Les parties conviennent que le présent accord s’applique aux services décrits à l’annexe, sous réserve des conditions énoncées ci-après et de leurs modifications écrites. Les parties conviennent que le présent accord s’applique aux services décrits à l’annexe, sous réserve des conditions énoncées ci-après et de leurs modifications écrites. "
+        ]
+      ],
+      "align": "justify",
+      "first": 360
+    },
+    {
+      "id": "0000000000000080",
+      "kind": "item",
+      "runs": [["premier"]],
+      "level": 1,
+      "ordered": true
+    },
+    {
+      "id": "0000000000000081",
+      "kind": "item",
+      "runs": [["deuxième ;"]],
+      "level": 1,
+      "ordered": true
+    },
+    {
+      "id": "0000000000000082",
+      "kind": "item",
+      "runs": [["un"]],
+      "level": 2,
+      "ordered": true,
+      "form": "roman"
+    },
+    {
+      "id": "0000000000000083",
+      "kind": "paragraph",
+      "runs": [
+        [
+          "Un alinéa plus espacé, en retrait. Les parties conviennent que le présent accord s’applique aux services décrits à l’annexe, sous réserve des conditions énoncées ci-après et de leurs modifications écrites. "
+        ]
+      ],
+      "indent": 720,
+      "before": 120,
+      "after": 240,
+      "line": 360
+    },
+    {
+      "id": "0000000000000084",
+      "kind": "heading",
+      "runs": [["Prix"]],
+      "level": 2,
+      "numbered": true
+    },
+    {
+      "id": "0000000000000091",
+      "kind": "table",
+      "rows": [
+        [
+          {
+            "id": "0000000000000085",
+            "kind": "cell",
+            "runs": [["Lot"]]
+          },
+          {
+            "id": "0000000000000086",
+            "kind": "cell",
+            "runs": [["Prix"]]
+          },
+          {
+            "id": "0000000000000087",
+            "kind": "cell",
+            "runs": [],
+            "join": "left"
+          }
+        ],
+        [
+          {
+            "id": "0000000000000088",
+            "kind": "cell",
+            "runs": [["Travaux"]]
+          },
+          {
+            "id": "0000000000000089",
+            "kind": "cell",
+            "runs": [["HT"]]
+          },
+          {
+            "id": "000000000000008a",
+            "kind": "cell",
+            "runs": [["TTC"]]
+          }
+        ],
+        [
+          {
+            "id": "000000000000008b",
+            "kind": "cell",
+            "runs": [],
+            "join": "up"
+          },
+          {
+            "id": "000000000000008c",
+            "kind": "cell",
+            "runs": [["1 250,00 €"]]
+          },
+          {
+            "id": "000000000000008d",
+            "kind": "cell",
+            "runs": [["1 500,00 €"]]
+          }
+        ],
+        [
+          {
+            "id": "000000000000008e",
+            "kind": "cell",
+            "runs": [],
+            "join": "up"
+          },
+          {
+            "id": "000000000000008f",
+            "kind": "cell",
+            "runs": [["3 000,00 €"]]
+          },
+          {
+            "id": "0000000000000090",
+            "kind": "cell",
+            "runs": [["3 600,00 €"]]
+          }
+        ]
+      ]
+    },
+    {
+      "id": "0000000000000092",
+      "kind": "paragraph",
+      "runs": [
+        ["Arial et ", "font:Arial"],
+        ["du code", "code"],
+        [", puis "],
+        ["en gras italique", "strong", "em"],
+        ["."]
+      ]
+    },
+    {
+      "id": "0000000000000093",
+      "kind": "paragraph",
+      "runs": [
+        [
+          "Les parties conviennent que le présent accord s’applique aux services décrits à l’annexe, sous réserve des conditions énoncées ci-après et de leurs modifications écrites. Les parties conviennent que le présent accord s’applique aux services décrits à l’annexe, sous réserve des conditions énoncées ci-après et de leurs modifications écrites. Les parties conviennent que le présent accord s’applique aux services décrits à l’annexe, sous réserve des conditions énoncées ci-après et de leurs modifications écrites. Les parties conviennent que le présent accord s’applique aux services décrits à l’annexe, sous réserve des conditions énoncées ci-après et de leurs modifications écrites. "
+        ]
+      ],
+      "align": "justify"
+    },
+    {
+      "id": "0000000000000094",
+      "kind": "paragraph",
+      "runs": [
+        [
+          "Les parties conviennent que le présent accord s’applique aux services décrits à l’annexe, sous réserve des conditions énoncées ci-après et de leurs modifications écrites. Les parties conviennent que le présent accord s’applique aux services décrits à l’annexe, sous réserve des conditions énoncées ci-après et de leurs modifications écrites. Les parties conviennent que le présent accord s’applique aux services décrits à l’annexe, sous réserve des conditions énoncées ci-après et de leurs modifications écrites. Les parties conviennent que le présent accord s’applique aux services décrits à l’annexe, sous réserve des conditions énoncées ci-après et de leurs modifications écrites. "
+        ]
+      ],
+      "align": "justify"
+    },
+    {
+      "id": "0000000000000095",
+      "kind": "paragraph",
+      "runs": [
+        [
+          "Les parties conviennent que le présent accord s’applique aux services décrits à l’annexe, sous réserve des conditions énoncées ci-après et de leurs modifications écrites. Les parties conviennent que le présent accord s’applique aux services décrits à l’annexe, sous réserve des conditions énoncées ci-après et de leurs modifications écrites. Les parties conviennent que le présent accord s’applique aux services décrits à l’annexe, sous réserve des conditions énoncées ci-après et de leurs modifications écrites. Les parties conviennent que le présent accord s’applique aux services décrits à l’annexe, sous réserve des conditions énoncées ci-après et de leurs modifications écrites. "
+        ]
+      ],
+      "align": "justify"
+    },
+    {
+      "id": "0000000000000096",
+      "kind": "paragraph",
+      "runs": [
+        [
+          "Les parties conviennent que le présent accord s’applique aux services décrits à l’annexe, sous réserve des conditions énoncées ci-après et de leurs modifications écrites. Les parties conviennent que le présent accord s’applique aux services décrits à l’annexe, sous réserve des conditions énoncées ci-après et de leurs modifications écrites. Les parties conviennent que le présent accord s’applique aux services décrits à l’annexe, sous réserve des conditions énoncées ci-après et de leurs modifications écrites. Les parties conviennent que le présent accord s’applique aux services décrits à l’annexe, sous réserve des conditions énoncées ci-après et de leurs modifications écrites. "
+        ]
+      ],
+      "align": "justify"
+    }
+  ]
+}

@@ -155,17 +155,259 @@ fn sample(pictures: &[(&[u8], Value)]) -> Document {
     doc
 }
 fn fill(doc: &mut Document, pictures: &[(&[u8], Value)]) {
-    use docgit_core::document::Style;
-    for block in &mut doc.blocks {
-        if let Style::Image(picture) = &mut block.style {
-            for (file, _) in pictures {
-                let found = Picture::new(file.to_vec(), None, "").unwrap();
-                if found.asset == picture.asset {
-                    picture.bytes = found.bytes;
-                }
+    for picture in doc.pictures_mut() {
+        for (file, _) in pictures {
+            let found = Picture::new(file.to_vec(), None, "").unwrap();
+            if found.asset == picture.asset {
+                picture.bytes = found.bytes;
             }
         }
     }
+}
+
+/// A table with a logo beside words, and pages with a logo at their head.
+fn letter(logo: &Value, words: &str) -> (Value, Value) {
+    let small = json!({"asset": logo["asset"], "width": 2000, "height": 1000, "alt": "Emblem"});
+    let cell = |text: &str| json!({"id": fresh(), "kind": "cell", "runs": [[text]]});
+    let mut first = cell(words);
+    first["pictures"] = json!([small]);
+    let table = json!({"id": fresh(), "kind": "table", "rows": [
+        [first, cell("One\u{2028}Two")], [cell("Three"), cell("Four")]
+    ]});
+    let mut page = Page::default().json();
+    page["header"][1] = json!("Ferry {page}");
+    page["headerPictures"] = json!([small, null, null]);
+    (table, page)
+}
+
+#[test]
+fn cells_and_headers_hold_pictures() {
+    let mut p = project();
+    let logo = run(&mut p, json!({"do": "picture"}), LOGO);
+    let (table, page) = letter(&logo, "Caption");
+    let state = run(&mut p, json!({"do": "state"}), &[]);
+    assert!(state["page"]["headerPictures"].is_null());
+    let mut doc = state["doc"].clone();
+    doc.as_array_mut().unwrap().push(table.clone());
+    run(
+        &mut p,
+        json!({"do": "save", "branch": "main", "doc": doc}),
+        &[],
+    );
+    run(
+        &mut p,
+        json!({"do": "page", "branch": "main", "page": page}),
+        &[],
+    );
+    commit(&mut p, "main");
+    let state = run(&mut p, json!({"do": "state"}), &[]);
+    assert_eq!((&state["doc"][2], &state["page"]), (&table, &page));
+    assert!(p.store().verify().unwrap().is_empty());
+
+    // A project keeps both when one branch changes the words and the other the picture.
+    run(&mut p, json!({"do": "branch", "name": "other"}), &[]);
+    let mut doc = state["doc"].clone();
+    doc[2]["rows"][0][0]["runs"] = json!([["Our emblem"]]);
+    run(
+        &mut p,
+        json!({"do": "save", "branch": "other", "doc": doc}),
+        &[],
+    );
+    commit(&mut p, "other");
+    let mut doc = state["doc"].clone();
+    doc[2]["rows"][0][0]["pictures"][0]["width"] = json!(1000);
+    let answer = run(
+        &mut p,
+        json!({"do": "save", "branch": "main", "doc": doc}),
+        &[],
+    );
+    assert_eq!(answer["changes"].as_array().unwrap().len(), 1);
+    commit(&mut p, "main");
+    let head = run(&mut p, json!({"do": "points", "branch": "main"}), &[])["head"].clone();
+    let taken = run(
+        &mut p,
+        json!({"do": "negotiate", "branch": "main", "head": head, "mode": "merge", "sources": ["other"]}),
+        &[],
+    );
+    run(
+        &mut p,
+        json!({"do": "finish", "branch": "main", "token": taken["token"], "message": "Join"}),
+        &[],
+    );
+    let cell = &run(&mut p, json!({"do": "state"}), &[])["doc"][2]["rows"][0][0];
+    assert_eq!(cell["runs"], json!([["Our emblem"]]));
+    assert_eq!(cell["pictures"][0]["width"], 1000);
+
+    // A picture that the project does not have is refused in both places.
+    let mut other = table.clone();
+    other["rows"][0][0]["pictures"][0]["asset"] = json!("0".repeat(64));
+    let mut wrong = page.clone();
+    wrong["headerPictures"][0]["asset"] = json!("0".repeat(64));
+    for request in [
+        json!({"do": "save", "branch": "main", "doc": [other]}),
+        json!({"do": "page", "branch": "main", "page": wrong}),
+    ] {
+        assert_eq!(p.run(&stamp(request, 903))["error"], "unknown");
+    }
+    let many = vec![table["rows"][0][0]["pictures"][0].clone(); 21];
+    let mut other = table;
+    other["rows"][0][0]["pictures"] = json!(many);
+    let request = json!({"do": "save", "branch": "main", "doc": [other]});
+    assert!(p.run(&stamp(request, 904))["error"].is_string());
+}
+
+#[test]
+fn pictures_of_cells_and_headers_are_on_the_page() {
+    let picture = Picture::new(LOGO.to_vec(), None, "").unwrap();
+    let logo = json!({"asset": picture.asset});
+    for (words, lines) in [("Caption", 3), ("", 2)] {
+        let (table, page) = letter(&logo, words);
+        let mut doc = sample(&[]);
+        doc = doc.edited(&json!([table]), 10_000).unwrap();
+        doc.page = Page::parse(&page).unwrap();
+        fill(&mut doc, &[(LOGO, json!({}))]);
+        let mut pages = layout(&doc);
+        let items = &pages.sheets[0].items;
+        let place = |item: &Item| match item {
+            Item::Picture { x, y, w, h, .. } => Some((*x, *y, *w, *h)),
+            _ => None,
+        };
+        let all: Vec<_> = items.iter().filter_map(place).collect();
+        let [cell, head] = all[..] else {
+            panic!("{all:?}")
+        };
+        // The margin at the top has 70.85 points, and the picture stands in its middle.
+        assert_eq!((head.2, head.3), (100.0, 50.0));
+        assert!((head.1 + 25.0 - 35.4).abs() < 0.1, "{head:?}");
+        assert!((cell.1 - 74.85).abs() < 0.1, "{cell:?}");
+        let text = |wanted: &str| {
+            let y = items.iter().find_map(|item| match item {
+                Item::Text { text, y, .. } if text == wanted => Some(*y),
+                _ => None,
+            });
+            y.unwrap_or_else(|| panic!("{wanted}"))
+        };
+        // Words come below the picture, and the other cell keeps the distance of its lines.
+        assert!(text("Two") - text("One") < 14.0);
+        assert!(text("Three") > cell.1 + cell.3);
+        if lines == 3 {
+            assert!(text("Caption") > cell.1 + cell.3);
+            assert!(text("Three") - text("Caption") > 14.0);
+        }
+        let file = pdf::write(&mut pages, "Ferry").unwrap();
+        let count = |what: &[u8]| file.windows(what.len()).filter(|w| *w == what).count();
+        // That of the header is decoration, as its words are.
+        assert_eq!(count(b"/S/Figure"), 1);
+        if let Some(to) = std::env::var_os("DOCGIT_PDF") {
+            let name = format!("cells{lines}.pdf");
+            let to = std::path::Path::new(&to).with_file_name(name);
+            std::fs::write(&to, &file).unwrap();
+            let word = export::clean(&doc.blocks, &doc.page).unwrap();
+            std::fs::write(to.with_extension("docx"), word).unwrap();
+        }
+    }
+}
+
+#[test]
+fn a_page_never_ends_in_a_picture_of_a_cell() {
+    let picture = Picture::new(LOGO.to_vec(), None, "").unwrap();
+    let logo = json!({"asset": picture.asset});
+    let (mut table, _) = letter(&logo, "Caption");
+    let tall = json!({"asset": picture.asset, "width": 4000, "height": 9000});
+    table["rows"][0][0]["pictures"] = json!([tall, tall, tall]);
+    table["rows"][0][0]["header"] = json!(true);
+    let mut doc = sample(&[]);
+    doc = doc.edited(&json!([table]), 10_000).unwrap();
+    let pages = layout(&doc);
+    let mut count = 0;
+    for sheet in &pages.sheets {
+        let mut below = 0.0;
+        for item in &sheet.items {
+            if let Item::Picture { y, h, .. } = item {
+                assert!(*y >= below && *y >= 70.0 && y + h < 842.0 - 70.0);
+                (below, count) = (y + h, count + 1);
+            }
+        }
+    }
+    assert_eq!((count, pages.sheets.len()), (3, 3));
+}
+
+#[test]
+fn copies_keep_pictures_of_cells_and_headers() {
+    use docgit_core::formats::odt;
+    let picture = Picture::new(LOGO.to_vec(), None, "").unwrap();
+    let logo = json!({"asset": picture.asset});
+    let (table, page) = letter(&logo, "");
+    let mut doc = sample(&[]);
+    doc = doc.edited(&json!([table]), 10_000).unwrap();
+    doc.page = Page::parse(&page).unwrap();
+    fill(&mut doc, &[(LOGO, json!({}))]);
+    let word = export::clean(&doc.blocks, &doc.page).unwrap();
+    let writer = odt::write(&doc.blocks, &doc.page, &[], None);
+    let writer = writer.unwrap().unwrap();
+    for (name, file, read) in [
+        ("a.docx", &word, docx::read(&word).unwrap()),
+        ("a.odt", &writer, odt::read(&writer).unwrap()),
+    ] {
+        assert!(read.found.is_empty(), "{name}: {:?}", read.found);
+        assert_eq!(read.page, doc.page, "{name}");
+        assert_eq!(read.blocks[0].rows[0][0].style.pictures().len(), 1);
+        let first = json!({"file": name, "title": "Ferry", "message": "First"});
+        let mut p = Project::from_document(Memory::default(), &stamp(first, 0), file).unwrap();
+        let state = run(&mut p, json!({"do": "state"}), &[]);
+        assert_eq!(state["page"]["headerPictures"], page["headerPictures"]);
+        assert_eq!(p.original(&json!({"asset": picture.asset})).unwrap(), LOGO);
+    }
+    // A row that comes or goes takes its pictures along.
+    let stamp = || export::Stamp {
+        who: "Chair".into(),
+        date: "2026-01-01T00:00:00Z".into(),
+    };
+    let mut less = doc.blocks.clone();
+    less[0].rows.remove(0);
+    for (old, new, rows) in [(&less, &doc.blocks, 2), (&doc.blocks, &less, 1)] {
+        let copy = export::tracked(old, new, &doc.page, stamp(), &[]);
+        let read = docx::read(&copy.unwrap().unwrap()).unwrap();
+        assert_eq!(read.blocks[0].rows.len(), rows);
+        let copy = odt::write(new, &doc.page, &[], Some((old, &stamp())));
+        let read = odt::read(&copy.unwrap().unwrap()).unwrap();
+        assert_eq!(read.blocks[0].rows.len(), rows);
+    }
+}
+
+#[test]
+fn a_header_that_is_not_kept_whole_says_so() {
+    let picture = Picture::new(LOGO.to_vec(), None, "").unwrap();
+    let (_, page) = letter(&json!({"asset": picture.asset}), "");
+    let mut doc = sample(&[]);
+    doc.page = Page::parse(&page).unwrap();
+    fill(&mut doc, &[(LOGO, json!({}))]);
+    let file = export::clean(&doc.blocks, &doc.page).unwrap();
+    let other = |change: &dyn Fn(String) -> String| {
+        let file = common::edited(&file, "word/header1.xml", |xml| change(xml.to_owned()));
+        docx::read(&file).unwrap()
+    };
+    // One that floats goes to the side it stands at.
+    let word = other(&|xml| {
+        xml.replace(
+            r#"<wp:inline distT="0" distB="0" distL="0" distR="0">"#,
+            "<wp:anchor><wp:positionH><wp:align>right</wp:align></wp:positionH>",
+        )
+        .replace("</wp:inline>", "</wp:anchor>")
+    });
+    assert!(word.found.contains("headers"));
+    assert!(word.page.header_pictures[0].is_none());
+    assert!(word.page.header_pictures[2].is_some());
+    // One that is higher than the margin gets smaller on the page.
+    let word = other(&|xml| xml.replace(r#"cy="635000""#, r#"cy="6350000""#));
+    assert!(word.found.contains("headers"));
+    // One whose file is not there is left out.
+    let word = other(&|xml| xml.replace("r:embed=\"p", "r:embed=\"q"));
+    assert!(word.found.contains("headers"));
+    assert!(word.page.pictures().next().is_none());
+    // A table is not read.
+    let word = other(&|xml| xml.replace("<w:p>", "<w:tbl/><w:p>"));
+    assert!(word.found.contains("headers"));
 }
 
 #[test]

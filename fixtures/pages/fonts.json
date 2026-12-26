@@ -1,0 +1,49 @@
+{
+  "title": "Missing fonts",
+  "page": {
+    "paper": "a4",
+    "landscape": false,
+    "margins": [1417, 1417, 1417, 1417],
+    "header": ["", "", ""],
+    "footer": ["", "", ""],
+    "cover": false,
+    "font": "DocGit Nowhere",
+    "text": 22
+  },
+  "blocks": [
+    {
+      "id": "0000000000000097",
+      "kind": "heading",
+      "runs": [["A font that is nowhere"]],
+      "level": 1
+    },
+    {
+      "id": "0000000000000098",
+      "kind": "paragraph",
+      "runs": [
+        ["These words ask for "],
+        ["a font that no computer has", "font:DocGit Nowhere"],
+        [", and are drawn with another one."]
+      ]
+    },
+    {
+      "id": "0000000000000099",
+      "kind": "paragraph",
+      "runs": [
+        ["Bold words of it", "font:DocGit Nowhere", "strong"],
+        [" keep their weight. "],
+        ["Times is usual.", "font:Times New Roman"]
+      ]
+    },
+    {
+      "id": "000000000000009a",
+      "kind": "paragraph",
+      "runs": [["No font of DocGit has the sign below."]]
+    },
+    {
+      "id": "000000000000009b",
+      "kind": "paragraph",
+      "runs": [["漢"]]
+    }
+  ]
+}

@@ -2,7 +2,8 @@
 //! footnotes. Whatever else it holds is named, so that the person can be told what is missing.
 use super::{Error, Remark, Spot, export::Stamp, zip::Package};
 use crate::document::{
-    Align, BREAK, Block, Form, HIGHLIGHTS, Join, Layout, Mark, Marks, NOTE, Page, Style, leaves,
+    Align, BREAK, Block, CELL_PICTURES, Form, HIGHLIGHTS, Join, Layout, Mark, Marks, NOTE, Page,
+    Places, Style, leaves,
 };
 use crate::numbers::Numbers;
 use crate::picture::Picture;
@@ -539,7 +540,7 @@ pub(super) struct Parts {
 }
 
 /// A picture in the text, or nothing when there is another kind of drawing.
-fn drawn(node: Node, parts: &Parts) -> Option<Picture> {
+fn drawn(node: Node, pictures: &BTreeMap<String, Vec<u8>>) -> Option<Picture> {
     let all = |wanted: &str| {
         let found: Vec<_> = node
             .descendants()
@@ -558,7 +559,7 @@ fn drawn(node: Node, parts: &Parts) -> Option<Picture> {
         return None;
     }
     let id = value(blip, if drawing { "embed" } else { "id" })?;
-    let file = parts.pictures.get(id)?;
+    let file = pictures.get(id)?;
     let side = |n: f64| (n.is_finite() && n > 0.0).then_some(n.round().min(65535.0) as u16);
     let (size, alt) = if drawing {
         let extent = all("extent").into_iter().next();
@@ -814,7 +815,7 @@ impl<'a> Reader<'a> {
         if !drawn.is_empty() && !alone {
             self.found.insert("inline");
         }
-        let own = layout;
+        let (own, deep) = (layout, self.deep);
         let picture = |picture| {
             let mut block = Block::found(
                 Style::Image(picture),
@@ -822,7 +823,11 @@ impl<'a> Reader<'a> {
                 &Marks::new(),
                 Vec::new(),
             );
-            block.layout = Layout { page: false, ..own }.of(&block.style);
+            block.layout = Layout { page: false, ..own };
+            // Its cell takes the place of its paragraph.
+            if !deep {
+                block.layout = block.layout.of(&block.style);
+            }
             block
         };
         let mut below = Vec::new();
@@ -957,9 +962,7 @@ impl<'a> Reader<'a> {
                 let skipped = child(properties?, name).and_then(|n| value(n, "val"))?;
                 skipped.parse::<usize>().ok()
             };
-            let style = Style::Cell {
-                header: on(properties.and_then(|p| child(p, "tblHeader"))),
-            };
+            let style = Style::cell(on(properties.and_then(|p| child(p, "tblHeader"))));
             let blank = || Block::found(style.clone(), String::new(), &Marks::new(), Vec::new());
             let mut cells = vec![blank(); get("gridBefore").unwrap_or_default().min(63)];
             let mut found = Vec::new();
@@ -985,7 +988,7 @@ impl<'a> Reader<'a> {
                 if above.is_some_and(|n| value(n, "val") != Some("restart")) {
                     let cell = cells.last_mut().expect("one was just added");
                     cell.layout.join = Join::Up;
-                    if !cell.text.is_empty() {
+                    if !cell.vacant() {
                         self.found.insert("merged");
                     }
                 }
@@ -1018,7 +1021,7 @@ impl<'a> Reader<'a> {
             .collect();
         for row in &mut table.rows {
             let last = Block::found(
-                row[0].style.clone(),
+                Style::cell(row[0].style.titled()),
                 String::new(),
                 &Marks::new(),
                 Vec::new(),
@@ -1037,20 +1040,26 @@ impl<'a> Reader<'a> {
         }
     }
 
-    /// A cell is one text. Its paragraphs become lines of it.
-    pub(super) fn cell(&mut self, style: Style, inner: &[Block]) -> Block {
+    /// A cell is one text, below its pictures. Its paragraphs become lines of it.
+    pub(super) fn cell(&mut self, mut style: Style, inner: &[Block]) -> Block {
         if inner.iter().any(|b| b.style == Style::Table) {
             self.found.insert("merged");
         }
-        let all = inner;
-        let inner: Vec<_> = (inner.iter())
-            .filter(|b| !matches!(b.style, Style::Image(_)))
-            .cloned()
-            .collect();
-        if inner.len() < all.len() {
-            self.found.insert("images");
-        }
+        let (all, inner): (Vec<_>, Vec<_>) =
+            (inner.iter().cloned()).partition(|b| matches!(b.style, Style::Image(_)));
         let inner = &inner;
+        match &mut style {
+            Style::Cell { pictures, .. } => {
+                let known = all.iter().flat_map(|b| b.style.pictures());
+                pictures.extend(known.take(CELL_PICTURES).cloned());
+                if all.len() > CELL_PICTURES {
+                    self.found.insert("images");
+                }
+            }
+            // A note has only words.
+            _ if !all.is_empty() => drop(self.found.insert("images")),
+            _ => {}
+        }
         let (mut text, mut marks, mut notes) = (String::new(), Marks::new(), Vec::new());
         for (i, block) in leaves(inner).enumerate() {
             if i > 0 {
@@ -1062,7 +1071,13 @@ impl<'a> Reader<'a> {
             notes.extend(block.notes.iter().cloned());
         }
         let mut first = leaves(inner).map(|b| b.layout.align);
-        let align = first.next().unwrap_or_default();
+        let align = match all.first().filter(|_| text.is_empty()) {
+            Some(picture) => picture.layout.align,
+            None => first.next().unwrap_or_default(),
+        };
+        if !text.is_empty() && all.iter().any(|b| b.layout.align != align) {
+            self.found.insert("inline");
+        }
         let mut cell = Block::found(style, text, &marks, notes);
         if cell.style != Style::Note && first.all(|other| other == align) {
             cell.layout.align = align;
@@ -1304,7 +1319,7 @@ impl<'a> Reader<'a> {
                 "endnoteReference" => self.note("endnote", node),
                 "commentRangeStart" | "commentRangeEnd" | "commentReference" => self.remark(node),
                 "drawing" | "pict" => {
-                    if let Some(picture) = drawn(node, self.parts) {
+                    if let Some(picture) = drawn(node, &self.parts.pictures) {
                         let changed = |n: Node| match n.tag_name().name() {
                             // It floats beside the text, or a part of it is cut away.
                             "anchor" => true,
@@ -1550,12 +1565,21 @@ fn notes(
     Ok(tracked)
 }
 
-/// The words of a header or a footer, in its three places. What cannot be kept is reported.
-fn around(xml: &str, found: &mut Found) -> Result<[String; 3], Error> {
+/// The words and the pictures of a header or a footer, in its three places.
+type Around = ([String; 3], Places);
+
+/// What cannot be kept is reported.
+fn around(
+    xml: &str,
+    pictures: &BTreeMap<String, Vec<u8>>,
+    found: &mut Found,
+) -> Result<Around, Error> {
     /// The place, the texts, and the field being read with whether its result follows.
     struct Words<'a> {
         at: usize,
         texts: [String; 3],
+        drawn: Places,
+        pictures: &'a BTreeMap<String, Vec<u8>>,
         field: Option<(String, bool)>,
         found: &'a mut Found,
     }
@@ -1567,9 +1591,47 @@ fn around(xml: &str, found: &mut Found) -> Result<[String; 3], Error> {
                 _ => drop(self.found.insert("headers")),
             }
         }
+        fn picture(&mut self, node: Node) {
+            let Some(picture) = drawn(node, self.pictures) else {
+                self.found.insert("headers");
+                return;
+            };
+            let mut at = self.at;
+            let all = |parent: Node<'_, '_>, name: &str| {
+                let found = parent.descendants().find(|n| n.tag_name().name() == name);
+                found.map(|n| n.id())
+            };
+            let get = |id| node.document().get_node(id);
+            if let Some(anchor) = all(node, "anchor").and_then(get) {
+                // It floats, so only the side that it stands at can be kept.
+                self.found.insert("headers");
+                let side = all(anchor, "positionH")
+                    .and_then(get)
+                    .and_then(|n| all(n, "align"))
+                    .and_then(get);
+                at = match side.and_then(|n| n.text()) {
+                    Some("left" | "inside") => 0,
+                    Some("center") => 1,
+                    Some("right" | "outside") => 2,
+                    _ => at,
+                };
+            } else if !self.texts[at].trim().is_empty() {
+                self.found.insert("headers");
+            }
+            match &mut self.drawn[at] {
+                Some(_) => drop(self.found.insert("headers")),
+                empty => *empty = Some(picture),
+            }
+        }
         fn read(&mut self, parent: Node) {
             for node in parent.children().filter(Node::is_element) {
                 match name(node) {
+                    "drawing" | "pict" => self.picture(node),
+                    "AlternateContent" => {
+                        if let Some(first) = node.children().find(Node::is_element) {
+                            self.read(first);
+                        }
+                    }
                     "t" if self.field.is_none() => {
                         let text = node.text().unwrap_or_default();
                         let kept = text.chars().filter(|c| !c.is_control());
@@ -1615,7 +1677,7 @@ fn around(xml: &str, found: &mut Found) -> Result<[String; 3], Error> {
                             self.found.insert("headers");
                         }
                     }
-                    "tbl" | "drawing" | "pict" | "object" | "br" => {
+                    "tbl" | "object" | "br" => {
                         self.found.insert("headers");
                     }
                     "del" | "moveFrom" | "pPr" | "t" => {}
@@ -1627,7 +1689,7 @@ fn around(xml: &str, found: &mut Found) -> Result<[String; 3], Error> {
     let document = parse(xml)?;
     let mut paragraphs = Vec::new();
     gather(document.root_element(), "p", &mut paragraphs);
-    let mut out: Option<[String; 3]> = None;
+    let mut out: Option<Around> = None;
     for paragraph in paragraphs {
         let start = match align(child(paragraph, "pPr")) {
             Some(Align::Center) => 1,
@@ -1637,30 +1699,43 @@ fn around(xml: &str, found: &mut Found) -> Result<[String; 3], Error> {
         let mut words = Words {
             at: start,
             texts: Default::default(),
+            drawn: Default::default(),
+            pictures,
             field: None,
             found: &mut *found,
         };
         words.read(paragraph);
+        let drawn = words.drawn;
         let texts = words.texts.map(|text| {
             let text = text.trim();
             text.chars().take(200).collect::<String>()
         });
-        if texts.iter().all(String::is_empty) {
+        if texts.iter().all(String::is_empty) && drawn.iter().all(Option::is_none) {
             continue;
         }
         match &mut out {
-            None => out = Some(texts),
+            None => out = Some((texts, drawn)),
             // More lines than one do not fit. Those that use another place can stay.
             Some(out) => {
-                for (old, new) in out.iter_mut().zip(texts) {
+                for (old, new) in out.0.iter_mut().zip(texts) {
                     if old.is_empty() {
                         *old = new;
                     } else if !new.is_empty() {
                         found.insert("headers");
                     }
                 }
+                for (old, new) in out.1.iter_mut().zip(drawn) {
+                    if old.is_none() {
+                        *old = new;
+                    } else if new.is_some() {
+                        found.insert("headers");
+                    }
+                }
             }
         }
+    }
+    if document.descendants().any(|n| name(n) == "tbl") {
+        found.insert("headers");
     }
     if name(document.root_element()) != "hdr" && name(document.root_element()) != "ftr" {
         found.insert("headers");
@@ -1668,10 +1743,13 @@ fn around(xml: &str, found: &mut Found) -> Result<[String; 3], Error> {
     Ok(out.unwrap_or_default())
 }
 
+/// A part of the file, and its pictures.
+type Loaded = (String, BTreeMap<String, Vec<u8>>);
+
 /// The setup of the pages. DocGit has one for the whole document.
 fn setup(
     body: Node,
-    load: &impl Fn(&str) -> Result<Option<String>, Error>,
+    load: &impl Fn(&str) -> Result<Option<Loaded>, Error>,
     found: &mut Found,
 ) -> Result<Page, Error> {
     let mut sections = Vec::new();
@@ -1738,20 +1816,33 @@ fn setup(
         if which == "first" && !page.cover {
             continue;
         }
-        if let Some(xml) = load(id)? {
-            all.insert((kind, which), around(&xml, found)?);
+        if let Some((xml, pictures)) = load(id)? {
+            all.insert((kind, which), around(&xml, &pictures, found)?);
         }
     }
-    let none = <[String; 3]>::default();
-    for (kind, to) in [
-        ("headerReference", &mut page.header),
-        ("footerReference", &mut page.footer),
+    let none = Around::default();
+    for (kind, texts, pictures) in [
+        (
+            "headerReference",
+            &mut page.header,
+            &mut page.header_pictures,
+        ),
+        (
+            "footerReference",
+            &mut page.footer,
+            &mut page.footer_pictures,
+        ),
     ] {
         let get = |which| all.get(&(kind, which)).unwrap_or(&none);
-        *to = get("default").clone();
-        if get("first") != &none || (get("even") != &none && get("even") != to) {
+        let usual = get("default");
+        (*texts, *pictures) = usual.clone();
+        if get("first") != &none || (get("even") != &none && get("even") != usual) {
             found.insert("headers");
         }
+    }
+    // A picture that is higher than its margin is made smaller.
+    if page.fitted() != page {
+        found.insert("headers");
     }
     Ok(page)
 }
@@ -1872,12 +1963,16 @@ pub fn read_after(file: &[u8], settled: Option<Ours>) -> Result<Word, Error> {
     let outside =
         outside.filter_map(|l| Some((l.id.clone(), Mark::parse(&format!("link:{}", l.to))?)));
     let theme = part("theme")?.map_or(Ok(Theme::default()), |xml| Theme::read(&xml))?;
-    let mut pictures = BTreeMap::new();
-    for link in near.iter().filter(|l| l.kind == "image" && !l.outside) {
-        if let Some(bytes) = package.get(&inside(folder, &link.to))? {
-            pictures.insert(link.id.clone(), bytes);
+    let images = |near: &[Link], folder: &str| -> Result<BTreeMap<String, Vec<u8>>, Error> {
+        let mut pictures = BTreeMap::new();
+        for link in near.iter().filter(|l| l.kind == "image" && !l.outside) {
+            if let Some(bytes) = package.get(&inside(folder, &link.to))? {
+                pictures.insert(link.id.clone(), bytes);
+            }
         }
-    }
+        Ok(pictures)
+    };
+    let pictures = images(&near, folder)?;
     let (remarks, ids) = remarks(part("comments")?, part("commentsExtended")?)?;
     let parts = Parts {
         remarks: ids,
@@ -1912,14 +2007,18 @@ pub fn read_after(file: &[u8], settled: Option<Ours>) -> Result<Word, Error> {
         parts.styles.size,
         parts.styles.font.clone(),
     );
-    let load = |id: &str| -> Result<Option<String>, Error> {
+    let load = |id: &str| -> Result<Option<Loaded>, Error> {
         let Some(link) = near.iter().find(|l| l.id == id && !l.outside) else {
             return Ok(None);
         };
-        package
-            .get(&inside(folder, &link.to))?
-            .map(text)
-            .transpose()
+        let path = inside(folder, &link.to);
+        let Some(xml) = package.get(&path)? else {
+            return Ok(None);
+        };
+        // The links of a header are its own.
+        let (folder, file) = path.rsplit_once('/').unwrap_or(("", &path));
+        let near = links(&package, &inside(folder, &format!("_rels/{file}.rels")))?;
+        Ok(Some((text(xml)?, images(&near, folder)?)))
     };
     let page = setup(body, &load, &mut word.found)?;
     word.page = Page {

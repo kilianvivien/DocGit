@@ -300,6 +300,91 @@ test("an agent settles a point only after the person agrees", async ({
   await expectText(page, "Aim\nShips wait.");
 });
 
+test("an agent reads and edits a text of 30,000 words to its end", async ({
+  desk,
+  page,
+}) => {
+  test.setTimeout(90_000);
+  const names = "harbour ferry tide crew ticket winter port quay storm fare";
+  const some = names.split(" ");
+  const lines = [];
+  for (let section = 0; section < 100; section++) {
+    const n = String(section).padStart(2, "0");
+    lines.push(`Section ${n}`);
+    for (let part = 0; part < 10; part++) {
+      const words = Array.from(
+        { length: 28 },
+        (_, i) => some[(section * 7 + part * 3 + i * i) % some.length],
+      );
+      lines.push(`Clause${n}${part} ${words.join(" ")} end.`);
+    }
+  }
+  const text = lines.join("\n");
+  expect(text.split(/\s+/).length).toBeGreaterThanOrEqual(30_000);
+  await start(page, desk, text);
+  await page.getByLabel("What the agent may do").selectOption("edit");
+
+  // Every part is small, and together they are the whole text, each passage once.
+  await ask(page, "all docgit_read {}");
+  await expect(log(page)).toContainText(
+    /\[docgit_read\] 1100 items, 1100 apart, small, \d+ parts/,
+  );
+  await ask(page, 'all docgit_find {"words":"ferry"}');
+  await expect(log(page)).toContainText(
+    /\[docgit_find\] (\d{3,4}) items, \1 apart, small, \d+ parts/,
+  );
+
+  // A hundred titles become headings in one step, and give the way through the text.
+  const titles = lines.filter((line) => line.startsWith("Section"));
+  await ask(
+    page,
+    `call docgit_set_style ${JSON.stringify({
+      passages: titles.map((title) => "@" + title),
+      style: "heading1",
+    })}`,
+  );
+  const headings = page.locator("#writing .text h2");
+  await expect(headings).toHaveCount(100, { timeout: 30_000 });
+  await still(page);
+  await ask(page, 'all docgit_read {"outline":true}');
+  await expect(log(page)).toContainText(
+    "[docgit_read] 100 items, 100 apart, small, 1 parts",
+  );
+  await ask(page, 'call docgit_read {"section":"@Section 57"}');
+  await expect(log(page)).toContainText("Clause579");
+  await ask(page, 'call docgit_commit {"message":"Headings"}');
+  await still(page);
+
+  // The same edit in every section is one step to undo, and is compared to its end.
+  const edits = titles.map((title) => ({
+    passage: "@" + title.replace("Section ", "Clause") + "9",
+    old: "end.",
+    new: "finished. " + "More words follow here. ".repeat(20).trim(),
+  }));
+  await ask(page, `call docgit_replace_text ${JSON.stringify({ edits })}`);
+  await expect(page.locator("#writing .text")).toContainText(
+    /Clause999 .* finished\./,
+    { timeout: 30_000 },
+  );
+  await still(page);
+  await ask(page, "all docgit_changes {}");
+  await expect(log(page)).toContainText(
+    /\[docgit_changes\] 100 items, 100 apart, small, [2-9] parts/,
+  );
+  await ask(page, 'all docgit_compare {"from":"last"}');
+  await expect(log(page)).toContainText("[docgit_compare] 100 items");
+  await ask(
+    page,
+    `call docgit_comment ${JSON.stringify({ passage: "@Clause999", text: "Is this the last one?" })}`,
+  );
+  await ask(page, "all docgit_comments {}");
+  await expect(log(page)).toContainText("[docgit_comments] 1 items");
+  await still(page);
+  await page.locator("#quickUndo").click();
+  await page.locator("#quickUndo").click();
+  await expectText(page, text);
+});
+
 test("the updates of the web can be turned off, those of the desktop app not yet", async ({
   page,
 }) => {

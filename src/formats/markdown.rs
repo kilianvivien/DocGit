@@ -117,7 +117,7 @@ pub fn read(file: &[u8]) -> Result<Word, Error> {
                         table.rows.push(vec![]);
                     }
                     Tag::TableCell => {
-                        line.style = Some(Style::Cell { header });
+                        line.style = Some(Style::cell(header));
                     }
                     Tag::Strong => spans.push(Some(Mark::Strong)),
                     Tag::Emphasis => spans.push(Some(Mark::Em)),

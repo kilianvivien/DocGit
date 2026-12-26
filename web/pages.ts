@@ -1,7 +1,7 @@
 // The document as pages. The core cuts it, and the PDF is drawn from the same places, so what is
 // on screen is what will be printed.
 import { call } from "./native.js";
-import { source } from "./pictures.js";
+import { add as addPicture, source, type Picture } from "./pictures.js";
 
 export type Page = {
   paper: "a4" | "letter";
@@ -11,6 +11,9 @@ export type Page = {
   /** At the left, in the middle and at the right. */
   header: string[];
   footer: string[];
+  /** One before the text at each place, if there are any. */
+  headerPictures?: (Picture | null)[];
+  footerPictures?: (Picture | null)[];
   /** The first page has no header and no footer. */
   cover: boolean;
   /** The font and the size of the text, in half points. Without a name, it is that of DocGit. */
@@ -68,6 +71,11 @@ const en = {
   header: "Header",
   footer: "Footer",
   places: ["left", "centre", "right"],
+  picture: "Image",
+  addPicture: "Add an image",
+  removePicture: "Remove the image",
+  pictureWidth: "Width of the image (cm)",
+  wrongPicture: "This image cannot be read. Try a PNG or a JPEG.",
   number: "Page number",
   numberHint: "Put the page number in the footer",
   cover: "None on the first page",
@@ -84,6 +92,8 @@ const en = {
     margins: "Margins",
     header: "Header",
     footer: "Footer",
+    headerPictures: "Image in the header",
+    footerPictures: "Image in the footer",
     cover: "First page",
     font: "Font",
     text: "Size",
@@ -104,6 +114,11 @@ const fr: typeof en = {
   header: "En-tête",
   footer: "Pied de page",
   places: ["à gauche", "au centre", "à droite"],
+  picture: "Image",
+  addPicture: "Ajouter une image",
+  removePicture: "Retirer l’image",
+  pictureWidth: "Largeur de l’image (cm)",
+  wrongPicture: "Cette image ne peut pas être lue. Essayez en PNG ou en JPEG.",
   number: "Numéro de page",
   numberHint: "Mettre le numéro de page en pied de page",
   cover: "Rien sur la première page",
@@ -120,6 +135,8 @@ const fr: typeof en = {
     margins: "Marges",
     header: "En-tête",
     footer: "Pied de page",
+    headerPictures: "Image d’en-tête",
+    footerPictures: "Image de pied de page",
     cover: "Première page",
     font: "Police",
     text: "Taille",
@@ -169,6 +186,7 @@ const fontsOn = (sheets: Sheets, pages = sheets.pages) => [
 
 function sheet(sheets: Sheets, at: number) {
   const svg = document.createElementNS(drawing, "svg");
+  svg.setAttribute("class", "drawn");
   svg.setAttribute("viewBox", `0 0 ${sheets.width} ${sheets.height}`);
   for (const item of sheets.pages[at].items) {
     const kind =
@@ -404,6 +422,79 @@ export function setupPages(
   const header = inputs("header", copy.places, page.header);
   const footer = inputs("footer", copy.places, page.footer);
   for (const input of [...header, ...footer]) input.maxLength = 200;
+  const drawn = {
+    header: [...(page.headerPictures ?? [null, null, null])],
+    footer: [...(page.footerPictures ?? [null, null, null])],
+  };
+  /** Under each place, a button that adds a picture, or the one that is there. */
+  const show = (part: "header" | "footer", focus?: number) => {
+    const name = el(part + "Label").textContent;
+    const all = drawn[part].map((picture, i) => {
+      const cell = document.createElement("div");
+      const place = `${name} (${copy.places[i]})`;
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "plain";
+      if (!picture) {
+        const picker = document.createElement("input");
+        picker.type = "file";
+        picker.accept = "image/*";
+        picker.hidden = true;
+        button.textContent = `+ ${copy.picture}`;
+        button.title = copy.addPicture;
+        button.setAttribute("aria-label", `${copy.addPicture}, ${place}`);
+        button.onclick = () => picker.click();
+        picker.onchange = async () => {
+          const file = picker.files?.[0];
+          if (!file) return;
+          const added = await addPicture(file);
+          if (typeof added === "string")
+            return void (about.textContent = copy.wrongPicture);
+          // A usual logo is one centimetre and a half high.
+          const scale = Math.min(1, 850 / added.height, 3400 / added.width);
+          drawn[part][i] = {
+            ...added,
+            width: Math.max(Math.round(added.width * scale), 1),
+            height: Math.max(Math.round(added.height * scale), 1),
+          };
+          show(part, i);
+          void draw();
+        };
+        cell.append(button, picker);
+        return cell;
+      }
+      const image = document.createElement("img");
+      image.alt = picture.alt ?? "";
+      void source(picture.asset).then((url) => url && (image.src = url));
+      const width = document.createElement("input");
+      width.inputMode = "decimal";
+      width.value = number.format(picture.width / 566.93);
+      width.title = copy.pictureWidth;
+      width.setAttribute("aria-label", `${copy.pictureWidth}, ${place}`);
+      width.oninput = () => {
+        const cm = Number(width.value.trim().replace(",", ".") || NaN);
+        const wide = Math.round(cm * 566.93);
+        const high = Math.round((picture.height * wide) / picture.width);
+        const fits = wide > 0 && high > 0 && wide < 32000 && high < 32000;
+        width.setAttribute("aria-invalid", String(!fits));
+        if (!fits) return;
+        drawn[part][i] = { ...picture, width: wide, height: high };
+        later();
+      };
+      button.textContent = "×";
+      button.title = copy.removePicture;
+      button.setAttribute("aria-label", `${copy.removePicture}, ${place}`);
+      button.onclick = () => {
+        drawn[part][i] = null;
+        show(part, i);
+        void draw();
+      };
+      cell.append(image, width, button);
+      return cell;
+    });
+    el(part + "Pictures").replaceChildren(...all);
+    if (focus !== undefined) all[focus].querySelector("button")!.focus();
+  };
 
   const wanted = (): Page | undefined => {
     const lengths = margins.map((input, i) => {
@@ -421,6 +512,8 @@ export function setupPages(
       margins: lengths,
       header: texts(header),
       footer: texts(footer),
+      ...(drawn.header.some(Boolean) && { headerPictures: drawn.header }),
+      ...(drawn.footer.some(Boolean) && { footerPictures: drawn.footer }),
       cover: cover.checked,
       font: font.value,
       text: Number(text.value),
@@ -430,6 +523,8 @@ export function setupPages(
   const about = el("setupFeedback");
   const preview = el("setupPreview");
   preview.setAttribute("aria-label", copy.preview);
+  show("header");
+  show("footer");
   let turn = 0;
   const draw = async () => {
     el("portrait").setAttribute("aria-pressed", String(!landscape));

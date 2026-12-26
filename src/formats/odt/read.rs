@@ -6,7 +6,7 @@ use super::{
     tag,
 };
 use crate::{
-    document::{BREAK, Block, Join, Mark, Marks, NOTE, Page, Style},
+    document::{BREAK, Block, Join, Mark, Marks, NOTE, Page, Places, Style},
     picture::Picture,
 };
 use docx::{Found, List, Look, Reader, Word};
@@ -538,28 +538,8 @@ impl<'a> Walk<'a> {
     }
 
     fn picture(&self, node: Node) -> Option<Picture> {
-        let side = |key: &str| {
-            let n = length(attr(node, key)?)?.round();
-            (n > 0.0).then_some(n.min(65535.0) as u16)
-        };
-        let about = |key: &str| {
-            let found = node.children().find(|n| tag(*n) == ("svg", key))?;
-            found.text().filter(|t| !t.trim().is_empty())
-        };
-        let alt = about("desc").or(about("title")).unwrap_or_default();
-        // Writer can keep a second one, for programs that cannot show the first.
-        let all = node.children().filter(|n| tag(*n) == ("draw", "image"));
-        { all }.find_map(|n| {
-            let path = attr(n, "href")?;
-            let path = path.strip_prefix("./").unwrap_or(path);
-            if path.contains(':') || path.contains("..") {
-                return None;
-            }
-            let file = self.from.package.get(path).ok()??;
-            Picture::new(file, side("width").zip(side("height")), alt)
-        })
+        picture(node, self.from.package)
     }
-
     fn table(&mut self, node: Node<'a, 'a>) {
         let whole = self.hides();
         let own = self.from.styles.get("table", attr(node, "style-name")).0;
@@ -600,7 +580,7 @@ impl<'a> Walk<'a> {
         let mut spans: Vec<[usize; 4]> = Vec::new();
         let mut lines = false;
         for (r, (row, header)) in rows.into_iter().enumerate() {
-            let style = Style::Cell { header };
+            let style = Style::cell(header);
             let mut cells = Vec::new();
             for cell in row.children().filter(|n| tag(*n).0 == "table") {
                 let covered = tag(cell).1 == "covered-table-cell";
@@ -629,7 +609,7 @@ impl<'a> Walk<'a> {
                         Some(_) => Join::Left,
                         None => Join::Alone,
                     };
-                    if !found.text.is_empty() {
+                    if !found.vacant() {
                         self.find("merged");
                     }
                 } else {
@@ -678,7 +658,7 @@ impl<'a> Walk<'a> {
         }
         for row in &mut table.rows {
             let last = Block::found(
-                row[0].style.clone(),
+                Style::cell(row[0].style.titled()),
                 String::new(),
                 &Marks::new(),
                 Vec::new(),
@@ -697,6 +677,29 @@ impl<'a> Walk<'a> {
             self.to.blocks.push(table.tidy());
         }
     }
+}
+
+fn picture(node: Node, package: &Package) -> Option<Picture> {
+    let side = |key: &str| {
+        let n = length(attr(node, key)?)?.round();
+        (n > 0.0).then_some(n.min(65535.0) as u16)
+    };
+    let about = |key: &str| {
+        let found = node.children().find(|n| tag(*n) == ("svg", key))?;
+        found.text().filter(|t| !t.trim().is_empty())
+    };
+    let alt = about("desc").or(about("title")).unwrap_or_default();
+    // Writer can keep a second one, for programs that cannot show the first.
+    let all = node.children().filter(|n| tag(*n) == ("draw", "image"));
+    { all }.find_map(|n| {
+        let path = attr(n, "href")?;
+        let path = path.strip_prefix("./").unwrap_or(path);
+        if path.contains(':') || path.contains("..") {
+            return None;
+        }
+        let file = package.get(path).ok()??;
+        Picture::new(file, side("width").zip(side("height")), alt)
+    })
 }
 
 fn shown(level: &docx::Level) -> bool {
@@ -752,11 +755,16 @@ fn remark(node: Node) -> Remark {
     }
 }
 
-/// The words of a header or a footer, in its three places. What cannot be kept is reported.
-fn around(node: Node, styles: &Styles, found: &mut Found) -> [String; 3] {
+/// The words and the pictures of a header or a footer, in its three places.
+type Around = ([String; 3], Places);
+
+/// What cannot be kept is reported.
+fn around(node: Node, styles: &Styles, package: &Package, found: &mut Found) -> Around {
     struct Words<'a> {
         at: usize,
         texts: [String; 3],
+        drawn: Places,
+        package: &'a Package<'a>,
         styles: &'a Styles,
         found: &'a mut Found,
     }
@@ -790,6 +798,19 @@ fn around(node: Node, styles: &Styles, found: &mut Found) -> [String; 3] {
                         self.read(node);
                     }
                     ("text", "soft-page-break") => {}
+                    ("draw", "frame") => {
+                        let own = picture(node, self.package);
+                        let place = &mut self.drawn[self.at];
+                        // What floats, or stands after the words, is moved before them.
+                        let moved = attr(node, "anchor-type") != Some("as-char")
+                            || !self.texts[self.at].trim().is_empty();
+                        if moved || own.is_none() || place.is_some() {
+                            self.found.insert("headers");
+                        }
+                        if place.is_none() {
+                            *place = own;
+                        }
+                    }
                     _ => {
                         self.found.insert("headers");
                         self.read(node);
@@ -799,6 +820,7 @@ fn around(node: Node, styles: &Styles, found: &mut Found) -> [String; 3] {
         }
     }
     let mut out = <[String; 3]>::default();
+    let mut drawn = Places::default();
     for paragraph in node.children().filter(Node::is_element) {
         if !matches!(tag(paragraph), ("text", "p" | "h")) {
             found.insert("headers");
@@ -813,10 +835,19 @@ fn around(node: Node, styles: &Styles, found: &mut Found) -> [String; 3] {
         let mut words = Words {
             at,
             texts: Default::default(),
+            drawn: Default::default(),
+            package,
             styles,
             found,
         };
         words.read(paragraph);
+        for (old, new) in drawn.iter_mut().zip(words.drawn) {
+            if old.is_none() {
+                *old = new;
+            } else if new.is_some() {
+                words.found.insert("headers");
+            }
+        }
         // More lines than one do not fit. Those that use another place can stay.
         for (old, new) in out.iter_mut().zip(words.texts) {
             let new: String = new.trim().chars().take(200).collect();
@@ -827,11 +858,17 @@ fn around(node: Node, styles: &Styles, found: &mut Found) -> [String; 3] {
             }
         }
     }
-    out
+    (out, drawn)
 }
 
 /// The setup of the pages. DocGit has one for the whole document.
-fn setup(root: Node, styles: &Styles, first: Option<&str>, found: &mut Found) -> Page {
+fn setup(
+    root: Node,
+    styles: &Styles,
+    package: &Package,
+    first: Option<&str>,
+    found: &mut Found,
+) -> Page {
     let masters: BTreeMap<&str, Node> = (root.descendants())
         .filter(|n| tag(*n) == ("style", "master-page"))
         .filter_map(|n| Some((attr(n, "name")?, n)))
@@ -857,13 +894,17 @@ fn setup(root: Node, styles: &Styles, first: Option<&str>, found: &mut Found) ->
         master = next;
     }
     let mut page = Page::default();
-    for (name, to) in [("header", &mut page.header), ("footer", &mut page.footer)] {
+    for (name, texts, pictures) in [
+        ("header", &mut page.header, &mut page.header_pictures),
+        ("footer", &mut page.footer, &mut page.footer_pictures),
+    ] {
         let read = |name: &str, found: &mut Found| {
             let node = root.document().get_node(part(master, name)?)?;
-            Some(around(node, styles, found))
+            Some(around(node, styles, package, found))
         };
-        *to = read(name, found).unwrap_or_default();
-        let empty = |texts: &[String; 3]| texts.iter().all(String::is_empty);
+        let to = &read(name, found).unwrap_or_default();
+        (*texts, *pictures) = to.clone();
+        let empty = |all: &Around| *all == Around::default();
         if let Some(own) = read(&format!("{name}-first"), found) {
             match empty(&own) {
                 true => cover |= !empty(to),
@@ -934,6 +975,10 @@ fn setup(root: Node, styles: &Styles, first: Option<&str>, found: &mut Found) ->
     if !page.fits() {
         page.margins = usual;
         found.insert("paper");
+    }
+    // A picture that is higher than its margin is made smaller.
+    if page.fitted() != page {
+        found.insert("headers");
     }
     page
 }
@@ -1097,6 +1142,7 @@ pub fn read_after(file: &[u8], settled: Option<docx::Ours>) -> Result<Word, Erro
         let page = setup(
             looks.root_element(),
             &own,
+            &package,
             master.as_deref(),
             &mut word.found,
         );

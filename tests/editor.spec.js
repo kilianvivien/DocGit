@@ -855,6 +855,123 @@ test("pictures are put in, described, resized, compared and carried by Word", as
   await expect(figures.first()).toHaveAttribute("data-align", "center");
 });
 
+test("cells, headers and footers hold pictures", async ({ page }, info) => {
+  await create(page, "Before\nAfter");
+  await select(page, 0, 0);
+  await page.locator("#insertTools").click();
+  await page.locator("#newTable").click();
+  await page.keyboard.type("Emblem");
+  await page.locator("#insertTools").click();
+  await choose(page, page.locator("#image"), logo);
+  const cells = surface(page).locator("td, th");
+  const figures = cells.first().locator("figure");
+  await expect(figures).toHaveCount(1);
+  await expect(surface(page).locator("> figure")).toHaveCount(0);
+  await expect
+    .poll(() => figures.locator("img").evaluate((image) => image.naturalWidth))
+    .toBeGreaterThan(0);
+  // It fits its cell, and the words stay below it and can still be written.
+  const [cell, picture] = [
+    await cells.first().boundingBox(),
+    await figures.boundingBox(),
+  ];
+  expect(picture.width).toBeLessThan(cell.width);
+  await page.keyboard.press("End");
+  await page.keyboard.type(" of the ferry");
+  await expect(cells.first().locator("p")).toHaveText("Emblem of the ferry");
+  await expect(figures).toHaveCount(1);
+
+  // A second one, then each has its own options.
+  await page.locator("#insertTools").click();
+  await choose(page, page.locator("#image"), ferry);
+  await expect(figures).toHaveCount(2);
+  await figures.last().locator("img").dblclick();
+  await page.getByLabel("Description").fill("A ferry at sea");
+  await page.getByLabel("Width (cm)").fill("2");
+  await page.locator("#askOk").click();
+  await expect(figures.last().locator("img")).toHaveAttribute(
+    "alt",
+    "A ferry at sea",
+  );
+  await figures.first().hover();
+  await figures.first().locator("button").click();
+  await page.locator("#askExtra").click();
+  await expect(figures).toHaveCount(1);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(figures).toHaveCount(2);
+  await page.keyboard.press("ControlOrMeta+y");
+  await expect(figures).toHaveCount(1);
+  await saved(page);
+  await commit(page, "A table");
+
+  // Without a mouse, the menu of the text leads to them.
+  await cells.first().locator("p").click();
+  await cells.first().locator("p").click({ button: "right" });
+  await page.getByText("Image options · A ferry at sea…").click();
+  await page.getByLabel("Width (cm)").fill("3");
+  await page.locator("#askOk").click();
+  await saved(page);
+  await page.locator("#commit").click();
+  await expect(page.locator("#askPreview")).toContainText("Images: 1 → 1");
+  await page.locator("#askCancel").click();
+
+  // A logo at the head of the pages.
+  await page.locator("#more").click();
+  await page.locator("#pageSetupOpen").click();
+  const dialog = page.locator("#pageSetup");
+  await dialog.getByLabel("Header, centre").fill("Ferry rules");
+  await choose(
+    page,
+    dialog.getByRole("button", { name: "Add an image, Header (left)" }),
+    logo,
+  );
+  const width = dialog.getByLabel("Width of the image (cm), Header (left)");
+  await expect(width).toHaveValue("3");
+  await width.fill("2");
+  await expect(dialog.locator("#setupPreview svg image")).toHaveCount(2);
+  await dialog.screenshot({ path: info.outputPath("setup.png") });
+  await page.locator("#setupOk").click();
+  await expect(dialog).toBeHidden();
+  await commit(page, "A logo");
+  await page.locator("#more").click();
+  await page.locator("#pageSetupOpen").click();
+  await expect(width).toHaveValue("2");
+  await dialog
+    .getByRole("button", { name: "Remove the image, Header (left)" })
+    .click();
+  await expect(dialog.locator("#setupPreview svg image")).toHaveCount(1);
+  await page.locator("#setupCancel").click();
+  await page.screenshot({ path: info.outputPath("cell.png") });
+
+  await page.reload();
+  await page.locator("#projectList button").click();
+  await expect(figures).toHaveCount(1);
+  await page.locator("#asPages").click();
+  await expect(page.locator("#pages .leaf image")).toHaveCount(2);
+  await expect(
+    page.getByRole("img", { name: "A ferry at sea" }),
+  ).toHaveAttribute("href", /^blob:/);
+  await page.locator("#asText").click();
+  await page.locator("#more").click();
+  await page.locator("#exportMenu > summary").click();
+  await page.locator("#exportWord").click();
+  const [file] = await Promise.all([
+    page.waitForEvent("download"),
+    page.locator("#askOk").click(),
+  ]);
+  const copy = info.outputPath("a.docx");
+  await file.saveAs(copy);
+  await page.goto("/");
+  await choose(page, page.locator("#startDocument"), copy);
+  await expect(page.locator("#ask")).not.toContainText("not read");
+  await page.getByLabel("Your name").fill("Chair");
+  await page.locator("#askOk").click();
+  await expect(page.locator("#ask")).toBeHidden();
+  await expect(figures).toHaveCount(1);
+  await page.locator("#asPages").click();
+  await expect(page.locator("#pages .leaf image")).toHaveCount(2);
+});
+
 const shown = (page) =>
   page
     .locator("#format")

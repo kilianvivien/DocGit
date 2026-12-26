@@ -25,6 +25,7 @@ import {
   type Block,
   type Change,
   Editor,
+  headingsOf,
   readable,
   show as showDocument,
   undoing,
@@ -48,6 +49,7 @@ import {
   setupPages,
   usualPage,
 } from "./pages.js";
+import { inFrench, propose, quoted, type Place } from "./message.js";
 import { Toolbar, emptied, notesOf, worthListing } from "./toolbar.js";
 
 const en = {
@@ -121,10 +123,16 @@ const en = {
   kindsShown: "Changes to list",
   kinds: {
     words: "Wording",
+    space: "Spaces",
     format: "Formatting",
     place: "Moves",
     table: "Tables",
   },
+  onlyDiscussed: "With comments",
+  editedBy: "Edited by",
+  anyone: "Edited by everyone",
+  uncommittedEdits: "Not committed",
+  noneInView: "The filters hide every change.",
   showAll: "Show all",
   notShown: "hidden",
   fromReview: "New branch from this review…",
@@ -252,15 +260,14 @@ const en = {
     levels: "Headings stop at level three and lists at level four.",
     merged:
       "Some tables are too complex: tables inside tables become text, and some merged cells are split. Check them.",
-    images:
-      "Some pictures are not read: those in tables, headers and notes, and drawings.",
+    images: "Some pictures are not read: those in notes, and drawings.",
     inline:
-      "Pictures stand on a line of their own here, whole and without effects.",
+      "Pictures stand on a line of their own here, whole and without effects. In a table, they come above the words of their cell.",
     notes: "Endnotes appear as footnotes.",
     lost: "Some footnotes have no text in the file and are left out.",
     comments: "Some comments cannot be read.",
     headers:
-      "A header or a footer is simpler here: one line of plain text, the same on every page.",
+      "A header or a footer is simpler here: one line of plain text and three pictures at most, no higher than the margin, the same on every page.",
     paper:
       "This page size, or a change of page size, is replaced by A4 or Letter throughout.",
     boxes: "Text boxes are not read. Check them in the file.",
@@ -416,6 +423,7 @@ const en = {
     alt: "Description",
     hint: "The description is read aloud to people who cannot see the image.",
     width: "Width (cm)",
+    remove: "Remove the image",
   },
   formatting: "Formatting tools",
   write: "Write",
@@ -605,10 +613,16 @@ const fr: typeof en = {
   kindsShown: "Modifications à lister",
   kinds: {
     words: "Rédaction",
+    space: "Espaces",
     format: "Mise en forme",
     place: "Déplacements",
     table: "Tableaux",
   },
+  onlyDiscussed: "Avec commentaires",
+  editedBy: "Modifié par",
+  anyone: "Modifié par tous",
+  uncommittedEdits: "Sans commit",
+  noneInView: "Les filtres masquent toutes les modifications.",
   showAll: "Tout afficher",
   notShown: "masquées",
   fromReview: "Nouvelle branche depuis cette comparaison…",
@@ -740,13 +754,14 @@ const fr: typeof en = {
     merged:
       "Certains tableaux sont trop complexes : les tableaux imbriqués deviennent du texte et des cellules fusionnées sont séparées. Vérifiez-les.",
     images:
-      "Certaines images ne sont pas lues : celles des tableaux, des en-têtes et des notes, et les dessins.",
-    inline: "Les images ont ici leur propre ligne, entières et sans effets.",
+      "Certaines images ne sont pas lues : celles des notes, et les dessins.",
+    inline:
+      "Les images ont ici leur propre ligne, entières et sans effets. Dans un tableau, elles sont au-dessus du texte de leur cellule.",
     notes: "Les notes de fin apparaissent comme des notes de bas de page.",
     lost: "Certaines notes n’ont pas de texte dans le fichier et sont omises.",
     comments: "Certains commentaires ne sont pas lisibles.",
     headers:
-      "Un en-tête ou un pied de page est simplifié ici : une ligne de texte simple, la même sur chaque page.",
+      "Un en-tête ou un pied de page est simplifié ici : une ligne de texte simple et trois images au plus, pas plus hautes que la marge, les mêmes sur chaque page.",
     paper:
       "Ce format de page, ou un changement de format, est remplacé par A4 ou Lettre US partout.",
     boxes: "Les zones de texte ne sont pas lues. Vérifiez-les dans le fichier.",
@@ -907,6 +922,7 @@ const fr: typeof en = {
     alt: "Description",
     hint: "La description est lue aux personnes qui ne voient pas l’image.",
     width: "Largeur (cm)",
+    remove: "Retirer l’image",
   },
   formatting: "Outils de mise en forme",
   write: "Rédiger",
@@ -1558,53 +1574,139 @@ el("comparePages").onclick = () => {
 
 /** The kinds of changes in Tracks that are not shown. */
 const unshown = new Set<string>();
-const kinds = ["words", "format", "place", "table"] as const;
+const kinds = ["words", "space", "format", "place", "table"] as const;
+/** Only the edits of this person, if any. Without a name, those that are not committed. */
+let byPerson: string | undefined;
+let onlyDiscussed = false;
+/** Who edited each passage that is compared, and which ones are discussed. */
+let origins:
+  | { people: Record<string, string[]>; discussed: string[] }
+  | undefined;
+/** Whether the words are the same once their spaces are left out. */
+function spacesOnly({ runs }: Change) {
+  const side = (gone: string) =>
+    runs
+      .filter(([kind]) => kind !== gone)
+      .map(([, text]) => text.replace(/[\s\u00a0\u202f]+/g, ""))
+      .join("");
+  return side("ins") === side("del");
+}
 /** What a change is about. An edited passage that moved is of two kinds. */
 function kindsOf(change: Change) {
   const out = new Set<(typeof kinds)[number]>();
-  if (change.runs.some(([kind]) => kind !== "same")) out.add("words");
+  if (change.runs.some(([kind]) => kind !== "same"))
+    out.add(spacesOnly(change) ? "space" : "words");
   if (change.marks || change.was || change.page) out.add("format");
   if (change.moved || change.inside) out.add("place");
   if (change.size) out.add("table");
   return out.size ? out : out.add("words");
 }
-const inView = (change: Change) =>
-  [...kindsOf(change)].some((kind) => !unshown.has(kind));
+/** The people behind a change. One that nobody is known for is never hidden by a name. */
+const peopleOf = (change: Change) =>
+  origins?.people[change.page ? "page" : change.id] ?? [];
+const isDiscussed = (change: Change) =>
+  !!origins?.discussed.includes(change.id);
+const inView = (change: Change) => {
+  const people = peopleOf(change);
+  return (
+    [...kindsOf(change)].some((kind) => !unshown.has(kind)) &&
+    (byPerson === undefined || !people.length || people.includes(byPerson)) &&
+    (!onlyDiscussed || isDiscussed(change))
+  );
+};
+function showEverything() {
+  unshown.clear();
+  byPerson = undefined;
+  onlyDiscussed = false;
+}
 
-/** Which kinds of changes are listed, how many are not, and one button to have all of them. */
+/** Which changes are listed, how many are not, and one button to have all of them. */
 function renderKinds(all: Change[]) {
   const row = el("changeKinds");
   const present = kinds.filter((kind) => all.some((c) => kindsOf(c).has(kind)));
   const hidden = all.filter((c) => !inView(c)).length;
-  // With one kind there is nothing to choose.
-  row.hidden = showsText || (present.length < 2 && !hidden);
+  const people = [...new Set(all.flatMap(peopleOf))].sort((a, b) =>
+    a.localeCompare(b),
+  );
+  const talked = all.filter(isDiscussed).length;
+  const some = talked > 0 && talked < all.length;
+  // With one kind, one person and no discussion there is nothing to choose.
+  row.hidden =
+    showsText || (present.length < 2 && people.length < 2 && !some && !hidden);
   const focus = (document.activeElement as HTMLElement | null)?.dataset.kind;
   row.setAttribute("aria-label", copy.kindsShown);
-  const buttons = present.map((kind) => {
+  const choice = (
+    key: string,
+    text: string,
+    pressed: boolean,
+    toggle: () => void,
+  ) => {
     const button = document.createElement("button");
-    const count = all.filter((c) => kindsOf(c).has(kind)).length;
-    button.textContent = `${copy.kinds[kind]} · ${count}`;
-    button.dataset.kind = kind;
-    button.setAttribute("aria-pressed", String(!unshown.has(kind)));
+    button.textContent = text;
+    button.dataset.kind = key;
+    button.setAttribute("aria-pressed", String(pressed));
     button.onclick = () => {
-      if (!unshown.delete(kind)) unshown.add(kind);
+      toggle();
       render();
     };
     return button;
-  });
-  row.replaceChildren(...buttons);
+  };
+  const tools: HTMLElement[] = [];
+  if (present.length > 1 || unshown.size)
+    for (const kind of present) {
+      const count = all.filter((c) => kindsOf(c).has(kind)).length;
+      tools.push(
+        choice(
+          kind,
+          `${copy.kinds[kind]} · ${count}`,
+          !unshown.has(kind),
+          () => {
+            if (!unshown.delete(kind)) unshown.add(kind);
+          },
+        ),
+      );
+    }
+  if (some || onlyDiscussed)
+    tools.push(
+      choice(
+        "discussed",
+        `${copy.onlyDiscussed} · ${talked}`,
+        onlyDiscussed,
+        () => (onlyDiscussed = !onlyDiscussed),
+      ),
+    );
+  if (people.length > 1 || byPerson !== undefined) {
+    const select = document.createElement("select");
+    select.dataset.kind = "person";
+    select.setAttribute("aria-label", copy.editedBy);
+    // A name can be empty, so the choices are numbers.
+    select.add(new Option(copy.anyone, ""));
+    people.forEach((name, i) => {
+      const count = all.filter((c) => peopleOf(c).includes(name)).length;
+      const text = `${name || copy.uncommittedEdits} · ${count}`;
+      select.add(new Option(text, String(i)));
+    });
+    const at = byPerson === undefined ? -1 : people.indexOf(byPerson);
+    select.value = at < 0 ? "" : String(at);
+    select.onchange = () => {
+      byPerson = select.value ? people[Number(select.value)] : undefined;
+      render();
+    };
+    tools.push(select);
+  }
+  row.replaceChildren(...tools);
   if (hidden) {
     const reset = document.createElement("button");
     reset.className = "all";
     reset.textContent = `${copy.showAll} (${hidden} ${copy.notShown})`;
     reset.onclick = () => {
-      unshown.clear();
+      showEverything();
       render();
-      row.querySelector("button")?.focus();
+      row.querySelector<HTMLElement>("button, select")?.focus();
     };
     row.append(reset);
   }
-  if (focus) buttons.find((b) => b.dataset.kind === focus)?.focus();
+  if (focus) tools.find((b) => b.dataset.kind === focus)?.focus();
 }
 
 /** Start a branch at the first side with what is chosen from the second. */
@@ -1650,15 +1752,32 @@ el("fromReview").onclick = async () => {
 /** Show what changes from one side to the other. Only the latest request counts. */
 async function compare(from: string, to: string) {
   sides = { from, to };
-  changes = undefined;
+  changes = origins = undefined;
   compareError = "";
   const turn = ++comparison;
   render();
-  const request = { do: "compare", from: side(from), to: side(to) };
-  const reply = await send("run", { file, request });
+  const both = { from: side(from), to: side(to) };
+  const reply = await send("run", {
+    file,
+    request: { do: "compare", ...both },
+  });
   if (turn !== comparison) return;
   compareError = reply.error ?? "";
   changes = reply.changes;
+  render();
+  if (compareError || !changes?.length) return;
+  // The list does not wait for the names, which come from every commit in between.
+  const known = await send("run", { file, request: { do: "about", ...both } });
+  if (turn !== comparison) return;
+  origins = known.error ? undefined : known;
+  const { people = {} } = origins ?? {};
+  // The choice of a person does not go on to versions that this person did not edit.
+  if (
+    byPerson !== undefined &&
+    !Object.values(people).flat().includes(byPerson)
+  )
+    byPerson = undefined;
+  if (!origins?.discussed.length) onlyDiscussed = false;
   render();
 }
 
@@ -3409,24 +3528,19 @@ el("commit").onclick = async () => {
     if (update) field.value = suggested;
   });
   const { rows, skipped } = chosen;
+  // The message is a part of the project, so it is in the language of its text.
+  const { doc } = editor;
+  const own =
+    inFrench(doc.textBetween(0, doc.content.size, " ", " ")) ?? french;
+  const places = placesOf(own);
   const suggest = () => {
     const kept = chosen.kept();
-    const moved = kept.filter((c) => c.moved).length;
-    const setup = kept.some((c) => c.page);
-    const edited = kept.length - moved - Number(setup);
-    const count = (n: number, s: string) => n + " " + s + (n > 1 ? "s" : "");
-    return [
-      moved &&
-        (french ? "Déplacement de " : "Moved ") + count(moved, "article"),
-      edited &&
-        (french ? "Modification de " : "Edited ") + count(edited, "passage"),
-      setup && (french ? "Mise en page" : "Page setup"),
-      !kept.length &&
-        talked &&
-        (french ? "Commentaires" : "Comments") + " · " + talked,
-    ]
-      .filter(Boolean)
-      .join(", ");
+    return (
+      propose(kept, (id) => places.get(id), common, own) ||
+      (talked && !kept.length
+        ? `${own ? "Commentaires" : "Comments"} · ${talked}`
+        : "")
+    );
   };
   let suggested = suggest();
   if (talked) {
@@ -3467,6 +3581,30 @@ el("commit").onclick = async () => {
   message.focus();
   message.select();
 };
+/** Each passage with the article around it. */
+function placesOf(french: boolean) {
+  const places = new Map<string, Place>();
+  const headings = new Map(headingsOf(editor.doc).map((h) => [h.index, h]));
+  // The articles that are open, by level.
+  let article: string | undefined;
+  let top = 9;
+  editor.doc.forEach((node, _, index) => {
+    const heading = headings.get(index);
+    // A clause under an article belongs to it, and a title without a number may hold articles.
+    const numbered = heading && /^Article/.test(heading.label);
+    // The first line is the title of the whole text, which says nothing about a place.
+    if (heading && index && (numbered || heading.level <= top)) {
+      const { label, text } = heading;
+      article = numbered ? label : text && quoted(text, french);
+      top = heading.level;
+      places.set(heading.id, { article, heading: true });
+    } else if (node.attrs.id) places.set(node.attrs.id, { article });
+    node.descendants((inner) => {
+      if (inner.attrs.id) places.set(inner.attrs.id, { article });
+    });
+  });
+  return places;
+}
 function newBranch(hint: string, at?: string) {
   dialog(
     {
@@ -4646,7 +4784,16 @@ function pageMenu(event: MouseEvent) {
   if (thread)
     items.push({ label: copy.openComment, run: () => showThread(thread) });
   if (editor.picture)
-    items.push({ label: copy.pictureOptions, run: editPicture });
+    items.push({ label: copy.pictureOptions, run: () => editPicture() });
+  for (const [at, { alt }] of editor.cellPictures.entries())
+    items.push({
+      label: [copy.pictureOptions.replace("…", ""), alt || (at ? at + 1 : "")]
+        .filter(Boolean)
+        .join(" · ")
+        .slice(0, 60)
+        .concat("…"),
+      run: () => editPicture(at),
+    });
   if (talkable()) {
     items.push({ label: copy.addComment, run: () => writeComment() });
     if (!editor.picture)
@@ -4681,9 +4828,10 @@ picturePicker.onchange = async () => {
   picturePicker.value = "";
   await insertPictures(files);
 };
-/** What a picture shows, and how wide it is. */
-function editPicture() {
-  const { picture } = editor;
+/** What a picture shows, and how wide it is. With a number, it is one of the cell. */
+function editPicture(at?: number) {
+  const picture =
+    at === undefined ? editor.picture : editor.cellPictures.at(at);
   if (!picture || !state || state.readonly) return;
   const number = new Intl.NumberFormat(copy === fr ? "fr" : "en", {
     maximumFractionDigits: 2,
@@ -4696,6 +4844,13 @@ function editPicture() {
       title: copy.image.title,
       hint: copy.image.hint,
       ok: copy.apply,
+      // Any other picture is selected in the text, and deleted there.
+      ...(at !== undefined && {
+        extra: {
+          label: copy.image.remove,
+          run: () => (ask.close(), editor.setCellPicture(at)),
+        },
+      }),
       fields: [
         {
           key: "alt",
@@ -4712,11 +4867,13 @@ function editPicture() {
       const scale = width === before ? 1 : wide / picture.width;
       const high = Math.round(picture.height * scale);
       if (high < 1 || high > 65535) return "width";
-      editor.setPicture({
+      const next = {
         alt: alt.trim().slice(0, 1000),
         width: Math.round(picture.width * scale),
         height: high,
-      });
+      };
+      if (at === undefined) editor.setPicture(next);
+      else editor.setCellPicture(at, next);
     },
   );
   ask.addEventListener("close", () => editor.focus(), { once: true });
@@ -5545,9 +5702,14 @@ function renderTracks(editable: boolean) {
     !listed.length ||
     !!state?.readonly;
   const shownChanges = listed.filter(inView).map(line);
-  if (compareError || changes?.length === 0) {
+  const allHidden = !!listed.length && !shownChanges.length;
+  if (compareError || changes?.length === 0 || allHidden) {
     const none = document.createElement("p");
-    none.textContent = compareError ? errorText(compareError) : copy.same;
+    none.textContent = compareError
+      ? errorText(compareError)
+      : allHidden
+        ? copy.noneInView
+        : copy.same;
     shownChanges.push(none);
   }
   el("changed").replaceChildren(...shownChanges);

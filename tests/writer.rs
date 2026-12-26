@@ -1,7 +1,7 @@
 //! Writer documents hold what Word copies hold. Set `DOCGIT_ODT` to a folder to write the files
 //! that LibreOffice then opens and saves, as docs/DEVELOPMENT.md describes.
 use docgit_core::{
-    document::{Block, Document, Ids, Mark, Page, Style},
+    document::{Block, Document, Ids, Mark, Page},
     formats::{
         Error, Remark, Spot,
         docx::{self, Word},
@@ -11,7 +11,6 @@ use docgit_core::{
     store::Memory,
 };
 use serde_json::{Value, json};
-use std::io::{Cursor, Read, Write};
 mod common;
 
 const SEED: &str = "0123456789abcdef0123456789abcdef";
@@ -80,13 +79,11 @@ fn document(blocks: Value, page: Page) -> Document {
     let start = Document::new("Accord d’été", "", &mut Ids::new(SEED).unwrap());
     let mut doc = start.edited(&blocks, 10_000_000).unwrap();
     doc.page = page;
-    for block in &mut doc.blocks {
-        if let Style::Image(own) = &mut block.style {
-            for name in ["logo.png", "ferry.jpg"] {
-                let known = picture(name);
-                if known.asset == own.asset {
-                    own.bytes = known.bytes;
-                }
+    for own in doc.pictures_mut() {
+        for name in ["logo.png", "ferry.jpg"] {
+            let known = picture(name);
+            if known.asset == own.asset {
+                own.bytes = known.bytes;
             }
         }
     }
@@ -123,6 +120,24 @@ fn everything() -> Document {
         row[1]["column"] = json!(6000);
         row[1]["align"] = json!("end");
     }
+    let mut logos = cells(
+        json!([["Ville", "Port"], ["", "Un quai"]]),
+        json!({"head": true}),
+    );
+    let small = |name: &str, width: u16| {
+        let own = picture(name);
+        json!({"asset": own.asset, "width": width, "height": width / 2, "alt": own.alt})
+    };
+    logos["rows"][0][1]["pictures"] = json!([small("logo.png", 1600)]);
+    logos["rows"][1][0]["pictures"] = json!([small("ferry.jpg", 2000), small("logo.png", 800)]);
+    logos["rows"][1][0]["align"] = json!("center");
+    logos["rows"][1][1]["pictures"] = json!([small("logo.png", 1000)]);
+    logos["rows"][1][1]["align"] = json!("justify");
+    let around = |name: &str, width: u16| {
+        let mut own = picture(name);
+        (own.width, own.height) = (width, width / 2);
+        Some(own)
+    };
     let blocks = json!([
         head("Marché", 1, json!({"align": "center"})),
         json!({"id": common::fresh(), "kind": "contents", "runs": []}),
@@ -204,6 +219,8 @@ fn everything() -> Document {
         ),
         p("Entre", json!({})),
         wide,
+        p("Entre deux", json!({})),
+        logos,
         cells(
             json!([["Pour la ville", "Pour l’entreprise"], ["Nom :", "Nom :"]]),
             json!({"bare": true})
@@ -218,6 +235,8 @@ fn everything() -> Document {
         margins: [1500, 1300, 1600, 1200],
         header: ["Accord  cadre".into(), String::new(), "Confidentiel".into()],
         footer: [String::new(), "Page {page} / {pages}".into(), String::new()],
+        header_pictures: [around("logo.png", 1200), None, None],
+        footer_pictures: [None, around("logo.png", 600), around("ferry.jpg", 1400)],
         cover: true,
         font: "Calibri".into(),
         text: 24,
@@ -426,25 +445,6 @@ fn random_edits_go_back_and_forth() {
     }
 }
 
-/// The same package with another main part.
-fn edited(file: &[u8], part: &str, change: impl Fn(&str) -> String) -> Vec<u8> {
-    let mut from = zip::ZipArchive::new(Cursor::new(file)).unwrap();
-    let mut to = zip::ZipWriter::new(Cursor::new(Vec::new()));
-    for i in 0..from.len() {
-        let mut own = from.by_index(i).unwrap();
-        let mut data = Vec::new();
-        own.read_to_end(&mut data).unwrap();
-        if own.name().unwrap() == part {
-            data = change(std::str::from_utf8(&data).unwrap()).into_bytes();
-        }
-        let how = zip::write::SimpleFileOptions::default()
-            .compression_method(zip::CompressionMethod::Stored);
-        to.start_file(own.name().unwrap(), how).unwrap();
-        to.write_all(&data).unwrap();
-    }
-    to.finish().unwrap().into_inner()
-}
-
 #[test]
 fn what_is_not_kept_is_named() {
     let doc = document(
@@ -455,7 +455,7 @@ fn what_is_not_kept_is_named() {
         .unwrap()
         .unwrap();
     let with = |inner: &str| {
-        let file = edited(&file, "content.xml", |xml| {
+        let file = common::edited(&file, "content.xml", |xml| {
             xml.replace("One</text:p>", &format!("One{inner}</text:p>"))
         });
         odt::read(&file).unwrap()
@@ -493,7 +493,7 @@ fn what_is_not_kept_is_named() {
     let word = with(" \n  a<text:s text:c=\"2\"/> b<text:tab/>c");
     assert_eq!(word.lines[0], "One a   b\tc");
     // Encrypted files say so in their list of parts.
-    let locked = edited(&file, "META-INF/manifest.xml", |xml| {
+    let locked = common::edited(&file, "META-INF/manifest.xml", |xml| {
         xml.replace(
             "</manifest:manifest>",
             "<manifest:encryption-data/></manifest:manifest>",
@@ -501,15 +501,15 @@ fn what_is_not_kept_is_named() {
     });
     assert!(matches!(odt::read(&locked), Err(Error::Protected)));
     for part in ["content.xml", "styles.xml"] {
-        let broken = edited(&file, part, |xml| xml[..xml.len() / 2].to_owned());
+        let broken = common::edited(&file, part, |xml| xml[..xml.len() / 2].to_owned());
         assert!(matches!(odt::read(&broken), Err(Error::Unreadable)));
-        let entity = edited(&file, part, |xml| {
+        let entity = common::edited(&file, part, |xml| {
             format!("<!DOCTYPE a [<!ENTITY b 'c'>]>{xml}")
         });
         assert!(matches!(odt::read(&entity), Err(Error::Unreadable)));
     }
     // A short file cannot ask for a text without end.
-    let repeated = edited(&file, "content.xml", |xml| {
+    let repeated = common::edited(&file, "content.xml", |xml| {
         xml.replace("One", r#"One<text:s text:c="99999999"/>"#)
     });
     assert!(matches!(odt::read(&repeated), Err(Error::TooLarge)));

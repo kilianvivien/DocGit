@@ -1395,11 +1395,7 @@ pub(crate) fn columns(files: &Files, doc: &Document, config: &Value) -> Result<D
             values
                 .into_iter()
                 .map(|text| {
-                    Block::new(
-                        ids.fresh(),
-                        Style::Cell { header },
-                        &text.replace('\n', " · "),
-                    )
+                    Block::new(ids.fresh(), Style::cell(header), &text.replace('\n', " · "))
                 })
                 .collect(),
         );

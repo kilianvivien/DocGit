@@ -12,8 +12,9 @@ use super::{
     styles::paint,
 };
 use crate::{
-    document::{Align, BREAK, Block, Form, Join, Mark, NOTE, Page, Style, leaves},
+    document::{Align, BREAK, Block, Form, Join, Mark, NOTE, Page, Places, Style, leaves},
     numbers::Number,
+    picture::Picture,
 };
 use std::{collections::BTreeMap, mem::take};
 
@@ -260,27 +261,39 @@ impl Writer {
         let Style::Image(picture) = &block.style else {
             return Err(Error::Unreadable);
         };
+        let mut edges = self.parts.edges.remove(&block.id).unwrap_or_default();
+        let (before, after) = (self.edge(&mut edges, 0), self.edge(&mut edges, usize::MAX));
+        // Without words, a comment has to stand before the picture as a whole.
+        Ok(before + &self.drawing(picture)? + &after)
+    }
+
+    /// The pictures of a cell, each in a paragraph above the words.
+    fn pictured(&mut self, cell: &Block, lead: &str) -> Result<String, Error> {
+        let mut xml = String::new();
+        for picture in cell.style.pictures() {
+            let mut alone = Block::new(String::new(), Style::cell(cell.style.titled()), "");
+            alone.layout.align = cell.layout.align;
+            let look = self.looks(&alone, None);
+            let lead = if xml.is_empty() { lead } else { "" };
+            let drawing = self.drawing(picture)?;
+            xml += &format!(r#"<text:p text:style-name="{look}">{lead}{drawing}</text:p>"#);
+        }
+        Ok(xml)
+    }
+
+    /// A picture among the words of a paragraph.
+    fn drawing(&mut self, picture: &Picture) -> Result<String, Error> {
         let file = picture.bytes.0.clone().ok_or(Error::Unreadable)?;
         let kind = kind(&file);
         self.parts.pictures.insert(picture.asset.clone(), file);
         self.parts.drawings += 1;
-        let mut edges = self.parts.edges.remove(&block.id).unwrap_or_default();
-        let (before, after) = (self.edge(&mut edges, 0), self.edge(&mut edges, usize::MAX));
         let graphic = self.style(
             'G',
             "graphic",
             "Graphics",
             r#"<style:graphic-properties style:vertical-pos="top" style:vertical-rel="baseline"/>"#,
         );
-        // Without words, a comment has to stand before the picture as a whole.
-        Ok(format!(
-            r#"{before}<draw:frame draw:style-name="{graphic}" draw:name="Picture {}" text:anchor-type="as-char" svg:width="{}" svg:height="{}"><draw:image xlink:href="Pictures/{}.{kind}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/><svg:desc>{}</svg:desc></draw:frame>{after}"#,
-            self.parts.drawings,
-            size(picture.width),
-            size(picture.height),
-            &picture.asset[..40],
-            escape(&picture.alt)
-        ))
+        Ok(frame(picture, self.parts.drawings, &graphic, kind))
     }
 
     /// The style of a paragraph: the one of its kind, and what it says itself.
@@ -317,7 +330,7 @@ impl Writer {
             Style::Heading { level, .. } => format!("Heading_20_{level}"),
             Style::Item { .. } => "List_20_Paragraph".into(),
             Style::Quote => "Quotations".into(),
-            Style::Cell { header: true } => "Table_20_Heading".into(),
+            Style::Cell { header: true, .. } => "Table_20_Heading".into(),
             Style::Cell { .. } => "Table_20_Contents".into(),
             _ => "Standard".into(),
         };
@@ -459,7 +472,7 @@ impl Writer {
             match kind {
                 Kind::Ins => edges = self.added(None),
                 Kind::Del => {
-                    let words = self.gone(cell)?;
+                    let words = self.pictured(cell, "")? + &self.gone(cell)?;
                     let look = self.looks(cell, None);
                     let change = self.removed(&words, None);
                     let words = format!(r#"<text:p text:style-name="{look}">{change}</text:p>"#);
@@ -468,7 +481,15 @@ impl Writer {
                 }
                 Kind::Same => {}
             }
-            let words = self.paragraph(cell, pieces, edges)?;
+            let mut words = String::new();
+            if !cell.style.pictures().is_empty() {
+                words = self.pictured(cell, &take(&mut edges[0]))?;
+            }
+            // Without words, the last paragraph is that of the picture.
+            let bare_words = pieces.is_empty() && kind == Kind::Same;
+            if words.is_empty() || !bare_words || self.parts.edges.contains_key(&cell.id) {
+                words += &self.paragraph(cell, pieces, edges)?;
+            }
             xml += &self.cell(cell, place, bare, &words);
         }
         Ok(xml + "</table:table-row>")
@@ -489,7 +510,7 @@ impl Writer {
             false => "0.5pt solid #9a9a9f",
         };
         let shade = match cell.style {
-            Style::Cell { header: true } if !bare => r##" fo:background-color="#f0f0f2""##,
+            Style::Cell { header: true, .. } if !bare => r##" fo:background-color="#f0f0f2""##,
             _ => "",
         };
         let inner = format!(
@@ -566,7 +587,7 @@ impl Writer {
                 }
             };
             // Titles that come again on each page are the first rows.
-            let title = (row.iter()).all(|c| c.style == Style::Cell { header: true });
+            let title = (row.iter()).all(|c| c.style.titled());
             if heading && title {
                 titles += &line;
                 continue;
@@ -738,6 +759,16 @@ fn split<'a>(steps: &[Step<'a, Block>]) -> (Vec<&'a Block>, Vec<&'a Block>) {
     (gone, came)
 }
 
+fn frame(picture: &Picture, n: usize, style: &str, kind: &str) -> String {
+    format!(
+        r#"<draw:frame draw:style-name="{style}" draw:name="Picture {n}" text:anchor-type="as-char" svg:width="{}" svg:height="{}"><draw:image xlink:href="Pictures/{}.{kind}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/><svg:desc>{}</svg:desc></draw:frame>"#,
+        size(picture.width),
+        size(picture.height),
+        &picture.asset[..40],
+        escape(&picture.alt)
+    )
+}
+
 fn kind(file: &[u8]) -> &'static str {
     if file.starts_with(b"\x89PNG") {
         "png"
@@ -887,26 +918,25 @@ fn looks(page: &Page) -> String {
         size(width / 2),
         size(width)
     );
-    let has = |texts: &[String; 3]| texts.iter().any(|t| !t.is_empty());
     let mut margins = [top, right, bottom, left];
     let mut areas = String::new();
     let mut master = String::new();
-    for (name, texts, side, gap) in [
-        ("header", &page.header, 0, "bottom"),
-        ("footer", &page.footer, 2, "top"),
+    for (name, texts, pictures, side, gap) in [
+        ("header", &page.header, &page.header_pictures, 0, "bottom"),
+        ("footer", &page.footer, &page.footer_pictures, 2, "top"),
     ] {
         areas += &format!("<style:{name}-style>");
-        if has(texts) {
+        if texts.iter().any(|t| !t.is_empty()) || pictures.iter().any(Option::is_some) {
             // It takes its place between its own margin and the text.
             let all = margins[side];
-            margins[side] = (all / 2).saturating_sub(90);
+            margins[side] = page.start(side == 2);
             areas += &format!(
                 r#"<style:header-footer-properties fo:min-height="{}" fo:margin-{gap}="0pt" style:dynamic-spacing="false"/>"#,
                 size(all - margins[side])
             );
             master += &format!(
                 r#"<style:{name}><text:p text:style-name="Page_20_Text">{}</text:p></style:{name}>"#,
-                around(texts)
+                around(texts, pictures)
             );
             if page.cover {
                 master += &format!(
@@ -927,21 +957,30 @@ fn looks(page: &Page) -> String {
         .map(|(name, n)| format!(r#" fo:margin-{name}="{}""#, size(n)))
         .collect();
     format!(
-        r#"<office:document-styles {SPACES}><office:font-face-decls><style:font-face style:name="Text" svg:font-family="'{font}'"/><style:font-face style:name="Code" svg:font-family="'Courier New'" style:font-pitch="fixed"/></office:font-face-decls>{out}<office:automatic-styles><style:page-layout style:name="Page"><style:page-layout-properties fo:page-width="{}" fo:page-height="{}" style:print-orientation="{turned}" style:num-format="1"{sides}/>{areas}</style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name="Standard" style:page-layout-name="Page">{master}</style:master-page></office:master-styles></office:document-styles>"#,
+        r#"<office:document-styles {SPACES}><office:font-face-decls><style:font-face style:name="Text" svg:font-family="'{font}'"/><style:font-face style:name="Code" svg:font-family="'Courier New'" style:font-pitch="fixed"/></office:font-face-decls>{out}<office:automatic-styles><style:style style:name="Mark" style:family="graphic" style:parent-style-name="Graphics"><style:graphic-properties style:vertical-pos="middle" style:vertical-rel="text"/></style:style><style:page-layout style:name="Page"><style:page-layout-properties fo:page-width="{}" fo:page-height="{}" style:print-orientation="{turned}" style:num-format="1"{sides}/>{areas}</style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name="Standard" style:page-layout-name="Page">{master}</style:master-page></office:master-styles></office:document-styles>"#,
         size(w),
         size(h)
     )
 }
 
-/// The three texts of a header, with the numbers of the pages.
-fn around(texts: &[String; 3]) -> String {
+/// The three places of a header, with their pictures and the numbers of the pages.
+fn around(texts: &[String; 3], pictures: &Places) -> String {
     let mut line = String::new();
     for (i, text) in texts.iter().enumerate() {
-        if texts[i..].iter().all(String::is_empty) {
+        let none = pictures[i..].iter().all(Option::is_none);
+        if none && texts[i..].iter().all(String::is_empty) {
             break;
         }
         if i > 0 {
             line += "<text:tab/>";
+        }
+        if let Some(picture) = &pictures[i] {
+            let file = picture.bytes.0.as_ref();
+            let kind = file.map_or("png", |file| kind(file));
+            line += &frame(picture, i + 1, "Mark", kind);
+            if !text.is_empty() {
+                line += "<text:s/>";
+            }
         }
         line += &encode(text)
             .replace(
@@ -974,6 +1013,7 @@ pub(crate) fn write_with(
     tracking: Option<(&[Block], Option<Stamp>)>,
     revisions: Revisions,
 ) -> Result<Option<Vec<u8>>, Error> {
+    let page = &page.fitted();
     let tracked = tracking.is_some();
     let (old, stamp) = tracking.unwrap_or((blocks, None));
     let old: Vec<_> = old.iter().map(|b| ready(b, page)).collect();
@@ -1045,7 +1085,11 @@ pub(crate) fn write_with(
     }
 }
 
-fn package(body: &str, writer: Writer, page: &Page) -> Result<Vec<u8>, Error> {
+fn package(body: &str, mut writer: Writer, page: &Page) -> Result<Vec<u8>, Error> {
+    for picture in page.pictures() {
+        let file = picture.bytes.0.clone().ok_or(Error::Unreadable)?;
+        writer.parts.pictures.insert(picture.asset.clone(), file);
+    }
     let mut fonts: String = writer
         .fonts
         .iter()

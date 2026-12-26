@@ -137,6 +137,9 @@ impl Mark {
     }
 }
 
+/// More pictures than these in one cell are not read.
+pub const CELL_PICTURES: usize = 20;
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Style {
     Paragraph,
@@ -157,6 +160,8 @@ pub enum Style {
     /// Only in a table.
     Cell {
         header: bool,
+        /// They stand above the words.
+        pictures: Vec<Picture>,
     },
     /// The body of a footnote, only beside its reference.
     Note,
@@ -185,10 +190,45 @@ impl Style {
             "table" => Self::Table,
             "cell" => Self::Cell {
                 header: flag("header")?,
+                pictures: match &from["pictures"] {
+                    Value::Null => Vec::new(),
+                    all => {
+                        let all = all.as_array().filter(|all| all.len() <= CELL_PICTURES)?;
+                        all.iter().map(Picture::parse).collect::<Option<_>>()?
+                    }
+                },
             },
             "note" => Self::Note,
             _ => return None,
         })
+    }
+
+    pub fn cell(header: bool) -> Self {
+        Self::Cell {
+            header,
+            pictures: Vec::new(),
+        }
+    }
+
+    /// Whether it is a cell that holds a title.
+    pub fn titled(&self) -> bool {
+        matches!(self, Self::Cell { header: true, .. })
+    }
+
+    pub fn pictures(&self) -> &[Picture] {
+        match self {
+            Self::Image(picture) => std::slice::from_ref(picture),
+            Self::Cell { pictures, .. } => pictures,
+            _ => &[],
+        }
+    }
+
+    pub fn pictures_mut(&mut self) -> &mut [Picture] {
+        match self {
+            Self::Image(picture) => std::slice::from_mut(picture),
+            Self::Cell { pictures, .. } => pictures,
+            _ => &mut [],
+        }
     }
 
     /// Whether a block of this style can stand here. `inside` is the block that holds it.
@@ -211,7 +251,7 @@ impl Style {
             Self::Contents => ("contents", None, None),
             Self::Image(_) => ("image", None, None),
             Self::Table => ("table", None, None),
-            Self::Cell { header } => ("cell", None, header.then_some("header")),
+            Self::Cell { header, .. } => ("cell", None, header.then_some("header")),
             Self::Note => ("note", None, None),
         };
         let mut out = Map::from_iter([("kind".to_owned(), json!(kind))]);
@@ -219,6 +259,12 @@ impl Style {
         out.extend(flag.map(|name| (name.into(), json!(true))));
         if let Self::Image(picture) = self {
             out.extend(picture.json());
+        }
+        if let Self::Cell { pictures, .. } = self
+            && !pictures.is_empty()
+        {
+            let all = pictures.iter().map(|p| Value::Object(p.json()));
+            out.insert("pictures".into(), all.collect());
         }
         out
     }
@@ -553,6 +599,37 @@ impl Block {
         inner.for_each(Block::unremark);
     }
 
+    /// Whether nothing stands in it.
+    pub fn vacant(&self) -> bool {
+        self.text.is_empty() && self.style.pictures().is_empty()
+    }
+
+    /// Make the pictures fit in this room. In a table, each has the room of its cell.
+    pub fn fit(&mut self, width: u16, height: u16) {
+        const PAD: u32 = 200;
+        let grid = self.grid();
+        let first = self.rows.first().into_iter().flatten();
+        let widths: Vec<u32> = first
+            .map(|c| c.layout.column.unwrap_or(2000).into())
+            .collect();
+        let whole = widths.iter().sum::<u32>().max(1);
+        for (row, places) in self.rows.iter_mut().zip(grid) {
+            for (c, (cell, place)) in row.iter_mut().zip(places).enumerate() {
+                let Some((wide, _)) = place else { continue };
+                let own: u32 = widths[c..c + wide].iter().sum();
+                let room = (u32::from(width) * own / whole).saturating_sub(PAD).max(1);
+                // The words of the cell and the titles of the table need room too.
+                let high = u32::from(height) * 3 / 4;
+                for picture in cell.style.pictures_mut() {
+                    (picture.width, picture.height) = picture.fitted(room as u16, high as u16);
+                }
+            }
+        }
+        if let Style::Image(picture) = &mut self.style {
+            (picture.width, picture.height) = picture.fitted(width, height);
+        }
+    }
+
     /// Whether every row has as many cells, and at least one.
     fn even(&self) -> bool {
         let wide = self.rows.first().map_or(0, Vec::len);
@@ -568,7 +645,7 @@ impl Block {
         let mut out = vec![vec![None; wide]; high];
         let free = |r: usize, c: usize, how: &[Join], taken: &Vec<Vec<bool>>| {
             let cell = &self.rows[r][c];
-            !taken[r][c] && cell.text.is_empty() && how.contains(&cell.layout.join)
+            !taken[r][c] && cell.vacant() && how.contains(&cell.layout.join)
         };
         for r in 0..high {
             for c in 0..wide {
@@ -827,6 +904,9 @@ pub struct Document {
     pub blocks: Vec<Block>,
 }
 
+/// A picture for each of the three places of a header or a footer.
+pub type Places = [Option<Picture>; 3];
+
 /// The paper that a document is written for, and what stands on every page of it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Page {
@@ -837,6 +917,9 @@ pub struct Page {
     /// At the left, in the middle and at the right. `{page}` and `{pages}` stand for the numbers.
     pub header: [String; 3],
     pub footer: [String; 3],
+    /// Before the text at each of these places.
+    pub header_pictures: Places,
+    pub footer_pictures: Places,
     /// The first page has no header and no footer.
     pub cover: bool,
     /// The font of the text, or nothing for the one of DocGit.
@@ -853,6 +936,8 @@ impl Default for Page {
             margins: [1417; 4],
             header: Default::default(),
             footer: Default::default(),
+            header_pictures: Default::default(),
+            footer_pictures: Default::default(),
             cover: false,
             font: String::new(),
             text: 22,
@@ -871,7 +956,7 @@ impl Page {
     }
 
     pub fn json(&self) -> Value {
-        json!({
+        let mut out = json!({
             "paper": if self.letter { "letter" } else { "a4" },
             "landscape": self.landscape,
             "margins": self.margins,
@@ -880,7 +965,58 @@ impl Page {
             "cover": self.cover,
             "font": self.font,
             "text": self.text,
-        })
+        });
+        for (name, all) in [
+            ("headerPictures", &self.header_pictures),
+            ("footerPictures", &self.footer_pictures),
+        ] {
+            // Earlier versions do not know them.
+            if all.iter().any(Option::is_some) {
+                let one = |p: &Option<Picture>| p.as_ref().map(Picture::json);
+                out[name] = all.iter().map(|p| json!(one(p))).collect();
+            }
+        }
+        out
+    }
+
+    pub fn pictures(&self) -> impl Iterator<Item = &Picture> {
+        let all = self.header_pictures.iter().chain(&self.footer_pictures);
+        all.flatten()
+    }
+
+    pub fn pictures_mut(&mut self) -> impl Iterator<Item = &mut Picture> {
+        let all = self.header_pictures.iter_mut();
+        all.chain(&mut self.footer_pictures).flatten()
+    }
+
+    /// How far the header or the footer is from the edge of the paper, so that it stands in the
+    /// middle of its margin.
+    pub fn start(&self, footer: bool) -> u16 {
+        let (all, margin) = match footer {
+            false => (&self.header_pictures, self.margins[0]),
+            true => (&self.footer_pictures, self.margins[2]),
+        };
+        let high = all.iter().flatten().map(|p| p.height).max();
+        (margin / 2).saturating_sub(high.unwrap_or(0).div_ceil(2).max(90))
+    }
+
+    /// The same page with pictures that fit in its margins.
+    pub fn fitted(&self) -> Self {
+        let mut out = self.clone();
+        let width = self.size().0 - self.margins[1] - self.margins[3];
+        for (texts, all, margin) in [
+            (&self.header, &mut out.header_pictures, self.margins[0]),
+            (&self.footer, &mut out.footer_pictures, self.margins[2]),
+        ] {
+            let used = (0..3).filter(|&i| !texts[i].is_empty() || all[i].is_some());
+            let share = if used.count() > 1 { width / 3 } else { width };
+            // A little room stays above and below.
+            let high = margin.saturating_sub(240).max(1);
+            for picture in all.iter_mut().flatten() {
+                (picture.width, picture.height) = picture.fitted(share, high);
+            }
+        }
+        out
     }
 
     pub fn parse(from: &Value) -> Option<Self> {
@@ -892,6 +1028,17 @@ impl Page {
                     fits.then(|| text.to_owned())
                 })
                 .collect();
+            all?.try_into().ok()
+        };
+        let pictures = |name: &str| -> Option<Places> {
+            let Some(all) = from[name].as_array() else {
+                return from[name].is_null().then(Places::default);
+            };
+            let one = |p: &Value| match p {
+                Value::Null => Some(None),
+                p => Picture::parse(p).map(Some),
+            };
+            let all: Option<Vec<_>> = all.iter().map(one).collect();
             all?.try_into().ok()
         };
         let margins: Option<Vec<u16>> = (from["margins"].as_array()?.iter())
@@ -907,6 +1054,8 @@ impl Page {
             margins: margins?.try_into().ok()?,
             header: texts("header")?,
             footer: texts("footer")?,
+            header_pictures: pictures("headerPictures")?,
+            footer_pictures: pictures("footerPictures")?,
             cover: from["cover"].as_bool()?,
             // Older versions do not say these.
             font: match from["font"].as_str().unwrap_or_default() {
@@ -942,6 +1091,8 @@ impl Page {
             "margins",
             "header",
             "footer",
+            "headerPictures",
+            "footerPictures",
             "cover",
             "font",
             "text",
@@ -1163,15 +1314,15 @@ impl Document {
         files.insert("outline".into(), outline.into());
         for place in self.all() {
             files.insert(path(&place.block.id), place.block.file());
-            if let Style::Image(picture) = &place.block.style {
-                let name = picture.asset.clone();
-                // Without its file, the name stands for a picture that the project has.
-                let data = match &picture.bytes.0 {
-                    Some(bytes) => bytes.to_vec(),
-                    None => name.clone().into_bytes(),
-                };
-                files.insert(format!("assets/{name}"), data);
-            }
+        }
+        for picture in self.pictures() {
+            let name = picture.asset.clone();
+            // Without its file, the name stands for a picture that the project has.
+            let data = match &picture.bytes.0 {
+                Some(bytes) => bytes.to_vec(),
+                None => name.clone().into_bytes(),
+            };
+            files.insert(format!("assets/{name}"), data);
         }
         files
     }
@@ -1244,6 +1395,21 @@ impl Document {
     }
     pub(crate) fn order(&self) -> Vec<&str> {
         self.all().iter().map(|p| p.block.id.as_str()).collect()
+    }
+
+    /// Every picture, in the text, in cells and around the pages.
+    pub fn pictures(&self) -> impl Iterator<Item = &Picture> {
+        let own = leaves(&self.blocks).flat_map(|b| b.style.pictures());
+        own.chain(self.page.pictures())
+    }
+
+    pub fn pictures_mut(&mut self) -> impl Iterator<Item = &mut Picture> {
+        let own = self.blocks.iter_mut().flat_map(|b| {
+            let cells = b.rows.iter_mut().flatten();
+            let cells = cells.flat_map(|cell| cell.style.pictures_mut());
+            b.style.pictures_mut().iter_mut().chain(cells)
+        });
+        own.chain(self.page.pictures_mut())
     }
 
     /// Every block, each followed by those it holds.

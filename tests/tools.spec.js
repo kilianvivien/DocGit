@@ -167,3 +167,74 @@ test("changes are listed by kind, and a branch starts from the chosen ones", asy
   );
   await expect(page.locator("#writing strong")).toHaveText("Payment");
 });
+
+test("the list in Tracks is narrowed to a person, to comments and to spaces", async ({
+  page,
+}) => {
+  await create(page, text + "\nThe last line.");
+  const lines = page.locator("#writing .text > *");
+  const type = async (at, words) => {
+    await lines.nth(at).click();
+    await page.keyboard.press("End");
+    await page.keyboard.type(words);
+  };
+  const commit = async (who) => {
+    await page.locator("#commit").click();
+    await page.getByLabel("Your name").fill(who);
+    await page.locator("#askOk").click();
+    await expect(page.locator("#ask")).toBeHidden();
+  };
+  await type(1, " At once.");
+  await commit("Ana");
+  await type(2, " In full.");
+  // Two spaces where there was one.
+  await lines.nth(3).click();
+  await page.keyboard.press("Home");
+  for (let i = 0; i < 4; i++) await page.keyboard.press("ArrowRight");
+  await page.keyboard.type(" ");
+  await commit("Bo");
+  await lines.nth(2).dblclick({ position: { x: 5, y: 8 } });
+  await page.keyboard.press("Control+Alt+m");
+  await page
+    .locator("#threads textarea, .thread textarea")
+    .first()
+    .fill("Why?");
+  await page.keyboard.press("Control+Enter");
+
+  await page.locator("#showTracks").click();
+  await page.locator("#from").selectOption({ index: 3 });
+  await page.locator("#to").selectOption({ index: 0 });
+  const listed = page.locator("#changed p");
+  await expect(listed).toHaveCount(3);
+  const person = page.getByLabel("Edited by");
+  await person.focus();
+  await person.selectOption({ label: "Ana · 1" });
+  await expect(listed).toHaveCount(1);
+  await expect(listed).toContainText("At once.");
+  await expect(person).toBeFocused();
+  await person.selectOption({ label: "Bo · 2" });
+  await expect(listed).toHaveCount(2);
+  await page.getByRole("button", { name: "Spaces · 1" }).click();
+  await expect(listed).toHaveCount(1);
+  await expect(listed).toContainText("In full.");
+  await page.getByRole("button", { name: "Show all (2 hidden)" }).click();
+  await expect(listed).toHaveCount(3);
+  const talked = page.getByRole("button", { name: "With comments · 1" });
+  await talked.press("Enter");
+  await expect(listed).toHaveCount(1);
+  await expect(listed).toContainText("In full.");
+  // Filters that leave nothing say so.
+  await person.focus();
+  await person.selectOption({ label: "Ana · 1" });
+  await expect(listed).toHaveText("The filters hide every change.");
+  await page.screenshot({ path: "test-results/filters.png" });
+  await useFrench(page);
+  await expect(listed).toHaveText(
+    "Les filtres masquent toutes les modifications.",
+  );
+  await page
+    .getByRole("button", { name: "Tout afficher (3 masquées)" })
+    .click();
+  await expect(listed).toHaveCount(3);
+  await expect(page.getByLabel("Modifié par")).toBeVisible();
+});
