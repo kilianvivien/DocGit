@@ -570,7 +570,8 @@ test("the tracks show where branches leave, and compare any two versions", async
   await page.locator("#versionText").click();
   await expect(page.locator("#version p")).toHaveText(text.split("\n"));
   await expect(page.locator("#changed")).toBeHidden();
-  await stations.nth(1).click();
+  // Commits of the same second on two branches have no order of their own.
+  await position.click();
   await expect(page.locator("#version p")).toHaveText(longer.split("\n"));
   await expect(page.locator("#version [contenteditable=true]")).toHaveCount(0);
   await page.locator("#differences").click();

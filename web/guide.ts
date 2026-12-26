@@ -18,6 +18,39 @@ const en = {
     "Open the pane on the right to compare the sources and settle a wording.",
   dismiss: "Got it",
   backup: "Download backup",
+  words: "All the words, from branch to backup",
+  lessons: [
+    [
+      "versions",
+      "Write, then commit",
+      "What you type is saved as you go. Commit gives it a name and keeps it for good. Tracks shows every version.",
+    ],
+    [
+      "branch",
+      "Try another wording on a branch",
+      "A branch is a separate line of work. The other one stays as it was.",
+    ],
+    [
+      "compare",
+      "See what differs",
+      "Compare → Table puts the versions side by side, passage by passage.",
+    ],
+    [
+      "settle",
+      "Settle the points",
+      "A point is a passage where versions disagree. Choose a wording for each in the pane on the right.",
+    ],
+    [
+      "comment",
+      "Comment or propose",
+      "Select words, then use Comment. A proposal changes nothing until it is accepted.",
+    ],
+    [
+      "word",
+      "Exchange with Word",
+      "Export a copy, then import what comes back. DocGit finds what changed in it.",
+    ],
+  ],
   glossary: [
     [
       "Working copy",
@@ -96,6 +129,39 @@ const fr: typeof en = {
     "Ouvrez le volet de droite pour comparer les sources et fixer une formulation.",
   dismiss: "Compris",
   backup: "Télécharger une copie",
+  words: "Tous les mots, de branche à sauvegarde",
+  lessons: [
+    [
+      "versions",
+      "Rédigez, puis validez",
+      "Votre texte est enregistré au fil de la saisie. Valider lui donne un nom et le garde. Pistes montre toutes les versions.",
+    ],
+    [
+      "branch",
+      "Essayez une autre rédaction sur une branche",
+      "Une branche est une piste de travail à part. L’autre reste comme elle était.",
+    ],
+    [
+      "compare",
+      "Voyez ce qui diffère",
+      "Comparer → Tableau met les versions côte à côte, passage par passage.",
+    ],
+    [
+      "settle",
+      "Tranchez les points",
+      "Un point est un passage où les versions divergent. Choisissez une rédaction pour chacun dans le volet de droite.",
+    ],
+    [
+      "comment",
+      "Commentez ou proposez",
+      "Sélectionnez des mots, puis Commenter. Une proposition ne change rien tant qu’elle n’est pas acceptée.",
+    ],
+    [
+      "word",
+      "Échangez avec Word",
+      "Exportez une copie, puis importez celle qui revient. DocGit trouve ce qui a changé.",
+    ],
+  ],
   glossary: [
     [
       "Copie de travail",
@@ -172,8 +238,46 @@ if (native)
   }
 export const guide = (french: boolean) => (french ? fr : en);
 
+/** A drawing for each idea. The words beside it say the same. */
+const lines = (x: number, y: number, ...widths: number[]) =>
+  widths.map((w, i) => `<path d="M${x} ${y + i * 9}h${w}"/>`).join("");
+const drawings: Record<string, string> = {
+  versions:
+    '<path d="M30 29H170"/><circle class="soft" cx="100" cy="29" r="9"/><circle cx="40" cy="29" r="6"/><circle cx="100" cy="29" r="6"/><circle class="on" cx="160" cy="29" r="7"/>',
+  branch:
+    '<path d="M30 42H170"/><path class="now" d="M66 42C86 42 82 16 104 16H160"/><circle cx="66" cy="42" r="5"/><circle cx="150" cy="42" r="5"/><circle class="on" cx="160" cy="16" r="6"/>',
+  compare:
+    lines(30, 14, 54, 40, 54, 30) +
+    lines(116, 14, 54) +
+    '<path class="now" d="M116 23h32"/>' +
+    lines(116, 32, 54, 30) +
+    '<path d="M100 8v42"/>',
+  settle:
+    '<path d="M36 14H70L100 29"/><path d="M36 44H70L100 29"/><path class="now" d="M100 29H150"/><circle cx="36" cy="14" r="5"/><circle cx="36" cy="44" r="5"/><circle class="on" cx="158" cy="29" r="7"/>',
+  comment:
+    lines(30, 16, 30) +
+    '<rect class="soft" x="66" y="10" width="38" height="12" rx="3"/><path class="now" d="M70 16h30"/>' +
+    lines(30, 28, 74, 60) +
+    '<path class="now" d="M126 12h40a5 5 0 0 1 5 5v14a5 5 0 0 1-5 5h-26l-9 8v-8h-5a5 5 0 0 1-5-5V17a5 5 0 0 1 5-5z"/>',
+  word:
+    '<rect x="34" y="8" width="34" height="42" rx="4"/><rect x="132" y="8" width="34" height="42" rx="4"/>' +
+    lines(41, 20, 20, 14, 20) +
+    lines(139, 20, 20, 14, 20) +
+    '<path class="now" d="M80 22H118M111 16l7 6-7 6M120 38H82M89 32l-7 6 7 6"/>',
+};
+
 export function guideContent(french: boolean) {
   const g = guide(french);
+  const all = document.createElement("div");
+  const lessons = document.createElement("ol");
+  lessons.className = "lessons";
+  for (const [drawing, title, text] of g.lessons) {
+    const item = document.createElement("li");
+    item.innerHTML = `<svg viewBox="0 0 200 58" aria-hidden="true">${drawings[drawing]}</svg><strong></strong><p></p>`;
+    item.querySelector("strong")!.textContent = title;
+    item.querySelector("p")!.textContent = text;
+    lessons.append(item);
+  }
   const list = document.createElement("dl");
   list.className = "guide";
   for (const [name, meaning] of g.glossary) {
@@ -183,5 +287,11 @@ export function guideContent(french: boolean) {
     text.textContent = meaning;
     list.append(term, text);
   }
-  return list;
+  const words = document.createElement("details");
+  words.className = "words";
+  const name = document.createElement("summary");
+  name.textContent = g.words;
+  words.append(name, list);
+  all.append(lessons, words);
+  return all;
 }

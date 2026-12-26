@@ -161,7 +161,11 @@ test("open comments go to Word when asked, and come back once", async ({
   const copy = async (name) => {
     await page.locator("#more").click();
     await page.locator("#exportWord").click();
-    if (name === "with") await page.getByLabel("Comments").selectOption("open");
+    if (name === "with")
+      await page
+        .locator("#askFields")
+        .getByLabel("Comments")
+        .selectOption("open");
     const [file] = await Promise.all([
       page.waitForEvent("download"),
       page.locator("#askOk").click(),

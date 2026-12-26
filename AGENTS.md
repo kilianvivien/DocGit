@@ -6,4 +6,4 @@
 - Keep document processing local by default. Never put private documents or their contents in fixtures, logs or diagnostics.
 - Ship user-facing changes in English and French together. Preserve keyboard access and keep the writing surface uncluttered.
 - Test changed behavior and its failure cases. For shared logic, check desktop and browser outcomes against the same fixtures.
-- This repository currently contains documentation only. Check relative links and Markdown formatting for docs changes. Once build tooling exists, use its documented checks. Report what ran and what remains unverified.
+- Start with [the handover](docs/HANDOVER.md). It says what is built, what is not checked and how to run the checks. Check relative links and Markdown formatting for docs changes. Report what ran and what remains unverified.

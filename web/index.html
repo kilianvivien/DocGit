@@ -726,6 +726,8 @@
     </div>
     <dialog id="preferences" aria-labelledby="heading">
       <h2 id="heading"></h2>
+      <h3><label id="nameTitle" for="myName"></label></h3>
+      <input id="myName" type="text" maxlength="200" autocomplete="name" />
       <h3 id="languageTitle"></h3>
       <div class="pair" role="group" aria-labelledby="languageTitle">
         <button id="english" lang="en">English</button>
@@ -739,6 +741,8 @@
       </div>
       <h3 id="storageTitle"></h3>
       <p id="storage"></p>
+      <h3 id="keysTitle"></h3>
+      <dl id="keys" class="keys"></dl>
       <form method="dialog"><button id="done"></button></form>
     </dialog>
     <dialog id="queue" aria-labelledby="queueTitle">

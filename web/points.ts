@@ -5,7 +5,8 @@ import { native, tell } from "./native.js";
 
 const english = {
   title: "Points",
-  empty: "No points on this branch.",
+  empty:
+    "Nothing to settle yet. A point is a passage where two versions disagree.",
   sources: "Add positions from other branches",
   take: "Take in positions",
   merge: "Merge branches",
@@ -62,7 +63,8 @@ const english = {
 };
 const french: typeof english = {
   title: "Points",
-  empty: "Aucun point sur cette branche.",
+  empty:
+    "Rien à trancher pour l’instant. Un point est un passage où deux versions divergent.",
   sources: "Ajouter les positions d’autres branches",
   take: "Intégrer les positions",
   merge: "Fusionner les branches",
@@ -1014,6 +1016,7 @@ export function createPoints(root: HTMLElement, host: Host) {
       groups.findIndex((g) => g.id === (lensAt || (p && section(p)))),
     );
     if (!visible().includes(source)) source = visible()[0];
+    if (host.branches().length < 2 && !source) return void start();
     if (!source || !groups.length) {
       desk.append(node("p", t.noBranches));
       return;
@@ -1143,6 +1146,12 @@ export function createPoints(root: HTMLElement, host: Host) {
     if (!panel.points.length && wideViews.includes(view)) {
       signature.hidden = true;
       if (view !== "session") return start();
+    } else if (view === "points" && !panel.points.length) {
+      // Filters and history are about points, and there are none.
+      signature.hidden = historyBox.hidden = true;
+      return host.branches().length < 2
+        ? start()
+        : desk.append(node("p", t.empty));
     } else if (view !== "lens") desk.append(filters());
     // The lens goes from article to article instead.
     if (current && view !== "lens") {
@@ -1319,8 +1328,8 @@ export function createPoints(root: HTMLElement, host: Host) {
       return lead(
         tr("One version so far", "Une seule version pour l’instant"),
         tr(
-          "The table puts versions side by side. Add a second one: a branch for another wording, or a copy that someone sent back.",
-          "Le tableau met des versions côte à côte. Ajoutez-en une deuxième\u00a0: une branche pour une autre rédaction, ou une copie que quelqu’un vous a renvoyée.",
+          "DocGit shows where versions differ, side by side. Add a second one: a branch for another wording, or a copy that someone sent back.",
+          "DocGit montre côte à côte ce qui sépare des versions. Ajoutez-en une deuxième\u00a0: une branche pour une autre rédaction, ou une copie que quelqu’un vous a renvoyée.",
         ),
         button(
           tr("New branch", "Nouvelle branche"),
@@ -1490,7 +1499,8 @@ export function createPoints(root: HTMLElement, host: Host) {
     disposers.forEach((f) => f());
     disposers = [];
     intake.replaceChildren();
-    if (locked) body.append(node("p", t.uncommitted, "pointWarning"));
+    if (locked && (panel.points.length || host.branches().length > 1))
+      body.append(node("p", t.uncommitted, "pointWarning"));
     else {
       author.input.required = true;
       const names = host.branches().filter((name) => name !== host.branch);

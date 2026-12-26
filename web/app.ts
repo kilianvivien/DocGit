@@ -4,6 +4,17 @@ import { describeStorage, setLanguage, startProjects } from "./projects.js";
 const en = {
   settings: "Settings…",
   heading: "Settings",
+  nameTitle: "Sign commits and comments as",
+  keysTitle: "Keyboard shortcuts",
+  keys: [
+    ["Comment on the selection", "mod alt M"],
+    ["Footnote", "mod alt F"],
+    ["Link", "mod K"],
+    ["Find", "mod F"],
+    ["Start on a new page", "mod Enter"],
+    ["Menu of the system, with its spelling", "shift click"],
+  ],
+  click: "right click",
   languageTitle: "Language",
   lookTitle: "Appearance",
   auto: "Automatic",
@@ -22,6 +33,17 @@ const en = {
 const fr: typeof en = {
   settings: "Réglages…",
   heading: "Réglages",
+  nameTitle: "Signer les commits et les commentaires",
+  keysTitle: "Raccourcis clavier",
+  keys: [
+    ["Commenter la sélection", "mod alt M"],
+    ["Note de bas de page", "mod alt F"],
+    ["Lien", "mod K"],
+    ["Rechercher", "mod F"],
+    ["Commencer sur une nouvelle page", "mod Enter"],
+    ["Menu du système, avec son orthographe", "shift click"],
+  ],
+  click: "clic droit",
   languageTitle: "Langue",
   lookTitle: "Apparence",
   auto: "Automatique",
@@ -37,7 +59,8 @@ const fr: typeof en = {
   zoomReset: "Revenir à 100\u00a0%",
   repository: "DocGit sur GitHub",
 };
-const el = (id: string) => document.getElementById(id)!;
+const el = <T extends HTMLElement>(id: string) =>
+  document.getElementById(id) as T;
 /** A choice kept on this device. Some browsers refuse, and the page still works. */
 function keep(key: string, value?: string) {
   try {
@@ -70,6 +93,8 @@ function render() {
   for (const key of [
     "settings",
     "heading",
+    "nameTitle",
+    "keysTitle",
     "languageTitle",
     "lookTitle",
     "auto",
@@ -79,6 +104,25 @@ function render() {
     "done",
   ] as const)
     el(key).textContent = copy[key];
+  const mac = /Mac/.test(navigator.platform);
+  const names: Record<string, string> = {
+    mod: mac ? "⌘" : "Ctrl",
+    alt: mac ? "⌥" : "Alt",
+    shift: mac ? "⇧" : copy === fr ? "Maj" : "Shift",
+    Enter: mac ? "↩" : copy === fr ? "Entrée" : "Enter",
+    click: copy.click,
+  };
+  el("keys").replaceChildren(
+    ...copy.keys.flatMap(([what, keys]) => {
+      const [term, press] = ["dt", "dd"].map((kind) =>
+        document.createElement(kind),
+      );
+      term.textContent = what;
+      const all = keys.split(" ").map((key) => names[key] ?? key);
+      press.textContent = all.join(mac && !keys.includes("click") ? "" : " + ");
+      return [term, press];
+    }),
+  );
   el("more").setAttribute("aria-label", copy.more);
   el("toggle").setAttribute("aria-label", copy.sidebar);
   const settings = copy.settings.replace("…", "");
@@ -132,9 +176,12 @@ for (const key of ["auto", "light", "dark"])
   el(key).onclick = () => look(keep("look", key) ?? key);
 el("settings").onclick = () => {
   describeStorage();
+  el<HTMLInputElement>("myName").value = keep("name") ?? "";
   dialog.showModal();
 };
 
+el("myName").onchange = () =>
+  keep("name", el<HTMLInputElement>("myName").value.trim());
 el("zoomOut").onclick = () => magnify(Math.max(zoom - 1, 0));
 el("zoomIn").onclick = () => magnify(zoom + 1);
 el("zoomReset").onclick = () => magnify(2);

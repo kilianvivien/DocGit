@@ -889,6 +889,21 @@ test("the tools stay on one line, and the others are behind the last button", as
     expect(now).toBeLessThanOrEqual(fewer);
     fewer = now;
   }
+  // The pane takes room from them too.
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.locator("#openPoints").click();
+  await expect(page.locator("#points")).toBeVisible();
+  await expect
+    .poll(async () => {
+      const bar = await page.locator("#format").boundingBox();
+      const pane = await page.locator("#points").boundingBox();
+      const side = await page.locator("#sidebar").boundingBox();
+      return bar.x >= side.x + side.width && bar.x + bar.width <= pane.x;
+    })
+    .toBe(true);
+  await expect(page.locator("#points")).toContainText("One version so far");
+  await page.locator("#openPoints").click();
+  await page.setViewportSize({ width: 390, height: 800 });
   // Everything is still there, and the keyboard reaches it.
   await page.locator("#moreTools").focus();
   await page.keyboard.press("Enter");
@@ -970,4 +985,18 @@ test("the right button in the text offers what fits the place", async ({
   await item("Suggest new wording…").click();
   await expect(page.locator('[data-key="words"]')).toBeFocused();
   await expect(page.locator('[data-key="words"]')).toHaveValue("two");
+});
+
+test("the name in the settings signs what comes next", async ({ page }) => {
+  await create(page, "One");
+  await page.locator("#quickSettings").click();
+  await expect(page.locator("#myName")).toHaveValue("Chair");
+  await page.locator("#myName").fill("Secretary");
+  await page.keyboard.press("Tab");
+  await expect(page.locator("#keys")).toContainText("Footnote");
+  await page.keyboard.press("Escape");
+  await write(page, "One two");
+  await saved(page);
+  await page.locator("#commit").click();
+  await expect(page.getByLabel("Your name")).toHaveValue("Secretary");
 });

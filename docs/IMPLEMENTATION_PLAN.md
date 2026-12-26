@@ -213,12 +213,12 @@ On 26 December 2026, in this order until the owner says otherwise. The first thr
    - **Fonts**, built: the desktop apps offer every font installed on the computer. The browser offers the built-in one and what it can name. A Word copy keeps the font’s name. Pages and PDF measure the real font and put it inside the file, unless its licence flags forbid it. Where a font is missing, DocGit says so and shows a substitute.
    - For formal documents: headers, footers, page numbers, page format, margins, a table of contents, clause numbers such as 1.1, a) or i), and signature blocks are **built**, and kept in Word copies.
 3. **PDF export** is **built**, moved up from Phase 12, in the browser and in the apps, with footnotes and page numbers. Left: printing, tagged PDF for screen readers. Page comparison stays in Phase 12.
-4. **A real guide**, with a picture for each idea: versions, branches, positions, points, taking in, exchange with Word. In both languages, readable without a project.
-5. **Better settings**: name and initials, page and text size, language and appearance, autosave and storage, export defaults, shortcuts. The owner has not chosen the list yet.
+4. **A real guide**: **a first version is built**, with a drawing for each of six ideas and the glossary below. Left: a deeper one, with worked examples of a negotiation.
+5. **Better settings**: name, language, appearance, storage and a list of shortcuts are **built**. Left: page and text size for new documents, export defaults. The owner has not chosen the list yet.
 6. **Zoom** and **two pages side by side** are **built**, on the same pages as the PDF.
 7. A **GitHub** button beside Help and Settings is **built**.
 8. **Compare without preparation** is **built**. The owner could not get a table out of a new project. **Compare → Table** now shows at once how the branches differ, and an empty view names the next step with its button. The table of points stays the place to settle them.
-9. **A sweep of the whole interface** once this phase is done: simplify each screen, and walk the way from a new project to an exported document to make each step clear. Wherever a person can be stuck, one short line says what to do and a button does it. Then everything goes to `main`.
+9. **A sweep of the whole interface** once this phase is done. **A first, short pass is built**: one line of tools beside the pane, and an empty **Points** or **Lens** that names the next step. To go on: simplify each screen, and walk the way from a new project to an exported document to make each step clear. Wherever a person can be stuck, one short line says what to do and a button does it. Then everything goes to `main`.
 10. **Builds on the owner’s Mac**: `sh mac/build.sh` checks the tools, says what is missing, then builds. **Written, not yet tried on a Mac.** GitHub’s runners are out of reach until early January 2027, so until then only the Linux app is built and tested, and changes to the Mac app stay unchecked.
 11. **One line of tools**, with the others behind a button, and a **menu on the right mouse button** in the text: **built**. The browser’s own menu, with its spelling, comes with Shift.
 
@@ -227,7 +227,7 @@ On 26 December 2026, in this order until the owner says otherwise. The first thr
 1. Anchor comments to a caret, range, block, cell or change. Send uncertain cases to **Needs placement**. Version discussions with the branch and keep private notes apart. **Built**, except private notes and comments on a change.
 2. Add suggestions inside the text, with author and state. **Built** for words of one passage.
 3. Complete the [editing checklist](PRD.md#essential-editing-in-v1).
-4. Extend DOCX to the V1 table and add ODT with its own reader and writer. Exchange comments (**built** for DOCX), and tracked insertions and deletions. Run the reference scenario again with its original ODT file.
+4. Extend DOCX to the V1 table and add ODT with its own reader and writer (**not started**, moved to the next stretch by agreement). Exchange comments (**built** for DOCX), and tracked insertions and deletions. Run the reference scenario again with its original ODT file.
 
 **Gate.** The PRD duplicate-phrase test passes with splits, moves and deletions. A tracked document goes to Word and Writer and back in both languages, and no suggestion is counted twice.
 

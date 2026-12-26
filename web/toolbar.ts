@@ -555,7 +555,11 @@ export class Toolbar {
         : node.id !== "style" &&
           "disabled" in node &&
           !!(node as HTMLButtonElement).disabled;
-    const room = bar.parentElement!.clientWidth - 24;
+    // The pane on the right takes its room as padding.
+    const around = bar.parentElement!;
+    const { paddingLeft, paddingRight } = getComputedStyle(around);
+    const taken = parseFloat(paddingLeft) + parseFloat(paddingRight);
+    const room = Math.floor(around.clientWidth - taken - 24);
     const useful = kept.filter((id) => !el(id).hidden && !off(el(id)));
     const now = [room, document.documentElement.lang, ...useful].join();
     if (!room || now === this.#fitted) return;
