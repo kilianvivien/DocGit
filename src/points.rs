@@ -1150,7 +1150,23 @@ pub(crate) fn preview<B: Backend>(
             }
         }
     } else if mode != "close-session" {
-        book.decide(&mut doc, request, who)?;
+        // Several wordings written in the table of positions are reviewed as one change.
+        if let ("proposed", Some(wordings)) = (mode, request["wordings"].as_object()) {
+            for (key, words) in wordings {
+                let kept = book.decisions.get(key);
+                let kept = |read: fn(&Decision) -> &String| kept.map(read);
+                let one = json!({
+                    "mode": mode,
+                    "key": key,
+                    "wording": words.as_str().ok_or(Error::Unsupported)?,
+                    "reason": kept(|d| &d.reason),
+                    "condition": kept(|d| &d.condition),
+                });
+                book.decide(&mut doc, &one, who)?;
+            }
+        } else {
+            book.decide(&mut doc, request, who)?;
+        }
     }
     let doc = doc.edited(&doc.json(), limit)?;
     let files = book.write(&doc)?;

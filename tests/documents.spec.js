@@ -325,6 +325,60 @@ test("Markdown starts a project and its verified Word copy comes back", async ({
   await expect(page.locator("#exportWord")).toContainText("Exporter");
 });
 
+test("a Word copy shows the changes since a version, and says what it cannot", async ({
+  page,
+}, info) => {
+  await start(page, path("terms.md"));
+  const text = page.locator("#writing .text");
+  await text.locator("strong").first().dblclick();
+  await page.keyboard.press("End");
+  await page.keyboard.insertText(" Added words");
+  await page.locator("#commit").click();
+  await page.locator("#askOk").click();
+  await expect(page.locator("#saved")).toContainText("all committed");
+  await page.locator("#more").click();
+  await page.locator("#exportWord").click();
+  const since = page.getByLabel("Show the changes since");
+  await expect(since.locator("option")).toHaveCount(2);
+  await expect(page.locator("#askPreview")).toBeEmpty();
+  await since.selectOption({ index: 1 });
+  await expect(page.locator("#askPreview")).toContainText("Tracked changes: 1");
+  const [copy] = await Promise.all([
+    page.waitForEvent("download"),
+    page.locator("#askOk").click(),
+  ]);
+  expect(copy.suggestedFilename()).toBe("terms (changes).docx");
+  const output = info.outputPath("changes.docx");
+  await copy.saveAs(output);
+  // Our own changes come back as part of what was sent, not as changes of a reviewer.
+  await receive(page, output);
+  await expect(page.locator("#reason")).toContainText(
+    "exported from this commit",
+  );
+  await expect(page.locator("#incomingList > div")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  // Formatting alone cannot be tracked, and the dialog says so before a file is written.
+  await text.locator("p").first().click({ clickCount: 3 });
+  await page.locator("#em").click();
+  await page.locator("#commit").click();
+  await page.locator("#askOk").click();
+  await expect(page.locator("#saved")).toContainText("all committed");
+  await useFrench(page);
+  await page.locator("#more").click();
+  await page.locator("#exportWord").click();
+  await page
+    .getByLabel("Montrer les modifications depuis")
+    .selectOption({ index: 1 });
+  await expect(page.locator("#askPreview")).toContainText(
+    "Nouvelle mise en forme, non suivie",
+  );
+  await page.locator("#askOk").click();
+  await expect(page.locator("#askFeedback")).toHaveText(
+    "Rien ici ne peut être montré comme une modification suivie.",
+  );
+});
+
 test("Word export prompts for a commit before sharing edits", async ({
   page,
 }) => {

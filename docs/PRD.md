@@ -310,7 +310,7 @@ Tracks shows how versions relate, not how their words differ.
 - A line leaves from the exact commit it started from. If the parent branch has moved on since, the line runs beside it.
 - A dotted line links an imported file to the version its author had in front of them.
 - A received text not yet taken in is marked, with **Take in** next to it. The working copy is a dotted station at the end.
-- Selecting a station shows its details and its changes, with **Read it**, **Compare with today** and **New branch**.
+- Selecting a station shows its details and its changes, with **Open this version**, **Compare with today** and **New branch**.
 - On long histories, quiet stretches fold into one station that opens on request, and lines can be hidden. This is planned and not in the mockup.
 - Stations are reachable by keyboard in time order, and the same history is available as a list for screen readers.
 

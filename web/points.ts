@@ -232,6 +232,8 @@ type Draft = {
   condition: string;
 };
 const drafts = new Map<string, Draft>();
+/** A line break inside a paragraph, which only the table of positions can write. */
+const BREAK = "\u2028";
 
 export type Points = ReturnType<typeof createPoints>;
 export function createPoints(root: HTMLElement, host: Host) {
@@ -318,6 +320,10 @@ export function createPoints(root: HTMLElement, host: Host) {
     return row;
   }
   let disposers: (() => void)[] = [];
+  /** Fill in the new wording of a card from elsewhere. */
+  const writers = new Map<string, (text: string) => void>();
+  const place = (key: string) => host.place + "\n" + key;
+  const written = (p: Point) => drafts.get(place(p.key))?.custom.trim() ?? "";
   function list(points: Point[], interactive: boolean) {
     const box = node("div", "", "pointList");
     const count = points.filter(
@@ -397,7 +403,7 @@ export function createPoints(root: HTMLElement, host: Host) {
       }
       if (d) record(d);
       if (interactive) {
-        const id = host.place + "\n" + point.key;
+        const id = place(point.key);
         const draft = drafts.get(id);
         const selected: string[] = (draft?.selected ?? []).filter(
           (name) => !name || point.options.some((o) => o.source === name),
@@ -467,6 +473,11 @@ export function createPoints(root: HTMLElement, host: Host) {
             remember();
           };
           refresh();
+          if (facet === "text")
+            writers.set(point.key, (text) => {
+              custom.input.value = text;
+              custom.input.dispatchEvent(new Event("input"));
+            });
           if (facet === "text") card.append(node("p", t.choose, "pointHint"));
           card.append(choices);
           if (facet === "text") card.append(custom.label);
@@ -499,7 +510,12 @@ export function createPoints(root: HTMLElement, host: Host) {
     return box;
   }
   function preview(
-    request: { mode: string; key?: string; [other: string]: unknown },
+    request: {
+      mode: string;
+      key?: string;
+      wordings?: Record<string, string>;
+      [other: string]: unknown;
+    },
     message: string,
   ) {
     if (!author.input.value.trim()) signature.open = true;
@@ -534,7 +550,9 @@ export function createPoints(root: HTMLElement, host: Host) {
               subject.input.value,
               author.input.value,
             );
-            if (request.key) drafts.delete(host.place + "\n" + request.key);
+            const about = Object.keys(request.wordings ?? {});
+            if (request.key) about.push(request.key);
+            for (const key of about) drafts.delete(place(key));
             opened = "";
             await reload();
           });
@@ -1033,6 +1051,13 @@ export function createPoints(root: HTMLElement, host: Host) {
       b.setAttribute("aria-pressed", String(name === view));
       switcher.append(b);
     }
+    if (!wideViews.includes(view)) {
+      // Its place is kept. Nothing answers here yet.
+      const agent = button(tr("Agent", "Agent"), () => {});
+      agent.disabled = true;
+      agent.title = tr("Agent, coming later", "Agent, à venir");
+      switcher.append(agent);
+    }
     intake.hidden = view !== "points" || !intake.childElementCount;
     historyBox.hidden = view !== "points";
     signature.hidden = view === "lens";
@@ -1148,6 +1173,12 @@ export function createPoints(root: HTMLElement, host: Host) {
       for (const name of [t.original, ...names, tr("Compromise", "Compromis")])
         header.append(node("th", name));
       const body = table.createTBody();
+      const send = button("", () => proposeWritten(points), true);
+      const review = () => {
+        const count = points.filter(written).length;
+        send.hidden = !count;
+        send.textContent = t.preview + " · " + count;
+      };
       const titles = new Map(articles(panel.doc).map((g) => [g.id, g.title]));
       const several = new Set(points.map(section)).size > 1;
       let last = "";
@@ -1171,16 +1202,14 @@ export function createPoints(root: HTMLElement, host: Host) {
             node("small", "№ " + p.number),
           );
         names.forEach((s) => row.insertCell().append(variant(p, s)));
-        const cell = row.insertCell();
-        cell.append(
-          node("p", wording(p.decision?.value ?? p.base, p.key.split(".")[1])),
-          getCard(p),
-        );
+        row.insertCell().append(compromise(p, review), getCard(p));
       }
       wrap.append(table);
+      review();
       if (points.length)
         desk.append(
           tools(
+            send,
             button(
               tr(
                 "Export visible columns (.docx)",
@@ -1230,6 +1259,74 @@ export function createPoints(root: HTMLElement, host: Host) {
         node("p", host.branches().length > 1 ? t.empty : t.noBranches),
       );
     if (current) pick(current);
+  }
+  /** The compromise of a point, which can be written in its place in the table. */
+  function compromise(p: Point, changed: () => void): HTMLElement {
+    const facet = p.key.split(".")[1];
+    const current = p.decision?.value ?? p.base;
+    const write = writers.get(p.key);
+    if (!write || settled(p)) return node("p", wording(current, facet));
+    const known = current.empty ? "" : current.text;
+    const start = () => written(p) || known;
+    const cell = button("", () => {
+      const text = node("textarea");
+      text.setAttribute("aria-label", tr("Compromise", "Compromis"));
+      text.value = start().replaceAll(BREAK, "\n");
+      text.rows = 1;
+      const fit = () => {
+        text.style.height = "auto";
+        text.style.height = text.scrollHeight + "px";
+      };
+      text.oninput = fit;
+      let done = false;
+      const finish = (keep: boolean, focus: boolean) => {
+        if (done) return;
+        done = true;
+        if (keep) {
+          const next = text.value.trim().replace(/\r?\n/g, BREAK);
+          // Writing the current wording again proposes nothing.
+          write(next === known ? "" : next);
+        }
+        label();
+        text.replaceWith(cell);
+        if (focus) cell.focus();
+        changed();
+      };
+      text.onblur = () => finish(true, false);
+      text.onkeydown = (event) => {
+        if (event.isComposing) return;
+        const enter = event.key === "Enter" && !event.shiftKey;
+        if (!enter && event.key !== "Escape") return;
+        event.preventDefault();
+        event.stopPropagation();
+        finish(enter, true);
+      };
+      cell.replaceWith(text);
+      fit();
+      text.focus();
+    });
+    cell.className = "wording";
+    cell.title = tr(
+      "Click to write. Enter keeps it, Escape leaves it as it was.",
+      "Cliquez pour rédiger. Entrée conserve le texte, Échap le laisse tel quel.",
+    );
+    const label = () => {
+      cell.textContent = start() || t.none;
+      cell.classList.toggle("draft", !!written(p));
+    };
+    label();
+    return cell;
+  }
+  /** Everything written in the table becomes one reviewed change. */
+  function proposeWritten(points: Point[]) {
+    const wordings = Object.fromEntries(
+      points.filter(written).map((p) => [p.key, written(p)]),
+    );
+    const count = Object.keys(wordings).length;
+    preview(
+      { mode: "proposed", wordings },
+      t.propose + " · " + count + " " + "passage" + (count > 1 ? "s" : ""),
+    );
   }
   /** Open the card of a point, and close the others. */
   function open(p: Point) {
@@ -1289,6 +1386,7 @@ export function createPoints(root: HTMLElement, host: Host) {
     order = [...new Set([...order, ...Object.keys(panel.sources)])].filter(
       (s) => Object.hasOwn(panel.sources, s),
     );
+    writers.clear();
     cards = Array.from(
       list(panel.points, !locked).querySelectorAll<HTMLElement>(
         ":scope > details",

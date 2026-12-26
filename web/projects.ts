@@ -200,6 +200,15 @@ const en = {
   exportHint:
     "The copy has the committed text, links and footnotes. History, comments, images, headers and page layout are left out. Numbering and styles may change.",
   exportOk: "Download .docx",
+  trackSince: "Show the changes since",
+  trackNothing: "None, a plain copy",
+  tracked: "Tracked changes",
+  trackedName: "(changes)",
+  untrackedKinds: {
+    moved: "Moved, shown as removed and added",
+    style: "New style, not tracked",
+    marks: "New formatting, not tracked",
+  },
   download: "Download project",
   newBranch: "New branch",
   deleteBranch: "Delete branch",
@@ -249,7 +258,8 @@ const en = {
   deletedLine: "deleted branch",
   startsFrom: "Starts from",
   takesIn: "Takes in",
-  read: "Read it",
+  read: "Open this version",
+  versionText: "Text",
   today: "Compare with today",
   branchHere: "New branch",
   startsAt: "The branch starts from this commit",
@@ -313,6 +323,7 @@ const en = {
     nothing: "There is nothing to commit.",
     tableEdit:
       "Edit only one cell per wording row. Review structural changes separately.",
+    untracked: "Nothing here can be shown as a tracked change.",
     unresolved: "Resolve the open points or export a bracketed copy.",
     anchor:
       "The place for this passage no longer exists. Review the order first.",
@@ -520,6 +531,15 @@ const fr: typeof en = {
   exportHint:
     "La copie contient le texte validé, les liens et les notes. L’historique, les commentaires, les images, les en-têtes et la mise en page sont omis. La numérotation et les styles peuvent changer.",
   exportOk: "Télécharger le .docx",
+  trackSince: "Montrer les modifications depuis",
+  trackNothing: "Aucune, une copie simple",
+  tracked: "Modifications suivies",
+  trackedName: "(modifications)",
+  untrackedKinds: {
+    moved: "Déplacé, indiqué comme supprimé et ajouté",
+    style: "Nouveau style, non suivi",
+    marks: "Nouvelle mise en forme, non suivie",
+  },
   download: "Télécharger le projet",
   newBranch: "Nouvelle branche",
   deleteBranch: "Supprimer la branche",
@@ -571,7 +591,8 @@ const fr: typeof en = {
   deletedLine: "branche supprimée",
   startsFrom: "Part de",
   takesIn: "Intègre",
-  read: "Lire",
+  read: "Ouvrir cette version",
+  versionText: "Texte",
   today: "Comparer avec aujourd’hui",
   branchHere: "Nouvelle branche",
   startsAt: "La branche part de ce commit",
@@ -636,6 +657,7 @@ const fr: typeof en = {
     nothing: "Il n’y a rien à valider.",
     tableEdit:
       "Modifiez une seule cellule par ligne de texte. Examinez les changements de structure séparément.",
+    untracked: "Rien ici ne peut être montré comme une modification suivie.",
     unresolved:
       "Réglez les points ouverts ou exportez une copie avec crochets.",
     anchor: "L’emplacement du passage n’existe plus. Vérifiez d’abord l’ordre.",
@@ -678,6 +700,8 @@ if (native)
   }
 
 type State = {
+  /** The commits of the branch, the latest first. */
+  history: { id: string; message: string; time: number }[];
   /** An ordinary file, edited without a project. */
   ordinary?: { name: string; markdown: boolean };
   /** The folder whose new documents are offered. */
@@ -740,7 +764,15 @@ type Entry = {
   ordinary?: string;
   recovered?: boolean;
 };
-type Field = { key: string; label: string; value?: string; rows?: number };
+type Field = {
+  key: string;
+  label: string;
+  value?: string;
+  rows?: number;
+  /** A choice between these values, each with its words. */
+  options?: [string, string][];
+  change?: (value: string) => void;
+};
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) =>
   document.getElementById(id) as T;
@@ -784,6 +816,10 @@ let sides = { from: "", to: "" };
 let changes: Change[] | undefined;
 let compareError = "";
 let comparison = 0;
+/** In Tracks: the text of the selected version, or what it changes. */
+let showsText = false;
+let versionShown = "";
+let closeVersion: (() => void) | undefined;
 
 let worker: Worker | undefined;
 let count = 0;
@@ -1017,7 +1053,9 @@ async function compare(from: string, to: string) {
 function forget() {
   view = "write";
   map = changes = reading = undefined;
-  selected = "";
+  closeVersion?.();
+  closeVersion = undefined;
+  versionShown = selected = "";
   comparison++;
 }
 
@@ -1134,15 +1172,25 @@ function dialog(
   ok.hidden = !submit;
   ok.disabled = false;
   ok.textContent = options.ok ?? "";
-  const inputs = new Map<string, HTMLInputElement | HTMLTextAreaElement>();
+  const inputs = new Map<
+    string,
+    HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
+  >();
   el("askFields").replaceChildren(
     ...(options.fields ?? []).map((field) => {
       const label = document.createElement("label");
       const text = document.createElement("span");
       text.textContent = field.label;
-      const input = document.createElement(field.rows ? "textarea" : "input");
+      const input = document.createElement(
+        field.options ? "select" : field.rows ? "textarea" : "input",
+      );
       if (input instanceof HTMLTextAreaElement) input.rows = field.rows!;
-      else input.required = true;
+      else if (input instanceof HTMLInputElement) input.required = true;
+      else {
+        for (const [value, text] of field.options!)
+          input.add(new Option(text, value));
+        input.onchange = () => field.change?.(input.value);
+      }
       input.value = field.value ?? "";
       inputs.set(field.key, input);
       label.append(text, input);
@@ -1161,7 +1209,9 @@ function dialog(
     else ask.close();
   };
   ask.showModal();
-  const all = [...inputs.values()];
+  const all = [...inputs.values()].filter(
+    (input) => !(input instanceof HTMLSelectElement),
+  ) as (HTMLInputElement | HTMLTextAreaElement)[];
   const next = all.find((input) => !input.value) ?? all[0];
   // Without a field, the safe answer comes first.
   if (next) (next.focus(), next.select());
@@ -2240,6 +2290,31 @@ el("back").onclick = () => {
 el("branchOld").onclick = () => {
   if (reading) newBranch(`${copy.startsAt}: ${reading.title}`, reading.id);
 };
+for (const id of ["differences", "versionText"])
+  el(id).onclick = () => {
+    showsText = id === "versionText";
+    render();
+  };
+/** The text of the selected version, beside its facts. The page keeps what is being written. */
+async function previewVersion() {
+  const live = selected.startsWith("=");
+  // What is not committed yet can change under the same name.
+  const key = selected + (live ? ` ${revision}` : "");
+  if (versionShown === key) return;
+  versionShown = key;
+  const place = el("version");
+  const at = live ? { branch: selected.slice(1) } : { commit: selected };
+  const reply = await send("run", { file, request: { do: "read", at } });
+  if (versionShown !== key) return;
+  closeVersion?.();
+  closeVersion = undefined;
+  place.scrollTop = 0;
+  if (reply.error) place.textContent = errorText(reply.error);
+  else closeVersion = showDocument(place, reply.doc);
+}
+el("stations").ondblclick = () => {
+  if (!el("read").hidden) el("read").click();
+};
 el("today").onclick = () => compare(selected, "=" + state!.branch);
 el("branchHere").onclick = () => {
   const commit = station();
@@ -2439,48 +2514,91 @@ el("exportWord").onclick = () => {
     );
     return;
   }
+  const at = commit ?? state.history[0].id;
+  const download = async (since: string, bracketed?: boolean) => {
+    const request = {
+      ...stamp(),
+      ...{ do: "export", branch, commit, bracketed },
+      since: since || undefined,
+    };
+    const reply = await send("run", { file, request });
+    if (reply.error === "nothing") return "untracked";
+    if (reply.error) return reply.error;
+    const name = title + (since ? ` ${copy.trackedName}` : "");
+    offer(reply.bytes, name + (bracketed ? " []" : ""), ".docx", wordType);
+  };
+  const day = new Intl.DateTimeFormat(copy === en ? "en" : "fr", {
+    dateStyle: "medium",
+  });
+  const paragraph = (text: string) => {
+    const line = document.createElement("p");
+    line.textContent = text;
+    return line;
+  };
+  let asked = 0;
+  /** What Word will show, and what it cannot, before the file is written. */
+  const describe = async (since: string) => {
+    const turn = ++asked;
+    const about = el("askPreview");
+    about.replaceChildren();
+    el("askFeedback").textContent = "";
+    if (!since) return;
+    const request = { do: "tracking", commit: at, since };
+    const reply = await send("run", { file, request });
+    if (turn !== asked || !ask.open) return;
+    if (reply.error) {
+      el("askFeedback").textContent = errorText(reply.error);
+      return;
+    }
+    const lines = [
+      reply.tracked
+        ? `${copy.tracked}: ${reply.tracked} · ${reply.who}`
+        : copy.errors.untracked,
+    ];
+    const kinds: Record<string, string> = copy.untrackedKinds;
+    for (const { what, text, count } of reply.untracked)
+      lines.push(
+        `${kinds[what]}${count > 1 ? ` (${count})` : ""} · ${text || "—"}`,
+      );
+    about.replaceChildren(...lines.map(paragraph));
+  };
+  const has = !!state.hasPoints || !!reading;
+  const since = () => el("askFields").querySelector("select")!.value;
   dialog(
     {
       title:
         copy.exportWord.replace("…", "") + " · " + (reading?.title ?? branch),
-      hint:
-        copy.exportHint +
-        (state.hasPoints || reading ? "\n" + copy.bracketHint : ""),
+      hint: copy.exportHint + (has ? "\n" + copy.bracketHint : ""),
       ok: copy.exportOk,
-      extra:
-        state.hasPoints || reading
-          ? {
-              label: copy.bracketed,
-              run: async () => {
-                const error = await act(async () => {
-                  const reply = await send("run", {
-                    file,
-                    request: {
-                      ...stamp(),
-                      do: "export",
-                      branch,
-                      commit,
-                      bracketed: true,
-                    },
-                  });
-                  if (reply.error) return reply.error;
-                  offer(reply.bytes, title + " []", ".docx", wordType);
-                });
-                if (error) el("askFeedback").textContent = errorText(error);
-                else ask.close();
-              },
-            }
-          : undefined,
+      preview: [],
+      fields: [
+        {
+          key: "since",
+          label: copy.trackSince,
+          options: [
+            ["", copy.trackNothing],
+            ...state.history
+              .filter(({ id }) => id !== at)
+              .map(({ id, message, time }): [string, string] => [
+                id,
+                `${subject({ message })} · ${day.format(time * 1000)}`,
+              ]),
+          ],
+          change: (value) => void describe(value),
+        },
+      ],
+      extra: has
+        ? {
+            label: copy.bracketed,
+            run: async () => {
+              const error = await act(() => download(since(), true));
+              if (error) el("askFeedback").textContent = errorText(error);
+              else ask.close();
+            },
+          }
+        : undefined,
     },
-    () =>
-      act(async () => {
-        const reply = await send("run", {
-          file,
-          request: { ...stamp(), do: "export", branch, commit },
-        });
-        if (reply.error) return reply.error;
-        offer(reply.bytes, title, ".docx", wordType);
-      }),
+    ({ since }) => act(() => download(since)),
   );
 };
 const original = (commit: string, name: string) =>
@@ -2688,6 +2806,7 @@ function render() {
     "today",
     "branchHere",
     "differences",
+    "versionText",
     "openFile",
     "newWindow",
     "startFile",
@@ -3250,6 +3369,13 @@ function renderTracks(editable: boolean) {
     choice.replaceChildren(...options);
     choice.value = sides[key];
   }
+  el("differences").setAttribute("aria-pressed", String(!showsText));
+  el("versionText").setAttribute("aria-pressed", String(showsText));
+  el("version").hidden = !showsText;
+  el("version").setAttribute("aria-label", title(selected));
+  el("fromLabel").closest<HTMLElement>(".sides")!.hidden = showsText;
+  el("changed").hidden = showsText;
+  if (showsText) void previewVersion();
   const shownChanges = changes?.filter(worthListing).map(line) ?? [];
   if (compareError || changes?.length === 0) {
     const none = document.createElement("p");

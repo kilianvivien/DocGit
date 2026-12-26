@@ -721,3 +721,34 @@ fn three_separate_contributions_become_one_approved_chapter() {
         names.map(|name| format!("Solar power for {name}"))
     );
 }
+
+#[test]
+fn wordings_from_the_table_are_one_commit_and_keep_reasons() {
+    let mut p = project("Pay in 30 days\nDeliver in May");
+    branch(&mut p, "council");
+    edit(&mut p, "council", "Pay in 45 days\nDeliver in June");
+    let first = save(&mut p, "main", json!({"mode":"take","sources":["council"]}));
+    let keys: Vec<_> = (first["points"].as_array().unwrap().iter())
+        .map(|point| point["key"].as_str().unwrap().to_owned())
+        .collect();
+    assert_eq!(keys.len(), 2);
+    save(
+        &mut p,
+        "main",
+        json!({"mode":"proposed","key":keys[0],"selected":["council"],"reason":"Budget"}),
+    );
+    let history = |p: &mut P| {
+        let state = run(p, json!({"do":"state"}));
+        state["history"].as_array().unwrap().len()
+    };
+    let before = history(&mut p);
+    // One wrong wording refuses them all.
+    let wrong = json!({"mode":"proposed","wordings":{&keys[0]:"One",&keys[1]:" "}});
+    assert!(preview(&mut p, "main", wrong)["error"].is_string());
+    let both = json!({"mode":"proposed","wordings":{&keys[0]:"One",&keys[1]:"Two"}});
+    let saved = save(&mut p, "main", both);
+    assert_eq!(history(&mut p), before + 1);
+    let points = saved["points"].as_array().unwrap();
+    assert!(points.iter().all(|x| x["decision"]["state"] == "proposed"));
+    assert_eq!(points[0]["decision"]["reason"], "Budget");
+}

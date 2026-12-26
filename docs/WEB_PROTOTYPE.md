@@ -16,7 +16,7 @@ Use **⋯ → Reset sample** to open a fresh copy. The previous version stays in
 
 | File | What works | Limits |
 |---|---|---|
-| Word `.docx` | Start a project, import a return, export a clean or bracketed copy or landscape table | 20 MiB per file, 32 MiB per unpacked part, 10,000 package entries, 2 MiB of text |
+| Word `.docx` | Start a project, import a return, export a clean or bracketed copy, tracked changes since a version, or a landscape table | 20 MiB per file, 32 MiB per unpacked part, 10,000 package entries, 2 MiB of text |
 | Markdown `.md`, `.markdown` | Start a project or import a contribution | UTF-8, up to 2 MiB. Code becomes text. Raw HTML is omitted and image descriptions become text |
 | DocGit `.docgit` | Download and reopen the project with history, originals and working edits | Limited by available memory and browser storage. Treat the whole file as private |
 
@@ -46,7 +46,7 @@ Choisissez **Plan climat régional** pour assembler des contributions. Ouvrez le
 
 | Fichier | Fonctions | Limites |
 |---|---|---|
-| Word `.docx` | Créer un projet, importer une copie renvoyée, exporter une copie propre, avec crochets ou en tableau paysage | 20 Mio par fichier, 32 Mio par partie décompressée, 10 000 entrées, 2 Mio de texte |
+| Word `.docx` | Créer un projet, importer une copie renvoyée, exporter une copie propre ou avec crochets, les modifications suivies depuis une version, ou un tableau paysage | 20 Mio par fichier, 32 Mio par partie décompressée, 10 000 entrées, 2 Mio de texte |
 | Markdown `.md`, `.markdown` | Créer un projet ou importer une contribution | UTF-8, jusqu’à 2 Mio. Le code devient du texte. Le HTML brut est omis et les descriptions d’images deviennent du texte |
 | DocGit `.docgit` | Télécharger et rouvrir le projet avec l’historique, les originaux et les modifications en cours | Selon la mémoire et le stockage disponibles. Traitez le fichier entier comme confidentiel |
 

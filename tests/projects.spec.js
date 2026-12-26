@@ -565,9 +565,21 @@ test("the tracks show where branches leave, and compare any two versions", async
   await page.locator("#from").selectOption(annex);
   await expect(page.locator("#changed")).toHaveText("No change to the text.");
 
-  // An old commit opens on the page and cannot be edited.
+  // An old commit can be read beside its facts, without leaving the tracks.
   await stations.nth(0).click();
-  await page.getByRole("button", { name: "Read it" }).click();
+  await page.locator("#versionText").click();
+  await expect(page.locator("#version p")).toHaveText(text.split("\n"));
+  await expect(page.locator("#changed")).toBeHidden();
+  await stations.nth(1).click();
+  await expect(page.locator("#version p")).toHaveText(longer.split("\n"));
+  await expect(page.locator("#version [contenteditable=true]")).toHaveCount(0);
+  await page.locator("#differences").click();
+  await expect(page.locator("#version")).toBeHidden();
+  await expect(page.locator("#changed")).toBeVisible();
+
+  // It also opens on the page, where it cannot be edited.
+  await stations.nth(0).click();
+  await page.getByRole("button", { name: "Open this version" }).click();
   await expect(page.locator("#reading")).toContainText("First version");
   await expect(page.locator("#old p")).toHaveText(text.split("\n"));
   await expect(page.locator("#writing")).toBeHidden();
@@ -917,9 +929,27 @@ test("session views agree, publish only a frozen room copy and export a table", 
   await click("Clear room");
   await expect(room.locator("body")).toBeEmpty();
   await room.close();
-  await row.getByLabel("New wording").fill("Public proposal");
-  await click("Propose");
+  // The compromise is written in the table. Escape forgets, Enter keeps, and nothing is
+  // committed before the review.
+  const cell = row.locator(".wording");
+  await cell.click();
+  await row.getByRole("textbox", { name: "Compromise" }).fill("Mistake");
+  await page.keyboard.press("Escape");
+  await expect(cell).toContainText("30 days");
+  await expect(cell).toBeFocused();
+  await page.keyboard.press("Enter");
+  await row
+    .getByRole("textbox", { name: "Compromise" })
+    .fill("Public proposal");
+  await page.keyboard.press("Enter");
+  await expect(cell).toHaveText("Public proposal");
+  await expect(row.getByLabel("New wording")).toHaveValue("Public proposal");
+  await click("Review changes · 1");
+  await expect(sheet.locator(".pointDocument")).toContainText(
+    "Public proposal",
+  );
   await finish();
+  await expect(cell).toHaveText("Public proposal");
   await row.locator("summary").click();
   await click("Approve");
   await finish();
@@ -1054,7 +1084,7 @@ test("the right button acts on the row or station under it", async ({
 
   await page.locator("#showTracks").click();
   await page.locator("#stations button").first().click({ button: "right" });
-  await choose("Read it");
+  await choose("Open this version");
   await expect(page.locator("#reading")).toContainText("First version");
 
   // The text keeps the menu of the system.

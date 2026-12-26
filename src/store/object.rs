@@ -166,6 +166,27 @@ impl Signature {
         format!("{} {sign}{:02}{:02}", self.time, minutes / 60, minutes % 60)
     }
 
+    /// The local date and time to the minute, as a Word file has it.
+    pub fn local(&self) -> String {
+        let minutes = self.time.div_euclid(60) + i64::from(self.offset);
+        let (days, minutes) = (minutes.div_euclid(1440), minutes.rem_euclid(1440));
+        // Years start in March here, so that a leap day ends one.
+        let days = days + 719_468;
+        let era = days.div_euclid(146_097);
+        let day = days.rem_euclid(146_097);
+        let year = (day - day / 1460 + day / 36_524 - day / 146_096) / 365;
+        let left = day - (365 * year + year / 4 - year / 100);
+        let month = (5 * left + 2) / 153;
+        let (day, next) = (left - (153 * month + 2) / 5 + 1, month >= 10);
+        let month = if next { month - 9 } else { month + 3 };
+        let year = era * 400 + year + i64::from(next);
+        format!(
+            "{year:04}-{month:02}-{day:02}T{:02}:{:02}:00Z",
+            minutes / 60,
+            minutes % 60
+        )
+    }
+
     /// Git gives these characters a meaning, so a name cannot hold them.
     pub(super) fn check(&self) -> Result<()> {
         let bad = |c: char| c.is_control() || matches!(c, '<' | '>');

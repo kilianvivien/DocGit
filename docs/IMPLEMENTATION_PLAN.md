@@ -23,7 +23,7 @@ Each phase ends with something that can be shown and tested. The order suits one
 | 09 | Comments, suggestions, full exchange with ODT | 07 | Internal |
 | 10 | Six sources, version series, reports, full history tools | 07 | Internal |
 | 11 | Windows, Linux, portable projects | 08, 09, 10 | **Review beta** |
-| 12 | Print, PDF and page comparison | 09 | Internal |
+| 12 | Print and page comparison | 09 | Internal |
 | 13 | Qualification and release | 11, 12 | **V1** |
 
 Estimate dates after 00, from measured results and the people available.
@@ -198,13 +198,19 @@ An [inspector beside the text](decisions/0003-inspector.md) now holds Points and
 
 ### Word copy with tracked changes
 
-Asked for by the owner on 26 December 2026, next to the copy with brackets. It does not depend on comments, so it can come before the rest of Phase 09. Not started.
+**Built** on 26 December 2026. **Export Word copy…** can show the changes since any earlier commit of the branch, as Word insertions and deletions under the name of the author of the exported commit. The dialog first lists what Word cannot track: moves, styles and formatting. Refusing every change gives the earlier text and accepting them gives the new one, checked in DocGit and in Writer. A copy that comes back is compared with the version that was sent, so its reviewer is not credited with our changes.
 
-1. Ask which version to compare with, such as the starting version, the last session or another commit. Write its differences from the text shown as Word insertions and deletions, with the author and date of the commit.
-2. Say in the dialog what cannot be tracked, such as moved passages, tables and formatting, and list those changes. Never drop one silently.
-3. **Gate.** Rejecting every change in Word and Writer gives back the exact starting text, and accepting them gives the exact text shown, in both languages. The file comes back into DocGit with the same changes.
+Not checked in Word itself. To settle with the owner: whether the changes of each source should be tracked under the name of that source.
 
-To settle with the owner: whether the changes of each source should also be tracked under the name of that source.
+### Asked for by the owner
+
+On 26 December 2026, in this order until the owner says otherwise. The first three come before the rest of Phase 09.
+
+1. **Built.** Write a compromise in its cell of **Compare → Columns**, and read a version in **Tracks**. A disabled **Agent** tab holds the place of the assistant in the right pane.
+2. **A stronger editor**, which also decides what Word and Writer files can keep. Bring the [editing checklist](PRD.md#essential-editing-in-v1) forward: images, alignment, indentation and spacing, font, size and colour, highlighting, page breaks, code, merged cells. Each one arrives with its reading and writing in DOCX, then ODT.
+3. **PDF export**, moved up from Phase 12, in the browser and in the apps, with footnotes and page numbers. Page comparison stays in Phase 12.
+4. **A real guide**, with a picture for each idea: versions, branches, positions, points, taking in, exchange with Word. In both languages, readable without a project.
+5. **Better settings**: name and initials, page and text size, language and appearance, autosave and storage, export defaults, shortcuts. The owner has not chosen the list yet.
 
 ## Phase 09: Comments, suggestions and full exchange
 
@@ -239,7 +245,7 @@ To settle with the owner: whether the changes of each source should also be trac
 
 ## Phase 12: Pages
 
-1. Add page settings, print and PDF, with lists, tables, footnotes and missing fonts.
+1. Add page settings and print, with lists, tables, footnotes and missing fonts.
 2. Compare pages: thumbnails, paired pages, overlay. Label a layout change as such and offer no text decision for it.
 
 **Gate.** Changing margins shows reflow and no text change. Print and PDF match the approved fixtures with pinned fonts. If page comparison is the last item open, apply D4 and release without it.

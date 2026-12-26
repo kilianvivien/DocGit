@@ -1255,6 +1255,27 @@ dialog textarea,
   grid-column: 2;
   overflow-wrap: anywhere;
 }
+#versionViews {
+  margin-bottom: 10px;
+}
+.pair button:disabled {
+  opacity: 0.45;
+}
+#version {
+  font: 16px/1.5 var(--serif);
+  max-height: 60vh;
+  overflow: auto;
+  padding: 18px 22px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+#version .text {
+  min-height: 0;
+  padding: 0;
+}
+.sides[hidden] {
+  display: none;
+}
 .sides {
   display: grid;
   gap: 6px;
@@ -1720,6 +1741,40 @@ main.tight .seg button {
 .columnWrap td > p {
   margin-top: 0;
   font: 17px/1.55 var(--serif);
+}
+/* The compromise is written where it stands. */
+.columnWrap .wording,
+#points .columnWrap td > textarea {
+  display: block;
+  box-sizing: border-box;
+  width: calc(100% + 16px);
+  min-height: 0;
+  margin: -6px -8px 8px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  font: 17px/1.55 var(--serif);
+  text-align: left;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.columnWrap .wording {
+  cursor: text;
+}
+.columnWrap .wording:hover {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+.columnWrap .wording.draft {
+  background: color-mix(in srgb, var(--blue) 12%, transparent);
+}
+#points .columnWrap td > textarea {
+  box-shadow: none;
+  resize: none;
+  overflow: hidden;
+  background: var(--paper);
+  outline: 2px solid var(--blue);
 }
 .columnWrap td:last-child {
   min-width: 270px;

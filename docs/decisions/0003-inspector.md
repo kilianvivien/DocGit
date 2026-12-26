@@ -1,6 +1,6 @@
 # 0003. Inspector
 
-**Status:** accepted and built, 26 December 2026. The owner asked for a side pane for Points, the lens and, later, an AI agent. Comments and the assistant are planned.
+**Status:** accepted and built, 26 December 2026. The owner asked for a side pane for Points, the lens and, later, an AI agent. Comments and the assistant are planned. A disabled **Agent** tab keeps the place of the assistant.
 
 ## Decision
 

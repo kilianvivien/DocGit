@@ -1,7 +1,7 @@
 //! What the screens can ask of a project. Requests and answers are JSON, the same everywhere.
 use crate::{
-    document::{Block, Change, Document, Ids, changes},
-    formats::{self, docx, docx::Word},
+    document::{Block, Change, Document, Ids, changes, leaves},
+    formats::{self, docx, docx::Word, export::Stamp},
     map,
     received::{self, Answers, Share},
     store::{Backend, Candidate, Commit, Error, Files, Folders, Id, ONCE, Operation, Result},
@@ -9,7 +9,7 @@ use crate::{
 };
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 /// 2 MB of text is far above the largest document in the PRD.
 const LIMIT: usize = 2 << 20;
@@ -247,7 +247,16 @@ impl<B: Backend> Project<B> {
         let files = self.store.files(id)?;
         let mut doc = Document::read(&files)?;
         let columns = &request["columns"];
-        let (bytes, marked) = if columns.is_object() {
+        let mut since = Value::Null;
+        let (bytes, marked) = if request["since"].is_string() {
+            let from = commit(&request["since"])?;
+            let marked = crate::points::export(&files, &mut doc, request["bracketed"] == true)?;
+            let stamp = self.stamp(id)?;
+            since = json!({"from": from.to_string(), "who": stamp.who, "date": stamp.date});
+            let copy = formats::export::tracked(&self.sent(from)?.blocks, &doc.blocks, stamp);
+            let copy = copy.map_err(Error::Document)?;
+            (Ok(copy.ok_or(Error::NothingToCommit)?), marked)
+        } else if columns.is_object() {
             doc = crate::points::columns(&files, &doc, columns)?;
             (formats::export::write_copy(&doc.blocks, true), true)
         } else {
@@ -259,9 +268,98 @@ impl<B: Backend> Project<B> {
         if columns.is_object() {
             receipt["columns"] = columns.clone();
         }
+        if since.is_object() {
+            receipt["tracked"] = since;
+        }
         self.store
             .receipt(receipt.to_string().into_bytes(), &who(request)?)?;
         Ok(file)
+    }
+
+    /// The text of a commit as a reader received it, with its open points in brackets.
+    fn sent(&self, id: Id) -> Result<Document> {
+        let files = self.store.files(id)?;
+        let mut doc = Document::read(&files)?;
+        crate::points::export(&files, &mut doc, true)?;
+        Ok(doc)
+    }
+
+    /// Who is named beside the tracked changes of a copy, and when. Word keeps no seconds.
+    fn stamp(&self, id: Id) -> Result<Stamp> {
+        let author = self.store.commit_at(id)?.author;
+        Ok(Stamp {
+            date: author.local(),
+            who: author.name,
+        })
+    }
+
+    /// What a copy with tracked changes would show, and what it cannot track.
+    fn tracking(&self, request: &Value) -> Result<Value> {
+        let to = commit(&request["commit"])?;
+        let from = commit(&request["since"])?;
+        let old = self.sent(from)?;
+        let new = self.sent(to)?;
+        let changes = changes(Some(&old), &new);
+        let words: HashMap<&str, String> = (new.blocks.iter())
+            .flat_map(|b| std::iter::once(b).chain(b.rows.iter().flatten()))
+            .map(|b| {
+                let text = leaves([b]).map(Block::bare).collect::<Vec<_>>();
+                (b.id.as_str(), text.join(" · "))
+            })
+            .collect();
+        let mut untracked = Vec::new();
+        let mut tracked = 0;
+        for change in &changes {
+            let json = change.json();
+            let text = words.get(change.id.as_str());
+            let text = text.map(|t| t.chars().take(80).collect::<String>());
+            tracked +=
+                usize::from(change.moved || change.runs.iter().any(|(kind, _)| *kind != "same"));
+            for (what, there) in [
+                ("moved", change.moved),
+                ("style", json["was"].is_object()),
+                ("marks", json["marks"].is_array()),
+            ] {
+                if there {
+                    untracked.push(json!({"what": what, "text": text, "count": change.count}));
+                }
+            }
+        }
+        Ok(json!({"tracked": tracked, "untracked": untracked, "who": self.stamp(to)?.who}))
+    }
+
+    /// Our own tracked changes come back in a returned file. They are not its author's.
+    fn own(&self, new: &mut Received) -> Result<()> {
+        if new.word.rejected.is_none() || markdown(&new.name) {
+            return Ok(());
+        }
+        let mut tried = BTreeSet::new();
+        for entry in self.store.receipts()? {
+            let Some(bytes) = entry? else { continue };
+            let Ok(record) = serde_json::from_slice::<Value>(&bytes) else {
+                continue;
+            };
+            let mark = &record["tracked"];
+            let (Some(who), Some(date)) = (mark["who"].as_str(), mark["date"].as_str()) else {
+                continue;
+            };
+            let stamp = Stamp {
+                who: who.to_owned(),
+                date: date.to_owned(),
+            };
+            let word = docx::read_after(&new.file, Some(&stamp)).map_err(Error::Document)?;
+            let start = word.rejected.as_ref().unwrap_or(&word.lines);
+            let lines = record["lines"].as_array().into_iter().flatten();
+            if tried.insert((who.to_owned(), date.to_owned(), start.clone()))
+                && lines
+                    .map(|pair| pair[1].as_str())
+                    .eq(start.iter().map(|l| Some(l.as_str())))
+            {
+                new.word = word;
+                return Ok(());
+            }
+        }
+        Ok(())
     }
 
     /// The text on screen as an ordinary file, for a document edited without a project.
@@ -410,10 +508,19 @@ impl<B: Backend> Project<B> {
                 }
             }
             "read" => {
-                let old = Document::read(&self.store.files(commit(&request["commit"])?)?)?;
+                // A version, or what is not committed yet on another branch.
+                let side = match request["at"].is_object() {
+                    true => &request["at"],
+                    false => request,
+                };
+                let old = match side["commit"].is_null() {
+                    true => self.side(side)?.ok_or(Error::Unsupported)?,
+                    false => Document::read(&self.store.files(commit(&side["commit"])?)?)?,
+                };
                 return Ok(json!({"doc": old.json()}));
             }
             "map" => return self.map(),
+            "tracking" => return self.tracking(request),
             "compare" => {
                 let from = self.side(&request["from"])?;
                 let to = self.side(&request["to"])?.ok_or(Error::Unsupported)?;
@@ -421,7 +528,8 @@ impl<B: Backend> Project<B> {
             }
             "receive" => {
                 self.received = None;
-                let new = received(request, file)?;
+                let mut new = received(request, file)?;
+                self.own(&mut new)?;
                 let mut answer = received::describe(&new.word);
                 let digest = hash(file);
                 if let Some(id) = self.known(&digest)? {

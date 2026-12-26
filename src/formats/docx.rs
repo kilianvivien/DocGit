@@ -1,6 +1,6 @@
 //! The text of a Word document with its structure: headings, lists, tables, emphasis, links and
 //! footnotes. Whatever else it holds is named, so that the person can be told what is missing.
-use super::{Error, zip::Package};
+use super::{Error, export::Stamp, zip::Package};
 use crate::document::{BREAK, Block, Mark, Marks, NOTE, Style, leaves};
 use roxmltree::{Document, Node, ParsingOptions};
 use std::{
@@ -322,6 +322,8 @@ fn gather<'n>(parent: Node<'n, 'n>, wanted: &str, out: &mut Vec<Node<'n, 'n>>) {
 
 struct Reader<'a> {
     accept: bool,
+    /// Changes of this author and time are part of the text already.
+    settled: Option<&'a Stamp>,
     parts: &'a Parts,
     /// Footnotes and endnotes by kind and number, already read.
     notes: &'a BTreeMap<(&'static str, String), Block>,
@@ -343,11 +345,13 @@ struct Reader<'a> {
 impl<'a> Reader<'a> {
     fn new(
         accept: bool,
+        settled: Option<&'a Stamp>,
         parts: &'a Parts,
         notes: &'a BTreeMap<(&'static str, String), Block>,
     ) -> Self {
         Self {
             accept,
+            settled,
             parts,
             notes,
             blocks: Vec::new(),
@@ -371,9 +375,16 @@ impl<'a> Reader<'a> {
     }
 
     /// Whether the content of a tracked change belongs to this reading.
-    fn shown(&mut self, name: &str) -> bool {
+    fn shown(&mut self, node: Node) -> bool {
+        let added = matches!(name(node), "ins" | "moveTo" | "cellIns");
+        let settled = self.settled.is_some_and(|s| {
+            value(node, "author") == Some(&s.who) && value(node, "date") == Some(&s.date)
+        });
+        if settled {
+            return added;
+        }
         self.tracked = true;
-        matches!(name, "ins" | "moveTo" | "cellIns") == self.accept
+        added == self.accept
     }
 
     /// Whether these properties say that the thing they describe is not in this reading.
@@ -386,7 +397,7 @@ impl<'a> Reader<'a> {
                 kind,
                 "ins" | "del" | "moveFrom" | "moveTo" | "cellIns" | "cellDel"
             ) {
-                hidden |= !self.shown(kind);
+                hidden |= !self.shown(mark);
             }
             if kind == "cellMerge" {
                 self.found.insert("format");
@@ -447,8 +458,8 @@ impl<'a> Reader<'a> {
                     self.close();
                     self.table(node);
                 }
-                kind @ ("ins" | "del" | "moveFrom" | "moveTo") => {
-                    if self.shown(kind) {
+                "ins" | "del" | "moveFrom" | "moveTo" => {
+                    if self.shown(node) {
                         self.body(node);
                     }
                 }
@@ -672,8 +683,8 @@ impl<'a> Reader<'a> {
                     }
                     self.write(&symbol.unwrap_or('\u{fffd}').to_string(), look);
                 }
-                kind @ ("ins" | "del" | "moveFrom" | "moveTo") => {
-                    if self.shown(kind) {
+                "ins" | "del" | "moveFrom" | "moveTo" => {
+                    if self.shown(node) {
                         self.inline(node, look);
                     }
                 }
@@ -742,6 +753,7 @@ fn notes(
     kind: &'static str,
     parts: &Parts,
     accept: bool,
+    settled: Option<&Stamp>,
     out: &mut BTreeMap<(&'static str, String), Block>,
 ) -> Result<bool, Error> {
     let document = parse(xml)?;
@@ -752,7 +764,7 @@ fn notes(
         if name(node) != kind || value(node, "type").is_some_and(|t| t != "normal") {
             continue;
         }
-        let mut reader = Reader::new(accept, parts, &none);
+        let mut reader = Reader::new(accept, settled, parts, &none);
         reader.body(node);
         reader.close();
         tracked |= reader.tracked;
@@ -780,6 +792,11 @@ fn notes(
 }
 
 pub fn read(file: &[u8]) -> Result<Word, Error> {
+    read_after(file, None)
+}
+
+/// Read a file that came with tracked changes of our own. They are not changes of its author.
+pub fn read_after(file: &[u8], settled: Option<&Stamp>) -> Result<Word, Error> {
     if file.len() > LIMIT {
         return Err(Error::TooLarge);
     }
@@ -824,10 +841,10 @@ pub fn read(file: &[u8]) -> Result<Word, Error> {
         let mut tracked = false;
         for (kind, xml) in &foot {
             if let Some(xml) = xml {
-                tracked |= notes(xml, kind, &parts, accept, &mut found)?;
+                tracked |= notes(xml, kind, &parts, accept, settled, &mut found)?;
             }
         }
-        let mut reader = Reader::new(accept, &parts, &found);
+        let mut reader = Reader::new(accept, settled, &parts, &found);
         reader.tracked = tracked;
         reader.body(body);
         reader.close();
