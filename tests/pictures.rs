@@ -245,7 +245,7 @@ fn word_keeps_a_picture() {
     let bare = doc.blocks[..1].iter().chain(&doc.blocks[3..]);
     let bare: Vec<_> = bare.cloned().collect();
     for (old, new, lines) in [(&bare, &doc.blocks, 2), (&doc.blocks, &bare, 4)] {
-        let copy = export::tracked(old, new, &Page::default(), who());
+        let copy = export::tracked(old, new, &Page::default(), who(), &[]);
         let read = docx::read(&copy.unwrap().unwrap()).unwrap();
         assert_eq!(read.rejected.unwrap().len(), lines);
         assert_eq!(read.blocks.len(), 6 - lines);

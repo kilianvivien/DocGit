@@ -2,12 +2,14 @@
 //! holds the words around its place as they were. Where it belongs now is worked out from them.
 //! What cannot be known for certain is left for a person to place.
 use crate::{
-    document::{Block, Document, Ids, Style},
+    document::{Block, Document, Ids, NOTE, Style, leaves},
+    formats::{Remark, Spot, docx::Word},
     store::{Edits, Error, Files, Result, Signature},
     words::follow,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 pub(crate) const FOLDER: &str = "comments/";
@@ -439,8 +441,12 @@ pub(crate) fn merge(base: &Threads, sides: &[Threads]) -> Threads {
             thread.places = moved.places.clone();
         }
         let mut events: BTreeMap<_, Event> = BTreeMap::new();
+        let mut said = BTreeSet::new();
         for event in here.iter().flat_map(|t| &t.events) {
-            events.insert((event.time, event.id.clone()), event.clone());
+            // The same Word comment, received on two branches, is one.
+            if said.insert(&event.id) {
+                events.insert((event.time, event.id.clone()), event.clone());
+            }
         }
         thread.events = events.into_values().collect();
         // Closed on one side, while another went on talking or decided otherwise.
@@ -475,4 +481,275 @@ pub(crate) fn merge(base: &Threads, sides: &[Threads]) -> Threads {
         out.insert(id.clone(), thread);
     }
     out
+}
+
+/// How a proposal reads in Word, in English and in French.
+fn proposal(instead: &str, why: &str) -> [String; 2] {
+    let words = instead.replace(crate::document::BREAK, "\n");
+    let line = match why.is_empty() {
+        true => String::new(),
+        false => format!("\n{why}"),
+    };
+    match words.is_empty() {
+        true => [
+            format!("Proposal: delete these words.{line}"),
+            format!("Proposition : supprimer ces mots.{line}"),
+        ],
+        false => [
+            format!("Proposed wording: “{words}”{line}"),
+            format!("Rédaction proposée : « {words} »{line}"),
+        ],
+    }
+}
+
+/// The discussions as comments of a Word copy, and how many of them have no place there. `all`
+/// takes the closed ones too, and puts those without a place at the start.
+pub(crate) fn remarks(
+    files: &Files,
+    doc: &Document,
+    all: bool,
+    french: bool,
+) -> Result<(Vec<Remark>, usize)> {
+    let blocks = doc.by_id();
+    let mut lines: HashMap<&str, (usize, Option<usize>)> = HashMap::new();
+    for (line, block) in leaves(&doc.blocks).enumerate() {
+        lines.insert(&block.id, (line, None));
+        // A comment about a footnote stands at its number.
+        let signs = block.text.chars().enumerate().filter(|(_, c)| *c == NOTE);
+        for (note, (at, _)) in block.notes.iter().zip(signs) {
+            lines.insert(&note.id, (line, Some(at)));
+        }
+    }
+    let mut threads = Vec::new();
+    let mut lost = 0;
+    for (id, thread) in load(files)? {
+        if !all && thread.state() != "open" {
+            continue;
+        }
+        let mut places: Vec<Spot> = (thread.places.iter())
+            .filter_map(|place| {
+                let block = blocks.get(place.block.as_str())?;
+                let (line, note) = *lines.get(place.block.as_str())?;
+                let (from, to) = place.at(said(block))?;
+                Some(match (note, &block.style) {
+                    (Some(at), _) => Spot {
+                        line,
+                        from: at,
+                        to: at + 1,
+                    },
+                    (None, Style::Image(_)) => Spot {
+                        line,
+                        from: 0,
+                        to: 0,
+                    },
+                    _ => Spot { line, from, to },
+                })
+            })
+            .collect();
+        places.sort_by_key(|spot| (spot.line, spot.from));
+        if places.is_empty() {
+            if !all {
+                lost += 1;
+                continue;
+            }
+            places.push(Spot {
+                line: 0,
+                from: 0,
+                to: 0,
+            });
+        }
+        threads.push(((places[0].line, places[0].from, id), places, thread));
+    }
+    threads.sort_by(|a, b| a.0.cmp(&b.0));
+    let mut out: Vec<Remark> = Vec::new();
+    for (_, places, thread) in threads {
+        let first = out.len();
+        let done = thread.state() != "open";
+        for event in thread.events.iter().filter(|e| e.act == "say") {
+            let parent = (out.len() > first).then_some(first);
+            let text = match &thread.instead {
+                Some(instead) if parent.is_none() => {
+                    let [en, fr] = proposal(instead, &event.text);
+                    if french { fr } else { en }
+                }
+                _ => event.text.clone(),
+            };
+            out.push(Remark {
+                who: event.who.chars().take(200).collect(),
+                date: event.date(),
+                text: text.trim().to_owned(),
+                parent,
+                done: done && parent.is_none(),
+                places: match parent {
+                    Some(_) => Vec::new(),
+                    None => places.clone(),
+                },
+                quote: thread.quote.clone(),
+            });
+        }
+    }
+    Ok((out, lost))
+}
+
+impl Event {
+    /// The local date, as Word has it.
+    fn date(&self) -> String {
+        let who = Signature {
+            name: String::new(),
+            time: self.time,
+            offset: self.offset,
+        };
+        who.local()
+    }
+    /// Whether this is the same message as one of a file.
+    fn is(&self, remark: &Remark, instead: Option<&String>) -> bool {
+        let same = |text: &str| text.trim() == remark.text;
+        self.act == "say"
+            && self.who.chars().take(200).eq(remark.who.chars())
+            && self.date().get(..16) == remark.date.get(..16)
+            && (same(&self.text)
+                || instead.is_some_and(|i| proposal(i, &self.text).iter().any(|t| same(t))))
+    }
+}
+
+/// The time of a local date such as `2026-12-26T12:10:00`.
+fn time(date: &str, offset: i16) -> Option<i64> {
+    let number = |range: std::ops::Range<usize>| date.get(range)?.parse::<i64>().ok();
+    let (year, month, day) = (number(0..4)?, number(5..7)?, number(8..10)?);
+    let (hours, minutes) = (number(11..13)?, number(14..16)?);
+    let seconds = number(17..19).unwrap_or(0);
+    let fits = (1..=12).contains(&month)
+        && (1..=31).contains(&day)
+        && (0..24).contains(&hours)
+        && (0..60).contains(&minutes)
+        && (0..61).contains(&seconds);
+    if !fits || year < 1970 {
+        return None;
+    }
+    // Years start in March here, so that a leap day ends one.
+    let (year, month) = match month > 2 {
+        true => (year, month - 3),
+        false => (year - 1, month + 9),
+    };
+    let days = 365 * year + year / 4 - year / 100 + year / 400 + (153 * month + 2) / 5 + day - 1;
+    let days = days - 719_468;
+    let time = days * 86_400 + hours * 3600 + minutes * 60 + seconds - i64::from(offset) * 60;
+    (time >= 0).then_some(time)
+}
+
+/// Bring the comments of a received file. `lines` has the ID of each of its lines. One that is
+/// known already, here or in the version that was sent, is not added again. Gives how many new
+/// messages came.
+pub(crate) fn arrive(
+    files: &mut Files,
+    sent: &Files,
+    word: &Word,
+    lines: &[String],
+    commit: &str,
+    now: &Signature,
+) -> Result<usize> {
+    if word.remarks.is_empty() {
+        return Ok(0);
+    }
+    let mut threads = load(files)?;
+    let earlier = load(sent)?;
+    let texts: Vec<_> = leaves(&word.blocks).map(said).collect();
+    // The same comment has the same name everywhere, so that branches can be merged.
+    let name = |parts: &[&str]| -> String {
+        let hash = Sha256::digest(json!(parts).to_string());
+        hash[..8].iter().map(|b| format!("{b:02x}")).collect()
+    };
+    let mut count = 0;
+    let mut own: Vec<String> = Vec::new();
+    for (i, remark) in word.remarks.iter().enumerate() {
+        let mut root = i;
+        while let Some(parent) = word.remarks[root].parent {
+            root = parent;
+        }
+        let event = |act: &str, text: &str, id: String| Event {
+            id,
+            act: act.to_owned(),
+            who: remark.who.clone(),
+            time: time(&remark.date, now.offset).unwrap_or(now.time),
+            offset: now.offset,
+            text: text.to_owned(),
+        };
+        let own_name = name(&[&remark.who, &remark.date, &remark.text, &remark.quote]);
+        let known = |t: &Thread| {
+            let first = t.events.iter().find(|e| e.act == "say");
+            first.is_some_and(|e| e.is(remark, t.instead.as_ref()))
+        };
+        if root == i {
+            let find = |all: &Threads| {
+                // Two people can say the same in the same minute, but not one about two places.
+                let same: Vec<_> = all.iter().filter(|(_, t)| known(t)).collect();
+                let exact = same.iter().find(|(_, t)| t.quote == remark.quote);
+                exact.or(same.first()).map(|(id, _)| (*id).clone())
+            };
+            let id = find(&threads).or_else(|| {
+                let id = find(&earlier)?;
+                threads.insert(id.clone(), earlier[&id].clone());
+                Some(id)
+            });
+            let id = id.unwrap_or_else(|| {
+                count += 1;
+                let places = (remark.places.iter())
+                    .map(|spot| {
+                        let text = texts[spot.line];
+                        let picture = word_picture(&word.blocks, spot.line);
+                        Place {
+                            block: lines[spot.line].clone(),
+                            from: spot.from,
+                            to: if picture {
+                                text.chars().count()
+                            } else {
+                                spot.to
+                            },
+                            text: text.to_owned(),
+                            whole: picture,
+                        }
+                    })
+                    .collect();
+                let thread = Thread {
+                    places,
+                    quote: remark.quote.clone(),
+                    commit: commit.to_owned(),
+                    instead: None,
+                    events: vec![event("say", &remark.text, own_name.clone())],
+                };
+                threads.insert(own_name.clone(), thread);
+                own_name.clone()
+            });
+            own.push(id);
+        } else {
+            let id = own[root].clone();
+            own.push(id.clone());
+            let thread = threads.get_mut(&id).expect("its question came first");
+            if !thread.events.iter().any(|e| e.is(remark, None)) {
+                count += 1;
+                thread.events.push(event("say", &remark.text, own_name));
+            }
+        }
+    }
+    for (remark, id) in word.remarks.iter().zip(&own) {
+        let thread = threads.get_mut(id).expect("every one has its own");
+        // Word does not say who settled it, or when.
+        if remark.done && remark.parent.is_none() && thread.state() == "open" {
+            count += 1;
+            let last = thread.events.last().cloned().expect("one message at least");
+            thread.events.push(Event {
+                id: name(&[&last.id, "resolve"]),
+                act: "resolve".into(),
+                who: String::new(),
+                text: String::new(),
+                ..last
+            });
+        }
+    }
+    put(files, &threads);
+    Ok(count)
+}
+
+fn word_picture(blocks: &[Block], line: usize) -> bool {
+    matches!(leaves(blocks).nth(line), Some(b) if matches!(b.style, Style::Image(_)))
 }

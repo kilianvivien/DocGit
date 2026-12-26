@@ -72,6 +72,7 @@ impl Desk {
                 .filter_map(|v| v.as_str().map(str::to_owned))
                 .collect(),
             tracked: about["tracked"] == true,
+            comments: about["comments"].is_u64(),
             accepted: false,
             kept: false,
         });
@@ -97,6 +98,7 @@ impl Desk {
                 "error": "lossy",
                 "found": plain.found,
                 "tracked": plain.tracked,
+                "comments": plain.comments,
                 "markdown": files::markdown(&plain.path),
             }));
         }

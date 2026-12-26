@@ -385,3 +385,238 @@ fn a_suggestion_waits_for_an_answer() {
     assert_eq!(at(&mut p, "main", &id), is("45", 0));
     assert_eq!(ask(&mut p, accept)["error"], "unknown");
 }
+
+// ---- Word ----
+
+fn package(parts: &[(&str, String)]) -> Vec<u8> {
+    use std::io::Write;
+    use zip::{ZipWriter, write::SimpleFileOptions};
+    let mut zip = ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    for (name, data) in parts {
+        zip.start_file(*name, SimpleFileOptions::default()).unwrap();
+        zip.write_all(data.as_bytes()).unwrap();
+    }
+    zip.finish().unwrap().into_inner()
+}
+/// A file as Word writes it: threaded comments, one settled, and one about deleted words.
+fn foreign() -> Vec<u8> {
+    let w = r#"xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml""#;
+    let rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    let rels = "http://schemas.openxmlformats.org/package/2006/relationships";
+    let start = |id| format!(r#"<w:commentRangeStart w:id="{id}"/>"#);
+    let end = |id| {
+        format!(r#"<w:commentRangeEnd w:id="{id}"/><w:r><w:commentReference w:id="{id}"/></w:r>"#)
+    };
+    let t = |s: &str| format!(r#"<w:r><w:t xml:space="preserve">{s}</w:t></w:r>"#);
+    let body = format!(
+        r#"<w:p>{}{}{}{}{}{}{}</w:p><w:p>{}{}<w:del w:id="90" w:author="Ann" w:date="2026-01-02T00:00:00Z"><w:r><w:delText xml:space="preserve"> very</w:delText></w:r></w:del>{}{}</w:p><w:tbl><w:tr><w:tc><w:p>{}{}{}</w:p></w:tc></w:tr></w:tbl><w:p>{}{}{}</w:p><w:p>{}</w:p><w:p>{}{}</w:p>"#,
+        t("Boats leave at "),
+        start(4),
+        start(5),
+        t("noon"),
+        end(4),
+        end(5),
+        t("."),
+        t("It is"),
+        start(6),
+        end(6),
+        t(" cold."),
+        start(7),
+        t("Fare"),
+        end(7),
+        start(8),
+        t("One"),
+        t(" passage"),
+        t("over two."),
+        end(8),
+        t("Whole"),
+    );
+    let comment = |id, who: &str, name: &str, text: &str| {
+        format!(
+            r#"<w:comment w:id="{id}" w:author="{who}" w:date="2026-01-02T09:3{id}:00Z"><w:p w14:paraId="{name}"><w:r><w:annotationRef/></w:r>{}</w:p></w:comment>"#,
+            t(text)
+        )
+    };
+    let comments = [
+        comment(4, "Ann", "00000004", "Which noon?"),
+        comment(5, "Bo", "00000005", "Local."),
+        comment(6, "Ann", "00000006", "Too strong"),
+        comment(7, "Cy", "00000007", "In euros"),
+        comment(8, "Cy", "00000008", "Done already"),
+    ];
+    package(&[
+        (
+            "_rels/.rels",
+            format!(
+                r#"<Relationships xmlns="{rels}"><Relationship Id="a" Type="{rel}/officeDocument" Target="word/document.xml"/></Relationships>"#
+            ),
+        ),
+        (
+            "word/_rels/document.xml.rels",
+            format!(
+                r#"<Relationships xmlns="{rels}"><Relationship Id="c" Type="{rel}/comments" Target="comments.xml"/><Relationship Id="d" Type="http://schemas.microsoft.com/office/2011/relationships/commentsExtended" Target="commentsExtended.xml"/></Relationships>"#
+            ),
+        ),
+        (
+            "word/document.xml",
+            format!(r#"<w:document {w}><w:body>{body}</w:body></w:document>"#),
+        ),
+        (
+            "word/comments.xml",
+            format!(r#"<w:comments {w}>{}</w:comments>"#, comments.concat()),
+        ),
+        (
+            "word/commentsExtended.xml",
+            r#"<w15:commentsEx xmlns:w15="http://schemas.microsoft.com/office/word/2012/wordml"><w15:commentEx w15:paraId="00000004" w15:done="0"/><w15:commentEx w15:paraId="00000005" w15:paraIdParent="00000004" w15:done="0"/><w15:commentEx w15:paraId="00000008" w15:done="1"/></w15:commentsEx>"#.into(),
+        ),
+    ])
+}
+fn all(p: &mut P, branch: &str) -> Vec<Value> {
+    let state = run(p, json!({"do": "state", "branch": branch}));
+    state["comments"].as_array().cloned().unwrap_or_default()
+}
+fn first(thread: &Value) -> &str {
+    thread["events"][0]["text"].as_str().unwrap()
+}
+fn stamped(mut request: Value, at: i64) -> Value {
+    request["time"] = json!(1_800_000_000 + at);
+    request["seed"] = json!(format!("{:032x}", 1_000_000 + at));
+    request
+}
+/// Bring a returned file to a branch, a new one or one that is there.
+fn receive(p: &mut P, file: &[u8], onto: &str, new: bool, from: &str) -> Value {
+    let open = p.run_with(
+        &stamped(json!({"do": "receive", "file": "back.docx"}), 1),
+        file,
+    );
+    assert!(open["error"].is_null(), "{open}");
+    let mut request = json!({"do": "review", "from": from, "answers": []});
+    if !new {
+        request["onto"] = json!(onto);
+    }
+    let review = p.run(&stamped(request, 2));
+    assert!(review["error"].is_null(), "{onto} {new} {from}: {review}");
+    let done = p.run(&stamped(
+        json!({"do": "import", "branch": "main", "onto": onto, "who": "Chair",
+            "source": "Council", "message": "Reply"}),
+        3,
+    ));
+    assert!(done["error"].is_null(), "{done}");
+    review
+}
+
+#[test]
+fn comments_of_a_word_file_start_with_the_project() {
+    let request = json!({"file": "a.docx", "title": "Pact", "message": "First", "who": "Chair",
+        "time": 1_800_000_000, "offset": 60, "seed": format!("{:032x}", 7)});
+    let mut p = Project::from_document(Memory::default(), &request, &foreign()).unwrap();
+    let threads = all(&mut p, "main");
+    let find = |text: &str| threads.iter().find(|t| first(t) == text).unwrap();
+    assert_eq!(threads.len(), 4, "{threads:?}");
+    let noon = find("Which noon?");
+    assert_eq!(noon["quote"], "noon");
+    assert_eq!(noon["places"][0]["from"], 15);
+    // An answer is a message, with its own author.
+    assert_eq!(noon["events"][1]["who"], "Bo");
+    assert_eq!(noon["events"][1]["text"], "Local.");
+    // Refused words are not in the text any more, so nobody guesses another place.
+    assert_eq!(find("Too strong")["quote"], " very");
+    assert_eq!(find("Too strong")["lost"], true);
+    assert_eq!(find("In euros")["quote"], "Fare");
+    assert_eq!(find("Done already")["quote"], "One passage\nover two.");
+    assert_eq!(find("Done already")["state"], "resolved");
+    let state = run(&mut p, json!({"do": "state", "branch": "main"}));
+    assert_eq!(state["uncommitted"], false);
+}
+
+#[test]
+fn a_comment_goes_to_word_and_back_once() {
+    let mut p = project(&format!("First\n{TWICE}\nThe price is 400 euros."));
+    let start = doc(&mut p, "main");
+    let days = comment(&mut p, "main", &place(&start, 1, "30 days", 0), "Calendar?");
+    let price = json!({"do": "discuss", "act": "start", "branch": "main", "text": "Too low",
+        "instead": "450", "places": place(&start, 2, "400", 0)});
+    run(&mut p, price);
+    let closed = comment(&mut p, "main", &place(&start, 0, "First", 0), "Old");
+    run(
+        &mut p,
+        json!({"do": "discuss", "act": "resolve", "branch": "main", "thread": closed}),
+    );
+    commit(&mut p, "main");
+    let head = run(&mut p, json!({"do": "state", "branch": "main"}))["history"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let export = |p: &mut P, comments: bool, french: bool| {
+        p.export(&stamped(
+            json!({"branch": "main", "who": "Chair", "comments": comments, "french": french}),
+            9,
+        ))
+        .unwrap()
+    };
+    // Nothing goes along unless it is asked for.
+    let read = |file: &[u8]| docgit_core::formats::docx::read(file).unwrap();
+    assert!(read(&export(&mut p, false, false)).remarks.is_empty());
+    for french in [false, true] {
+        let file = export(&mut p, true, french);
+        if let (false, Ok(folder)) = (french, std::env::var("DOCGIT_COMMENTS")) {
+            // To look at it in Word or Writer.
+            std::fs::write(format!("{folder}/comments.docx"), &file).unwrap();
+        }
+        let word = read(&file);
+        let said: Vec<_> = word.remarks.iter().map(|r| r.text.as_str()).collect();
+        assert_eq!(said.len(), 2);
+        assert_eq!(said[0], "Calendar?");
+        assert!(said[1].contains("450") && said[1].ends_with("Too low"));
+        assert_eq!(word.remarks[1].quote, "400");
+        let branch = if french { "council" } else { "mayor" };
+        let review = receive(&mut p, &file, branch, true, &head);
+        assert!(review["comments"].is_null(), "{review}");
+        assert_eq!(all(&mut p, branch).len(), 3);
+        assert_eq!(all(&mut p, branch), all(&mut p, "main"));
+    }
+
+    // Somebody edits the text, answers, settles and adds one in Word.
+    let mut blocks = read(&export(&mut p, true, false)).blocks;
+    blocks[1].text = blocks[1].text.replace("Payment", "Full payment");
+    let mut remarks = read(&export(&mut p, true, false)).remarks;
+    for spot in &mut remarks[0].places {
+        (spot.from, spot.to) = (spot.from + 5, spot.to + 5);
+    }
+    remarks[0].done = true;
+    let mut answer = remarks[0].clone();
+    (answer.who, answer.text) = ("Council".into(), "Working days".into());
+    (answer.parent, answer.done) = (Some(0), false);
+    let mut other = remarks[0].clone();
+    (other.who, other.text, other.done) = ("Council".into(), "Full?".into(), false);
+    other.places[0].from = 0;
+    other.places[0].to = 4;
+    let price = remarks.pop().unwrap();
+    remarks.extend([answer, other, price]);
+    for (i, block) in blocks.iter_mut().enumerate() {
+        block.id = format!("{i:016}");
+    }
+    // Two copies of the same discussion, received on two branches that are merged later.
+    let page = docgit_core::document::Page::default();
+    for branch in ["mayor", "council"] {
+        blocks[2].text += " ";
+        let file = docgit_core::formats::export::commented(&blocks, &page, &remarks).unwrap();
+        let review = receive(&mut p, &file, branch, false, &head);
+        assert_eq!(review["comments"], 3, "{review}");
+        let back = thread(&mut p, branch, &days);
+        assert_eq!(back["state"], "resolved");
+        assert_eq!(back["events"][1]["text"], "Working days");
+        assert_eq!(all(&mut p, branch).len(), 4);
+    }
+    assert_eq!(at(&mut p, "council", &days), is("30 days", 1));
+    let (one, two) = (all(&mut p, "mayor"), all(&mut p, "council"));
+    assert_eq!(one, two);
+    let new = one.iter().find(|t| first(t) == "Full?").unwrap();
+    assert_eq!(new["quote"], "Full");
+    // Once more, the same comments come in another file.
+    blocks[0].text = "Premier".into();
+    let file = docgit_core::formats::export::commented(&blocks, &page, &remarks).unwrap();
+    let review = receive(&mut p, &file, "council", false, &head);
+    assert!(review["comments"].is_null(), "{review}");
+    assert_eq!(all(&mut p, "council").len(), 4);
+}

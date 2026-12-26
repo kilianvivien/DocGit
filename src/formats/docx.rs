@@ -1,6 +1,6 @@
 //! The text of a Word document with its structure: headings, lists, tables, emphasis, links and
 //! footnotes. Whatever else it holds is named, so that the person can be told what is missing.
-use super::{Error, export::Stamp, zip::Package};
+use super::{Error, Remark, Spot, export::Stamp, zip::Package};
 use crate::document::{
     Align, BREAK, Block, Form, HIGHLIGHTS, Join, Layout, Mark, Marks, NOTE, Page, Style, leaves,
 };
@@ -31,6 +31,7 @@ pub struct Word {
     /// The text as if every one were rejected. Only when the file has some.
     pub rejected: Option<Vec<String>>,
     pub found: Found,
+    pub remarks: Vec<Remark>,
 }
 
 const MAIN: [&str; 2] = [
@@ -515,6 +516,8 @@ struct Parts {
     links: BTreeMap<String, Mark>,
     /// The files of the pictures, by their number in the main part.
     pictures: BTreeMap<String, Vec<u8>>,
+    /// The place of each comment in the list, by its number in the main part.
+    remarks: BTreeMap<String, usize>,
 }
 
 /// A picture in the text, or nothing when there is another kind of drawing.
@@ -613,7 +616,19 @@ struct Reader<'a> {
     numbers: BTreeMap<usize, (usize, usize)>,
     /// The paragraph being read is an entry of a table of contents.
     entry: bool,
+    /// Comments whose words are being read, those that have some, and those without any here.
+    open: BTreeSet<usize>,
+    marked: BTreeSet<usize>,
+    bare: BTreeSet<usize>,
+    /// Those that are about a paragraph, because they stand between its words.
+    whole: BTreeSet<usize>,
+    /// Those about a block without words, such as a picture, by its place. Not in tables.
+    pinned: Vec<(usize, usize)>,
+    deep: bool,
 }
+
+/// More than these at one place are read, but not placed.
+const TOGETHER: usize = 50;
 
 impl<'a> Reader<'a> {
     fn new(
@@ -648,6 +663,12 @@ impl<'a> Reader<'a> {
             number: None,
             numbers: BTreeMap::new(),
             entry: false,
+            pinned: Vec::new(),
+            deep: false,
+            open: BTreeSet::new(),
+            marked: BTreeSet::new(),
+            bare: BTreeSet::new(),
+            whole: BTreeSet::new(),
         }
     }
 
@@ -731,7 +752,21 @@ impl<'a> Reader<'a> {
 
     fn end(&mut self) {
         let text = std::mem::take(&mut self.text);
-        let marks = std::mem::take(&mut self.marks);
+        let mut marks = std::mem::take(&mut self.marks);
+        let bare = std::mem::take(&mut self.bare);
+        if text.trim().is_empty() && !self.deep {
+            let here = bare.iter().chain(&self.open);
+            let new = here.filter(|n| !self.marked.contains(n));
+            self.pinned.extend(new.map(|n| (self.blocks.len(), *n)));
+        }
+        for number in bare {
+            if !self.marked.contains(&number) && !text.trim().is_empty() {
+                for with in &mut marks {
+                    with.insert(Mark::Remark(number));
+                }
+                self.whole.insert(number);
+            }
+        }
         let held = std::mem::take(&mut self.held);
         let style = std::mem::replace(&mut self.style, Style::Paragraph);
         let mut layout = std::mem::take(&mut self.layout);
@@ -825,6 +860,10 @@ impl<'a> Reader<'a> {
             _ => with.extend(look.font.map(Mark::Font)),
         }
         with.extend(self.link.clone());
+        if !text.is_empty() {
+            with.extend(self.open.iter().map(|n| Mark::Remark(*n)));
+            self.marked.extend(&self.open);
+        }
         self.marks.extend(text.chars().map(|_| with.clone()));
         self.text
             .extend(text.chars().map(|c| if c == NOTE { '\u{fffd}' } else { c }));
@@ -854,6 +893,7 @@ impl<'a> Reader<'a> {
                         self.body(first);
                     }
                 }
+                "commentRangeStart" | "commentRangeEnd" => self.remark(node),
                 "altChunk" => drop(self.found.insert("objects")),
                 "oMath" => drop(self.found.insert("equations")),
                 "sectPr" => self.formatting(Some(node)),
@@ -905,8 +945,10 @@ impl<'a> Reader<'a> {
                     continue;
                 }
                 let above = std::mem::take(&mut self.blocks);
+                let deep = std::mem::replace(&mut self.deep, true);
                 self.body(cell);
                 self.close();
+                self.deep = deep;
                 let inner = std::mem::replace(&mut self.blocks, above);
                 cells.push(self.cell(style.clone(), &inner));
                 let span = properties.and_then(|p| child(p, "gridSpan"));
@@ -1213,7 +1255,7 @@ impl<'a> Reader<'a> {
                 "instrText" | "delInstrText" => drop(self.found.insert("fields")),
                 "footnoteReference" => self.note("footnote", node),
                 "endnoteReference" => self.note("endnote", node),
-                "commentReference" => drop(self.found.insert("comments")),
+                "commentRangeStart" | "commentRangeEnd" | "commentReference" => self.remark(node),
                 "drawing" | "pict" => {
                     if let Some(picture) = drawn(node, self.parts) {
                         let changed = |n: Node| match n.tag_name().name() {
@@ -1241,6 +1283,24 @@ impl<'a> Reader<'a> {
         }
     }
 
+    /// The edges of the words that a comment is about, and the place of its sign.
+    fn remark(&mut self, node: Node) {
+        let id = value(node, "id").and_then(|id| self.parts.remarks.get(id));
+        let Some(&number) = id else {
+            if name(node) == "commentReference" {
+                self.found.insert("comments");
+            }
+            return;
+        };
+        match name(node) {
+            "commentRangeStart" if self.open.len() < TOGETHER => drop(self.open.insert(number)),
+            "commentRangeStart" => {}
+            "commentRangeEnd" => drop(self.open.remove(&number)),
+            _ if self.bare.len() < TOGETHER => drop(self.bare.insert(number)),
+            _ => {}
+        }
+    }
+
     fn note(&mut self, kind: &'static str, node: Node) {
         self.found.insert("notes");
         let id = value(node, "id").unwrap_or_default().to_owned();
@@ -1254,6 +1314,84 @@ impl<'a> Reader<'a> {
             self.found.insert("lost");
         }
     }
+}
+
+/// The comments of a file, in its order, by their numbers in the main part.
+fn remarks(
+    xml: Option<String>,
+    threads: Option<String>,
+) -> Result<(Vec<Remark>, BTreeMap<String, usize>), Error> {
+    let (mut all, mut ids) = (Vec::new(), BTreeMap::new());
+    let Some(xml) = xml else {
+        return Ok((all, ids));
+    };
+    let document = parse(&xml)?;
+    // The answers point to the last paragraph of a comment.
+    let mut ends: BTreeMap<String, usize> = BTreeMap::new();
+    for node in document.root_element().children() {
+        if name(node) != "comment" {
+            continue;
+        }
+        let mut lines = Vec::new();
+        for p in node.descendants().filter(|n| name(*n) == "p") {
+            let mut line = String::new();
+            for part in p.descendants() {
+                match name(part) {
+                    "t" => line += part.text().unwrap_or_default(),
+                    "tab" => line.push('\t'),
+                    "br" | "cr" => line.push('\n'),
+                    _ => {}
+                }
+            }
+            lines.push(line);
+            if let Some(id) = value(p, "paraId") {
+                ends.insert(id.to_owned(), all.len());
+            }
+        }
+        let who = value(node, "author").unwrap_or_default();
+        let who = who.replace(char::is_control, " ");
+        ids.insert(value(node, "id").unwrap_or_default().to_owned(), all.len());
+        all.push(Remark {
+            who: who.trim().chars().take(200).collect(),
+            date: value(node, "date").unwrap_or_default().to_owned(),
+            text: lines.join("\n").replace('\0', "").trim().to_owned(),
+            ..Remark::default()
+        });
+    }
+    if let Some(xml) = threads {
+        for node in parse(&xml)?.root_element().children() {
+            let end = |key| value(node, key).and_then(|id| ends.get(id)).copied();
+            let Some(own) = end("paraId") else { continue };
+            // An answer comes after what it answers, so none can go in circles.
+            all[own].parent = end("paraIdParent").filter(|p| *p < own);
+            all[own].done = matches!(value(node, "done"), Some("1" | "true"));
+        }
+    }
+    Ok((all, ids))
+}
+
+/// Where the words of each comment are, and what they say.
+fn places(blocks: &[Block]) -> BTreeMap<usize, (Vec<Spot>, String)> {
+    let mut out: BTreeMap<usize, (Vec<Spot>, String)> = BTreeMap::new();
+    for (line, block) in leaves(blocks).enumerate() {
+        let mut here: BTreeMap<usize, (usize, usize)> = BTreeMap::new();
+        for (at, marks) in block.marks().iter().enumerate() {
+            for mark in marks {
+                if let Mark::Remark(number) = mark {
+                    here.entry(*number).or_insert((at, at)).1 = at + 1;
+                }
+            }
+        }
+        for (number, (from, to)) in here {
+            let (places, quote) = out.entry(number).or_default();
+            if !places.is_empty() {
+                quote.push('\n');
+            }
+            quote.extend(block.text.chars().skip(from).take(to - from));
+            places.push(Spot { line, from, to });
+        }
+    }
+    out
 }
 
 /// The size or the font that nearly all words name, if there is one: it says nothing of any of
@@ -1567,7 +1705,9 @@ pub fn read_after(file: &[u8], settled: Option<&Stamp>) -> Result<Word, Error> {
             pictures.insert(link.id.clone(), bytes);
         }
     }
+    let (mut remarks, ids) = remarks(part("comments")?, part("commentsExtended")?)?;
     let parts = Parts {
+        remarks: ids,
         styles: part("styles")?.map_or(Ok(Styles::default()), |xml| Styles::read(&xml, &theme))?,
         theme,
         lists: part("numbering")?.map_or(Ok(Lists::default()), |xml| Lists::read(&xml))?,
@@ -1597,10 +1737,24 @@ pub fn read_after(file: &[u8], settled: Option<&Stamp>) -> Result<Word, Error> {
         reader.recount();
         match reader.repeated > REPEATED {
             true => Err(Error::TooLarge),
-            false => Ok((reader.blocks, reader.tracked, reader.found)),
+            false => Ok((
+                reader.blocks,
+                reader.tracked,
+                reader.found,
+                reader.whole,
+                reader.pinned,
+            )),
         }
     };
-    let (mut blocks, one, mut found) = reading(true)?;
+    let (mut blocks, one, mut found, whole, pinned) = reading(true)?;
+    let mut about = places(&blocks);
+    for (block, number) in pinned {
+        let line = leaves(&blocks[..block]).count();
+        let (from, to) = (0, 0);
+        let place = about.entry(number).or_default();
+        place.0.push(Spot { line, from, to });
+        place.0.sort_by_key(|spot| spot.line);
+    }
     let size = usual(&blocks, |m| matches!(m, Mark::Size(_)));
     let font = usual(&blocks, |m| matches!(m, Mark::Font(_)));
     let size = match size {
@@ -1619,7 +1773,23 @@ pub fn read_after(file: &[u8], settled: Option<&Stamp>) -> Result<Word, Error> {
             block.unmark(&Mark::Font(font.clone()));
         }
     }
-    let (rejected, other, more) = reading(false)?;
+    let (mut rejected, other, more, before, _) = reading(false)?;
+    let earlier = places(&rejected);
+    for (number, remark) in remarks.iter_mut().enumerate() {
+        // About deleted words, which are not in the text any more.
+        let said = earlier.get(&number).is_some_and(|e| !e.1.is_empty());
+        let bare = |about: &(Vec<Spot>, String)| about.1.is_empty();
+        let bare = whole.contains(&number) || about.get(&number).is_some_and(bare);
+        let gone = bare && said && !before.contains(&number);
+        if let Some((_, quote)) = earlier.get(&number) {
+            remark.quote = quote.clone();
+        }
+        if let Some((places, quote)) = about.get(&number).filter(|_| !gone) {
+            (remark.places, remark.quote) = (places.clone(), quote.clone());
+        }
+    }
+    let read = blocks.iter_mut().chain(&mut rejected);
+    read.for_each(Block::unremark);
     found.extend(more);
     let load = |id: &str| -> Result<Option<String>, Error> {
         let Some(link) = near.iter().find(|l| l.id == id && !l.outside) else {
@@ -1641,5 +1811,6 @@ pub fn read_after(file: &[u8], settled: Option<&Stamp>) -> Result<Word, Error> {
         rejected: (one || other).then(|| lines(&rejected)),
         blocks,
         found,
+        remarks,
     })
 }

@@ -190,6 +190,9 @@ impl<B: Backend> Project<B> {
         let mut first = Document::found(title(request)?, &new.word.blocks, &mut ids);
         first.page = new.word.page.clone();
         let mut files = first.files();
+        let lines: Vec<_> = first.lines().iter().map(|l| l.0.to_owned()).collect();
+        let none = Files::new();
+        crate::comments::arrive(&mut files, &none, &new.word, &lines, "", &who(request)?)?;
         new.keep(&mut files, json!({}));
         let message = format!("{}\n\n{IMPORT}\n", text(request, "message")?.trim());
         Self::start(backend, &files, request, &message)
@@ -268,6 +271,10 @@ impl<B: Backend> Project<B> {
         let files = self.store.files(id)?;
         let mut doc = Document::read(&files)?;
         self.fill(&mut doc)?;
+        let talk = match request["comments"] == true {
+            true => crate::comments::remarks(&files, &doc, false, request["french"] == true)?.0,
+            false => Vec::new(),
+        };
         let columns = &request["columns"];
         let pdf = request["format"] == "pdf";
         let mut since = Value::Null;
@@ -277,7 +284,7 @@ impl<B: Backend> Project<B> {
             let stamp = self.stamp(id)?;
             since = json!({"from": from.to_string(), "who": stamp.who, "date": stamp.date});
             let old = self.sent(from)?.blocks;
-            let copy = formats::export::tracked(&old, &doc.blocks, &doc.page, stamp);
+            let copy = formats::export::tracked(&old, &doc.blocks, &doc.page, stamp, &talk);
             let copy = copy.map_err(Error::Document)?;
             (Ok(copy.ok_or(Error::NothingToCommit)?), marked)
         } else if columns.is_object() {
@@ -298,7 +305,7 @@ impl<B: Backend> Project<B> {
             let copy = match pdf {
                 true => formats::pdf::write(&mut layout(&doc), &doc.title)
                     .ok_or(formats::Error::Unreadable),
-                false => formats::export::clean(&doc.blocks, &doc.page),
+                false => formats::export::commented(&doc.blocks, &doc.page, &talk),
             };
             (copy, marked)
         };
@@ -419,13 +426,17 @@ impl<B: Backend> Project<B> {
     /// The text on screen as an ordinary file, for a document edited without a project.
     /// The writers read their file again, and refuse what it cannot hold.
     pub fn ordinary(&self, branch: &str, as_markdown: bool) -> Result<Vec<u8>> {
-        let mut doc = Document::read(&self.store.current(branch)?)?;
+        let files = self.store.current(branch)?;
+        let mut doc = Document::read(&files)?;
         self.fill(&mut doc)?;
+        let talk = crate::comments::remarks(&files, &doc, true, false)?.0;
         let written = match as_markdown {
             // Markdown has no pages.
-            true if doc.page != Page::default() => Err(formats::Error::Unreadable),
+            true if doc.page != Page::default() || !talk.is_empty() => {
+                Err(formats::Error::Unreadable)
+            }
             true => formats::markdown::write(&doc.blocks),
-            false => formats::export::clean(&doc.blocks, &doc.page),
+            false => formats::export::commented(&doc.blocks, &doc.page, &talk),
         };
         written.map_err(Error::Document)
     }
@@ -702,7 +713,17 @@ impl<B: Backend> Project<B> {
                     new.keep(&mut files,json!({"from":from.to_string(),"reason":"contribution","placements":request["placements"]}));
                     let first = self.store.arrival(None, from, &files)?;
                     let mut assembled = placed.files();
-                    crate::comments::copy(&self.store.files(from)?, &mut assembled);
+                    let base = self.store.files(from)?;
+                    crate::comments::copy(&base, &mut assembled);
+                    let lines: Vec<_> = raw.lines().iter().map(|l| l.0.to_owned()).collect();
+                    crate::comments::arrive(
+                        &mut assembled,
+                        &base,
+                        &new.word,
+                        &lines,
+                        &from.to_string(),
+                        &author,
+                    )?;
                     let sent = Document::read(&self.store.files(from)?)?;
                     crate::points::positions(&sent, &placed, None, &mut assembled)?;
                     let mut next = self.store.arrival(None, from, &assembled)?;
@@ -1001,6 +1022,24 @@ impl<B: Backend> Project<B> {
             } else {
                 crate::comments::copy(&original, &mut files);
             }
+            // The cells of a table made for the room are not those of the text.
+            // For a comment without a date, and the time zone of the others.
+            let now = who(request).unwrap_or(Signature {
+                name: String::new(),
+                time: 0,
+                offset: 0,
+            });
+            let comments = match landscape {
+                true => 0,
+                false => crate::comments::arrive(
+                    &mut files,
+                    &original,
+                    &new.word,
+                    &found.lines,
+                    &from.to_string(),
+                    &now,
+                )?,
+            };
             if landscape {
                 crate::points::table_positions(
                     &original,
@@ -1014,9 +1053,12 @@ impl<B: Backend> Project<B> {
                 crate::points::positions(&start, &text, prior.as_ref(), &mut files)?;
             }
             let next = self.store.arrival(onto, from, &files)?;
-            Ok(((found.changes, found.left, found.open, pictures), next))
+            Ok((
+                (found.changes, found.left, found.open, pictures, comments),
+                next,
+            ))
         });
-        let ready = ready.map(|((changes, left, open, pictures), next)| {
+        let ready = ready.map(|((changes, left, open, pictures, comments), next)| {
             new.candidate = Some(next);
             let mut result = json!({"changes": changes, "left": left, "open": open});
             if !changes.is_empty() && new.word.lines.iter().any(|line| line.contains(['[', ']'])) {
@@ -1024,6 +1066,9 @@ impl<B: Backend> Project<B> {
             }
             if pictures {
                 result["pictures"] = json!(true);
+            }
+            if comments > 0 {
+                result["comments"] = json!(comments);
             }
             result
         });

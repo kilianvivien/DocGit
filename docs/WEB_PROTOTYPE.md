@@ -20,7 +20,7 @@ Use **⋯ → Reset sample** to open a fresh copy. The previous version stays in
 | Markdown `.md`, `.markdown` | Start a project or import a contribution | UTF-8, up to 2 MiB. Code becomes text. Raw HTML is omitted and image descriptions become text |
 | DocGit `.docgit` | Download and reopen the project with history, originals and working edits | Limited by available memory and browser storage. Treat the whole file as private |
 
-One MiB is 1,048,576 bytes. Password-protected Word documents, legacy `.doc`, ODT and PDF are unsupported. New Word copies keep the styles, numbers, fonts, spacing and page setup, and pictures, and omit comments and revision history. Review the visible text before sending. Returned Word files are compared as text, and other pictures in them are pointed out, not taken in. For a returned column table keep the headings and row numbers intact and edit just one wording cell per row. The [format notes](DEVELOPMENT.md#word-documents) describe other simplifications.
+One MiB is 1,048,576 bytes. Password-protected Word documents, legacy `.doc`, ODT and PDF are unsupported. New Word copies keep the styles, numbers, fonts, spacing and page setup, and pictures. Open comments go along when you choose so in the export dialog. The revision history never does. Review the visible text before sending. Returned Word files are compared as text, their new comments are added, and other pictures in them are pointed out, not taken in. For a returned column table keep the headings and row numbers intact and edit just one wording cell per row. The [format notes](DEVELOPMENT.md#word-documents) describe other simplifications.
 
 ## Browser storage and recovery
 
@@ -50,7 +50,7 @@ Choisissez **Plan climat régional** pour assembler des contributions. Ouvrez le
 | Markdown `.md`, `.markdown` | Créer un projet ou importer une contribution | UTF-8, jusqu’à 2 Mio. Le code devient du texte. Le HTML brut est omis et les descriptions d’images deviennent du texte |
 | DocGit `.docgit` | Télécharger et rouvrir le projet avec l’historique, les originaux et les modifications en cours | Selon la mémoire et le stockage disponibles. Traitez le fichier entier comme confidentiel |
 
-Un Mio vaut 1 048 576 octets. Les documents Word protégés par mot de passe, les anciens fichiers `.doc`, ODT et PDF ne sont pas pris en charge. Les nouvelles copies Word gardent les styles, les numéros, les polices, les espacements, le format, les marges, l’en-tête, le pied de page et les images. Elles omettent les commentaires et l’historique des révisions. Vérifiez le texte avant l’envoi. Seul le texte des copies renvoyées est comparé. Leurs autres images sont signalées, mais pas reprises. Dans un tableau de retour, conservez les en-têtes et les numéros de ligne. Modifiez une seule cellule de texte par ligne.
+Un Mio vaut 1 048 576 octets. Les documents Word protégés par mot de passe, les anciens fichiers `.doc`, ODT et PDF ne sont pas pris en charge. Les nouvelles copies Word gardent les styles, les numéros, les polices, les espacements, le format, les marges, l’en-tête, le pied de page et les images. Les commentaires ouverts sont joints si vous le choisissez à l’export. L’historique des révisions est toujours omis. Vérifiez le texte avant l’envoi. Le texte des copies renvoyées est comparé et leurs nouveaux commentaires sont ajoutés. Leurs autres images sont signalées, mais pas reprises. Dans un tableau de retour, conservez les en-têtes et les numéros de ligne. Modifiez une seule cellule de texte par ligne.
 
 ## Stockage et récupération
 

@@ -200,6 +200,7 @@ pub fn read(file: &[u8]) -> Result<Word, Error> {
         return Err(Error::NotADocument);
     }
     Ok(Word {
+        remarks: Vec::new(),
         lines: leaves(&blocks).map(Block::bare).collect(),
         blocks,
         page: Page::default(),
@@ -360,6 +361,7 @@ fn inline(block: &Block, new_line: &str) -> String {
         | Mark::Highlight(_)
         | Mark::Color(_)
         | Mark::Size(_)
+        | Mark::Remark(_)
         | Mark::Link(_) => "",
     };
     let shut = |open: &mut Vec<Mark>, out: &mut String| match open.pop() {

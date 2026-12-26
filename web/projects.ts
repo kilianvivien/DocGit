@@ -55,10 +55,12 @@ const en = {
   notInFile: "Not yet saved in",
   lossyTitle: "Save changes to the file?",
   lossyHint: "Before the first save, DocGit keeps the original beside it.",
-  lossyWord: "Comments, drawings and text boxes are not in the new file.",
+  lossyWord: "Drawings and text boxes are not in the new file.",
   lossyMarkdown: "The way Markdown is typed may change. The text does not.",
   lossyTracked:
     "The original has tracked changes. They are accepted in the new file.",
+  keptComments:
+    "Its comments stay in the file. To see them, keep its history in a project.",
   externalTitle: "The file has changed",
   externalHint:
     "Another program saved it after you opened it. Save your text under another name, or read the file again. Your text then stays in the list of projects.",
@@ -191,7 +193,7 @@ const en = {
       "Pictures stand on a line of their own here, whole and without effects.",
     notes: "Endnotes appear as footnotes.",
     lost: "Some footnotes have no text in the file and are left out.",
-    comments: "Comments are not read.",
+    comments: "Some comments cannot be read.",
     headers:
       "A header or a footer is simpler here: one line of plain text, the same on every page.",
     paper:
@@ -237,7 +239,12 @@ const en = {
   asPages: "Pages",
   asPairs: "Two pages",
   exportHint:
-    "The copy has the committed text, links, footnotes and page setup. History and comments are left out. Numbering and styles may change.",
+    "The copy has the committed text, links, footnotes and page setup. The history is left out. Numbering and styles may change.",
+  commentsIn: "Comments",
+  commentsOut: "Left out",
+  commentsOpen: "Open ones included",
+  commentsFound: "Comments in the file",
+  commentsNew: "New comments",
   exportOk: "Download .docx",
   trackSince: "Show the changes since",
   trackNothing: "None, a plain copy",
@@ -422,11 +429,13 @@ const fr: typeof en = {
   lossyTitle: "Enregistrer les modifications dans le fichier\u00a0?",
   lossyHint: "Avant le premier enregistrement, DocGit garde l’original à côté.",
   lossyWord:
-    "Les commentaires, dessins et zones de texte ne sont pas dans le nouveau fichier.",
+    "Les dessins et zones de texte ne sont pas dans le nouveau fichier.",
   lossyMarkdown:
     "La façon dont le Markdown est saisi peut changer. Le texte ne change pas.",
   lossyTracked:
     "L’original contient des modifications suivies. Elles sont acceptées dans le nouveau fichier.",
+  keptComments:
+    "Ses commentaires restent dans le fichier. Pour les voir, gardez son historique dans un projet.",
   externalTitle: "Le fichier a changé",
   externalHint:
     "Un autre programme l’a enregistré après son ouverture ici. Enregistrez votre texte sous un autre nom, ou relisez le fichier. Votre texte reste alors dans la liste des projets.",
@@ -560,7 +569,7 @@ const fr: typeof en = {
     inline: "Les images ont ici leur propre ligne, entières et sans effets.",
     notes: "Les notes de fin apparaissent comme des notes de bas de page.",
     lost: "Certaines notes n’ont pas de texte dans le fichier et sont omises.",
-    comments: "Les commentaires ne sont pas lus.",
+    comments: "Certains commentaires ne sont pas lisibles.",
     headers:
       "Un en-tête ou un pied de page est simplifié ici : une ligne de texte simple, la même sur chaque page.",
     paper:
@@ -607,7 +616,12 @@ const fr: typeof en = {
   asPages: "Pages",
   asPairs: "Deux pages",
   exportHint:
-    "La copie contient le texte validé, les liens, les notes et la mise en page. L’historique et les commentaires sont omis. La numérotation et les styles peuvent changer.",
+    "La copie contient le texte validé, les liens, les notes et la mise en page. L’historique est omis. La numérotation et les styles peuvent changer.",
+  commentsIn: "Commentaires",
+  commentsOut: "Omis",
+  commentsOpen: "Ouverts, inclus",
+  commentsFound: "Commentaires dans le fichier",
+  commentsNew: "Nouveaux commentaires",
   exportOk: "Télécharger le .docx",
   trackSince: "Montrer les modifications depuis",
   trackNothing: "Aucune, une copie simple",
@@ -819,7 +833,13 @@ type Found = Change & {
   new?: boolean;
   answer?: number;
 };
-type Described = { doc: Block[]; tracked: boolean; found: string[] };
+type Described = {
+  doc: Block[];
+  tracked: boolean;
+  found: string[];
+  /** How many comments the file has. */
+  comments?: number;
+};
 type Incoming = Omit<Described, "doc"> & {
   name: string;
   from: string | null;
@@ -847,6 +867,8 @@ type Incoming = Omit<Described, "doc"> & {
     open: number;
     brackets?: boolean;
     pictures?: boolean;
+    /** How many messages the file adds. */
+    comments?: number;
   };
 };
 type Entry = {
@@ -1886,6 +1908,11 @@ const about = (document: Described | Omit<Described, "doc">, name = "") => [
     // These have nothing to do with a comparison of texts.
     .filter((kind) => "doc" in document || !["notes", "merged"].includes(kind))
     .map((kind) => copy.found[kind] ?? kind),
+  ...(document.comments
+    ? [
+        `${copy.commentsFound}${copy === fr ? "\u00a0" : ""}: ${document.comments}`,
+      ]
+    : []),
 ];
 
 async function startFrom(chosen: File) {
@@ -2127,6 +2154,7 @@ async function reviewIncoming() {
   if (sheetNow.from) {
     const request = {
       ...stamp(),
+      ...stamp(),
       do: "review",
       from: sheetNow.from,
       reason: sheetNow.reason,
@@ -2201,7 +2229,10 @@ function renderIncoming() {
       : copy.notTracked,
   );
   el("openHint").hidden =
-    !review?.open && !review?.brackets && !review?.pictures;
+    !review?.open &&
+    !review?.brackets &&
+    !review?.pictures &&
+    !review?.comments;
   set(
     el("openHint"),
     [
@@ -2209,6 +2240,8 @@ function renderIncoming() {
         `${copy.questions}: ${review.open}. ${copy.questionsHint}`,
       review?.brackets && copy.brackets,
       review?.pictures && copy.otherPictures,
+      review?.comments &&
+        `${copy.commentsNew}${copy === fr ? "\u00a0" : ""}: ${review.comments}.`,
     ]
       .filter(Boolean)
       .join(" "),
@@ -2836,6 +2869,8 @@ el("exportWord").onclick = () => {
       ...stamp(),
       ...{ do: "export", branch, commit, bracketed },
       since: since || undefined,
+      comments: talks() || undefined,
+      french: copy === fr,
     };
     const reply = await send("run", { file, request });
     if (reply.error === "nothing") return "untracked";
@@ -2880,6 +2915,9 @@ el("exportWord").onclick = () => {
   };
   const has = !!state.hasPoints || !!reading;
   const since = () => el("askFields").querySelector("select")!.value;
+  const open = (state.comments ?? []).filter((t) => t.state === "open");
+  const talks = () =>
+    !commit && el("askFields").querySelectorAll("select")[1]?.value === "open";
   dialog(
     {
       title:
@@ -2902,6 +2940,19 @@ el("exportWord").onclick = () => {
           ],
           change: (value) => void describe(value),
         },
+        // Others may read them, so nothing goes along unless somebody chose it.
+        ...(open.length && !commit
+          ? [
+              {
+                key: "comments",
+                label: copy.commentsIn,
+                options: [
+                  ["", copy.commentsOut],
+                  ["open", `${copy.commentsOpen} (${open.length})`],
+                ] as [string, string][],
+              },
+            ]
+          : []),
       ],
       extra: has
         ? {
@@ -3455,6 +3506,7 @@ async function saveOrdinary(how: { as?: boolean; accept?: boolean } = {}) {
   const lines = [
     answer.markdown ? copy.lossyMarkdown : copy.lossyWord,
     ...(answer.tracked ? [copy.lossyTracked] : []),
+    ...(answer.comments && !answer.markdown ? [copy.keptComments] : []),
     ...answer.found.map((kind: string) => copy.found[kind] ?? kind),
   ];
   dialog(

@@ -32,6 +32,9 @@ pub struct Plain {
     /// What the reader left out.
     pub found: Vec<String>,
     pub tracked: bool,
+    /// It has comments, which stay in the file.
+    #[serde(default)]
+    pub comments: bool,
     /// The person knows what saving leaves out.
     pub accepted: bool,
     /// The file as it was received is safe beside the new one.

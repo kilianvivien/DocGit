@@ -21,6 +21,8 @@ pub struct Review {
     pub open: usize,
     /// Blocks changed without a tracked change, in a file that has some.
     pub unmarked: Vec<String>,
+    /// The ID of each returned line.
+    pub lines: Vec<String>,
 }
 
 /// A paragraph, item or cell: its ID and its text.
@@ -271,6 +273,7 @@ pub fn review(
         left,
         open: found.iter().filter(|m| **m == Match::Review).count(),
         unmarked,
+        lines: given,
     })
 }
 
@@ -317,5 +320,9 @@ impl PartialOrd for Share {
 /// What the file holds, before anything is written.
 pub fn describe(word: &Word) -> Value {
     let found: &Found = &word.found;
-    json!({"tracked": word.rejected.is_some(), "found": found})
+    let mut about = json!({"tracked": word.rejected.is_some(), "found": found});
+    if !word.remarks.is_empty() {
+        about["comments"] = json!(word.remarks.len());
+    }
+    about
 }

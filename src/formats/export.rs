@@ -1,6 +1,6 @@
 //! Build a fresh package from public document blocks only. Never copy unknown parts,
 //! revision XML, author metadata or attachments from an imported file.
-use super::{Error, docx};
+use super::{Error, Remark, docx};
 use crate::{
     compare,
     document::{Align, BREAK, Block, Document, Form, Join, Mark, NOTE, Page, Style, leaves},
@@ -11,7 +11,9 @@ use crate::{
 use std::{
     collections::{BTreeMap, BTreeSet},
     io::{Cursor, Write},
+    iter::Peekable,
     sync::Arc,
+    vec,
 };
 use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
 
@@ -174,6 +176,9 @@ fn both<'a>(old: &'a Block, new: &'a Block) -> Vec<Piece<'a>> {
     out
 }
 
+/// A place in the text of a block, whether a comment ends, starts or stands there, and which one.
+type Edge = (usize, u8, usize);
+
 #[derive(Default)]
 struct Parts {
     links: String,
@@ -186,6 +191,9 @@ struct Parts {
     changes: usize,
     numbers: Numbers,
     lists: Vec<Counter>,
+    /// The comments, and by the ID of a block those that start and end in it.
+    remarks: Vec<Remark>,
+    edges: BTreeMap<String, Vec<Edge>>,
     /// The headings by ID: their level, name and page. Only for a table of contents.
     headings: Vec<(String, u8, String, usize)>,
 }
@@ -204,6 +212,51 @@ impl Parts {
             escape(&stamp.who),
             stamp.date
         )
+    }
+
+    /// Where the comments go. One that is about several paragraphs spans them.
+    fn remark(&mut self, blocks: &[Block], remarks: &[Remark]) {
+        let ids: Vec<_> = leaves(blocks).map(|b| &b.id).collect();
+        for remark in remarks {
+            // An answer stands where its question does.
+            let places = match remark.parent {
+                Some(parent) => &remarks[parent].places,
+                None => &remark.places,
+            };
+            let (Some(first), Some(last)) = (places.first(), places.last()) else {
+                continue;
+            };
+            let number = self.remarks.len();
+            let alone = places.len() == 1 && first.from == first.to;
+            // At one place, what ends there comes before what starts.
+            for (spot, at, rank) in [
+                (first, first.from, 1),
+                (last, last.to, if alone { 2 } else { 0 }),
+            ] {
+                let edges = self.edges.entry(ids[spot.line].clone()).or_default();
+                edges.push((at, rank, number));
+            }
+            self.remarks.push(remark.clone());
+        }
+        self.edges.values_mut().for_each(|edges| edges.sort());
+    }
+
+    /// The edges of the comments of a block up to this character, in its order.
+    fn edge(edges: &mut Peekable<vec::IntoIter<Edge>>, at: usize) -> String {
+        let mut xml = String::new();
+        while let Some((_, rank, id)) = edges.next_if(|edge| edge.0 <= at) {
+            xml += &match rank {
+                1 => format!(r#"<w:commentRangeStart w:id="{id}"/>"#),
+                _ => format!(
+                    r#"<w:commentRangeEnd w:id="{id}"/><w:r><w:commentReference w:id="{id}"/></w:r>"#
+                ),
+            };
+        }
+        xml
+    }
+    fn edges(&self, block: &Block) -> Peekable<vec::IntoIter<Edge>> {
+        let edges = self.edges.get(&block.id).cloned().unwrap_or_default();
+        edges.into_iter().peekable()
     }
 
     /// Read the headings when a table of contents needs them.
@@ -280,13 +333,21 @@ impl Parts {
             Align::End => r#"<w:jc w:val="right"/>"#,
             _ => "",
         };
+        let mut edges = self.edges(block);
         let mut around = [String::new(), String::new()];
         if kind != Kind::Same {
             xml += &format!("<w:rPr>{}/></w:rPr>", self.change(kind));
             let name = if kind == Kind::Ins { "ins" } else { "del" };
             around = [self.change(kind) + ">", format!("</w:{name}>")];
         }
-        let [open, close] = around;
+        let [mut open, mut close] = around;
+        if edges.peek().is_some_and(|e| e.1 == 1) {
+            let marks = Self::edge(&mut edges, 0);
+            let (before, after) =
+                marks.split_at(marks.find("<w:commentRangeEnd").unwrap_or(marks.len()));
+            open = before.to_owned() + &open;
+            close += after;
+        }
         Ok(xml
             + &format!(
                 r#"</w:pPr>{open}<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="{w}" cy="{h}"/><wp:docPr id="{id}" name="Picture {id}" descr="{alt}"/><a:graphic><a:graphicData uri="{PICTURE}"><pic:pic><pic:nvPicPr><pic:cNvPr id="{id}" name="Picture {id}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="p{name}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="{w}" cy="{h}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>{close}</w:p>"#
@@ -403,8 +464,16 @@ impl Parts {
         if block.style == Style::Note {
             xml += "<w:r><w:footnoteRef/><w:tab/></w:r>";
         }
+        let mut edges = self.edges(block);
+        let mut at = 0;
         let mut pieces = pieces.into_iter().peekable();
         while let Some(piece) = pieces.next() {
+            // Deleted words have no place in the new text.
+            let step = usize::from(piece.kind != Kind::Del);
+            if step == 1 {
+                xml += &Self::edge(&mut edges, at);
+            }
+            at += step;
             if xml.len() + self.links.len() + self.notes.len() > docx::LIMIT {
                 return Err(Error::TooLarge);
             }
@@ -451,6 +520,8 @@ impl Parts {
                     Mark::Underline => (8, r#"<w:u w:val="single"/>"#.into()),
                     Mark::Super => (9, r#"<w:vertAlign w:val="superscript"/>"#.into()),
                     Mark::Sub => (9, r#"<w:vertAlign w:val="subscript"/>"#.into()),
+                    // Only while a file is read.
+                    Mark::Remark(_) => continue,
                     Mark::Link(url) => {
                         if Mark::parse(&mark.name()).is_none() || block.style == Style::Note {
                             return Err(Error::Unreadable);
@@ -478,9 +549,13 @@ impl Parts {
             let props: String = props.into_iter().map(|p| p.1).collect();
             let mut run = piece.char.to_string();
             while let Some(next) = pieces.next_if(|next| {
-                next.char != NOTE && next.marks == piece.marks && next.kind == piece.kind
+                next.char != NOTE
+                    && next.marks == piece.marks
+                    && next.kind == piece.kind
+                    && (step == 0 || edges.peek().is_none_or(|e| e.0 > at))
             }) {
                 run.push(next.char);
+                at += step;
             }
             let t = if piece.kind == Kind::Del {
                 "delText"
@@ -499,6 +574,7 @@ impl Parts {
                 xml += "</w:hyperlink>";
             }
         }
+        xml += &Self::edge(&mut edges, usize::MAX);
         Ok(xml + "</w:p>")
     }
 
@@ -660,6 +736,7 @@ pub fn tracked(
     new: &[Block],
     page: &Page,
     stamp: Stamp,
+    remarks: &[Remark],
 ) -> Result<Option<Vec<u8>>, Error> {
     let mut parts = Parts {
         stamp: Some(stamp),
@@ -670,6 +747,7 @@ pub fn tracked(
         &new.iter().map(|b| ready(b, page)).collect(),
     );
     parts.index(new, page);
+    parts.remark(new, remarks);
     // Neither has a paragraph of its own to change.
     let is_table = |b: &Block| matches!(b.style, Style::Table | Style::Contents | Style::Image(_));
     // Cells that are joined another way cannot be shown as a change of their text.
@@ -774,24 +852,35 @@ pub fn tracked(
     let file = package(&body, parts, page)?;
     let check = docx::read(&file)?;
     let lines: Vec<_> = leaves(old).map(Block::bare).collect();
-    match same(new, &check.blocks) && check.rejected == Some(lines) && check.page == *page {
+    let kept = heard(remarks, &check.remarks);
+    match same(new, &check.blocks) && check.rejected == Some(lines) && check.page == *page && kept {
         true => Ok(Some(file)),
         false => Err(Error::Unreadable),
     }
 }
 
 pub fn clean(blocks: &[Block], page: &Page) -> Result<Vec<u8>, Error> {
-    write_copy(blocks, page, false)
+    write_copy(blocks, page, &[], false)
+}
+/// The same with comments, which Word shows beside the text.
+pub fn commented(blocks: &[Block], page: &Page, remarks: &[Remark]) -> Result<Vec<u8>, Error> {
+    write_copy(blocks, page, remarks, false)
 }
 /// The table of positions. The names of its rows and columns stay in sight.
 pub fn table(blocks: &[Block], page: &Page) -> Result<Vec<u8>, Error> {
-    write_copy(blocks, page, true)
+    write_copy(blocks, page, &[], true)
 }
-fn write_copy(blocks: &[Block], page: &Page, wide: bool) -> Result<Vec<u8>, Error> {
+fn write_copy(
+    blocks: &[Block],
+    page: &Page,
+    remarks: &[Remark],
+    wide: bool,
+) -> Result<Vec<u8>, Error> {
     let mut parts = Parts::default();
     let blocks = &(blocks.iter().map(|b| ready(b, page))).collect::<Vec<_>>();
     if !wide {
         parts.index(blocks, page);
+        parts.remark(blocks, remarks);
     }
     let mut body = String::new();
     for block in blocks {
@@ -807,10 +896,80 @@ fn write_copy(blocks: &[Block], page: &Page, wide: bool) -> Result<Vec<u8>, Erro
     }
     let file = package(&body, parts, page)?;
     let check = docx::read(&file)?;
-    match check.rejected.is_none() && same(blocks, &check.blocks) && check.page == *page {
+    let kept = heard(remarks, &check.remarks) && check.rejected.is_none();
+    match kept && same(blocks, &check.blocks) && check.page == *page {
         true => Ok(file),
         false => Err(Error::Unreadable),
     }
+}
+
+/// Whether every comment with a place was read again as it was written.
+fn heard(written: &[Remark], read: &[Remark]) -> bool {
+    let placed = |r: &&Remark| match r.parent {
+        Some(parent) => !written[parent].places.is_empty(),
+        None => !r.places.is_empty(),
+    };
+    let said = |r: &Remark| (r.who.clone(), r.date.clone(), r.text.clone(), r.done);
+    written
+        .iter()
+        .filter(placed)
+        .map(said)
+        .eq(read.iter().map(said))
+}
+
+/// The comments, and which ones answer or settle another.
+fn discussion(remarks: &[Remark]) -> [(&'static str, String); 2] {
+    const W14: &str = "http://schemas.microsoft.com/office/word/2010/wordml";
+    const W15: &str = "http://schemas.microsoft.com/office/word/2012/wordml";
+    const MC: &str = "http://schemas.openxmlformats.org/markup-compatibility/2006";
+    let mut all = format!(
+        r#"<w:comments xmlns:w="{W}" xmlns:w14="{W14}" xmlns:mc="{MC}" mc:Ignorable="w14">"#
+    );
+    let mut threads =
+        format!(r#"<w15:commentsEx xmlns:w15="{W15}" xmlns:mc="{MC}" mc:Ignorable="w15">"#);
+    // Word wants eight digits, and none above 7FFFFFFF.
+    let name = |i: usize| format!("{:08X}", 0x1000_0000 + i);
+    let mut first = 0;
+    for (i, remark) in remarks.iter().enumerate() {
+        let initials: String = (remark.who.split_whitespace())
+            .filter_map(|word| word.chars().next())
+            .take(3)
+            .collect();
+        all += &format!(
+            r#"<w:comment w:id="{i}" w:author="{}" w:date="{}" w:initials="{}">"#,
+            escape(&remark.who),
+            escape(&remark.date),
+            escape(&initials)
+        );
+        let lines: Vec<_> = remark.text.split('\n').collect();
+        for (j, line) in lines.iter().enumerate() {
+            let last = match j + 1 == lines.len() {
+                true => format!(r#" w14:paraId="{}""#, name(i)),
+                false => String::new(),
+            };
+            all += &format!(
+                r#"<w:p{last}><w:r><w:t xml:space="preserve">{}</w:t></w:r></w:p>"#,
+                escape(line)
+            );
+        }
+        all += "</w:comment>";
+        let parent = match remark.parent {
+            Some(_) => format!(r#" w15:paraIdParent="{}""#, name(first)),
+            None => {
+                first = i;
+                String::new()
+            }
+        };
+        threads += &format!(
+            r#"<w15:commentEx w15:paraId="{}"{parent} w15:done="{}"/>"#,
+            name(i),
+            u8::from(remark.done)
+        );
+    }
+    [
+        ("comments", all + "</w:comments>"),
+        ("commentsExtended", threads + "</w15:commentsEx>"),
+    ]
 }
 
 /// The setup of the pages, the parts it needs and how the document finds them.
@@ -955,6 +1114,21 @@ fn package(content: &str, parts: Parts, page: &Page) -> Result<Vec<u8>, Error> {
             r#"<Override PartName="/word/{kind}.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.{kind}+xml"/>"#
         );
         rels += &format!(r#"<Relationship Id="{kind}" Type="{R}/{kind}" Target="{kind}.xml"/>"#);
+        add(&format!("word/{kind}.xml"), data.as_bytes())?;
+    }
+    let discussion = match parts.remarks.is_empty() {
+        true => None,
+        false => Some(discussion(&parts.remarks)),
+    };
+    for (kind, data) in discussion.into_iter().flatten() {
+        let from = match kind {
+            "comments" => R,
+            _ => "http://schemas.microsoft.com/office/2011/relationships",
+        };
+        types += &format!(
+            r#"<Override PartName="/word/{kind}.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.{kind}+xml"/>"#
+        );
+        rels += &format!(r#"<Relationship Id="{kind}" Type="{from}/{kind}" Target="{kind}.xml"/>"#);
         add(&format!("word/{kind}.xml"), data.as_bytes())?;
     }
     for (kind, data) in around {

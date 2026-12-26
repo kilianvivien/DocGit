@@ -258,6 +258,7 @@ impl Setter {
                 Mark::Size(half) => look.size = f32::from(*half) / 2.0,
                 Mark::Font(name) => family = name.clone(),
                 Mark::Code => code = true,
+                Mark::Remark(_) => {}
                 Mark::Link(to) => {
                     look.link = Some(to.clone());
                     look.underline = true;

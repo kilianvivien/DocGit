@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { expectText, select, useFrench } from "./window.js";
+import { choose, expectText, select, useFrench } from "./window.js";
 
 const surface = (page) => page.locator("#writing .text");
 const marks = (page) => surface(page).locator("[data-thread]");
@@ -146,4 +146,45 @@ test("comments are written in French as well", async ({ page }) => {
   await expect(threads(page)).toContainText("Quelle échéance ?");
   await expect(button(page, "Régler")).toBeVisible();
   await expect(button(page, "Ouverts · 1")).toBeVisible();
+});
+
+test("open comments go to Word when asked, and come back once", async ({
+  page,
+}, info) => {
+  await create(page);
+  await comment(page, "Working days?", [0, 18, 0, 25]);
+  await saved(page);
+  await page.locator("#commit").click();
+  await page.getByLabel("What changed?").fill("A question");
+  await page.locator("#askOk").click();
+  await expect(page.locator("#ask")).toBeHidden();
+  const copy = async (name) => {
+    await page.locator("#more").click();
+    await page.locator("#exportWord").click();
+    if (name === "with") await page.getByLabel("Comments").selectOption("open");
+    const [file] = await Promise.all([
+      page.waitForEvent("download"),
+      page.locator("#askOk").click(),
+    ]);
+    await file.saveAs(info.outputPath(name + ".docx"));
+    return info.outputPath(name + ".docx");
+  };
+  const without = await copy("without");
+  const written = await copy("with");
+  const about = page.locator("#content");
+  await choose(page, page.locator("#importDocument"), without);
+  await expect(about).not.toContainText("Comments in the file");
+  await page.locator("#incomingCancel").click();
+  await choose(page, page.locator("#importDocument"), written);
+  await expect(about).toContainText("Comments in the file: 1");
+  await expect(page.locator("#incomingChanges")).not.toHaveText("");
+  await expect(page.locator("#openHint")).toBeHidden();
+  await page.locator("#incomingCancel").click();
+
+  // Another project knows nothing of it, so the file brings its comment.
+  await page.goto("/");
+  await choose(page, page.locator("#startDocument"), written);
+  await page.getByLabel("Your name").fill("Clerk");
+  await page.locator("#askOk").click();
+  await expect(marks(page)).toHaveText("30 days");
 });

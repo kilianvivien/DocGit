@@ -33,6 +33,8 @@ pub enum Mark {
     /// The name of a font, which this computer may not have.
     Font(String),
     Link(String),
+    /// Words that a comment of a file is about. Only while it is read, never in a document.
+    Remark(usize),
 }
 
 /// A name that is safe in a style sheet and in a file.
@@ -117,6 +119,7 @@ impl Mark {
             Self::Size(size) => format!("size:{size}"),
             Self::Font(name) => format!("font:{name}"),
             Self::Link(to) => format!("link:{to}"),
+            Self::Remark(number) => format!("remark:{number}"),
         }
     }
 
@@ -524,6 +527,13 @@ impl Block {
         self.spans.retain(|span| span.mark != *mark);
         let inner = self.notes.iter_mut().chain(self.rows.iter_mut().flatten());
         inner.for_each(|block| block.unmark(mark));
+    }
+
+    /// Forget what the comments of the file were about, once that is known.
+    pub(crate) fn unremark(&mut self) {
+        self.spans.retain(|s| !matches!(s.mark, Mark::Remark(_)));
+        let inner = self.notes.iter_mut().chain(self.rows.iter_mut().flatten());
+        inner.for_each(Block::unremark);
     }
 
     /// Whether every row has as many cells, and at least one.
