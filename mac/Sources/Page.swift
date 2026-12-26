@@ -120,6 +120,8 @@ enum Dialog {
     static func types(_ name: String) -> [UTType] {
         switch name {
         case "docgit": return ["docgit"].compactMap { UTType(filenameExtension: $0) }
+        // A program has no ending, so nothing is filtered.
+        case "program": return []
         case "document":
             return ["docx", "odt", "md", "markdown", "txt"].compactMap { UTType(filenameExtension: $0) }
         default:

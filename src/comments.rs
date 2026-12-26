@@ -458,6 +458,43 @@ pub(crate) fn discuss(
     Ok([(format!("{FOLDER}{id}"), Some(write(&thread)))].into())
 }
 
+/// What one discussion was before an action and what it became, so that the action can be undone.
+pub(crate) fn step(before: &Files, edits: &Edits) -> Option<Value> {
+    let (path, after) = edits.iter().find(|(path, _)| path.starts_with(FOLDER))?;
+    let text = |data: Option<&[u8]>| data.map(|d| String::from_utf8_lossy(d).into_owned());
+    Some(json!({
+        "thread": path[FOLDER.len()..],
+        "before": text(before.get(path).map(|d| &d[..])),
+        "after": text(after.as_deref()),
+    }))
+}
+
+/// Undo or redo an action: the discussion becomes `to` again. Where someone else has spoken since,
+/// nothing changes, because their words would be lost.
+pub(crate) fn put_back(files: &Files, request: &Value) -> Result<Edits> {
+    let id = request["thread"].as_str().unwrap_or_default();
+    if id.len() != 16 || !id.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(Error::Unknown("thread".into()));
+    }
+    let read = |key: &str| match request[key].as_str() {
+        Some(text) => (serde_json::from_str::<Thread>(text))
+            .map(Some)
+            .map_err(|_| Error::Unsupported),
+        None => Ok(None),
+    };
+    let said = |thread: Option<&Thread>| {
+        thread.map(|t| t.events.iter().map(|e| e.id.clone()).collect::<Vec<_>>())
+    };
+    let (from, to) = (read("from")?, read("to")?);
+    if said(load(files)?.get(id)) != said(from.as_ref()) {
+        return Err(Error::Moved("thread".into()));
+    }
+    if to.as_ref().is_some_and(|t| t.events.is_empty()) {
+        return Err(Error::Unsupported);
+    }
+    Ok([(format!("{FOLDER}{id}"), to.as_ref().map(write))].into())
+}
+
 /// Bring the discussions of several versions together. Nothing that was said is lost.
 pub(crate) fn merge(base: &Threads, sides: &[Threads]) -> Threads {
     let ids: BTreeSet<_> = sides.iter().flat_map(|s| s.keys()).collect();

@@ -285,6 +285,62 @@ fn a_discussion_is_answered_closed_and_committed_alone() {
 }
 
 #[test]
+fn every_action_on_a_discussion_can_be_undone_and_redone() {
+    let mut p = project("One\nTwo");
+    let start = doc(&mut p, "main");
+    let there = place(&start, 1, "Two", 0);
+    let mut taken: Vec<Value> = Vec::new();
+    let mut shown = vec![json!(null)];
+    let mut id = Value::Null;
+    for (act, more) in [
+        ("start", json!({"places": there, "text": "Why?"})),
+        ("say", json!({"text": "Because"})),
+        ("resolve", json!({})),
+        ("reopen", json!({})),
+        ("place", json!({"places": place(&start, 0, "One", 0)})),
+        ("remove", json!({})),
+    ] {
+        let mut request = json!({"do": "discuss", "act": act, "thread": id});
+        for (key, value) in more.as_object().unwrap() {
+            request[key] = value.clone();
+        }
+        let answer = run(&mut p, request);
+        id = answer["step"]["thread"].clone();
+        taken.push(answer["step"].clone());
+        shown.push(thread(&mut p, "main", id.as_str().unwrap()));
+    }
+    let id = id.as_str().unwrap();
+    let back = |step: &Value, from: &str, to: &str| {
+        json!({"do": "discuss", "act": "back", "thread": id,
+            "from": step[from], "to": step[to]})
+    };
+    assert_eq!(shown.last().unwrap(), &Value::Null);
+    for (i, step) in taken.iter().enumerate().rev() {
+        run(&mut p, back(step, "after", "before"));
+        assert_eq!(thread(&mut p, "main", id), shown[i]);
+    }
+    for (i, step) in taken.iter().enumerate() {
+        run(&mut p, back(step, "before", "after"));
+        assert_eq!(thread(&mut p, "main", id), shown[i + 1]);
+    }
+    // Nobody's words are lost: with a new reply, the old step no longer fits.
+    run(&mut p, back(&taken[5], "after", "before"));
+    run(
+        &mut p,
+        json!({"do": "discuss", "act": "say", "thread": id, "text": "Wait"}),
+    );
+    let now = thread(&mut p, "main", id);
+    let late = ask(&mut p, back(&taken[4], "after", "before"));
+    assert_eq!(late["error"], "moved");
+    assert_eq!(thread(&mut p, "main", id), now);
+    // Only a discussion can be put back, and only in its own place.
+    for (thread, to) in [("../title", "{}"), (id, "{}"), (id, "null")] {
+        let request = json!({"do": "discuss", "act": "back", "thread": thread, "to": to});
+        assert!(ask(&mut p, request).get("error").is_some());
+    }
+}
+
+#[test]
 fn a_change_of_any_kind_can_be_discussed() {
     let mut p = project("One\nTwo\nThree");
     let start = doc(&mut p, "main");

@@ -707,15 +707,19 @@ impl<B: Backend> Project<B> {
                     Some(_) => Some(Document::read(&self.store.files(self.head(&branch)?)?)?),
                     None => None,
                 };
-                let who = who(request)?;
-                let edits =
-                    crate::comments::discuss(&before, &doc, old.as_ref(), request, &who, head)?;
+                let edits = if request["act"] == "back" {
+                    crate::comments::put_back(&before, request)?
+                } else {
+                    let who = who(request)?;
+                    crate::comments::discuss(&before, &doc, old.as_ref(), request, &who, head)?
+                };
                 self.store.save(&branch, &edits)?;
                 let files = self.store.current(&branch)?;
                 return Ok(json!({
                     "uncommitted": !self.store.working(&branch)?.is_empty(),
                     "changes": self.typed(&branch, &doc)?,
                     "comments": crate::comments::list(&files, &doc)?,
+                    "step": crate::comments::step(&before, &edits),
                 }));
             }
             "page" => {

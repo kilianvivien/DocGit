@@ -1,9 +1,11 @@
 //! The desktop host, the same on every system: projects as files, ordinary documents and watched
 //! folders. A shell owns the windows and dialogs, and passes the messages of the page along.
 mod abi;
+mod agent;
 mod files;
 mod fonts;
 mod library;
+mod mcp;
 mod ordinary;
 mod watch;
 
@@ -47,6 +49,8 @@ pub struct Desk {
     lost: BTreeSet<String>,
     /// Arrivals whose size may still change.
     settling: HashMap<PathBuf, watch::Mark>,
+    /// The agent of each window.
+    chats: BTreeMap<u64, agent::Chat>,
 }
 
 impl Desk {
@@ -54,12 +58,14 @@ impl Desk {
     pub fn new(folder: &Path) -> std::io::Result<Self> {
         std::fs::create_dir_all(folder)?;
         fonts::offer();
+        agent::sweep(folder);
         Ok(Self {
             folder: folder.to_owned(),
             library: Library::read(folder)?,
             open: BTreeMap::new(),
             lost: BTreeSet::new(),
             settling: HashMap::new(),
+            chats: BTreeMap::new(),
         })
     }
 
@@ -149,6 +155,13 @@ impl Desk {
                     "create" | "open" => return Err("unknown"),
                     _ => open.project.run_with(request, &bytes),
                 };
+                // A conversation can quote the words that were just removed for good.
+                if kind == "cleanup"
+                    && answer["matches"].is_number()
+                    && answer["removed"].is_number()
+                {
+                    self.forget_chats(id);
+                }
                 self.describe(id, &mut answer);
                 Ok(answer)
             }
@@ -240,12 +253,18 @@ impl Desk {
             }
             "unwatch" => self.watch(id, None),
             "arrival" => self.arrival(id, message["name"].as_str().unwrap_or_default()),
+            name if name.starts_with("agent") => self.agent(window, message, chosen),
             _ => Err("unknown"),
         }
     }
 
-    /// A window has closed. Its project becomes free for others.
+    /// A window has closed. Its project becomes free for others, and its agent ends.
     pub fn leave(&mut self, window: u64) {
+        self.chats.remove(&window);
+        self.release(window);
+    }
+
+    fn release(&mut self, window: u64) {
         let ids: Vec<_> = (self.open.iter())
             .filter(|(_, open)| open.window == window)
             .map(|(id, _)| id.clone())
@@ -258,6 +277,7 @@ impl Desk {
     /// After a panic nothing in memory can be trusted. The files are complete.
     pub fn reset(&mut self) {
         self.open.clear();
+        self.chats.clear();
     }
 
     /// The name of the file a window shows, for its title.
@@ -412,7 +432,7 @@ impl Desk {
             }
             let path = entry.path.clone();
             let project = (Sqlite::hold(&path).and_then(Project::open)).map_err(short)?;
-            self.leave(window);
+            self.release(window);
             let seen = Seen::of(&path);
             let open = Open {
                 window,
@@ -452,6 +472,7 @@ impl Desk {
 
     fn forget(&mut self, id: &str) -> Result<(), &'static str> {
         self.open.remove(id);
+        self.forget_chats(id);
         self.library.remove(id)
     }
 

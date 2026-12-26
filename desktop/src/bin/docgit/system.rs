@@ -51,6 +51,7 @@ pub fn choose(ask: &Value) -> Option<PathBuf> {
     match ask["kind"].as_str()? {
         "folder" => dialog.pick_folder(),
         "open" if name == "docgit" => dialog.add_filter("DocGit", &["docgit"]).pick_file(),
+        "open" if name == "program" => dialog.pick_file(),
         "open" => dialog
             .add_filter(
                 "Word, Writer, Markdown, TXT",

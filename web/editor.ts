@@ -12,8 +12,18 @@ import {
   splitBlockKeepMarks,
   toggleMark,
 } from "prosemirror-commands";
-import { closeHistory, history, redo, undo } from "prosemirror-history";
-import { ReplaceStep } from "prosemirror-transform";
+import {
+  closeHistory,
+  history,
+  isHistoryTransaction,
+  redo,
+  redoDepth,
+  redoNoScroll,
+  undo,
+  undoDepth,
+  undoNoScroll,
+} from "prosemirror-history";
+import { ReplaceStep, Step, StepResult } from "prosemirror-transform";
 import { keymap } from "prosemirror-keymap";
 import {
   Fragment,
@@ -196,7 +206,7 @@ const tables = tableNodes({
     covered: { default: null, getFromDOM: () => null, setDOMAttr: () => {} },
   },
 });
-const safe = (to: string) =>
+export const safe = (to: string) =>
   /^(https?:\/\/|mailto:)[^\s\p{Cc}]+$/iu.test(to) && to.length < 2000;
 const listOf = (item: HTMLElement) => {
   let level = 0;
@@ -403,6 +413,7 @@ const mark = (tag: string, ...rules: any[]): MarkSpec => ({
 /** A mark with a value that the core knows too. Others are never made. */
 const valued = (name: string, known: RegExp, quote = ""): MarkSpec => ({
   attrs: { to: {} },
+  known,
   parseDOM: [
     {
       tag: `span[data-${name}]`,
@@ -470,13 +481,13 @@ const marks: Record<string, MarkSpec> = {
     ],
   },
 };
-const schema = new Schema({ nodes, marks });
+export const schema = new Schema({ nodes, marks });
 const type = schema.nodes;
 /** The marks that say how text looks. A link says where it goes. */
 const looks = Object.values(schema.marks).filter((m) => m.name !== "link");
 
 const bytes = new Uint8Array(8);
-const fresh = () =>
+export const fresh = () =>
   [...crypto.getRandomValues(bytes)]
     .map((n) => n.toString(16).padStart(2, "0"))
     .join("");
@@ -503,7 +514,7 @@ function inline(runs: Run[] = [], notes: Node[]): Node[] {
       ]);
   });
 }
-function toDocument(blocks: Block[]): Node {
+export function toDocument(blocks: Block[]): Node {
   const notes: Node[] = [];
   const all = blocks.map((block) => {
     const { id, kind, runs, rows, level, numbered, ordered } = block;
@@ -576,7 +587,7 @@ function runsOf(node: Node, bodies: Map<string, Node>): Run[] {
   });
   return runs;
 }
-const bodiesOf = (doc: Node) => {
+export const bodiesOf = (doc: Node) => {
   const bodies = new Map<string, Node>();
   if (doc.lastChild!.type === type.notes)
     doc.lastChild!.forEach((note) => bodies.set(note.attrs.id, note));
@@ -645,6 +656,35 @@ const hasRef = (() => {
     return found;
   };
 })();
+
+/** Something done beside the text, and the requests that take it back and do it again. */
+export type Beside = { kind: "comment" | "page"; undo: object; redo: object };
+/**
+ * A comment or the page setup is not in the text, but it is undone in turn with the typing. This
+ * step keeps its place among the others. It changes no text.
+ */
+class BesideStep extends Step {
+  constructor(
+    readonly kind: Beside["kind"],
+    /** What to ask of the core when this step is applied again. */
+    readonly request: object,
+    readonly back: object,
+  ) {
+    super();
+  }
+  apply(doc: Node) {
+    return StepResult.ok(doc);
+  }
+  invert() {
+    return new BesideStep(this.kind, this.back, this.request);
+  }
+  map() {
+    return this;
+  }
+  toJSON() {
+    return { stepType: "beside" };
+  }
+}
 
 // A closed text replacement inside one textblock cannot add or move IDs.
 // Keep the full pass for structural edits, references and the footnote bodies.
@@ -833,7 +873,7 @@ function quick(set: DecorationSet) {
 type Numbered = { pos: number; size: number; n: string; id: string };
 // ProseMirror documents are immutable. The toolbar, labels and contents share a pass.
 const labelsByDoc = new WeakMap<Node, Numbered[]>();
-function numbersOf(doc: Node) {
+export function numbersOf(doc: Node) {
   const cached = labelsByDoc.get(doc);
   if (cached) return cached;
   const found: Numbered[] = [];
@@ -1179,7 +1219,7 @@ const charsIn = (block: Node, from: number, to: number) => {
   });
   return count;
 };
-const said = (node: Node, from: number, to: number) =>
+export const said = (node: Node, from: number, to: number) =>
   node.textBetween(from, to, "", (n) => (n.type === type.break ? BREAK : NOTE));
 
 const noted = new PluginKey<DecorationSet>("noted");
@@ -1368,7 +1408,7 @@ const finder = new Plugin<Found>({
 
 // ---- commands ----
 
-const styles: Record<string, [string, object]> = {
+export const styles: Record<string, [string, object]> = {
   paragraph: ["paragraph", {}],
   heading1: ["heading", { level: 1, numbered: false, form: null }],
   heading2: ["heading", { level: 2, numbered: false, form: null }],
@@ -1383,7 +1423,7 @@ const styles: Record<string, [string, object]> = {
   quote: ["quote", {}],
 };
 export type StyleName = keyof typeof styles;
-function styleOf(node: Node) {
+export function styleOf(node: Node) {
   for (const [name, [kind, attrs]] of Object.entries(styles))
     if (
       node.type.name === kind &&
@@ -1392,23 +1432,33 @@ function styleOf(node: Node) {
       return name;
   return "";
 }
+/** Give a style to the blocks in this range. A level counts for headings and items. */
+export function setStyle(
+  tr: Transaction,
+  from: number,
+  to: number,
+  name: string,
+  level?: number,
+) {
+  const [kind, attrs] = styles[name];
+  tr.setBlockType(from, to, type[kind], (old: Node) => ({
+    ...old.attrs,
+    level: level ?? old.attrs.level ?? (kind === "heading" ? 2 : 1),
+    form: null,
+    ...attrs,
+    // Only a paragraph and a heading are moved from the margin.
+    ...(!["paragraph", "heading"].includes(kind) && {
+      indent: null,
+      first: null,
+    }),
+  }));
+}
 const restyle =
   (name: string): Command =>
   (state, dispatch) => {
-    const [kind, attrs] = styles[name];
     const { tr } = state;
     for (const { $from, $to } of state.selection.ranges)
-      tr.setBlockType($from.pos, $to.pos, type[kind], (old: Node) => ({
-        ...old.attrs,
-        level: old.attrs.level ?? (kind === "heading" ? 2 : 1),
-        form: null,
-        ...attrs,
-        // Only a paragraph and a heading are moved from the margin.
-        ...(!["paragraph", "heading"].includes(kind) && {
-          indent: null,
-          first: null,
-        }),
-      }));
+      setStyle(tr, $from.pos, $to.pos, name);
     if (!tr.docChanged) return false;
     dispatch?.(tr.scrollIntoView());
     return true;
@@ -1580,14 +1630,14 @@ const plain: Command = (state, dispatch) => {
 };
 
 /** The last block before the footnotes, plus one. */
-const count = (doc: Node) =>
+export const count = (doc: Node) =>
   doc.childCount - Number(doc.lastChild!.type === type.notes);
 const levelAt = (doc: Node, i: number) => {
   const node = i < count(doc) ? doc.child(i) : null;
   return node?.type === type.heading ? (node.attrs.level as number) : 9;
 };
 /** From a heading to the next one of the same rank or above, or a single block. */
-function partAt(doc: Node, i: number) {
+export function partAt(doc: Node, i: number) {
   const level = levelAt(doc, i);
   let end = i + 1;
   if (level < 9) while (end < count(doc) && levelAt(doc, end) > level) end++;
@@ -1871,6 +1921,10 @@ type Session = { state: EditorState; stored: Node; scroll: number };
 type Host = {
   /** While something else is at work, nothing may change. */
   locked(): boolean;
+  /** Undo or redo what was done last, in the text or beside it. */
+  step(what: "undo" | "redo", held: boolean): void;
+  /** Something beside the text was undone or redone here. The core has to follow. */
+  beside(request: object): void;
   /** After each change of the text or the selection. */
   changed(text: boolean): void;
   /** Something that was pasted could not be kept. */
@@ -1907,6 +1961,14 @@ export function show(place: HTMLElement, blocks: Block[]) {
 /** Only in a long text are the blocks far from the window left out of the layout. */
 const size = (doc: Node) => (doc.childCount > 400 ? "text long" : "text");
 
+/** Whether these keys ask to undo or to redo. */
+export function undoing(event: KeyboardEvent) {
+  if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+  const key = event.key.toLowerCase();
+  if (key === "z") return event.shiftKey ? "redo" : "undo";
+  if (key === "y" && !event.shiftKey) return "redo";
+}
+
 export class Editor {
   #view: EditorView;
   #host: Host;
@@ -1920,14 +1982,12 @@ export class Editor {
   #moved = "";
   #readonly = false;
   #name = "";
+  #last?: Transaction;
 
   constructor(place: HTMLElement, host: Host) {
     this.#host = host;
     this.#plugins = [
       keymap({
-        "Mod-z": undo,
-        "Mod-y": redo,
-        "Shift-Mod-z": redo,
         "Mod-b": commands.strong,
         "Mod-i": commands.em,
         "Mod-u": commands.underline,
@@ -1975,7 +2035,8 @@ export class Editor {
       tableEditing(),
       identities(),
       new Plugin({
-        filterTransaction: (tr) => !tr.docChanged || !host.locked(),
+        filterTransaction: (tr) =>
+          !tr.docChanged || !host.locked() || !!tr.getMeta("beside"),
       }),
     ];
     const state = this.#open([{ id: fresh(), kind: "paragraph", runs: [] }]);
@@ -2020,6 +2081,11 @@ export class Editor {
       handleDoubleClickOn: (_, __, node) =>
         node.type === type.image && (host.picture(), true),
       handleDOMEvents: { picture: () => (host.picture(), true) },
+      handleKeyDown: (_, event) => {
+        const what = undoing(event);
+        if (what) host.step(what, event.repeat);
+        return !!what;
+      },
       transformPasted: (slice) => {
         const assets = new Set<string>();
         slice.content.descendants((node) => {
@@ -2140,6 +2206,10 @@ export class Editor {
     const settle = tr.getMeta("moved") && this.#watch();
     this.#view.updateState(state);
     if (settle) settle();
+    this.#last = tr;
+    if (isHistoryTransaction(tr))
+      for (const step of tr.steps)
+        if (step instanceof BesideStep) this.#host.beside(step.request);
     const note = tr.getMeta("note");
     if (note && state.doc !== before.doc) this.#goTo(note);
     if (state.doc !== before.doc || !state.selection.eq(before.selection))
@@ -2320,6 +2390,42 @@ export class Editor {
     return spot;
   }
 
+  /**
+   * Change the text from outside, as one step to undo. Says whether anything changed. The selection
+   * and the focus stay with the person.
+   */
+  edit(build: (tr: Transaction, state: EditorState) => void) {
+    const { state } = this.#view;
+    if (this.#readonly) return false;
+    const { tr } = state;
+    build(tr, state);
+    if (!tr.docChanged) return false;
+    const before = this.doc;
+    this.#view.dispatch(closeHistory(tr));
+    // What is typed next is a step of its own.
+    this.#view.dispatch(closeHistory(this.#view.state.tr));
+    return this.doc !== before;
+  }
+  /** Colour passages for a moment, so that the eye finds what has just changed. */
+  flash(ids: string[], scroll: boolean) {
+    const wanted = new Set(ids);
+    let first = true;
+    this.doc.descendants((node, pos) => {
+      if (!wanted.has(node.attrs.id)) return true;
+      const place = this.#view.nodeDOM(pos);
+      if (!(place instanceof HTMLElement)) return false;
+      const color = "color-mix(in srgb, var(--accent) 30%, transparent)";
+      place.animate(
+        [{ backgroundColor: color }, { backgroundColor: "transparent" }],
+        { duration: 2200, easing: "ease-in" },
+      );
+      if (scroll && first)
+        place.scrollIntoView({ block: "nearest", behavior: "auto" });
+      first = false;
+      return false;
+    });
+  }
+
   track(changes = this.#changes, words = this.#words, moved = this.#moved) {
     this.#changes = changes;
     this.#words = words;
@@ -2343,6 +2449,35 @@ export class Editor {
     const done = commands[name](this.#view.state, this.#view.dispatch);
     this.#view.focus();
     return done;
+  }
+  /** Note something done beside the text. With `joined`, it is undone with the last edit. */
+  record({ kind, undo, redo }: Beside, joined = false) {
+    const { tr } = this.#view.state;
+    tr.step(new BesideStep(kind, redo, undo)).setMeta("beside", true);
+    const last = joined && this.#last;
+    this.#view.dispatch(
+      last ? tr.setMeta("appendedTransaction", last) : closeHistory(tr),
+    );
+  }
+  /** How many steps there are to undo or redo. */
+  depth(what: "undo" | "redo"): number {
+    const { state } = this.#view;
+    return (what === "undo" ? undoDepth : redoDepth)(state);
+  }
+  /** What the next step is about. */
+  next(what: "undo" | "redo") {
+    let kind: Beside["kind"] | "text" | undefined;
+    (what === "undo" ? undoNoScroll : redoNoScroll)(this.#view.state, (tr) => {
+      const other = tr.steps.find((step) => !(step instanceof BesideStep));
+      kind = other ? "text" : (tr.steps[0] as BesideStep).kind;
+    });
+    return kind;
+  }
+  /** Undo or redo in the text. The focus stays where it is. */
+  step(what: "undo" | "redo") {
+    (what === "undo" ? undoNoScroll : redoNoScroll)(this.#view.state, (tr) =>
+      this.#view.dispatch(tr.doc === tr.before ? tr : tr.scrollIntoView()),
+    );
   }
   can(name: CommandName) {
     return !this.#readonly && commands[name](this.#view.state);

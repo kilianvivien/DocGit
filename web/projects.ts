@@ -25,6 +25,7 @@ import {
   Editor,
   readable,
   show as showDocument,
+  undoing,
 } from "./editor.js";
 import { type Item, contextMenus } from "./context.js";
 import {
@@ -166,6 +167,20 @@ const en = {
   previous: "Previous",
   next: "Next",
   redo: "Redo",
+  steps: {
+    undo: {
+      text: "Undo the last edit",
+      comment: "Undo the last change to a comment",
+      page: "Undo the page setup",
+    },
+    redo: {
+      text: "Redo the last edit",
+      comment: "Redo the last change to a comment",
+      page: "Redo the page setup",
+    },
+  },
+  undoFurther: ": choose it in the ⋯ menu.",
+  tooLate: "Someone has written in this discussion since. It stays as it is.",
   redoActions: {
     merge: "Redo merge",
     join: "Redo joining the copy",
@@ -636,6 +651,21 @@ const fr: typeof en = {
   previous: "Précédent",
   next: "Suivant",
   redo: "Rétablir",
+  steps: {
+    undo: {
+      text: "Annuler la dernière modification",
+      comment: "Annuler le dernier changement d’un commentaire",
+      page: "Annuler la mise en page",
+    },
+    redo: {
+      text: "Rétablir la dernière modification",
+      comment: "Rétablir le dernier changement d’un commentaire",
+      page: "Rétablir la mise en page",
+    },
+  },
+  undoFurther: "\u00a0: choisissez-le dans le menu ⋯.",
+  tooLate:
+    "Quelqu’un a écrit dans cette discussion depuis. Elle reste telle quelle.",
   redoActions: {
     merge: "Rétablir la fusion",
     join: "Rétablir la réunion des copies",
@@ -1241,6 +1271,8 @@ let latest: number | undefined;
 let saving: Promise<boolean> | undefined;
 const editor = new Editor(el("writing"), {
   locked: () => !state || state.readonly || working,
+  step: stepBack,
+  beside: replay,
   scroller: el("project"),
   changed(text) {
     if (text) {
@@ -1325,13 +1357,99 @@ function show(next: State) {
   saveError = "";
   editor.open(keyFor(next.branch), next.doc, next.changes, next.readonly);
   discussed();
-  // The text has the font and the size of the document, on the page and in old versions.
-  const { font, text } = next.page ?? usualPage;
-  const root = document.documentElement.style;
-  root.setProperty("--document", font ? `"${font}"` : "inherit");
-  root.setProperty("--usual", String(text));
-  toolbar.page(next.page ?? usualPage);
+  dress(next.page ?? usualPage);
 }
+/** The text has the font and the size of the document, on the page and in old versions. */
+function dress(page: Page) {
+  const root = document.documentElement.style;
+  root.setProperty("--document", page.font ? `"${page.font}"` : "inherit");
+  root.setProperty("--usual", String(page.text));
+  toolbar.page(page);
+}
+
+// ---- Undo and redo, of the text, of what is beside it and of the project ----
+
+/** What was undone or redone beside the text reaches the core in the same order. */
+let replaying: Promise<void> = Promise.resolve();
+function replay(request: object) {
+  const { branch } = state!;
+  const project = file;
+  const place = keyFor(branch);
+  replaying = replaying.then(async () => {
+    if (dirty() && !(await flush())) return;
+    const reply = await send("run", {
+      file: project,
+      request: { ...stamp(), branch, ...request },
+    });
+    if (!state || keyFor(state.branch) !== place) return;
+    if (reply.error) {
+      const { error } = reply;
+      notice = () => (error === "moved" ? copy.tooLate : errorText(error));
+      return render();
+    }
+    state.changes = reply.changes;
+    state.uncommitted = reply.uncommitted;
+    if ("page" in request) {
+      state.page = reply.page;
+      revision++;
+      dress(reply.page ?? usualPage);
+    } else state.comments = reply.comments;
+    discussed();
+    render();
+  });
+}
+/**
+ * How far the text of a branch could be undone when each action of the project was done, the last
+ * one at the end. So undo goes back through both in the order they were done.
+ */
+const depths = new Map<string, Record<"undo" | "redo", number[]>>();
+function depthsOf(key: string) {
+  if (!depths.has(key)) depths.set(key, { undo: [], redo: [] });
+  return depths.get(key)!;
+}
+/** What undo or redo is about next. */
+function nextStep(what: "undo" | "redo", session = false) {
+  if (!state || state.readonly) return;
+  const all = depthsOf(keyFor(state.branch))[what];
+  // Another text took the place of the one that was counted.
+  if (all.length) all.push(Math.min(all.pop()!, editor.depth(what)));
+  const last = all.at(-1);
+  const depth = view === "write" && !reading ? editor.depth(what) : 0;
+  if (depth > (last ?? 0)) return editor.next(what);
+  const action = state[what];
+  // The keys do not reach what was done before the project was opened. Nor do they leave this
+  // branch, or make one appear or disappear.
+  const near =
+    !session ||
+    (last !== undefined &&
+      !!action &&
+      !["branch", "delete", "rename"].includes(action.kind) &&
+      (action.name === state.branch || action.kind.endsWith("tag")));
+  if (action && near) return "project";
+  return depth ? editor.next(what) : undefined;
+}
+function stepBack(what: "undo" | "redo", held = false) {
+  if (working) return;
+  const next = nextStep(what, true);
+  // A key that is held goes through the typing. An action of the project takes a press of its own.
+  if (next === "project") return held ? undefined : stepProject(what);
+  if (!next && state?.[what] && !held) {
+    const label = el(what).textContent + " · " + state[what]!.name;
+    notice = () => label + copy.undoFurther;
+    return render();
+  }
+  if (next) editor.step(what);
+}
+document.addEventListener("keydown", (event) => {
+  const what = undoing(event);
+  if (!what || event.defaultPrevented || !shown || !state) return;
+  if (document.querySelector("dialog[open]")) return;
+  const at = event.target as HTMLElement;
+  // A field has its own.
+  if (at.matches("input, textarea, select") || at.isContentEditable) return;
+  event.preventDefault();
+  stepBack(what, event.repeat);
+});
 
 /** Save, then do something with the project. Typing waits meanwhile, so nothing is overwritten. */
 async function act(run: () => Promise<string | void>): Promise<string> {
@@ -1343,7 +1461,10 @@ async function act(run: () => Promise<string | void>): Promise<string> {
   let error = "";
   try {
     if (dirty() && !(await flush())) error = saveError;
-    else error = (await run()) || "";
+    else {
+      await replaying;
+      error = (await run()) || "";
+    }
   } finally {
     working = false;
   }
@@ -1363,14 +1484,24 @@ async function change(request: object, who?: string, stay = false) {
   });
   if (reply.error) return reply.error as string;
   const { do: what } = request as { do: string };
+  const [from, to] = [keyFor(branch), keyFor(reply.branch)];
+  const back = what === "undo" || what === "redo";
+  if (back) depthsOf(from)[what].pop();
   if (
     what === "rename" ||
-    ((what === "undo" || what === "redo") &&
-      state![what]?.kind === "rename" &&
-      branch !== reply.branch)
-  )
-    editor.rename(keyFor(branch), keyFor(reply.branch));
+    (back && state![what]?.kind === "rename" && branch !== reply.branch)
+  ) {
+    editor.rename(from, to);
+    depths.set(to, depthsOf(from));
+    depths.delete(from);
+  }
   show(reply);
+  if (what !== "state" && what !== "page") {
+    const now = depthsOf(to);
+    const other = what === "undo" ? "redo" : "undo";
+    now[other].push(editor.depth(other));
+    if (!back) now.redo = [];
+  }
   reading = undefined;
   if (view === "tracks") return loadMap(!stay);
 }
@@ -2133,7 +2264,7 @@ function talkHost(): Parameters<typeof createTalk>[0] {
   const { branch } = state!;
   const project = file;
   const place = keyFor(branch);
-  const send_ = async (request: object, who: string) => {
+  const send_ = async (request: object, who: string, joined = false) => {
     const reply = await send("run", {
       file: project,
       request: { ...stamp(who), branch, do: "discuss", ...request },
@@ -2141,6 +2272,18 @@ function talkHost(): Parameters<typeof createTalk>[0] {
     if (reply.error) return errorText(reply.error);
     if (!sampleType()) remember(who);
     if (!state || keyFor(state.branch) !== place) return "";
+    if (reply.step) {
+      const { thread, before, after } = reply.step;
+      const back = (from: string | null, to: string | null) => ({
+        ...{ do: "discuss", act: "back" },
+        ...{ thread, from, to },
+      });
+      const undo = back(after, before);
+      editor.record(
+        { kind: "comment", undo, redo: back(before, after) },
+        joined,
+      );
+    }
     state.comments = reply.comments;
     state.changes = reply.changes;
     state.uncommitted = reply.uncommitted;
@@ -2149,8 +2292,11 @@ function talkHost(): Parameters<typeof createTalk>[0] {
     return "";
   };
   /** The places count the characters of the saved text. */
-  const saved = async () =>
-    dirty() && !(await flush()) ? errorText(saveError) : "";
+  const saved = async () => {
+    if (dirty() && !(await flush())) return errorText(saveError);
+    await replaying;
+    return "";
+  };
   return {
     french: copy === fr,
     place,
@@ -2191,7 +2337,8 @@ function talkHost(): Parameters<typeof createTalk>[0] {
       if (!spot) return "";
       return (
         (await saved()) ||
-        send_({ act: "accept", thread: thread.id, places: [spot] }, who)
+        // One undo takes back the words and the answer.
+        send_({ act: "accept", thread: thread.id, places: [spot] }, who, true)
       );
     },
     leave: () => editor.focus(),
@@ -3384,25 +3531,28 @@ el("deleteBranch").onclick = () =>
     if (error) return error;
     notice = () => copy.deleted;
   });
-el("undo").onclick = () =>
+/** Undo or redo the last action on the project. */
+const stepProject = (what: "undo" | "redo") =>
   act(async () => {
-    const undone = state!.undo;
-    const error = await change({ do: "undo" });
+    const action = state![what];
+    const error = await change({ do: what });
     if (error) return error;
     // Show the branch that came back.
-    if (undone?.kind === "delete")
-      return change({ do: "state", branch: undone.name });
-  });
-el("redo").onclick = () =>
-  act(async () => {
-    const action = state?.redo;
-    const error = await change({ do: "redo" });
-    if (error) return error;
-    if (action?.kind === "branch")
+    if (action && action.kind === (what === "undo" ? "delete" : "branch"))
       return change({ do: "state", branch: action.name });
   });
-el("quickUndo").onclick = () => el("undo").click();
-el("quickRedo").onclick = () => el("redo").click();
+el("undo").onclick = () => stepProject("undo");
+el("redo").onclick = () => stepProject("redo");
+for (const [id, what] of [
+  ["quickUndo", "undo"],
+  ["quickRedo", "redo"],
+] as const)
+  el(id).onclick = () => {
+    if (working) return;
+    const next = nextStep(what);
+    if (next === "project") void stepProject(what);
+    else if (next) editor.step(what);
+  };
 el("download").onclick = () =>
   act(async () => {
     const reply = await send("export", { file });
@@ -3490,8 +3640,13 @@ el("pageSetupOpen").onclick = () => {
   if (!state || state.readonly) return;
   void act(async () => {}).then(() =>
     setupPages(state!.page ?? usualPage, askCore, async (page) => {
+      const old = state!.page ?? usualPage;
       const error = await act(() => change({ do: "page", page }));
-      return error && errorText(error);
+      if (error) return errorText(error);
+      const undo = { do: "page", page: old };
+      editor.record({ kind: "page", undo, redo: { do: "page", page } });
+      render();
+      return "";
     }),
   );
 };
@@ -4661,10 +4816,16 @@ function render() {
     const quick = el<HTMLButtonElement>(
       key === "undo" ? "quickUndo" : "quickRedo",
     );
-    quick.disabled = menu.disabled = !editable || !action;
+    menu.disabled = !editable || !action;
+    const next = nextStep(key);
+    quick.disabled = !editable || !next;
     const label = menu.textContent + (action ? " · " + action.name : "");
-    menu.title = quick.title = label;
-    quick.setAttribute("aria-label", copy.projectHistory + " · " + label);
+    menu.title = label;
+    const about =
+      next && next !== "project"
+        ? copy.steps[key][next]
+        : copy.projectHistory + " · " + label;
+    if (quick.ariaLabel !== about) quick.title = quick.ariaLabel = about;
   }
   // The text on screen is an old one, so there is nothing here to commit.
   if (reading) el<HTMLButtonElement>("commit").disabled = true;
@@ -4962,7 +5123,7 @@ function startDesktop() {
         const step = what === "textUndo" ? "undo" : "redo";
         // A field of a sheet has its own.
         if (typing) document.execCommand(step);
-        else editor.run(step);
+        else stepBack(step);
         return;
       }
       if (what === "open") {
@@ -5003,7 +5164,9 @@ function startDesktop() {
     },
     async close() {
       if (!state || state.readonly) return true;
-      return flush();
+      const kept = await flush();
+      await replaying;
+      return kept;
     },
   });
   refresh().then(() => {

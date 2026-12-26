@@ -102,10 +102,12 @@ test("a proposal changes the text only when it is accepted, and undo brings the 
   await surface(page).focus();
   await page.keyboard.press("ControlOrMeta+z");
   await expectText(page, lines.join("\n"));
+  // The proposal waits for an answer again.
+  await expect(button(page, "Open · 1")).toBeVisible();
 
-  await suggest(page, "500", [1, 13, 1, 16]);
+  await threads(page).click();
   await button(page, "Decline").click();
-  await expect(button(page, "Closed · 2")).toBeVisible();
+  await expect(button(page, "Closed · 1")).toBeVisible();
   await expectText(page, lines.join("\n"));
 });
 
