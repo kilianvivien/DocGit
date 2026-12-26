@@ -516,3 +516,89 @@ fn the_journal_of_another_version_is_left_alone() {
     drop(desk);
     assert_eq!(fs::read(&journal).unwrap(), b"theirs");
 }
+
+#[test]
+#[cfg(unix)]
+fn both_versions_of_a_sync_conflict_join() {
+    let place = Place::new();
+    let mut desk = place.desk();
+    let path = place.at("Plan.docgit");
+    let state = create(&mut desk, 1, &path);
+    let join = |file: &Value| json!({"action": "join", "file": file, "request": stamp(json!({"suffix": "copy"}))});
+
+    // Another computer wrote its own version, and the sync service put it in our place.
+    let theirs = place.at("incoming.docgit");
+    let export = json!({"action": "export", "file": state["file"]});
+    send(&mut desk, 1, export, Some(&theirs));
+    let mut second = Desk::new(&place.0.join("app2")).unwrap();
+    let open = json!({"action": "openProject"});
+    let there = send(&mut second, 1, open.clone(), Some(&theirs));
+    edit(&mut second, 1, &there, "Theirs");
+    // While the other program has the file, it cannot be read whole.
+    let locked = attempt(&mut desk, 1, join(&state["file"]), Some(&theirs));
+    assert_eq!(locked["error"], "locked");
+    second.leave(1);
+    edit(&mut desk, 1, &state, "Ours");
+    fs::rename(&theirs, &path).unwrap();
+    let saved = edit(&mut desk, 1, &state, "Ours, last");
+    assert_eq!(saved["conflict"], "Plan (DocGit).docgit");
+
+    // The two come together in the file of this window. The other one is only read.
+    let bytes = fs::read(&path).unwrap();
+    let plan = send(&mut desk, 1, join(&state["file"]), Some(&path));
+    assert_eq!(plan["branches"][0]["name"], "main-copy", "{plan}");
+    assert_eq!(plan["branches"][0]["uncommitted"], true);
+    let confirm = run(&state["file"], json!({"do": "join", "confirm": true}));
+    let joined = send(&mut desk, 1, confirm, None);
+    assert_eq!(joined["branches"], json!(["main", "main-copy"]));
+    assert!(joined["doc"].to_string().contains("Ours, last"));
+    let look = run(
+        &state["file"],
+        json!({"do": "state", "branch": "main-copy"}),
+    );
+    let other = send(&mut desk, 1, look, None);
+    assert!(other["doc"].to_string().contains("Theirs"));
+    assert_eq!(fs::read(&path).unwrap(), bytes);
+    let list = desk.call(1, &json!({"action": "list"}), None);
+    assert_eq!(list["projects"].as_array().unwrap().len(), 2);
+
+    // Open in another window of this app, the copy can still be read.
+    let there = send(&mut desk, 2, open, Some(&path));
+    edit(&mut desk, 2, &there, "Theirs, later");
+    let plan = send(&mut desk, 1, join(&state["file"]), Some(&path));
+    assert_eq!(plan["branches"][0]["name"], "main-copy-2", "{plan}");
+    desk.leave(1);
+    desk.leave(2);
+    assert_eq!(place.names(), ["Plan (DocGit).docgit", "Plan.docgit"]);
+}
+
+#[test]
+fn only_a_whole_copy_of_the_same_project_joins() {
+    let place = Place::new();
+    let mut desk = place.desk();
+    let state = create(&mut desk, 1, &place.at("Plan.docgit"));
+    let join = json!({"action": "join", "file": state["file"], "request": stamp(json!({"suffix": "copy"}))});
+    let copy = place.at("copy.docgit");
+    let export = json!({"action": "export", "file": state["file"]});
+    send(&mut desk, 1, export, Some(&copy));
+    let whole = fs::read(&copy).unwrap();
+    // The project itself has nothing to add.
+    let own = place.at("Plan.docgit");
+    let plan = send(&mut desk, 1, join.clone(), Some(&own));
+    assert_eq!(plan["known"], json!(["main"]));
+    for (bytes, errors) in [
+        (&b"not a project"[..], &["project"][..]),
+        (&whole[..whole.len() / 2], &["damaged", "project"][..]),
+    ] {
+        fs::write(&copy, bytes).unwrap();
+        let answer = attempt(&mut desk, 1, join.clone(), Some(&copy));
+        assert!(
+            errors.contains(&answer["error"].as_str().unwrap()),
+            "{answer}"
+        );
+        assert_eq!(fs::read(&copy).unwrap(), bytes);
+    }
+    let gone = attempt(&mut desk, 1, join, Some(&place.at("absent.docgit")));
+    assert_eq!(gone["error"], "missing");
+    assert!(!place.at("absent.docgit").exists());
+}

@@ -200,6 +200,17 @@ The edit experiment only changes one unique text node in the generated XML. It c
 - Damaging an object names exactly the commits that need it. The others still open.
 - A project with a newer format opens read-only and its file is not modified.
 
+`cargo test --test versions` opens [one project from each published release](../fixtures/projects/README.md), written by that release, and carries on in it. The [browser test](../tests/join.spec.js) opens the same files and finds the same commit IDs. The storage format has had one version so far, so no upgrade has been written or tested.
+
+`cargo test --test join` checks how two copies of a project come together:
+
+- In 25 random pairs of histories, every branch, tag and uncommitted text of the other copy arrives, nothing here moves, a second join adds nothing, and undo puts everything back.
+- Joined branches merge like others. A passage that both copies changed becomes an open point with both texts.
+- A Word file exported from the other copy is recognized when it comes back.
+- Unrelated projects, damaged or newer copies, and copies made before a text was masked are refused, and nothing is written.
+
+The store test stops a join at each write and finds the project unchanged. The [desktop test](../desktop/tests/desk.rs) goes through a sync conflict with two computers.
+
 On the Linux cloud machine, with 6,000 blocks and 300 commits of 12 edits, a release build took 6.2 ms to prepare and commit (95th percentile), 3.6 ms to save, 66 ms to open and read, and 0.35 s to verify every object. This was a single measurement, not a repeatable benchmark.
 
 ### In the browser

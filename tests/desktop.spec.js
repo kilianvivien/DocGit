@@ -306,6 +306,19 @@ test("a changed project file keeps both versions and says so", async ({
   await expect(page.locator("#notice")).toBeHidden();
   await page.locator("#projectList button").first().click();
   await expectText(page, "One\nOurs");
+
+  // The other file can join this one, and only this one changes.
+  const bytes = fs.readFileSync(path);
+  desk.choices.push(undefined, path);
+  await page.locator("#more").click();
+  await page.locator("#joinCopy").click();
+  await expect(page.locator("#ask")).toBeHidden();
+  await page.locator("#more").click();
+  await page.locator("#joinCopy").click();
+  expect(desk.asked.at(-1)).toEqual({ kind: "open", name: "docgit" });
+  await expect(page.locator("#askHint")).toContainText("already here");
+  await page.locator("#askCancel").click();
+  expect(fs.readFileSync(path).equals(bytes)).toBe(true);
 });
 
 test("a file in the watched folder is offered, not imported", async ({

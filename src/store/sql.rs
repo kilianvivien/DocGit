@@ -88,6 +88,7 @@ const SCHEMA: [&str; 7] = [
 pub struct Database<C> {
     pub(super) db: C,
     pub(super) writable: bool,
+    newer: bool,
     /// The tables are created in the same transaction as the first commit.
     empty: bool,
 }
@@ -136,6 +137,7 @@ impl<C: Sql> Database<C> {
         Ok(Self {
             db,
             writable: true,
+            newer: false,
             empty: true,
         })
     }
@@ -149,6 +151,7 @@ impl<C: Sql> Database<C> {
         Ok(Self {
             db,
             writable,
+            newer: !writable,
             empty: false,
         })
     }
@@ -173,6 +176,22 @@ impl<C: Sql> Backend for Database<C> {
     }
     fn writable(&self) -> bool {
         self.writable
+    }
+    fn newer(&self) -> bool {
+        self.newer
+    }
+    fn removed(&self) -> Result<BTreeMap<Id, Id>> {
+        let query = "SELECT value FROM cache WHERE key LIKE 'removed/%'";
+        let mut all = BTreeMap::new();
+        for row in self.db.run(query, &[])? {
+            let plan: BTreeMap<String, String> =
+                serde_json::from_slice(&row[0].blob()?).or_else(|_| odd())?;
+            for (old, new) in plan {
+                let pair = Id::parse(&old).zip(Id::parse(&new));
+                all.extend([pair.map_or_else(odd, Ok)?]);
+            }
+        }
+        Ok(all)
     }
     fn begin(&mut self) -> Result<()> {
         // Take the write lock first, so what is read next cannot change underneath.

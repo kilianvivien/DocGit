@@ -877,3 +877,61 @@ fn unused_objects_wait_for_recovery() {
         assert!(p.store().verify().unwrap().is_empty());
     }
 }
+
+#[test]
+fn an_interrupted_join_adds_nothing() {
+    use docgit_core::project::Project;
+    use serde_json::json;
+    let left = Rc::new(Cell::new(usize::MAX));
+    let folder = Folder::new("join-cut");
+    let backend = Failing {
+        inner: Sqlite::create(&folder.file("ours.docgit")).unwrap(),
+        left: left.clone(),
+        cut: Rc::new(|| {}),
+    };
+    let mut req = json!({"title":"Agreement","message":"Draft","text":"First","who":"Chair","seed":"a".repeat(32),"time":1700000000});
+    let mut ours = Project::create(backend, &req).unwrap();
+    let copy = folder.file("theirs.docgit");
+    ours.store().backend().inner.copy_to(&copy).unwrap();
+    let mut theirs = Project::open(Sqlite::open(&copy).unwrap()).unwrap();
+    // Both exported, one has a commit, and one has text that is not committed.
+    let mut export = json!({"branch":"main","format":"docx","who":"Chair","time":1700000001});
+    ours.export(&export).unwrap();
+    export["time"] = json!(1700000002);
+    theirs.export(&export).unwrap();
+    let mut doc = theirs.run(&json!({"do":"state"}))["doc"].clone();
+    for text in ["Second", "Third"] {
+        doc[0]["runs"] = json!([[text]]);
+        req["do"] = json!("save");
+        req["doc"] = doc.clone();
+        assert!(theirs.run(&req)["error"].is_null());
+        if text == "Second" {
+            for action in ["prepare", "commit"] {
+                req["do"] = json!(action);
+                assert!(theirs.run(&req)["error"].is_null());
+            }
+        }
+    }
+    let bundle = theirs.original(&json!({"do":"bundle"})).unwrap();
+    let exports = |p: &Project<Failing<Sqlite>>| p.store().backend().references().unwrap()["refs/docgit/exports"];
+    let before = (seen(ours.store()), exports(&ours));
+    for n in 0..80 {
+        req["do"] = json!("join");
+        req["suffix"] = json!("copy");
+        req["confirm"] = json!(null);
+        assert!(ours.run_with(&req, &bundle)["error"].is_null());
+        req["confirm"] = json!(true);
+        left.set(n);
+        let done = ours.run(&req);
+        left.set(usize::MAX);
+        if done["error"].is_null() {
+            assert!(n > 10, "{n}");
+            assert_eq!(ours.store().branches().unwrap().len(), 2);
+            assert_ne!(exports(&ours), before.1);
+            assert!(ours.store().verify().unwrap().is_empty());
+            return;
+        }
+        assert_eq!((seen(ours.store()), exports(&ours)), before, "write {n}");
+    }
+    panic!("never joined");
+}

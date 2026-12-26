@@ -152,6 +152,26 @@ impl Desk {
                 self.describe(id, &mut answer);
                 Ok(answer)
             }
+            // Another copy of the project, after a sync conflict for example. It is only read, and
+            // the project keeps what is new in it until the person confirms.
+            "join" => {
+                if self
+                    .library
+                    .get(id)
+                    .is_none_or(|entry| entry.plain.is_some())
+                {
+                    return Err("unknown");
+                }
+                let Some(other) = chosen else {
+                    return Ok(ask("open", "docgit"));
+                };
+                self.hold(window, id)?;
+                let copy = self.other(other)?;
+                let mut request = request.clone();
+                request["do"] = json!("join");
+                request["confirm"] = Value::Null;
+                Ok(self.hold(window, id)?.project.run_with(&request, &copy))
+            }
             "export" => {
                 let entry = self.library.get(id).ok_or("unknown")?;
                 let Some(to) = chosen else {
@@ -348,6 +368,27 @@ impl Desk {
         let mut state = self.state(window, &id)?;
         state["damaged"] = checked["damaged"].clone();
         Ok(state)
+    }
+
+    /// What a project file holds, without adding it to the list.
+    fn other(&self, path: &Path) -> Result<Vec<u8>, &'static str> {
+        let bundle = json!({"do": "bundle"});
+        // A window of this app may have it open. Its connection is the only one that can read it.
+        if let Some(open) = self.open.values().find(|o| files::same(&o.path, path)) {
+            return open.project.original(&bundle).map_err(short);
+        }
+        if !path.exists() {
+            return Err("missing");
+        }
+        let db = Sqlite::hold(path).map_err(|error| match error {
+            Error::Storage(_) => "damaged",
+            error => code(&error),
+        })?;
+        if !db.sound().map_err(|_| "damaged")? {
+            return Err("damaged");
+        }
+        let project = Project::open(db).map_err(short)?;
+        project.original(&bundle).map_err(short)
     }
 
     fn state(&mut self, window: u64, id: &str) -> Outcome {

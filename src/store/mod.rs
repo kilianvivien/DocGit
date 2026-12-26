@@ -1,6 +1,7 @@
 //! The history of a project: objects, references, an operation log and working copies.
 //! This module knows paths and bytes. It does not know what a paragraph is.
 mod git;
+mod join;
 mod maintenance;
 mod memory;
 mod object;
@@ -8,6 +9,7 @@ mod sql;
 #[cfg(not(target_arch = "wasm32"))]
 mod sqlite;
 
+pub(crate) use join::{Copy, Plan};
 pub use memory::Memory;
 pub use object::{Commit, Id, Kind, Packed, Signature, identify};
 pub use sql::{APPLICATION, Database, Sql, VERSION, Value};
@@ -92,6 +94,14 @@ pub trait Backend {
         Err(Error::Unsupported)
     }
     fn writable(&self) -> bool;
+    /// A later version of DocGit made this project, so part of it could go unnoticed.
+    fn newer(&self) -> bool {
+        false
+    }
+    /// Commits that were rewritten to remove a text, each with the commit in its place.
+    fn removed(&self) -> Result<BTreeMap<Id, Id>> {
+        Ok(BTreeMap::new())
+    }
     fn begin(&mut self) -> Result<()>;
     fn commit(&mut self) -> Result<()>;
     /// Return to the state before `begin`. Does nothing when no transaction is open.
