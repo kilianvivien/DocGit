@@ -2,7 +2,7 @@
 
 Three fictional documents and the pages expected for them. They hold what print and PDF have to get right.
 
-**Still to do:** Claude looked at this first set on 26 December 2026. The owner has not approved it yet.
+The owner looked at this first set and approved it on 26 December 2026.
 
 | Source                             | What it holds                                                                                                                           |
 | ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
