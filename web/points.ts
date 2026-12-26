@@ -177,10 +177,11 @@ export type View =
   | "points"
   | "comments"
   | "lens"
+  | "agent"
   | "columns"
   | "changes"
   | "session";
-export const paneViews: View[] = ["points", "comments", "lens"];
+export const paneViews: View[] = ["points", "comments", "lens", "agent"];
 export const wideViews: View[] = ["columns", "changes", "session"];
 type Host = {
   french: boolean;
@@ -198,6 +199,12 @@ type Host = {
   reveal: (block: string | null, scroll?: boolean) => void;
   leave: () => void;
   talk: Talk;
+  /** The person chose another tab. */
+  moved: (view: View) => void;
+  /** How many discussions are open. */
+  threads: () => number;
+  /** The conversation with an agent, which outlasts this pane. Not shown when it is turned off. */
+  agent: { element: HTMLElement; waits: () => boolean; shown: () => boolean };
   /** The next step from an empty view. */
   go: (to: "branch" | "import" | { open: string }) => void;
   changeLine: (change: Change) => HTMLElement;
@@ -222,12 +229,8 @@ function button(label: string, action: () => void, primary = false) {
   b.onclick = action;
   return b;
 }
-/** A round button that shows only an icon of the page. */
-export function iconButton(icon: string, name: string, action: () => void) {
-  const b = button("", action);
-  b.className = "round";
-  b.title = name;
-  b.setAttribute("aria-label", name);
+/** An icon of the page. */
+export function iconOf(icon: string) {
   const space = "http://www.w3.org/2000/svg";
   const image = document.createElementNS(space, "svg");
   image.setAttribute("class", "ic");
@@ -235,7 +238,15 @@ export function iconButton(icon: string, name: string, action: () => void) {
   const use = document.createElementNS(space, "use");
   use.setAttribute("href", "#i-" + icon);
   image.append(use);
-  b.append(image);
+  return image;
+}
+/** A round button that shows only an icon of the page. */
+export function iconButton(icon: string, name: string, action: () => void) {
+  const b = button("", action);
+  b.className = "round";
+  b.title = name;
+  b.setAttribute("aria-label", name);
+  b.append(iconOf(icon));
   return b;
 }
 function field(name: string, value = "") {
@@ -285,7 +296,9 @@ export function createPoints(root: HTMLElement, host: Host) {
   let busy = false;
   let panel: Panel;
   root.setAttribute("aria-label", t.region);
-  root.replaceChildren(alert, body);
+  const nav = node("nav", "", "reviewNav");
+  root.replaceChildren(nav, alert, body, host.agent.element);
+  host.agent.element.hidden = true;
   /** What the project looked like when it was last read, and what it looks like now. */
   let loaded = "",
     wanted = "",
@@ -323,6 +336,7 @@ export function createPoints(root: HTMLElement, host: Host) {
     body.replaceChildren();
     root.scrollTop = 0;
     alert.textContent = "";
+    nav.hidden = false;
   }
   function wording(value: Choice, facet: string) {
     const text = value.empty ? t.none : value.text;
@@ -558,6 +572,7 @@ export function createPoints(root: HTMLElement, host: Host) {
         ...request,
       });
       const previous = Array.from(body.childNodes);
+      nav.hidden = true;
       const scroll = root.scrollTop;
       body.replaceChildren(
         node("h3", t.preview),
@@ -667,7 +682,17 @@ export function createPoints(root: HTMLElement, host: Host) {
     columns: tr("Table", "Tableau"),
     comments: tr("Comments", "Commentaires"),
     lens: tr("Lens", "Loupe"),
+    agent: "Agent",
     session: tr("Session", "Session"),
+  };
+  const icons: Record<View, string> = {
+    points: "point",
+    changes: "changes",
+    columns: "table",
+    comments: "comment",
+    lens: "lens",
+    agent: "agent",
+    session: "history",
   };
   let view: View = "points";
   let selected = "",
@@ -681,7 +706,6 @@ export function createPoints(root: HTMLElement, host: Host) {
   let order: string[] = [];
   const hidden = new Set<string>();
   let managing = false;
-  const nav = node("nav", "", "pointTools reviewNav");
   nav.setAttribute("aria-label", tr("Review views", "Vues de comparaison"));
   const desk = node("section", "", "reviewDesk");
   const intake = node("details", "", "fold");
@@ -1080,32 +1104,75 @@ export function createPoints(root: HTMLElement, host: Host) {
       if (page.isConnected) alert.textContent = String(e);
     }
   }
+  /** The tabs: an icon with its name, and how much waits there. */
+  function switcher() {
+    const wide = wideViews.includes(view);
+    root.classList.toggle("full", wide);
+    root.dataset.view = view;
+    const names = (wide ? wideViews : paneViews).filter(
+      (name) => name !== "agent" || host.agent.shown(),
+    );
+    const same = [...nav.children].map((b) => (b as HTMLElement).dataset.view);
+    if (same.join() !== names.join())
+      nav.replaceChildren(
+        ...names.map((name) => {
+          const b = button("", () => {
+            view = name;
+            paint();
+            host.moved(name);
+          });
+          b.className = "tab";
+          b.dataset.view = name;
+          const count = node("span", "", "count");
+          count.setAttribute("aria-hidden", "true");
+          b.append(iconOf(icons[name]), node("span", tabs[name]), count);
+          return b;
+        }),
+      );
+    for (const b of nav.children as Iterable<HTMLElement>)
+      b.setAttribute("aria-pressed", String(b.dataset.view === view));
+    badges();
+  }
+  function badges() {
+    const open = panel?.points.filter((p) => !settled(p)).length ?? 0;
+    const counts: Partial<Record<View, [number | string, string]>> = {
+      points: [open, tr("unresolved", "à régler")],
+      comments: [host.threads(), tr("open", "ouverts")],
+      agent: [
+        host.agent.waits() ? "!" : 0,
+        tr("waits for your answer", "attend votre réponse"),
+      ],
+    };
+    for (const b of nav.children as Iterable<HTMLElement>) {
+      const [count, what] = counts[b.dataset.view as View] ?? [0, ""];
+      const mark = b.querySelector<HTMLElement>(".count")!;
+      mark.textContent = count ? String(count) : "";
+      mark.hidden = !count;
+      b.title =
+        tabs[b.dataset.view as View] +
+        (count ? ` · ${count === "!" ? "" : count + " "}${what}` : "");
+    }
+  }
+  // The arrow keys go from tab to tab, as in other apps.
+  nav.onkeydown = (event) => {
+    const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+    const all = [...nav.children] as HTMLElement[];
+    const at = all.indexOf(document.activeElement as HTMLElement);
+    if (!step || at < 0) return;
+    event.preventDefault();
+    const next = all.at((at + step) % all.length)!;
+    next.click();
+    next.focus();
+  };
   function paint() {
     lensDestroy?.();
     lensDestroy = undefined;
-    const switcher = node("div", "", "pair");
-    nav.replaceChildren(switcher);
     desk.replaceChildren();
-    root.classList.toggle("full", wideViews.includes(view));
-    root.dataset.view = view;
-    for (const name of wideViews.includes(view) ? wideViews : paneViews) {
-      const b = button(tabs[name], () => {
-        view = name;
-        paint();
-        [...nav.querySelectorAll("button")]
-          .find((one) => one.textContent === tabs[name])
-          ?.focus();
-      });
-      b.setAttribute("aria-pressed", String(name === view));
-      switcher.append(b);
-    }
-    if (!wideViews.includes(view)) {
-      // Its place is kept. Nothing answers here yet.
-      const agent = button(tr("Agent", "Agent"), () => {});
-      agent.disabled = true;
-      agent.title = tr("Agent, coming later", "Agent, à venir");
-      switcher.append(agent);
-    }
+    switcher();
+    // Nothing of the points is needed for a conversation, and nothing may disturb it.
+    body.hidden = view === "agent";
+    host.agent.element.hidden = view !== "agent";
+    if (view === "agent" || !panel) return;
     intake.hidden = view !== "points" || !intake.childElementCount;
     historyBox.hidden = view !== "points";
     signature.hidden = view === "lens" || view === "comments";
@@ -1175,7 +1242,13 @@ export function createPoints(root: HTMLElement, host: Host) {
         );
       prev.disabled = !pos;
       next.disabled = pos === points.length - 1;
-      nav.append(prev, next);
+      const place = tools(
+        node("strong", `${tr("Point", "Point")} ${pos + 1} / ${points.length}`),
+        prev,
+        next,
+      );
+      place.classList.add("placeBar");
+      desk.prepend(place);
     }
     if (view === "lens") {
       lens(current);
@@ -1580,7 +1653,7 @@ export function createPoints(root: HTMLElement, host: Host) {
       if (p.key === opened) (card as HTMLDetailsElement).open = true;
     });
     historyBox = origins();
-    body.append(nav, desk, intake, historyBox);
+    body.append(desk, intake, historyBox);
     if (!locked) {
       signature.open = !author.input.value.trim();
       author.input.dispatchEvent(new Event("input"));
@@ -1595,8 +1668,13 @@ export function createPoints(root: HTMLElement, host: Host) {
       if (at) lensAt = at;
       if (view === next && !at) return;
       view = next;
-      if (panel && !goBack) paint();
+      if (goBack && view === "agent") goBack();
+      if (!goBack) paint();
       else root.classList.toggle("full", wideViews.includes(view));
+    },
+    /** What waits behind the tabs has changed. */
+    badges() {
+      if (nav.childElementCount) switcher();
     },
     get view() {
       return view;
@@ -1630,6 +1708,7 @@ export function createPoints(root: HTMLElement, host: Host) {
       release?.();
       disposers.forEach((f) => f());
       root.onkeydown = null;
+      host.agent.element.remove();
       root.replaceChildren();
     },
   };

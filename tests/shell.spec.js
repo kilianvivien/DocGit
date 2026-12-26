@@ -23,6 +23,7 @@ test("keyboard controls keep their place and return focus", async ({
   await page.locator("#french").press("Enter");
   await expect(page.locator("html")).toHaveAttribute("lang", "fr");
   await expect(page.locator("#heading")).toHaveText("Réglages");
+  await page.locator("#tab-look").press("Enter");
   await page.locator("#dark").press("Space");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await page.keyboard.press("Escape");

@@ -1,3 +1,5 @@
+import { createAgentPane, turnedOn } from "./agent/pane.js";
+import type { Desk } from "./agent/tools.js";
 import { openCommands } from "./commands.js";
 import { showTour, startTour } from "./welcome.js";
 import {
@@ -2187,13 +2189,17 @@ function openPane(next: View, at?: string) {
     paneView = next;
     showPane(true);
   }
-  view = wideViews.includes(next) ? "compare" : "write";
+  if (next !== "agent" || view !== "tracks")
+    view = wideViews.includes(next) ? "compare" : "write";
   if (view === "compare") reading = undefined;
   render();
   points?.show(next, at);
 }
 el("openPoints").onclick = () => {
-  if (view === "write" && pane) {
+  if (
+    pane &&
+    (view === "write" || (view === "tracks" && !el("points").hidden))
+  ) {
     showPane(false);
     render();
   } else openPane(paneView);
@@ -2214,8 +2220,15 @@ function follow() {
 function renderPoints() {
   const can = shown && !!state && !state.readonly && !state.ordinary;
   const full = view === "compare";
-  const on = can && (full || (view === "write" && pane));
+  if (paneView === "agent" && !turnedOn()) paneView = "points";
+  const beside =
+    view === "write" || (view === "tracks" && paneView === "agent");
+  const on = can && (full || (beside && pane));
   const place = can ? `${keyFor(state!.branch)}\n${copy === fr}` : "";
+  const { element } = agentPane;
+  const [log] = element.getElementsByClassName("agentLog");
+  const [used, at] = [document.activeElement as HTMLElement, log.scrollTop];
+  const talks = element.contains(used);
   if (points && pointsPlace !== place) {
     points.close();
     points = undefined;
@@ -2232,7 +2245,13 @@ function renderPoints() {
   }
   el("openPoints").setAttribute("aria-pressed", String(on && !full));
   if (!on || working) return;
-  points ??= createPoints(root, pointsHost());
+  if (!points) {
+    points = createPoints(root, pointsHost());
+    // The conversation goes on where it was, on another branch too.
+    if (!full && paneView === "agent") points.show("agent");
+    log.scrollTop = at;
+    if (talks) used.focus();
+  }
   pointsPlace = place;
   const before = points.view;
   if (full !== wideViews.includes(before))
@@ -2240,6 +2259,8 @@ function renderPoints() {
   else if (full) wideView = before;
   else paneView = before;
   points.refresh(`${revision} ${state!.uncommitted}`);
+  points.badges();
+  agentPane.refresh();
 }
 let talk: Talk | undefined;
 let chosenThread = "";
@@ -2260,7 +2281,8 @@ function showThread(id: string) {
   if (!pane || paneView !== "comments") openPane("comments");
   talk?.open(id);
 }
-function talkHost(): Parameters<typeof createTalk>[0] {
+/** For an agent, neither the name nor the selection of the person is used. */
+function talkHost(agent = false): Parameters<typeof createTalk>[0] {
   const { branch } = state!;
   const project = file;
   const place = keyFor(branch);
@@ -2270,7 +2292,7 @@ function talkHost(): Parameters<typeof createTalk>[0] {
       request: { ...stamp(who), branch, do: "discuss", ...request },
     });
     if (reply.error) return errorText(reply.error);
-    if (!sampleType()) remember(who);
+    if (!sampleType() && !agent) remember(who);
     if (!state || keyFor(state.branch) !== place) return "";
     if (reply.step) {
       const { thread, before, after } = reply.step;
@@ -2320,7 +2342,7 @@ function talkHost(): Parameters<typeof createTalk>[0] {
     async send(request, who) {
       const error = await saved();
       if (error) return error;
-      const held = editor.held;
+      const held = !agent && editor.held;
       return send_(
         "places" in request && held
           ? { ...request, places: held.places }
@@ -2348,6 +2370,131 @@ function talkHost(): Parameters<typeof createTalk>[0] {
       return shown;
     },
   };
+}
+
+// ---- The agent ----
+
+/** One action of a tool at a time, and never while another one is at work. */
+async function agentAct(run: () => Promise<string | void>) {
+  for (let i = 0; working && i < 200; i++)
+    await new Promise((go) => setTimeout(go, 25));
+  // Drawing the page again must not take the words out of the hands of the person.
+  const used = document.activeElement as HTMLElement | null;
+  const error = await act(run);
+  if (error) notice = undefined;
+  if (used?.isConnected && used !== document.activeElement) used.focus();
+  render();
+  return error;
+}
+const agentDesk: Desk = {
+  editor,
+  now: () => ({
+    title: state!.title,
+    branch: state!.branch,
+    branches: state!.branches,
+    history: state!.history,
+    changes: state!.changes,
+    comments: state!.comments,
+    uncommitted: state!.uncommitted || dirty(),
+    hasPoints: state!.hasPoints,
+    page: state!.page ?? usualPage,
+    undo: state!.undo,
+    redo: state!.redo,
+  }),
+  screen: () => ({ view, reading: reading?.id }),
+  async writing() {
+    for (let i = 0; working && i < 200; i++)
+      await new Promise((go) => setTimeout(go, 25));
+    if (view === "write" && !reading && layout === "text") return;
+    view = "write";
+    reading = undefined;
+    showLayout("text");
+  },
+  save: () => agentAct(async () => {}),
+  ask: (request) => askCore({ ...stamp(), ...request }),
+  change: (request, who) => agentAct(() => change(request, who, true)),
+  discuss: (request, who) => talkHost(true).send(request, who),
+  async accept(thread, who) {
+    await agentDesk.writing();
+    const { length } = state!.comments!.filter((t) => t.state === "open");
+    const error = await talkHost(true).accept(thread, who);
+    // The words may have changed since the suggestion was made.
+    return (
+      error ||
+      (state!.comments!.filter((t) => t.state === "open").length === length
+        ? "moved"
+        : "")
+    );
+  },
+  setPage: (page) => setPage(page),
+  async step(what) {
+    const next = nextStep(what);
+    if (!next) return "nothing";
+    if (next === "project") return agentAct(() => stepping(what));
+    await agentDesk.writing();
+    editor.step(what);
+    await replaying;
+    return "";
+  },
+  async show(next) {
+    if (next === "write") return (await agentDesk.writing(), "");
+    if (next === "tracks") {
+      const error = await agentAct(async () => {
+        const error = await loadMap(true);
+        if (error) return error;
+        view = "tracks";
+        reading = undefined;
+      });
+      if (!error) reveal();
+      return error;
+    }
+    openPane(next === "compare" ? wideView : next);
+    return "";
+  },
+  async compare(from, to) {
+    return agentAct(async () => {
+      const error = await loadMap();
+      if (error) return error;
+      view = "tracks";
+      reading = undefined;
+      await compare(from, to);
+      return compareError;
+    });
+  },
+  export(format) {
+    const id = "export" + format[0].toUpperCase() + format.slice(1);
+    const button = el<HTMLButtonElement>(id);
+    if (button.disabled || document.querySelector("dialog[open]"))
+      return "busy";
+    button.click();
+    return "";
+  },
+};
+export const agentPane = createAgentPane({
+  desk: agentDesk,
+  native,
+  french: () => copy === fr,
+  file: () => (shown && talkable() ? file : undefined),
+  author: () => (sampleType() ? "" : remembered()),
+  call: (action, message = {}) => desktop.call(action, message),
+  signal: () => {
+    points?.badges();
+    const waits = agentPane.waits();
+    el("openPoints").classList.toggle("waits", waits);
+  },
+});
+/** The settings turn the agent on or off. */
+export function agentTurned() {
+  if (!turnedOn()) {
+    agentPane.close();
+    if (paneView === "agent") openPaneQuietly("points");
+  }
+  agentPane.settle();
+  points?.badges();
+}
+function openPaneQuietly(next: View) {
+  paneView = next;
+  points?.show(next);
 }
 function pointsHost(): Parameters<typeof createPoints>[1] {
   chosenThread = "";
@@ -2405,6 +2552,19 @@ function pointsHost(): Parameters<typeof createPoints>[1] {
       }),
     outline: () => editor.outline(),
     talk,
+    threads: () =>
+      (state?.comments ?? []).filter((t) => t.state === "open").length,
+    agent: {
+      element: agentPane.element,
+      waits: agentPane.waits,
+      shown: turnedOn,
+    },
+    moved(next) {
+      // Only the conversation stays beside the history.
+      if (view === "tracks" && next !== "agent") openPane(next);
+      else if (!wideViews.includes(next)) paneView = next;
+      if (next === "agent") agentPane.refresh();
+    },
     reveal(block, scroll) {
       if (view === "write" && !reading) editor.point(block, scroll);
     },
@@ -3532,15 +3692,15 @@ el("deleteBranch").onclick = () =>
     notice = () => copy.deleted;
   });
 /** Undo or redo the last action on the project. */
-const stepProject = (what: "undo" | "redo") =>
-  act(async () => {
-    const action = state![what];
-    const error = await change({ do: what });
-    if (error) return error;
-    // Show the branch that came back.
-    if (action && action.kind === (what === "undo" ? "delete" : "branch"))
-      return change({ do: "state", branch: action.name });
-  });
+async function stepping(what: "undo" | "redo") {
+  const action = state![what];
+  const error = await change({ do: what });
+  if (error) return error;
+  // Show the branch that came back.
+  if (action && action.kind === (what === "undo" ? "delete" : "branch"))
+    return change({ do: "state", branch: action.name });
+}
+const stepProject = (what: "undo" | "redo") => act(() => stepping(what));
 el("undo").onclick = () => stepProject("undo");
 el("redo").onclick = () => stepProject("redo");
 for (const [id, what] of [
@@ -3640,16 +3800,20 @@ el("pageSetupOpen").onclick = () => {
   if (!state || state.readonly) return;
   void act(async () => {}).then(() =>
     setupPages(state!.page ?? usualPage, askCore, async (page) => {
-      const old = state!.page ?? usualPage;
-      const error = await act(() => change({ do: "page", page }));
-      if (error) return errorText(error);
-      const undo = { do: "page", page: old };
-      editor.record({ kind: "page", undo, redo: { do: "page", page } });
-      render();
-      return "";
+      const error = await setPage(page, act);
+      return error && errorText(error);
     }),
   );
 };
+async function setPage(page: Page, how = agentAct) {
+  const old = state!.page ?? usualPage;
+  const error = await how(() => change({ do: "page", page }));
+  if (error) return error;
+  const undo = { do: "page", page: old };
+  editor.record({ kind: "page", undo, redo: { do: "page", page } });
+  render();
+  return "";
+}
 el("print").onclick = () => {
   if (!state || !shown || working) return;
   const commit = reading?.id;
@@ -3828,6 +3992,8 @@ el("maintenance").onclick = () => {
     const now = await askCore({ do: "state" });
     if (now.error) return now;
     if (confirm) {
+      // The host has deleted the conversations, which could quote what was removed.
+      agentPane.reset();
       editor.forget(file);
       forget();
       view = "write";
@@ -4618,9 +4784,23 @@ document.addEventListener(
 function allCommands() {
   const go = shown && state && status === "ready" && !working;
   const branches = go ? state!.branches : [];
+  const panes: [View, string][] = [
+    ["comments", copy === fr ? "Commentaires" : "Comments"],
+    ["agent", "Agent"],
+  ];
   openCommands(
     { title: copy.openCommands, find: copy.findCommand, none: copy.noCommand },
     [
+      ...(go && !el("openPoints").hidden ? panes : [])
+        .filter(([name]) => name !== "agent" || turnedOn())
+        .map(([name, label]) => ({
+          label,
+          note: copy.openPoints,
+          run: () => {
+            openPane(name);
+            if (name === "agent") agentPane.focus();
+          },
+        })),
       ...branches
         .filter((name) => name !== state!.branch)
         .map((name) => ({

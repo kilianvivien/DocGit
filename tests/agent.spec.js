@@ -1,0 +1,310 @@
+// The agent beside the text, over the real desktop host and a stand-in for the agent's program.
+import { expect, test } from "./desk.js";
+import { expectText, read, useFrench } from "./window.js";
+
+const field = (page) => page.locator(".agentFoot textarea");
+const log = (page) => page.locator(".agentLog");
+const card = (page) => page.locator(".wish.open");
+async function start(page, desk, text = "Aim\nShips wait.") {
+  desk.choices.push(desk.at("Plan.docgit"));
+  await page.locator("#startNew").click();
+  await page.getByLabel("Title", { exact: true }).fill("Plan");
+  await page.getByLabel("Your name").fill("Ana");
+  await page.getByLabel("Text", { exact: true }).fill(text);
+  await page.locator("#askOk").click();
+  await expectText(page, text);
+  await page.locator("#openPoints").click();
+  await page.getByRole("button", { name: "Agent", exact: true }).click();
+  await page.getByRole("button", { name: "Start", exact: true }).click();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(field(page)).toBeVisible();
+}
+async function ask(page, text) {
+  await field(page).fill(text);
+  await field(page).press("Enter");
+}
+const allow = (page) =>
+  page.getByRole("button", { name: "Allow", exact: true }).click();
+const still = (page) => expect(page.locator(".halt")).toHaveCount(0);
+
+test("an agent edits, commits and compares, and each step can be undone", async ({
+  desk,
+  page,
+}) => {
+  await start(page, desk);
+  await ask(
+    page,
+    'call docgit_replace_text {"edits":[{"passage":"@Ships","old":"wait","new":"sail"}]}',
+  );
+  await expect(card(page)).toContainText("Mistral Vibe wants to edit the text");
+  await expect(card(page).locator("del")).toHaveText("wait");
+  await expect(card(page).locator("ins")).toHaveText("sail");
+  expect(await read(page)).toBe("Aim\nShips wait.");
+  await allow(page);
+  await expectText(page, "Aim\nShips sail.");
+  await still(page);
+  await page.locator("#quickUndo").click();
+  await expectText(page, "Aim\nShips wait.");
+  await page.locator("#quickRedo").click();
+  await expectText(page, "Aim\nShips sail.");
+
+  await page.getByLabel("What the agent may do").selectOption("edit");
+  await ask(
+    page,
+    [
+      'call docgit_commit {"message":"Ships sail"}',
+      'call docgit_create_branch {"name":"other"}',
+      'call docgit_insert {"passages":[{"style":"heading1","text":"Port"},{"text":"It is open."}]}',
+      'call docgit_commit {"message":"Port"}',
+      'call docgit_compare {"from":"main","to":"other","show":true}',
+    ].join("\n"),
+  );
+  await still(page);
+  // The history is on the page, and the conversation stays beside it.
+  await expect(page.locator("#showTracks")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(page.locator("#changed")).toContainText("It is open.");
+  await expect(log(page)).toContainText("{+It is open.+}");
+  await expect(page.locator("#tracks")).toContainText("Mistral Vibe");
+  await ask(
+    page,
+    'call docgit_switch_branch {"name":"main"}\ncall docgit_merge {"branches":["other"],"message":"Bring the port"}',
+  );
+  await still(page);
+  await page.locator("#write").click();
+  await expectText(page, "Aim\nShips sail.\nPort\nIt is open.");
+  // A merge is undone like anything else.
+  await expect(page.locator("#undo")).toHaveText("Undo merge");
+  await page.locator("#quickUndo").click();
+  // As the product defines it, the merged words stay, uncommitted.
+  await expect(page.locator("#saved")).toContainText("not committed");
+  await page.locator("#quickRedo").click();
+  await expect(page.locator("#saved")).toContainText("all committed");
+});
+
+test("a refused, forbidden or late answer changes nothing", async ({
+  desk,
+  page,
+}) => {
+  await start(page, desk);
+  const edit = 'call docgit_insert {"passages":[{"text":"New words."}]}';
+  await ask(page, edit);
+  await page.getByRole("button", { name: "Refuse", exact: true }).click();
+  await expect(log(page)).toContainText("did not allow this");
+  await page.getByLabel("What the agent may do").selectOption("read");
+  await ask(page, edit);
+  await expect(log(page)).toContainText("read only, so nothing was changed");
+  expect(await read(page)).toBe("Aim\nShips wait.");
+  // What it reads needs no question.
+  await ask(page, "call docgit_status");
+  await expect(log(page)).toContainText('"branch"');
+  // Deleting a branch asks, whatever was allowed before.
+  await page.getByLabel("What the agent may do").selectOption("edit");
+  await ask(
+    page,
+    'call docgit_create_branch {"name":"other"}\ncall docgit_delete_branch {"name":"main"}',
+  );
+  await expect(card(page)).toContainText("delete a branch");
+  await expect(
+    page.getByRole("button", { name: "Allow all changes" }),
+  ).toHaveCount(0);
+  await page.getByRole("button", { name: "Refuse", exact: true }).click();
+  await still(page);
+  await expect(page.locator("#branchList")).toContainText("main");
+});
+
+test("an answer after the agent has stopped waiting still counts", async ({
+  desk,
+  page,
+}) => {
+  await page.clock.install();
+  await start(page, desk);
+  await ask(page, 'call docgit_insert {"passages":[{"text":"New words."}]}');
+  await expect(card(page)).toBeVisible();
+  await page.clock.runFor(52_000);
+  await expect(log(page)).toContainText("The agent stopped waiting");
+  await allow(page);
+  await expectText(page, "Aim\nShips wait.\nNew words.");
+  await expect(log(page)).toContainText("has now allowed docgit_insert");
+});
+
+test("tools of the agent itself always ask, whatever their title says", async ({
+  desk,
+  page,
+}) => {
+  await start(page, desk);
+  await page.getByLabel("What the agent may do").selectOption("edit");
+  await ask(page, "own rm -rf /");
+  await expect(card(page)).toContainText("wants to use its own tool");
+  await expect(card(page)).toContainText("rm -rf /");
+  await page.getByRole("button", { name: "Refuse", exact: true }).click();
+  await expect(log(page)).toContainText("[own] no");
+});
+
+test("suggestions and comments of the agent are signed, and can be undone", async ({
+  desk,
+  page,
+}) => {
+  await start(page, desk);
+  await page.getByLabel("What the agent may do").selectOption("edit");
+  await ask(
+    page,
+    [
+      'call docgit_suggest {"suggestions":[{"passage":"@Ships","old":"wait","new":"sail","why":"Shorter."}]}',
+      'call docgit_comment {"passage":"@Aim","text":"Which aim?"}',
+      'call docgit_comment {"passage":"@Aim","words":"nowhere","text":"Lost"}',
+    ].join("\n"),
+  );
+  await expect(log(page)).toContainText("[docgit_comment] failed");
+  await still(page);
+  await page.getByRole("button", { name: "Comments", exact: true }).click();
+  await expect(page.locator(".thread")).toHaveCount(2);
+  await expect(page.locator(".thread").first()).toContainText(
+    "Mistral Vibe (for Ana)",
+  );
+  // The person still signs with their own name.
+  expect(await page.evaluate(() => localStorage.getItem("docgit-name"))).toBe(
+    "Ana",
+  );
+  await page.locator("#quickUndo").click();
+  await expect(page.locator(".thread")).toHaveCount(1);
+  await page.locator("#quickRedo").click();
+  await expect(page.locator(".thread")).toHaveCount(2);
+});
+
+test("a conversation is stopped, queued, kept, continued and deleted", async ({
+  desk,
+  page,
+}) => {
+  await start(page, desk);
+  await ask(
+    page,
+    "say **Bold** <img src=x onerror=alert(1)> [here](javascript:alert)\nwait",
+  );
+  await expect(log(page).locator(".answer strong")).toHaveText("Bold");
+  await expect(log(page).locator("img, a")).toHaveCount(0);
+  await page.locator(".halt").click();
+  await expect(log(page)).toContainText("Stopped.");
+  await page.getByRole("button", { name: "New conversation" }).click();
+  await page.getByRole("button", { name: "Earlier conversations" }).click();
+  await page.locator(".pastRow").click();
+  await expect(field(page)).toBeHidden();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await ask(page, "context");
+  await expect(log(page)).toContainText("goes on from an earlier conversation");
+  await expect(log(page)).toContainText(
+    "Person: say **Bold**".replaceAll("*", ""),
+  );
+  await ask(page, "end");
+  await expect(log(page)).toContainText("The agent has stopped");
+  await page.getByRole("button", { name: "Earlier conversations" }).click();
+  await expect(page.locator(".pastRow")).toHaveCount(1);
+  await page.getByRole("button", { name: "Delete all" }).click();
+  await page.getByRole("button", { name: "Delete them all?" }).click();
+  await expect(log(page)).toContainText("No earlier conversation");
+});
+
+test("the model is chosen, and the selection goes along", async ({
+  desk,
+  page,
+}) => {
+  await start(page, desk);
+  await page.getByRole("button", { name: "Model", exact: true }).click();
+  await page.locator(".agentMore select").selectOption("large");
+  await page
+    .locator("#writing .text")
+    .getByText("wait")
+    .dblclick({ position: { x: 60, y: 10 } });
+  await expect(page.locator(".chip")).toContainText("wait");
+  await ask(page, "context");
+  await expect(log(page)).toContainText("selected in the passages");
+  await expect(page.locator(".you blockquote")).toHaveText(/wait/);
+});
+
+test("the settings hold the agent, in French and with the keyboard", async ({
+  desk,
+  page,
+}) => {
+  await useFrench(page);
+  await page.locator("#quickSettings").click();
+  await page.locator("#tab-general").focus();
+  for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowDown");
+  await expect(page.locator("#tab-agent")).toBeFocused();
+  await expect(page.locator("#agentSettings")).toContainText(
+    "Agents sur cet ordinateur",
+  );
+  const vibe = page.locator('.agentList [data-agent="vibe"]');
+  await expect(vibe).toContainText("Installé");
+  await expect(page.locator('.agentList [data-agent="agy"]')).toContainText(
+    "Non installé",
+  );
+  // A file that is no program is not taken.
+  await vibe.locator("summary").click();
+  desk.choices = ["/etc/hostname"];
+  await vibe.getByRole("button", { name: "Choisir le programme…" }).click();
+  await expect(vibe).toContainText("n’a pas pu démarrer");
+  await page.locator("#agentAccess").selectOption("read");
+  await page.locator("#agentUse").uncheck();
+  await page.keyboard.press("Escape");
+  desk.choices.push(desk.at("Plan.docgit"));
+  await page.locator("#startNew").click();
+  await page.getByLabel("Titre", { exact: true }).fill("Plan");
+  await page.getByLabel("Votre nom").fill("Ana");
+  await page.locator("#askOk").click();
+  await page.locator("#openPoints").click();
+  await expect(page.locator(".tab")).toHaveCount(3);
+  await page.locator("#quickSettings").click();
+  await page.locator("#tab-agent").click();
+  await page.locator("#agentUse").check();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Agent", exact: true }).click();
+  await page.getByRole("button", { name: "Commencer" }).click();
+  await expect(log(page)).toContainText("Avant d’utiliser Mistral Vibe");
+  await page.getByRole("button", { name: "Continuer" }).click();
+  await expect(page.getByLabel("Ce que l’agent peut faire")).toHaveValue(
+    "read",
+  );
+});
+
+test("an agent settles a point only after the person agrees", async ({
+  desk,
+  page,
+}) => {
+  await start(page, desk);
+  await page.getByLabel("What the agent may do").selectOption("edit");
+  const change = (to) =>
+    `call docgit_replace_text {"edits":[{"passage":"@Ships","old":"wait","new":"${to}"}]}\ncall docgit_commit {"message":"${to}"}`;
+  await ask(
+    page,
+    `call docgit_create_branch {"name":"other"}\n${change("sail")}\ncall docgit_switch_branch {"name":"main"}\n${change("sink")}\ncall docgit_merge {"branches":["other"],"message":"Merge"}`,
+  );
+  await still(page);
+  await expect(page.locator('.tab[data-view="points"] .count')).toHaveText("1");
+  const point =
+    'call docgit_decide_point {"point":"@Ships","action":"propose","wording":"Ships sail at dawn."}';
+  await ask(page, point);
+  await expect(card(page)).toContainText("decide a point");
+  await expect(card(page)).toContainText("Ships sail at dawn.");
+  await allow(page);
+  await expectText(page, "Aim\nShips sail at dawn.");
+  await still(page);
+  await ask(page, "call docgit_undo");
+  await expectText(page, "Aim\nShips wait.");
+});
+
+test("the updates of the web can be turned off, those of the desktop app not yet", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.locator("#quickSettings").click();
+  await page.locator("#tab-updates").click();
+  await page.getByLabel("Check for web updates").uncheck();
+  await expect(
+    page.getByLabel("Check for updates of the desktop app"),
+  ).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Check now" })).toBeDisabled();
+  await page.reload();
+  await expect(page.locator("#updates")).not.toBeChecked();
+});

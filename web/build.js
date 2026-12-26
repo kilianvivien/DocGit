@@ -10,6 +10,8 @@ const { metafile } = await build({
   format: "esm",
   target: "es2022",
   minify: true,
+  // The instructions of the agent.
+  loader: { ".md": "text" },
   metafile: true,
 });
 // The licences ask that their text goes with each copy.

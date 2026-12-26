@@ -1058,7 +1058,9 @@ test("export names and update preferences persist on this device", async ({
 }) => {
   await create(page, "Fares");
   await page.locator("#quickSettings").click();
+  await page.locator("#tab-documents").click();
   await page.locator("#versionNames").check();
+  await page.locator("#tab-updates").click();
   await page.locator("#updates").uncheck();
   await page.keyboard.press("Escape");
   let checks = 0;

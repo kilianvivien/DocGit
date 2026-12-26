@@ -2504,6 +2504,26 @@ export class Editor {
     this.#view.focus();
   }
 
+  /** What is selected, by passage, or the passage with the caret. */
+  get selection() {
+    const { selection, doc } = this.#view.state;
+    if (selection.empty) return { caret_in: this.passage() };
+    const passages: string[] = [];
+    const words: string[] = [];
+    doc.nodesBetween(selection.from, selection.to, (node, pos) => {
+      if (!node.isTextblock) {
+        if (node.type === type.image) passages.push(node.attrs.id);
+        return true;
+      }
+      const from = Math.max(selection.from - pos - 1, 0);
+      const to = Math.min(selection.to - pos - 1, node.content.size);
+      passages.push(node.attrs.id);
+      words.push(said(node, from, Math.max(from, to)));
+      return false;
+    });
+    return { passages, words: readable(words.join("\n")) };
+  }
+
   /** What the toolbar shows of the place where the caret is. */
   get here() {
     const { state } = this.#view;

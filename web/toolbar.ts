@@ -975,3 +975,5 @@ export class Toolbar {
     this.render(true);
   }
 }
+export const styleLabel = (style: string, french: boolean) =>
+  (french ? fr : en).styles[style] ?? style;

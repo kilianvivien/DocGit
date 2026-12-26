@@ -436,3 +436,12 @@ export function spotOf(editor: Editor, id: string, words?: string) {
   const chars = (end: number) => [...said(node, 0, end)].length;
   return { block: id, from: chars(from), to: chars(to) };
 }
+
+/** The passages under a heading, with the heading. Another passage is alone. */
+export function sectionOf(doc: Node, id: string) {
+  const { index } = blockAt(doc, id);
+  const { start, end } = partAt(doc, index);
+  return new Set(
+    doc.children.slice(start, end).map((node) => node.attrs.id as string),
+  );
+}
