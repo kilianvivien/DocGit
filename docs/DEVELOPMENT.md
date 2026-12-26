@@ -206,6 +206,8 @@ Run `cargo test --test points` for decision snapshots, revised mandates, indepen
 
 Checked by running the Linux app on a virtual display: opening a file by argument, the notice before the first save, the original kept beside it, a second start that hands over its file, windows restored, the system’s file dialog, the trash, the installed package, and the room on a second display that was switched off and on again.
 
+The Mac app runs its own checks on GitHub’s macOS 26 machine: a sample, the toolbar, the sidebar, the menus in both languages, an ordinary file, closing, and a room where no script can run. That machine has one display and nobody looks at it, so glass, a projector and typing by hand are not covered. It showed the first page 2.5 s after starting and used 230 to 430 MB blank, counting shared memory once per process. The [budgets](PRD.md#proposed-performance-budgets) are 1.5 s and 150 MB. Only a measurement on the reference Mac can tell whether they need revising. The host’s tests also pass on Windows.
+
 ## The window
 
 The page follows the [mockup](mockups/final.html): sidebar, view switcher, paper page, sheets, menus, and a bare page when the sidebar is hidden. Sheets, menus, the sidebar, notices and moved articles are animated, briefly. Nothing moves when the system asks for less motion. Only Chromium has been tested.

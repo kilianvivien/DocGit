@@ -26,7 +26,7 @@ Open the River Marel sample. Compare **Session > Columns** with **View > Columns
 | Look, light and dark | To do | To do |
 | Typing, accents, dictation, spelling | To do | To do |
 | VoiceOver and full keyboard access | To do | To do |
-| Memory | To do on the reference Mac | To do on the reference Mac |
+| Memory | To do on the reference Mac | On a test machine, 4 MB more with this screen open as well |
 | Size of the code for this screen | Shared with the web | About 200 lines, read-only |
 
 If the native screen is clearly better, the shell and the host stay, and screens can move to SwiftUI one at a time. After the decision, remove [the trial](../../mac/Sources/Columns.swift).
