@@ -190,7 +190,21 @@ Asked for by the owner on 26 December 2026, after the first pictures of the desk
 3. Shorten the ⋯ menu, and group what is about the project apart from what is about the app.
 4. Show the result to the owner before it lands.
 
-The heavy buttons at the bottom of the sidebar are already plain rows.
+Steps 1 to 3 are done and wait for the owner. Branches, projects and stations have a menu on the right mouse button. The sidebar and the page move together.
+
+The first Mac trial also found that dialogs went under the toolbar, that the window could not be moved, and that **Import documents** and **From Word or Markdown** opened nothing. The fixes wait for a second trial.
+
+An [inspector beside the text](decisions/0003-inspector.md) for Points and the lens is proposed. It would replace the Points dialog.
+
+### Word copy with tracked changes
+
+Asked for by the owner on 26 December 2026, next to the copy with brackets. It does not depend on comments, so it can come before the rest of Phase 09. Not started.
+
+1. Ask which version to compare with, such as the starting version, the last session or another commit. Write its differences from the text shown as Word insertions and deletions, with the author and date of the commit.
+2. Say in the dialog what cannot be tracked, such as moved passages, tables and formatting, and list those changes. Never drop one silently.
+3. **Gate.** Rejecting every change in Word and Writer gives back the exact starting text, and accepting them gives the exact text shown, in both languages. The file comes back into DocGit with the same changes.
+
+To settle with the owner: whether the changes of each source should also be tracked under the name of that source.
 
 ## Phase 09: Comments, suggestions and full exchange
 

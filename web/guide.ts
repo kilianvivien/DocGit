@@ -12,15 +12,12 @@ const en = {
   reset: "Reset sample",
   fresh:
     "A fresh sample will open. Your current version will stay in My projects.",
-  help: "Guide and file limits",
-  intro:
-    "A branch is a separate line of work. A commit saves a named version on it.",
-  sampleTip:
-    "Open Points to compare sources and choose wording. Tracks shows where each version came from.",
+  help: "Guide",
+  intro: "Commit saves a named version. Tracks shows them all.",
+  sampleTip: "Open Points to compare the sources and settle a wording.",
   dismiss: "Got it",
   backup: "Download backup",
-  commit:
-    "A commit saves a named version on this branch. Download the project to keep a backup outside this browser.",
+  commit: "A commit saves a named version on this branch.",
   branch:
     "A branch lets you try changes without editing the original line of work.",
   glossary: [
@@ -91,15 +88,13 @@ const fr: typeof en = {
   reset: "Réinitialiser l’exemple",
   fresh:
     "Un nouvel exemple s’ouvrira. Votre version actuelle restera dans Mes projets.",
-  help: "Guide et limites des fichiers",
-  intro:
-    "Une branche est une piste de travail indépendante. Un commit y enregistre une version nommée.",
+  help: "Guide",
+  intro: "Valider enregistre une version nommée. Pistes les montre toutes.",
   sampleTip:
-    "Ouvrez Points pour comparer les sources et choisir une formulation. Pistes indique l’origine des versions.",
+    "Ouvrez Points pour comparer les sources et fixer une formulation.",
   dismiss: "Compris",
-  backup: "Télécharger une sauvegarde",
-  commit:
-    "Valider enregistre une version nommée sur cette branche. Téléchargez le projet pour le conserver hors du navigateur.",
+  backup: "Télécharger une copie",
+  commit: "Valider enregistre une version nommée sur cette branche.",
   branch:
     "Une branche permet de tester des modifications sans changer la version de départ.",
   glossary: [

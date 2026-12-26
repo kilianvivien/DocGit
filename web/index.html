@@ -122,6 +122,11 @@
             <use href="#i-plus" /></svg
           ><span></span>
         </button>
+        <button id="openProject" class="row" disabled>
+          <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
+            <use href="#i-page" /></svg
+          ><span></span>
+        </button>
         <div id="branchPart" hidden>
           <h3 id="workingBranches"></h3>
           <div id="branchList"></div>
@@ -156,11 +161,6 @@
           <button id="importDocument" class="row" hidden>
             <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
               <use href="#i-into" /></svg
-            ><span></span>
-          </button>
-          <button id="openProject" class="row" disabled>
-            <svg class="ic" viewBox="0 0 18 18" aria-hidden="true">
-              <use href="#i-page" /></svg
             ><span></span>
           </button>
         </div>
@@ -209,12 +209,14 @@
               </summary>
               <div class="menu glass">
                 <div id="projectActions">
+                  <button id="undo"></button><button id="redo"></button>
+                  <hr />
+                  <small id="branchGroup"></small>
                   <button id="newBranch"></button>
                   <button id="renameBranch"></button>
                   <button id="deleteBranch"></button>
                   <hr />
-                  <button id="undo"></button><button id="redo"></button>
-                  <hr />
+                  <small id="projectGroup"></small>
                   <button id="keepHistory" hidden></button>
                   <button id="saveFileAs" hidden></button>
                   <button id="watchFolder" hidden></button>
@@ -223,6 +225,7 @@
                   <button id="deleteProject"></button>
                   <hr />
                 </div>
+                <small id="appGroup">DocGit</small>
                 <button id="openFile" hidden></button>
                 <button id="newWindow" hidden></button>
                 <button id="settings"></button>
@@ -343,7 +346,6 @@
                 </button>
               </div>
             </section>
-            <p id="storageWarning"></p>
             <button id="startHelp" class="plain"></button>
           </div>
         </div>

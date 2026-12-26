@@ -17,6 +17,7 @@ import {
   readable,
   show as showDocument,
 } from "./editor.js";
+import { type Item, contextMenus } from "./context.js";
 import { openPoints } from "./points.js";
 import { Toolbar, emptied, notesOf, worthListing } from "./toolbar.js";
 
@@ -32,8 +33,7 @@ const en = {
   inFile: "Saved in",
   notInFile: "Not yet saved in",
   lossyTitle: "Save changes to the file?",
-  lossyHint:
-    "DocGit writes a new file with the text you see. Before replacing a file, it keeps the original beside it.",
+  lossyHint: "Before the first save, DocGit keeps the original beside it.",
   lossyWord:
     "Fonts, colours, alignment, images, comments, headers and page layout are not in the new file.",
   lossyMarkdown: "The way Markdown is typed may change. The text does not.",
@@ -41,7 +41,7 @@ const en = {
     "The original has tracked changes. They are accepted in the new file.",
   externalTitle: "The file has changed",
   externalHint:
-    "Another program saved this file after you opened it. Save your text under another name, or read the file again. Reading it again keeps your text in the list of projects.",
+    "Another program saved it after you opened it. Save your text under another name, or read the file again. Your text then stays in the list of projects.",
   reload: "Read the file again",
   recovered: "recovered text",
   unlist: "Remove from the list",
@@ -54,6 +54,7 @@ const en = {
   conflict:
     "Another program or computer changed the project file. Your version is now in this file beside it, and nothing was merged:",
   projects: "My projects",
+  project: "Project",
   newProject: "New project",
   openProject: "Open project",
   busy: "Projects are open in another DocGit tab. Close it to use them here.",
@@ -65,19 +66,18 @@ const en = {
   workingBranches: "Branches",
   welcome: "Keep every version of your text",
   welcomeText:
-    "Projects are saved in this browser and never leave this computer unless you download them.",
+    "Projects stay in this browser. Clearing its data erases them, so download a copy of what matters.",
   startNew: "Write a new text",
   startDocument: "Start from Word or Markdown",
   openPoints: "Points",
   undoMerge: "Undo merge",
   undoSession: "Undo point action",
-  bracketed: "Download with brackets",
+  bracketed: "With brackets",
   bracketHint:
-    "Unresolved points are shown in brackets. Check the alternatives before sharing.",
+    "The copy with brackets keeps the open points, with every alternative.",
   importDocument: "Import documents",
   queueTitle: "Documents to review",
-  queueInfo:
-    "Pick a file to review. Commit each one separately. Closing this list clears the waiting files.",
+  queueInfo: "Closing this list clears the files that are waiting.",
   reviewFile: "Review",
   removeFile: "Remove",
   kindLabel: "Kind of document",
@@ -85,7 +85,7 @@ const en = {
   chapter: "Separate contribution",
   base: "Place in this version",
   placeHint:
-    "Choose a place for each passage. Commit saves the original and the assembled text as two commits on a new branch. One undo reverses both.",
+    "Choose a place for each passage. The original and the assembled text go to a new branch.",
   receivedMessage: "As received",
   placements: "Place passages",
   omit: "Leave out",
@@ -134,7 +134,7 @@ const en = {
   allMarked: "Every change below is one of them.",
   someSilent: "Changes that are not among them carry a note.",
   notTracked:
-    "The file has no tracked changes. The changes below come from comparing the texts.",
+    "The file has no tracked changes. DocGit found these by comparing the texts.",
   unmarked: "Not marked as a change in the file",
   questions: "Passages to identify",
   brackets:
@@ -188,6 +188,7 @@ const en = {
   narrow: "Narrow nonbreaking space",
   tab: "Tab",
   startOpen: "Open project",
+  open: "Open",
   readOnly: "Read only.",
   branchOld: "New branch from here",
   back: "Back to today",
@@ -195,7 +196,7 @@ const en = {
   commitTo: "Commit to",
   exportWord: "Export Word copy…",
   exportHint:
-    "The copy includes the committed text, links and footnotes. Check for private content before sharing. History, comments, images, headers and original page layout are omitted. Numbering and styling may change.",
+    "The copy has the committed text, links and footnotes. History, comments, images, headers and page layout are left out. Numbering and styles may change.",
   exportOk: "Download .docx",
   download: "Download project",
   newBranch: "New branch",
@@ -213,7 +214,7 @@ const en = {
   deleteProject: "Delete project",
   deleteThis: "Delete this project?",
   deleteHint:
-    "The text, every branch and the whole history will be erased from this browser. This cannot be undone. Download the project first to keep a copy.",
+    "The text, its branches and its history are erased from this browser for good. Download the project first to keep a copy.",
   remove: "Delete",
   projectDeleted: "Project deleted",
   tag: "Tag",
@@ -224,7 +225,7 @@ const en = {
   restore: "Restore",
   restoreOn: "Restore on",
   restoreHint:
-    "This text comes back as a new commit. The commits made since stay in the history.",
+    "It comes back as a new commit. Later commits stay in the history.",
   restored: "Restored",
   already: "The branch already has this text.",
   writing: "Document text",
@@ -270,10 +271,8 @@ const en = {
   unsaved: "Not saved",
   readonly:
     "A newer version of DocGit made this project. You can read and download it.",
-  committed:
-    "Changes committed. Use Download project to keep a copy outside this browser.",
-  deleted:
-    "Branch deleted. To bring it back, open the ⋯ menu and undo the deletion.",
+  committed: "Changes committed.",
+  deleted: "Branch deleted. Undo in the ⋯ menu brings it back.",
   damagedCommits: "Damaged items in this project",
   damagedHint: "Commits that need them cannot be read. The others still open.",
   title: "Title",
@@ -348,8 +347,7 @@ const fr: typeof en = {
   inFile: "Enregistré dans",
   notInFile: "Pas encore enregistré dans",
   lossyTitle: "Enregistrer les modifications dans le fichier\u00a0?",
-  lossyHint:
-    "DocGit écrit un nouveau fichier avec le texte affiché. Avant de remplacer un fichier, il garde l’original à côté.",
+  lossyHint: "Avant le premier enregistrement, DocGit garde l’original à côté.",
   lossyWord:
     "Les polices, couleurs, alignements, images, commentaires, en-têtes et la mise en page ne sont pas dans le nouveau fichier.",
   lossyMarkdown:
@@ -358,7 +356,7 @@ const fr: typeof en = {
     "L’original contient des modifications suivies. Elles sont acceptées dans le nouveau fichier.",
   externalTitle: "Le fichier a changé",
   externalHint:
-    "Un autre programme a enregistré ce fichier après son ouverture ici. Enregistrez votre texte sous un autre nom, ou relisez le fichier. Dans ce cas, votre texte reste dans la liste des projets.",
+    "Un autre programme l’a enregistré après son ouverture ici. Enregistrez votre texte sous un autre nom, ou relisez le fichier. Votre texte reste alors dans la liste des projets.",
   reload: "Relire le fichier",
   recovered: "texte récupéré",
   unlist: "Retirer de la liste",
@@ -371,6 +369,7 @@ const fr: typeof en = {
   conflict:
     "Un autre programme ou ordinateur a changé le fichier du projet. Votre version est maintenant dans ce fichier voisin, et rien n’a été fusionné\u00a0:",
   projects: "Mes projets",
+  project: "Projet",
   newProject: "Nouveau projet",
   openProject: "Ouvrir un projet",
   busy: "Vos projets sont ouverts dans un autre onglet DocGit. Fermez-le pour les utiliser ici.",
@@ -382,19 +381,18 @@ const fr: typeof en = {
   workingBranches: "Branches",
   welcome: "Gardez chaque version de votre texte",
   welcomeText:
-    "Les projets sont enregistrés dans ce navigateur. Ils ne quittent cet ordinateur que si vous les téléchargez.",
+    "Les projets restent dans ce navigateur. Effacer ses données les supprime : téléchargez une copie de ce qui compte.",
   startNew: "Écrire un nouveau texte",
   startDocument: "Partir d’un fichier Word ou Markdown",
   openPoints: "Points",
   undoMerge: "Annuler la fusion",
   undoSession: "Annuler la modification du point",
-  bracketed: "Télécharger avec crochets",
+  bracketed: "Avec crochets",
   bracketHint:
-    "Les points à régler figurent entre crochets. Vérifiez les variantes avant le partage.",
+    "La copie avec crochets garde les points à régler, avec toutes les variantes.",
   importDocument: "Importer des documents",
   queueTitle: "Documents à examiner",
-  queueInfo:
-    "Choisissez un fichier à examiner. Validez chaque fichier séparément. Fermer cette liste retire les fichiers en attente.",
+  queueInfo: "Fermer cette liste retire les fichiers en attente.",
   reviewFile: "Examiner",
   removeFile: "Retirer",
   kindLabel: "Type de document",
@@ -402,7 +400,7 @@ const fr: typeof en = {
   chapter: "Contribution distincte",
   base: "Insérer dans cette version",
   placeHint:
-    "Choisissez où placer chaque passage. La validation crée deux commits sur une nouvelle branche, le fichier reçu puis le texte assemblé. Une seule annulation retire les deux.",
+    "Choisissez où placer chaque passage. Le fichier reçu et le texte assemblé vont sur une nouvelle branche.",
   receivedMessage: "Tel que reçu",
   placements: "Placer les passages",
   omit: "Écarter",
@@ -453,7 +451,7 @@ const fr: typeof en = {
   allMarked: "Tous les changements ci-dessous en font partie.",
   someSilent: "Les changements qui n’en font pas partie sont signalés.",
   notTracked:
-    "Le fichier ne contient pas de modifications suivies. Les changements ci-dessous viennent de la comparaison des textes.",
+    "Le fichier ne contient pas de modifications suivies. DocGit a trouvé ces changements en comparant les textes.",
   unmarked: "Non signalé comme modification dans le fichier",
   questions: "Passages à identifier",
   brackets:
@@ -508,6 +506,7 @@ const fr: typeof en = {
   narrow: "Espace fine insécable",
   tab: "Tabulation",
   startOpen: "Ouvrir un projet",
+  open: "Ouvrir",
   readOnly: "Lecture seule.",
   branchOld: "Nouvelle branche d’ici",
   back: "Revenir à aujourd’hui",
@@ -515,7 +514,7 @@ const fr: typeof en = {
   commitTo: "Valider sur",
   exportWord: "Exporter une copie Word…",
   exportHint:
-    "La copie contient le texte validé, les liens et les notes de bas de page. Vérifiez le contenu avant de la partager. L’historique, les commentaires, les images, les en-têtes et la mise en page d’origine sont omis. La numérotation et les styles peuvent changer.",
+    "La copie contient le texte validé, les liens et les notes. L’historique, les commentaires, les images, les en-têtes et la mise en page sont omis. La numérotation et les styles peuvent changer.",
   exportOk: "Télécharger le .docx",
   download: "Télécharger le projet",
   newBranch: "Nouvelle branche",
@@ -533,7 +532,7 @@ const fr: typeof en = {
   deleteProject: "Supprimer le projet",
   deleteThis: "Supprimer ce projet\u00a0?",
   deleteHint:
-    "Le texte, toutes les branches et tout l’historique seront effacés de ce navigateur. Cette action est définitive. Téléchargez d’abord le projet pour en garder une copie.",
+    "Le texte, ses branches et son historique seront définitivement effacés de ce navigateur. Téléchargez d’abord le projet pour en garder une copie.",
   remove: "Supprimer",
   projectDeleted: "Projet supprimé",
   tag: "Étiqueter",
@@ -545,7 +544,7 @@ const fr: typeof en = {
   restore: "Restaurer",
   restoreOn: "Restaurer sur",
   restoreHint:
-    "Ce texte revient sous la forme d’un nouveau commit. Les commits faits depuis restent dans l’historique.",
+    "Il revient dans un nouveau commit. Les commits suivants restent dans l’historique.",
   restored: "Restauré",
   already: "La branche contient déjà ce texte.",
   writing: "Texte du document",
@@ -592,10 +591,8 @@ const fr: typeof en = {
   unsaved: "Non enregistré",
   readonly:
     "Ce projet vient d’une version plus récente de DocGit. Vous pouvez le lire et le télécharger.",
-  committed:
-    "Modifications validées. Téléchargez le projet pour en garder une copie hors du navigateur.",
-  deleted:
-    "Branche supprimée. Pour la rétablir, ouvrez le menu ⋯ et annulez la suppression.",
+  committed: "Modifications validées.",
+  deleted: "Branche supprimée. Annuler, dans le menu ⋯, la rétablit.",
   damagedCommits: "Éléments endommagés dans ce projet",
   damagedHint:
     "Les commits qui en dépendent sont illisibles. Les autres s’ouvrent.",
@@ -1241,7 +1238,6 @@ function renderGuide(ready: boolean) {
   const g = guide(copy === fr);
   for (const [id, value] of Object.entries({
     publicOnly: g.warning,
-    storageWarning: g.storage,
     sampleTitle: g.samples,
     guide: g.help,
     startHelp: g.help,
@@ -1268,17 +1264,14 @@ function renderGuide(ready: boolean) {
   el<HTMLButtonElement>("backup").disabled = !ready;
   el("orientation").hidden =
     !shown || !state || view !== "write" || !firstUse();
-  set(
-    el("orientationText"),
-    g.intro + " " + (sampleType() ? g.sampleTip : g.warning),
-  );
+  set(el("orientationText"), sampleType() ? g.sampleTip : g.intro);
 }
 
 el("newProject").onclick = () =>
   dialog(
     {
       title: copy.newProject,
-      hint: guide(copy === fr).warning + " " + copy.nameHint,
+      hint: guide(copy === fr).warning,
       ok: copy.create,
       fields: [
         { key: "title", label: copy.title },
@@ -2307,10 +2300,9 @@ el("exportWord").onclick = () => {
   }
   dialog(
     {
-      title: copy.exportWord.replace("…", ""),
+      title:
+        copy.exportWord.replace("…", "") + " · " + (reading?.title ?? branch),
       hint:
-        (reading?.title ?? branch) +
-        "\n" +
         copy.exportHint +
         (state.hasPoints || reading ? "\n" + copy.bracketHint : ""),
       ok: copy.exportOk,
@@ -2391,6 +2383,70 @@ function row(list: HTMLElement, i: number, icon: string) {
   button.append(image, document.createElement("span"));
   return list.appendChild(button);
 }
+
+// ---- Menus of the right mouse button ----
+/** The same action as the button of the page, with its words. Nothing when it is not offered. */
+const press = (id: string, first?: () => Promise<boolean>): Item[] => {
+  const button = el<HTMLButtonElement>(id);
+  if (button.hidden) return [];
+  const run = async () => {
+    if (first && !(await first())) return;
+    if (!button.disabled) button.click();
+  };
+  return [{ label: button.textContent!.trim(), run, off: button.disabled }];
+};
+contextMenus((button) => {
+  if (status !== "ready" || working) return;
+  const at = [...(button.parentElement?.children ?? [])].indexOf(button);
+  const list = button.parentElement?.id;
+  if (list === "projectList" && entries[at]) {
+    const entry = entries[at];
+    const current = shown && entry.file === file;
+    const first = async () => {
+      if (!(shown && entry.file === file)) await open(entry);
+      return shown && entry.file === file;
+    };
+    const here = (id: string) =>
+      press(id, first).map((item) =>
+        // Of another project it is not known yet.
+        item === "line" || current ? item : { ...item, off: false },
+      );
+    return [
+      { label: copy.open, run: () => void first(), off: current },
+      "line",
+      ...here("exportWord"),
+      ...here("download"),
+      "line",
+      ...here("deleteProject"),
+    ];
+  }
+  const name = state?.branches[at];
+  if (["branchList", "branchChoices"].includes(list ?? "") && name) {
+    const first = async () => {
+      if (state?.branch !== name)
+        await act(() => change({ do: "state", branch: name }));
+      return state?.branch === name;
+    };
+    return [
+      {
+        label: copy.open,
+        run: () => void first(),
+        off: state!.branch === name,
+      },
+      "line",
+      ...press("newBranch", first),
+      ...press("renameBranch", first),
+      ...press("deleteBranch", first),
+    ];
+  }
+  if (button.closest("#stations")) {
+    // A menu is about the station it was asked on.
+    button.click();
+    return ["read", "today", "branchHere", "tag", "restore"].flatMap((id) =>
+      press(id),
+    );
+  }
+});
 el("askCancel").onclick = () => ask.close();
 ask.onclose = () => {
   // Leave no document text behind in a closed dialog.
@@ -2562,6 +2618,9 @@ function render() {
   set(el("undo"), undo[state?.undo?.kind ?? ""] ?? copy.undo);
   set(el("redo"), copy.redoActions[state?.redo?.kind ?? ""] ?? copy.redo);
   el("historyActions").hidden = !shown || !state;
+  el("redo").hidden = !state?.redo;
+  set(el("branchGroup"), copy.branch);
+  set(el("projectGroup"), copy.project);
   for (const key of ["undo", "redo"] as const) {
     const action = state?.[key];
     const menu = el<HTMLButtonElement>(key);

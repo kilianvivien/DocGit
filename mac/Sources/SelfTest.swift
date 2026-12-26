@@ -56,10 +56,41 @@ final class SelfTest {
         await pause(1)
         await picture("columns-web", window)
         memory("columns in the page")
+        let dialog = try? await window.page.evaluateJavaScript(
+            "document.querySelector('dialog[open]').getBoundingClientRect().top")
+        print("measure: the dialog begins at \(dialog ?? "?")")
+        check(
+            "a dialog stays below the toolbar",
+            (dialog as? Double ?? 0) >= Double(window.toolbarHeight))
         app.windows.forEach { $0.window?.makeKeyAndOrderFront(nil) }
         _ = try? await window.page.evaluateJavaScript(
             "document.querySelector('dialog[open]').close()")
         await wait("points close") { window.can("openPoints") }
+
+        for (name, several) in [
+            ("importDocument", true), ("startDocument", false), ("askExtra", false),
+        ] {
+            // The last one is in the dialog for a new project.
+            if name == "askExtra" {
+                window.command("newProject")
+                await wait("a new project is asked about") {
+                    window.state["modal"] as? Bool == true
+                }
+                _ = try? await window.page.evaluateJavaScript(
+                    "document.querySelector('#askExtra').click()")
+            } else {
+                window.command(name)
+            }
+            await wait("\(name) asks for a file") { window.window?.attachedSheet is NSOpenPanel }
+            if let panel = window.window?.attachedSheet as? NSOpenPanel {
+                check("\(name) takes the right number", panel.allowsMultipleSelection == several)
+                panel.cancel(nil)
+            }
+            await wait("the dialog closes") { window.window?.attachedSheet == nil }
+            _ = try? await window.page.evaluateJavaScript(
+                "document.querySelector('dialog[open]')?.close()")
+            await wait("the page can be used again") { window.can("openPoints") }
+        }
 
         let native = ColumnsScreen.window(host: app.host, project: window)
         native.makeKeyAndOrderFront(nil)
@@ -122,6 +153,14 @@ final class SelfTest {
         print("measure: toolbar holds \(all.joined(separator: ", "))")
         print("measure: Write and Tracks begin at \(window.toolsEdge)")
         check("the tools stand over the text", window.toolsEdge > ProjectWindow.sidebarWidth)
+        // An empty place in the toolbar, over the sidebar and over the text.
+        if let frame = window.window?.contentView?.superview {
+            for x in [150, window.toolsEdge + 260] {
+                let hit = frame.hitTest(NSPoint(x: x, y: frame.bounds.height - 26))
+                print("measure: at \(x) the mouse meets \(hit.map { "\(type(of: $0))" } ?? "nothing")")
+                check("the window can be moved at \(x)", hit is WindowGrip)
+            }
+        }
         for tool in ["toggle", "branch", "views", "saved", "points", "commit"] {
             check("the toolbar shows \(tool)", shown.contains(tool))
         }

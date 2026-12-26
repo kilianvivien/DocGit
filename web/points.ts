@@ -6,10 +6,12 @@ const english = {
   title: "Points",
   close: "Close",
   empty: "No points on this branch.",
-  sources: "Choose committed branches",
+  sources: "Add positions from other branches",
   take: "Take in positions",
   merge: "Merge branches",
-  hint: "Take in a source to review its alternatives. Merge a working branch to apply independent edits and review conflicts.",
+  hint: "Take in keeps every position for review. Merge applies the edits that do not compete.",
+  detail: "Add a reason or condition",
+  filter: "Filter",
   noBranches:
     "Create another branch or import a document to compare positions.",
   preview: "Review changes",
@@ -20,8 +22,7 @@ const english = {
   none: "No text",
   after: "After",
   first: "Beginning",
-  choose:
-    "Choose alternatives in the order to keep them, or write your own text.",
+  choose: "Choose one or more, in order, or write your own.",
   custom: "New wording",
   reason: "Reason",
   condition: "Condition",
@@ -63,10 +64,12 @@ const french: typeof english = {
   title: "Points",
   close: "Fermer",
   empty: "Aucun point sur cette branche.",
-  sources: "Choisir les branches validées",
+  sources: "Ajouter les positions d’autres branches",
   take: "Intégrer les positions",
   merge: "Fusionner les branches",
-  hint: "Intégrez une source pour examiner ses variantes. Fusionnez une branche de travail pour appliquer les modifications indépendantes et examiner les conflits.",
+  hint: "Intégrer garde chaque position à examiner. Fusionner applique les modifications qui ne se contredisent pas.",
+  detail: "Ajouter un motif ou une condition",
+  filter: "Filtrer",
   noBranches:
     "Créez une autre branche ou importez un document pour comparer les positions.",
   preview: "Vérifier les modifications",
@@ -78,7 +81,7 @@ const french: typeof english = {
   after: "Après",
   first: "Début",
   choose:
-    "Choisissez les variantes dans l’ordre souhaité ou rédigez un nouveau texte.",
+    "Choisissez une ou plusieurs variantes, dans l’ordre, ou rédigez la vôtre.",
   custom: "Nouvelle formulation",
   reason: "Motif",
   condition: "Condition",
@@ -209,6 +212,15 @@ export function openPoints(host: Host) {
   title.id = "pointsTitle";
   const close = button(t.close, () => modal.close());
   const author = field(t.author, host.author);
+  // Rarely changed, so folded while it is filled in.
+  const signature = node("details", "", "fold");
+  const signed = node("summary");
+  signature.append(signed, author.label);
+  author.input.oninput = () => {
+    signed.textContent = [t.author, author.input.value.trim()]
+      .filter(Boolean)
+      .join(" · ");
+  };
   let release: (() => void) | undefined;
   let busy = false;
   let panel: Panel;
@@ -287,13 +299,16 @@ export function openPoints(host: Host) {
       const summary = node("summary");
       summary.append(
         node("span", t.states[state], "pointState"),
-        node("strong", t.facets[facet]),
+        ...(facet === "text" ? [] : [node("strong", t.facets[facet])]),
         node(
           "span",
-          (point.base.text || point.options[0]?.value.text || t.added).slice(
-            0,
-            120,
-          ),
+          (d?.value.empty
+            ? t.none
+            : d?.value.text ||
+              point.base.text ||
+              point.options[0]?.value.text ||
+              t.added
+          ).slice(0, 120),
         ),
       );
       if (d?.moved.length)
@@ -399,7 +414,16 @@ export function openPoints(host: Host) {
           if (facet === "text") card.append(node("p", t.choose, "pointHint"));
           card.append(choices);
           if (facet === "text") card.append(custom.label);
-          card.append(reason.label, condition.label);
+          const details = node("div");
+          details.append(reason.label, condition.label);
+          details.hidden = !reason.input.value && !condition.input.value;
+          const more = button(t.detail, () => {
+            details.hidden = false;
+            more.hidden = true;
+            reason.input.focus();
+          });
+          more.hidden = !details.hidden;
+          card.append(details);
           const actions = tools(propose);
           if (state === "proposed")
             actions.append(
@@ -408,6 +432,7 @@ export function openPoints(host: Host) {
             );
           if (state !== "parked")
             actions.append(button(t.park, () => act("parked", t.park)));
+          actions.append(more);
           if (d) actions.append(button(t.reopen, () => act("open", t.reopen)));
           card.append(actions);
         } else
@@ -418,6 +443,7 @@ export function openPoints(host: Host) {
     return box;
   }
   function preview(request: object, message: string) {
+    if (!author.input.value.trim()) signature.open = true;
     if (!author.input.reportValidity()) return;
     run(async () => {
       const result: Preview = await host.run({
@@ -469,7 +495,7 @@ export function openPoints(host: Host) {
     });
   }
   function origins() {
-    const section = node("details", "", "pointHistory");
+    const section = node("details", "", "pointHistory fold");
     section.append(node("summary", t.origin));
     const select = node("select");
     select.setAttribute("aria-label", t.clause);
@@ -538,7 +564,7 @@ export function openPoints(host: Host) {
   const nav = node("nav", "", "pointTools reviewNav");
   nav.setAttribute("aria-label", tr("Review views", "Vues de comparaison"));
   const desk = node("section", "", "reviewDesk");
-  const intake = node("section");
+  const intake = node("details", "", "fold");
   let cards: HTMLElement[] = [];
   let historyBox: HTMLElement;
   let lensDestroy: (() => void) | undefined;
@@ -626,8 +652,7 @@ export function openPoints(host: Host) {
         },
       ),
     );
-    bar.append(node("small", active().length + " / " + panel.points.length));
-    const manage = node("details");
+    const manage = node("details", "", "fold filter");
     manage.open = managing;
     manage.ontoggle = () => {
       if (manage.isConnected) managing = manage.open;
@@ -635,9 +660,12 @@ export function openPoints(host: Host) {
     manage.append(
       node(
         "summary",
-        tr("Visible sources", "Sources visibles") + " · " + visible().length,
+        t.filter + " · " + active().length + " / " + panel.points.length,
       ),
+      bar,
     );
+    if (order.length)
+      manage.append(node("h4", tr("Visible sources", "Sources visibles")));
     order.forEach((s, i) => {
       const toggle = button(s, () => {
         if (hidden.has(s)) hidden.delete(s);
@@ -663,16 +691,16 @@ export function openPoints(host: Host) {
       );
       manage.append(tools(toggle, prev, next));
     });
-    if (order.length) bar.append(manage);
+    const all = tools(manage);
     if (filter || article || hidden.size)
-      bar.append(
+      all.append(
         button(tr("Reset filters", "Réinitialiser les filtres"), () => {
           filter = article = "";
           hidden.clear();
           paint();
         }),
       );
-    return bar;
+    return all;
   }
   function variant(p: Point, name: string) {
     const index = p.options.findIndex((o) => o.source === name);
@@ -931,7 +959,8 @@ export function openPoints(host: Host) {
   function paint() {
     lensDestroy?.();
     lensDestroy = undefined;
-    nav.replaceChildren();
+    const switcher = node("div", "", "pair");
+    nav.replaceChildren(switcher);
     desk.replaceChildren();
     modal.classList.toggle("wide", view !== "points");
     for (const name of Object.keys(tabs) as (keyof typeof tabs)[]) {
@@ -940,9 +969,9 @@ export function openPoints(host: Host) {
         paint();
       });
       b.setAttribute("aria-pressed", String(name === view));
-      nav.append(b);
+      switcher.append(b);
     }
-    intake.hidden = view !== "points";
+    intake.hidden = view !== "points" || !intake.childElementCount;
     historyBox.hidden = view !== "points";
     const visibleNames = JSON.stringify(visible());
     cards.forEach((card, i) => {
@@ -980,10 +1009,15 @@ export function openPoints(host: Host) {
         paint();
         desk.querySelector(".chosen")?.scrollIntoView({ block: "nearest" });
       };
-      const prev = button(tr("Previous point", "Point précédent"), () =>
-          step(-1),
-        ),
-        next = button(tr("Next point", "Point suivant"), () => step(1));
+      const arrow = (sign: string, name: string, delta: number) => {
+        const b = button(sign, () => step(delta));
+        b.className = "round";
+        b.setAttribute("aria-label", name);
+        b.title = name;
+        return b;
+      };
+      const prev = arrow("↑", tr("Previous point", "Point précédent"), -1),
+        next = arrow("↓", tr("Next point", "Point suivant"), 1);
       prev.disabled = !pos;
       next.disabled = pos === points.length - 1;
       nav.append(prev, next);
@@ -1002,26 +1036,24 @@ export function openPoints(host: Host) {
     }
     const getCard = (p: Point) => cards[panel.points.indexOf(p)];
     if (view === "session") {
-      const stats = Object.keys(t.states).map((state) =>
-        node(
-          "span",
-          t.states[state as keyof typeof t.states] +
-            " · " +
-            panel.points.filter((p) => (p.decision?.state ?? "open") === state)
-              .length,
-        ),
-      );
-      desk.append(
-        tools(...stats),
-        node(
-          "h3",
-          tr("Uncommitted edits", "Modifications non validées") +
-            " · " +
-            host.edits.length,
-        ),
-        ...host.edits,
-        compareTime(),
-      );
+      const stats = Object.entries(t.states).flatMap(([state, name]) => {
+        const count = panel.points.filter(
+          (p) => (p.decision?.state ?? "open") === state,
+        ).length;
+        return count ? [node("span", name + " · " + count)] : [];
+      });
+      desk.append(tools(...stats));
+      if (host.edits.length)
+        desk.append(
+          node(
+            "h3",
+            tr("Uncommitted edits", "Modifications non validées") +
+              " · " +
+              host.edits.length,
+          ),
+          ...host.edits,
+        );
+      desk.append(compareTime());
       if (!host.locked) {
         const agreed = panel.points.filter(settled).length;
         const message = tr(
@@ -1063,14 +1095,8 @@ export function openPoints(host: Host) {
         row
           .insertCell()
           .append(
-            node(
-              "strong",
-              "№ " +
-                p.number +
-                " · " +
-                t.facets[p.key.split(".")[1] as keyof typeof t.facets],
-            ),
             node("p", wording(p.base, p.key.split(".")[1])),
+            node("small", "№ " + p.number),
           );
         names.forEach((s) => row.insertCell().append(variant(p, s)));
         const cell = row.insertCell();
@@ -1107,7 +1133,6 @@ export function openPoints(host: Host) {
         row.dataset.point = p.key;
         row.onclick = () => pick(p);
         if (view === "changes") {
-          row.append(node("strong", "№ " + p.number + " · " + status(p)));
           if (p.key.endsWith(".place"))
             row.append(
               node("p", t.original + " · " + wording(p.base, "place")),
@@ -1128,7 +1153,8 @@ export function openPoints(host: Host) {
       }
       desk.append(list);
     }
-    if (!points.length) desk.append(node("p", t.empty));
+    if (!points.length)
+      desk.append(node("p", host.branches.length > 1 ? t.empty : t.noBranches));
     if (current) pick(current);
   }
   async function reload() {
@@ -1151,7 +1177,7 @@ export function openPoints(host: Host) {
       author.input.required = true;
       const names = host.branches.filter((name) => name !== host.branch);
       if (names.length) {
-        intake.append(node("h3", t.sources), node("p", t.hint, "pointHint"));
+        intake.append(node("summary", t.sources));
         const selected = new Set<string>();
         const pick = tools();
         const action = (mode: "take" | "merge") =>
@@ -1172,8 +1198,9 @@ export function openPoints(host: Host) {
           b.setAttribute("aria-pressed", "false");
           pick.append(b);
         }
-        intake.append(pick, tools(take, merge));
-      } else intake.append(node("p", t.noBranches, "pointHint"));
+        intake.append(pick, node("p", t.hint, "pointHint"), tools(take, merge));
+        intake.open = !panel.points.length;
+      }
     }
     order = [...new Set([...order, ...Object.keys(panel.sources)])].filter(
       (s) => Object.hasOwn(panel.sources, s),
@@ -1185,14 +1212,17 @@ export function openPoints(host: Host) {
     );
     cards.forEach((card, i) => {
       const p = panel.points[i];
-      card.querySelector("summary")!.prepend(node("small", "№ " + p.number));
       card.append(node("div", "", "presentation"));
+      card.append(node("small", "№ " + p.number));
       card.addEventListener("focusin", () => pick(p));
     });
     historyBox = origins();
-    body.append(nav, intake);
-    if (!host.locked) body.append(author.label);
-    body.append(desk, historyBox);
+    body.append(nav, desk, intake, historyBox);
+    if (!host.locked) {
+      signature.open = !author.input.value.trim();
+      author.input.dispatchEvent(new Event("input"));
+      body.append(signature);
+    }
     paint();
   }
   modal.onclose = () => {

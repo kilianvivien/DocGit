@@ -231,6 +231,17 @@ small {
   color: #fff;
   outline: 0;
 }
+#context {
+  position: fixed;
+  top: auto;
+  min-width: 190px;
+  animation: appear 120ms ease-out;
+}
+.menu small {
+  display: block;
+  padding: 2px 10px;
+  color: var(--dim);
+}
 .menu hr {
   border: 0;
   border-top: 1px solid var(--line);
@@ -267,44 +278,33 @@ small {
   display: grid;
   grid-template-columns: 252px minmax(0, 1fr);
   overflow: hidden;
+  transition: grid-template-columns var(--calm);
 }
 #window.bare {
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: 0px minmax(0, 1fr);
 }
 #window.bare main:has(#project:not([hidden])) {
   background: var(--paper);
 }
 #toggle {
-  view-transition-name: toggle;
   position: absolute;
   z-index: 11;
   top: 14px;
   left: 208px;
+  transition:
+    left var(--calm),
+    background-color var(--quick);
 }
 .bare #toggle {
   left: 14px;
 }
-/* The sidebar slides while the page fades to its new width. */
-::view-transition {
-  pointer-events: none;
-}
-::view-transition-group(*) {
-  animation-duration: 240ms;
-  animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-::view-transition-old(sidebar) {
-  animation: slide 240ms ease-in reverse both;
-}
-::view-transition-new(sidebar) {
-  animation: slide var(--calm) both;
-}
-@keyframes slide {
-  from {
-    transform: translateX(-100%);
-  }
-}
 #sidebar {
-  view-transition-name: sidebar;
+  /* It leaves with the edge of the page, and only then is it gone. */
+  grid-area: 1 / 1;
+  justify-self: end;
+  width: 252px;
+  height: 100%;
+  transition: display 240ms allow-discrete;
   background: var(--side);
   box-shadow: 1px 0 0 var(--line);
   padding: 14px 10px 0;
@@ -325,7 +325,7 @@ small {
   font-size: 12.5px;
   font-weight: 600;
   color: var(--dim);
-  margin: 15px 9px 3px;
+  margin: 24px 9px 7px;
 }
 #projectsNote {
   margin: 4px 9px 8px;
@@ -336,9 +336,18 @@ small {
   align-items: center;
   gap: 9px;
   width: 100%;
-  min-height: 31px;
+  min-height: 32px;
   padding: 3px 9px;
   border-radius: 8px;
+}
+#sidebar .row + .row {
+  margin-top: 4px;
+}
+#sidebar #projectList + .row {
+  margin-top: 4px;
+}
+#sidebar #brand + h3 {
+  margin-top: 16px;
 }
 .row span {
   overflow: hidden;
@@ -366,6 +375,7 @@ small {
   background: var(--side);
 }
 main {
+  grid-area: 1 / 2;
   position: relative;
   height: 100%;
   overflow: hidden;
@@ -538,13 +548,16 @@ main > .seg {
 #outline button {
   display: block;
   width: 100%;
-  min-height: 28px;
+  min-height: 30px;
   padding: 4px 9px;
   border-radius: 8px;
   color: var(--dim);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+#outline li + li {
+  margin-top: 3px;
 }
 #outline [data-level="2"] {
   padding-left: 21px;
@@ -1229,8 +1242,23 @@ dialog textarea,
   border-radius: 99px;
   background: var(--fill);
 }
+#ask form {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+#ask form > button {
+  margin: 0;
+}
+#ask form > :not(button) {
+  flex: 1 0 100%;
+}
+#askFeedback:empty {
+  display: none;
+}
 #askExtra {
-  float: left;
+  margin-right: auto !important;
 }
 #facts dd {
   margin: 0;
@@ -1273,13 +1301,25 @@ dialog textarea,
 }
 
 @media (max-width: 760px) {
-  #window {
-    grid-template-columns: minmax(0, 1fr);
+  #window,
+  #window.bare {
+    grid-template-columns: 0px minmax(0, 1fr);
   }
+  /* Here it lies over the page. */
   #sidebar {
     position: absolute;
     inset: 0 auto 0 0;
-    width: 252px;
+    transition:
+      transform var(--calm),
+      display 240ms allow-discrete;
+  }
+  #sidebar[hidden] {
+    transform: translateX(-100%);
+  }
+  @starting-style {
+    #sidebar {
+      transform: translateX(-100%);
+    }
   }
   .paper,
   .bare #project .paper {
@@ -1348,11 +1388,13 @@ dialog textarea,
 [data-host="mac"] #saved {
   visibility: visible;
 }
-[data-host="mac"] main {
-  padding-top: 52px;
+/* The app says how high its toolbar is. It lies over the page. */
+[data-host="mac"] :is(main, #sidebar) {
+  padding-top: var(--top, 52px);
 }
-[data-host="mac"] #sidebar {
-  padding-top: 44px;
+[data-host="mac"] dialog {
+  top: var(--top, 52px);
+  max-height: calc(100% - var(--top, 52px) - 24px);
 }
 /* Nothing may scroll under a part that is see-through. */
 [data-host="mac"] .pinned {
@@ -1381,10 +1423,7 @@ dialog textarea,
   *,
   ::before,
   ::after,
-  ::backdrop,
-  ::view-transition-group(*),
-  ::view-transition-old(*),
-  ::view-transition-new(*) {
+  ::backdrop {
     transition: none !important;
     animation: none !important;
   }
@@ -1426,6 +1465,12 @@ dialog textarea,
 /* The review sheet keeps the working page clear. */
 #points {
   width: min(780px, calc(100% - 24px));
+  transition:
+    width var(--calm),
+    opacity 180ms ease-out,
+    transform var(--calm),
+    overlay 180ms allow-discrete,
+    display 180ms allow-discrete;
   overflow-wrap: anywhere;
   scrollbar-color: var(--dim) transparent;
 }
@@ -1536,19 +1581,54 @@ dialog textarea,
   width: min(1360px, 96vw);
 }
 .reviewNav {
-  border-block: 1px solid var(--line);
-  padding: 10px 0;
+  gap: 2px;
+}
+.reviewNav .pair {
+  flex-wrap: wrap;
+  margin-right: auto;
+}
+#points .reviewNav .pair [aria-pressed="true"] {
+  background: light-dark(var(--paper), #ffffff33);
+  box-shadow: 0 1px 3px #0003;
+}
+/* What is needed now and then: one quiet line until it is opened. */
+#points .fold {
+  background: none;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  padding: 0 4px;
+  margin: 0;
+}
+#points .fold summary {
+  padding: 11px 0;
+  color: var(--dim);
+}
+#points .fold[open] {
+  padding-bottom: 14px;
+}
+#points .filter {
+  border: 0;
+}
+#points .filter[open] {
+  flex-basis: 100%;
+}
+#points .reviewDesk + .fold {
+  margin-top: 18px;
 }
 .reviewDesk select {
   max-width: 230px;
 }
 .reviewDesk .pointRow {
   border-inline-start: 3px solid transparent;
-  padding: 4px 12px;
+  padding-inline-start: 10px;
+  margin-inline-start: -13px;
 }
-.reviewDesk .chosen {
-  border-inline-start: 3px solid var(--blue);
-  background: var(--fill);
+.reviewDesk .pointRow.chosen {
+  border-inline-start-color: var(--blue);
+}
+.reviewDesk .chosen > td:first-child {
+  box-shadow: inset 3px 0 var(--blue);
 }
 .reviewDesk .columnWrap {
   overflow: auto;
@@ -1565,8 +1645,13 @@ dialog textarea,
   min-width: 190px;
   vertical-align: top;
   padding: 14px;
-  border: 1px solid var(--line);
+  border: 0 solid var(--line);
+  border-bottom-width: 1px;
   white-space: normal;
+}
+.columnWrap td > p {
+  margin-top: 0;
+  font: 17px/1.55 var(--serif);
 }
 .columnWrap td:last-child {
   min-width: 285px;
@@ -1574,15 +1659,15 @@ dialog textarea,
 .columnWrap th {
   position: sticky;
   top: 0;
-  background: var(--side);
+  background: var(--win);
   z-index: 1;
 }
 .columnWrap p {
   margin: 6px 0;
 }
-#points .columnWrap summary {
-  display: flex;
-  flex-wrap: wrap;
+/* The wording stands just above. */
+#points .columnWrap summary > span:last-of-type {
+  display: none;
 }
 .reviewWords,
 .roomCopy,
@@ -1706,14 +1791,16 @@ body.projection {
   margin-bottom: 8px;
   color: var(--blue);
 }
-#sampleGrid small,
-#storageWarning {
+#startHelp {
+  margin-top: 18px;
+}
+.pinned:not(:has(> button:not([hidden]))) {
+  display: none;
+}
+#sampleGrid small {
   font-size: 13px;
   color: var(--dim);
   line-height: 1.45;
-}
-#start #storageWarning {
-  margin: 18px 0 8px;
 }
 #orientationText {
   flex: 1 1 270px;

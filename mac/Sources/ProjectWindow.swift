@@ -24,6 +24,7 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSToolbarDelega
     private var closing = false
     private var flushed: ((Bool) -> Void)?
     private var flushes = 0
+    private var top: NSKeyValueObservation?
 
     var file: String { state["file"] as? String ?? "" }
     var isUnused: Bool { file.isEmpty && next == nil && waiting.isEmpty }
@@ -70,6 +71,11 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSToolbarDelega
         sidebar.minimumThickness = Self.sidebarWidth
         sidebar.maximumThickness = Self.sidebarWidth
         sidebar.canCollapse = true
+        // The page moves with it, at the same pace: --calm in web/style.css.
+        let slide = CABasicAnimation()
+        slide.duration = 0.24
+        slide.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.8, 0.2, 1)
+        sidebar.animations = ["collapsed": slide]
         split.addSplitViewItem(sidebar)
         split.addSplitViewItem(NSSplitViewItem(viewController: main))
 
@@ -93,6 +99,18 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSToolbarDelega
             ])
         }
         window.contentViewController = content
+        // Over the page, and under the buttons of the toolbar.
+        let grip = WindowGrip()
+        grip.translatesAutoresizingMaskIntoConstraints = false
+        base.addSubview(grip)
+        NSLayoutConstraint.activate([
+            grip.leadingAnchor.constraint(equalTo: base.leadingAnchor),
+            grip.trailingAnchor.constraint(equalTo: base.trailingAnchor),
+            grip.topAnchor.constraint(equalTo: base.topAnchor),
+        ])
+        if let below = window.contentLayoutGuide as? NSLayoutGuide {
+            grip.bottomAnchor.constraint(equalTo: below.topAnchor).isActive = true
+        }
         window.setContentSize(NSSize(width: 1180, height: 800))
         window.minSize = NSSize(width: 560, height: 420)
         window.title = "DocGit"
@@ -120,6 +138,10 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSToolbarDelega
         page.openDropped = { [weak self] in self?.open($0) }
         page.load(URLRequest(url: URL(string: "docgit://app/")!))
         window.initialFirstResponder = page
+        // The toolbar is taller with tabs.
+        top = window.observe(\.contentLayoutRect) { [weak self] _, _ in
+            DispatchQueue.main.async { self?.tellTop() }
+        }
     }
     required init?(coder: NSCoder) { fatalError("not used") }
 
@@ -137,6 +159,7 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSToolbarDelega
         case "ready":
             ready = true
             tellOpacity()
+            tellTop()
             waiting.forEach(send)
             waiting = []
             app.becameReady(self)
@@ -228,6 +251,14 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSToolbarDelega
     func tellOpacity() {
         let opaque = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
         if ready { send(["opaque": opaque]) }
+    }
+
+    /// Nothing of the page may be needed under the toolbar.
+    private var toldTop: CGFloat = -1
+    private func tellTop() {
+        guard ready, toldTop != toolbarHeight else { return }
+        toldTop = toolbarHeight
+        send(["top": toolbarHeight])
     }
 
     private func button(_ id: String) -> Message? {
@@ -393,6 +424,7 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSToolbarDelega
         views.setAccessibilityLabel(words.views)
         views.selectedSegment = pressed("showTracks") ? 1 : 0
         views.isEnabled = !modal
+        for part in 0..<views.segmentCount { views.setEnabled(!modal, forSegment: part) }
         show(.views, words.views, nil, on: !modal, shown: project)
 
         saved.stringValue = state["saved"] as? String ?? ""
@@ -474,9 +506,25 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSToolbarDelega
         decisionHandler(ours && !action.shouldPerformDownload ? .allow : .cancel)
     }
 
+    /// A field for files in the page. The app has to show the dialog, or nothing happens.
+    func webView(
+        _ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters,
+        initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping ([URL]?) -> Void
+    ) {
+        guard frame.isMainFrame, let window else { return completionHandler(nil) }
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = parameters.allowsMultipleSelection
+        panel.canChooseDirectories = false
+        panel.allowedContentTypes = Dialog.types("document")
+        panel.beginSheetModal(for: window) {
+            completionHandler($0 == .OK ? panel.urls : nil)
+        }
+    }
+
     /// The text process ended. The page comes back from what was saved, with the same project.
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         ready = false
+        toldTop = -1
         let last = file
         if !last.isEmpty { waiting.append(["command": "open:" + last]) }
         page.load(URLRequest(url: URL(string: "docgit://app/")!))

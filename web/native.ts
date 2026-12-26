@@ -79,6 +79,8 @@ export function listen(events: Events) {
     else if (message.arrived) events.arrived(message.arrived);
     else if (message.close)
       tell({ action: "closed", ok: await events.close() });
+    else if (typeof message.top === "number")
+      document.documentElement.style.setProperty("--top", message.top + "px");
     // The system draws its own glass, and follows this setting for it.
     else if ("opaque" in message)
       document.documentElement.toggleAttribute("data-opaque", message.opaque);
@@ -190,9 +192,9 @@ export const words = {
       "DocGit cannot use its folder on this computer. Check the free space and the access rights, then start DocGit again.",
     download: "Save a copy of the project…",
     exportOk: "Save .docx…",
-    bracketed: "Save with brackets…",
+    bracketed: "With brackets…",
     deleteHint:
-      "The file moves to the Trash with its text, every branch and the whole history. Remove it from the list to keep the file where it is.",
+      "The file moves to the Trash, with its history. To keep it, remove it from the list instead.",
     committed: "Changes committed.",
     deleted: "Branch deleted. Undo in the Branch menu brings it back.",
     readonly:
@@ -207,9 +209,9 @@ export const words = {
       "DocGit ne peut pas utiliser son dossier sur cet ordinateur. Vérifiez l’espace libre et les droits d’accès, puis relancez DocGit.",
     download: "Enregistrer une copie du projet…",
     exportOk: "Enregistrer le .docx…",
-    bracketed: "Enregistrer avec crochets…",
+    bracketed: "Avec crochets…",
     deleteHint:
-      "Le fichier va dans la corbeille avec son texte, toutes ses branches et tout l’historique. Retirez-le de la liste pour laisser le fichier à sa place.",
+      "Le fichier va dans la corbeille, avec son historique. Pour le garder, retirez-le plutôt de la liste.",
     committed: "Modifications validées.",
     deleted:
       "Branche supprimée. Annuler, dans le menu Branche, permet de la rétablir.",
@@ -221,8 +223,8 @@ export const words = {
 };
 /** Only the Mac has a menu bar. */
 export const deletedElsewhere = {
-  en: "Branch deleted. To bring it back, open the ⋯ menu and undo the deletion.",
-  fr: "Branche supprimée. Pour la rétablir, ouvrez le menu ⋯ et annulez la suppression.",
+  en: "Branch deleted. Undo in the ⋯ menu brings it back.",
+  fr: "Branche supprimée. Annuler, dans le menu ⋯, la rétablit.",
 };
 export const hasMenuBar = mac;
 export const guideWords = {
@@ -231,7 +233,6 @@ export const guideWords = {
     storage:
       "Keep copies of important projects. DocGit does not make backups for you.",
     backup: "Save a copy",
-    commit: "A commit saves a named version on this branch.",
     project:
       "A project is one file with the entire history and the originals. Only one window or computer can write to it at a time. In a synced folder, close it before opening it on another computer. If a different version arrives meanwhile, DocGit keeps yours in a file beside it. The project is not encrypted.",
     markdown:
@@ -245,7 +246,6 @@ export const guideWords = {
     storage:
       "Gardez des copies des projets importants. DocGit ne fait pas de sauvegarde à votre place.",
     backup: "Enregistrer une copie",
-    commit: "Valider enregistre une version nommée sur cette branche.",
     project:
       "Un projet est un seul fichier, avec tout l’historique et les originaux. Une seule fenêtre ou un seul ordinateur peut y écrire à la fois. Dans un dossier synchronisé, fermez-le avant de l’ouvrir ailleurs. Si une autre version arrive entre-temps, DocGit garde la vôtre dans un fichier voisin. Le projet n’est pas chiffré.",
     markdown:

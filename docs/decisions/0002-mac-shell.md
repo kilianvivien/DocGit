@@ -17,6 +17,10 @@ The Mac app is written in Swift. It owns the window, the toolbar, the menus, the
 
 These are reasons from building. How the two feel is still open.
 
+## First trial, 26 December 2026
+
+The owner opened both screens on a Mac and has not chosen yet. The native columns are easier to read, mostly through their layout: thin lines instead of a grid, a serif face for the text, and one group per article. The page has taken over the lines and the face. The groups can come with the [inspector](0003-inspector.md). The trial also shows a defect of the native screen: deleted and added words touch.
+
 ## How to settle it
 
 Open the River Marel sample. Compare **Session > Columns** with **View > Columns in SwiftUI (Trial)**. The native screen reads the same answer from the same host and saves nothing.

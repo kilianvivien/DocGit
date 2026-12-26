@@ -47,6 +47,18 @@ extension WKURLSchemeTask {
 final class PageView: WKWebView {
     var openDropped: ((URL) -> Void)?
 
+    /// Spelling, copy and paste stay. What belongs to a browser goes.
+    override func willOpenMenu(_ menu: NSMenu, with event: NSEvent) {
+        super.willOpenMenu(menu, with: event)
+        let names = [
+            "Reload", "GoBack", "GoForward", "OpenLinkInNewWindow", "DownloadLinkedFile",
+            "OpenFrameInNewWindow",
+        ].map { "WKMenuItemIdentifier" + $0 }
+        for item in menu.items where names.contains(item.identifier?.rawValue ?? "") {
+            menu.removeItem(item)
+        }
+    }
+
     override func performDragOperation(_ info: NSDraggingInfo) -> Bool {
         let dropped = info.draggingPasteboard.readObjects(
             forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true])
@@ -60,6 +72,24 @@ final class PageView: WKWebView {
 
 extension URL {
     var isProject: Bool { pathExtension.lowercased() == "docgit" }
+}
+
+/// The strip behind the toolbar. The page would otherwise take the mouse there, and the window
+/// could not be moved.
+final class WindowGrip: NSView {
+    override var mouseDownCanMoveWindow: Bool { true }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func mouseDown(with event: NSEvent) {
+        guard let window else { return }
+        guard event.clickCount == 2 else { return window.performDrag(with: event) }
+        // What a double click does is set in System Settings.
+        switch UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick") {
+        case "None", "No Action": break
+        case "Minimize": window.performMiniaturize(nil)
+        default: window.performZoom(nil)
+        }
+    }
 }
 
 /// Dialogs the host asks for. The page can never name a path itself.

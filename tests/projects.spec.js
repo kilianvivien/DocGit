@@ -220,7 +220,7 @@ test("closing the tab keeps both branches and the uncommitted text", async ({
   await next.getByLabel("What changed?").fill("Longer deadline");
   await next.locator("#askOk").click();
   await saved(next, true);
-  await expect(next.locator("#notice")).toContainText("Download project");
+  await expect(next.locator("#notice")).toHaveText("Changes committed.");
 
   // Text typed just before the deletion comes back with the branch.
   await write(next, longer + "\nOne more line");
@@ -776,6 +776,7 @@ test("Points preserve a decision, show origins and block clean copies while open
   await click("Propose");
   await finish();
   await card.locator("summary").click();
+  await click("Add a reason or condition");
   await card.getByLabel("Condition").fill("After signature");
   await click("Record agreement");
   await finish();
@@ -879,7 +880,7 @@ test("session views agree, publish only a frozen room copy and export a table", 
   const row = sheet.locator("tbody tr");
   await expect(row).toHaveAttribute("data-point", key);
   await expect(row.locator("del")).toHaveText("30");
-  await sheet.getByText("Visible sources", { exact: false }).click();
+  await sheet.locator(".filter summary").click();
   await click("secret-source");
   await expect(sheet.locator("thead th")).toHaveCount(2);
   await click("Reset filters");
@@ -890,6 +891,7 @@ test("session views agree, publish only a frozen room copy and export a table", 
   ]);
   expect(copy.suggestedFilename()).toContain("Columns");
   await row.locator("summary").click();
+  await click("Add a reason or condition");
   await row.getByLabel("Reason").fill("Private note");
   await click("Room preview");
   await row.getByLabel("Public wording").fill("Public proposal");
@@ -988,4 +990,69 @@ test("Tracks folds a quiet run and expands all stations with the keyboard", asyn
   await expect(page.locator("#stations button")).toHaveCount(26);
   await page.locator("#toggleHistory").click();
   await expect(page.locator("#stations button")).toHaveCount(4);
+});
+
+test("the right button acts on the row or station under it", async ({
+  page,
+}) => {
+  await start(page);
+  await create(page);
+  await branch(page, "council");
+  await commit(page, () => longer, "Council mandate");
+  const menu = page.locator("#context");
+  const choose = (name) =>
+    menu.getByRole("menuitem", { name, exact: true }).click();
+  const row = (name) =>
+    page.locator("#branchList").getByRole("button", { name });
+
+  // Another branch than the one shown: it opens first.
+  await row("main").click({ button: "right" });
+  await onBranch(page, "council");
+  await choose("Rename branch");
+  await expect(page.getByLabel("Branch name")).toHaveValue("main");
+  await page.getByLabel("Branch name").fill("trunk");
+  await page.locator("#askOk").click();
+  await onBranch(page, "trunk");
+  await row("council").click({ button: "right" });
+  await choose("Delete branch");
+  await expect(page.locator("#branchList button")).toHaveText(["trunk"]);
+  await row("trunk").click({ button: "right" });
+  await expect(
+    menu.getByRole("menuitem", { name: "Delete branch" }),
+  ).toBeDisabled();
+
+  // Keyboard: the first action has the focus, and Escape goes back to the row.
+  await expect(
+    menu.getByRole("menuitem", { name: "New branch" }),
+  ).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(
+    menu.getByRole("menuitem", { name: "Rename branch" }),
+  ).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  await expect(row("trunk")).toBeFocused();
+
+  // A click elsewhere only closes it.
+  await page.locator("#projectList button").click({ button: "right" });
+  await expect(menu).toContainText("Delete project");
+  await page.locator("#writing").click();
+  await expect(menu).toHaveCount(0);
+
+  await page.locator("#showTracks").click();
+  await page.locator("#stations button").first().click({ button: "right" });
+  await choose("Read it");
+  await expect(page.locator("#reading")).toContainText("First version");
+
+  // The text keeps the menu of the system.
+  await page.locator("#back").click();
+  const kept = page.locator("#writing .text p").first();
+  expect(
+    await kept.evaluate((text) =>
+      text.dispatchEvent(
+        new MouseEvent("contextmenu", { bubbles: true, cancelable: true }),
+      ),
+    ),
+  ).toBe(true);
+  await expect(menu).toHaveCount(0);
 });

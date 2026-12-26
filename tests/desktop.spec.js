@@ -309,3 +309,40 @@ test("a file in the watched folder is offered, not imported", async ({
   );
   await expect(page.locator("#incoming")).toBeVisible();
 });
+
+test("on a Mac, no dialog goes under the toolbar", async ({ page, desk }) => {
+  await page.locator("#river").click();
+  await expect(page.locator("#projectTitle")).toContainText("Marel");
+  await page.evaluate(() => (document.documentElement.dataset.host = "mac"));
+  // The buttons of a dialog stand on one line, in the longer language too.
+  await desk.command("french");
+  await desk.command("exportWord");
+  await expect(page.locator("#askExtra")).toBeVisible();
+  const line = await page
+    .locator("#ask form > button")
+    .evaluateAll((all) =>
+      all.map((one) => one.offsetTop + one.offsetHeight / 2),
+    );
+  expect(Math.max(...line) - Math.min(...line)).toBeLessThan(2);
+  await page.keyboard.press("Escape");
+  // With tabs, the toolbar grows.
+  for (const top of [52, 88]) {
+    await desk.give({ top });
+    for (const [command, dialog] of [
+      ["points:columns", "#points"],
+      ["guide", "#ask"],
+    ]) {
+      await desk.command(command);
+      const sheet = page.locator(dialog + "[open]");
+      await expect(sheet).toBeVisible();
+      await expect(sheet).toHaveCSS("transform", "none");
+      const box = await sheet.boundingBox();
+      expect(box.y).toBeGreaterThanOrEqual(top);
+      expect(box.y + box.height).toBeLessThanOrEqual(
+        page.viewportSize().height,
+      );
+      await page.keyboard.press("Escape");
+      await expect(sheet).toHaveCount(0);
+    }
+  }
+});

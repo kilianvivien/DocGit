@@ -48,7 +48,7 @@ struct Words {
         formatting: "Formatting Bar", fullScreen: "Enter Full Screen",
         nativeColumns: "Columns in SwiftUI (Trial)",
         window: "Window", minimize: "Minimize", zoom: "Zoom", bringAll: "Bring All to Front",
-        help: "Help", guide: "Guide and File Limits", examples: "Samples",
+        help: "Help", guide: "Guide", examples: "Samples",
         room: "Room", views: "Views", arrived: "New document",
         arrivedText: "A document arrived in a watched folder.",
         closeAnyway: "Close Anyway", closeText: 
@@ -94,7 +94,7 @@ struct Words {
         nativeColumns: "Colonnes en SwiftUI (essai)",
         window: "Fenêtre", minimize: "Placer dans le Dock", zoom: "Réduire/agrandir",
         bringAll: "Tout ramener au premier plan",
-        help: "Aide", guide: "Guide et limites des fichiers", examples: "Exemples",
+        help: "Aide", guide: "Guide", examples: "Exemples",
         room: "Salle", views: "Vues", arrived: "Nouveau document",
         arrivedText: "Un document est arrivé dans un dossier surveillé.",
         closeAnyway: "Fermer quand même",

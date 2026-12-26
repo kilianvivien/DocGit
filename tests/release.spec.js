@@ -94,6 +94,7 @@ for (const fr of [false, true]) {
       await expect(page.locator("#writing")).toContainText(terms);
       await expect(page.locator("#orientation")).toBeHidden();
       await page.locator("#openPoints").click();
+      await sheet.locator(".filter summary").click();
       await sheet.locator("select").first().selectOption("open");
       await expect(sheet.locator(".pointRow")).toHaveCount(1);
       await page.keyboard.press("Escape");
