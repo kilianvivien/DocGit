@@ -167,7 +167,7 @@ const en = {
   } as Record<string, string>,
   projectHistory: "Project history",
   undoImport: "Undo import",
-  fromDocument: "From Word, Writer, Markdown or text…",
+  fromDocument: "From a document…",
   incomingTitle: "A returned copy of your document",
   asItIs: "The original file is kept as it is.",
   started: "Started from",
@@ -265,6 +265,15 @@ const en = {
   commit: "Commit",
   commitTo: "Commit to",
   exportMenu: "Export",
+  /** Under the word Export the kind of copy is enough. */
+  exportKinds: {
+    exportWord: "Word…",
+    exportWriter: "Writer…",
+    exportPdf: "PDF…",
+    exportText: "Markdown or text…",
+    exportReport: "HTML report…",
+    exportGit: "Git repository…",
+  },
   exportWord: "Export Word copy…",
   joinCopy: "Join another copy…",
   joinTitle: "Join another copy of this project",
@@ -290,10 +299,11 @@ const en = {
   exportText: "Export text copy…",
   textFormat: "Format",
   textPlain: "Plain text (.txt)",
-  textHint:
-    "The committed text without its page setup. This copy leaves out or changes:",
+  textHint: "The committed text, without its page setup.",
+  textLost: "Left out or changed",
   textWhole: "Nothing is left out.",
   textOk: native ? "Save…" : "Download",
+  zipOk: native ? "Save .zip…" : "Download .zip",
   losses: {
     page: "Paper, margins, headers and footers",
     looks: "Formatting that this format does not have",
@@ -613,7 +623,7 @@ const fr: typeof en = {
   } as Record<string, string>,
   projectHistory: "Historique du projet",
   undoImport: "Annuler l’import",
-  fromDocument: "À partir de Word, Writer, Markdown ou texte…",
+  fromDocument: "À partir d’un document…",
   incomingTitle: "Une copie renvoyée de votre document",
   asItIs: "Le fichier d’origine est conservé tel quel.",
   started: "Version de départ",
@@ -714,6 +724,14 @@ const fr: typeof en = {
   commit: "Valider",
   commitTo: "Valider sur",
   exportMenu: "Exporter",
+  exportKinds: {
+    exportWord: "Word…",
+    exportWriter: "Writer…",
+    exportPdf: "PDF…",
+    exportText: "Markdown ou texte…",
+    exportReport: "Rapport HTML…",
+    exportGit: "Dépôt Git…",
+  },
   exportWord: "Exporter une copie Word…",
   joinCopy: "Réunir avec une autre copie…",
   joinTitle: "Réunir avec une autre copie de ce projet",
@@ -742,10 +760,11 @@ const fr: typeof en = {
   exportText: "Exporter une copie texte…",
   textFormat: "Format",
   textPlain: "Texte brut (.txt)",
-  textHint:
-    "Le texte validé, sans sa mise en page. Cette copie omet ou modifie :",
+  textHint: "Le texte validé, sans sa mise en page.",
+  textLost: "Omis ou modifié",
   textWhole: "Rien n’est omis.",
   textOk: native ? "Enregistrer…" : "Télécharger",
+  zipOk: native ? "Enregistrer le .zip…" : "Télécharger le .zip",
   losses: {
     page: "Papier, marges, en-têtes et pieds de page",
     looks: "Mise en forme absente de ce format",
@@ -1475,12 +1494,14 @@ function dialog(
   },
   submit?: (values: Record<string, string>) => Promise<string | void>,
 ) {
-  el("askTitle").textContent = options.title;
+  // The dots of a menu say that a dialog opens. Here it is open.
+  el("askTitle").textContent = options.title.replace(/…$/, "");
   el("askHint").textContent = options.hint ?? "";
   el("askPreview").replaceChildren(...(options.preview ?? []));
   el("askPreview").hidden = !options.preview;
   el("askFeedback").textContent = "";
   el("askExtra").hidden = !options.extra;
+  el<HTMLButtonElement>("askExtra").disabled = false;
   el("askExtra").textContent = options.extra?.label ?? "";
   el("askExtra").onclick = () => options.extra?.run();
   el("askCancel").textContent = submit ? copy.cancel : copy.close;
@@ -3418,6 +3439,11 @@ el("exportText").onclick = () => {
       : [copy.textWhole];
     el("askFeedback").textContent = reply.error ? errorText(reply.error) : "";
     el("askPreview").replaceChildren(
+      ...(reply.error || !found.length ? [] : [copy.textLost]).map((text) => {
+        const title = document.createElement("small");
+        title.textContent = text;
+        return title;
+      }),
       ...(reply.error ? [] : lines).map((text) => {
         const line = document.createElement("p");
         line.textContent = text;
@@ -3437,6 +3463,7 @@ el("exportText").onclick = () => {
         {
           key: "format",
           label: copy.textFormat,
+          value: "md",
           options: [
             ["md", "Markdown (.md)"],
             ["txt", copy.textPlain],
@@ -3792,7 +3819,7 @@ el("exportReport").onclick = () => {
           value: french ? "fr" : "en",
         },
       ],
-      ok: "HTML",
+      ok: copy.textOk,
     },
     ({ language, ...options }) =>
       act(async () => {
@@ -3817,7 +3844,7 @@ el("exportGit").onclick = () => {
         copy === en
           ? "All branches and tags include their full history, deleted text, comments and original files. Unsaved drafts and private notes are excluded."
           : "Toutes les branches et étiquettes incluent leur historique, les textes supprimés, commentaires et fichiers originaux. Les brouillons et notes privées sont exclus.",
-      ok: "Git (.zip)",
+      ok: copy.zipOk,
     },
     () =>
       act(async () => {
@@ -4045,7 +4072,8 @@ const press = (id: string, first?: () => Promise<boolean>): Item[] => {
     if (first && !(await first())) return;
     if (!button.disabled) button.click();
   };
-  return [{ label: button.textContent!.trim(), run, off: button.disabled }];
+  const label = button.getAttribute("aria-label") ?? button.textContent!.trim();
+  return [{ label, run, off: button.disabled }];
 };
 contextMenus((button) => {
   if (status !== "ready" || working) return;
@@ -4336,15 +4364,9 @@ function render() {
     "openProject",
     "commit",
     "download",
-    "exportWord",
-    "exportWriter",
-    "exportText",
-    "exportGit",
-    "exportReport",
     "privateNotes",
     "joinCopy",
     "maintenance",
-    "exportPdf",
     "print",
     "workingBranches",
     "welcome",
@@ -4380,6 +4402,14 @@ function render() {
     set(el(key), copy[key]);
   set(el("restoreOld"), copy.restore);
   set(el("exportMenu").querySelector("summary")!, copy.exportMenu);
+  for (const [id, kind] of Object.entries(copy.exportKinds)) {
+    set(el(id), kind);
+    // Read alone, or among all the commands, it needs its whole name.
+    el(id).setAttribute(
+      "aria-label",
+      copy[id as keyof typeof copy.exportKinds],
+    );
+  }
   set(el("pageSetupOpen"), copy.pageSetup);
   // Markdown has no pages.
   el("pageSetupOpen").hidden =
@@ -4545,7 +4575,17 @@ function render() {
         : state?.uncommitted
           ? copy.uncommitted
           : copy.saved;
-  set(el("saved"), shown && state && !state.readonly ? progress : "");
+  const said = shown && state && !state.readonly ? progress : "";
+  if (el("saved").textContent !== said) {
+    // A narrow screen has room for the part that matters. The rest is still read aloud.
+    const cut = ordinary ? 0 : said.indexOf(", ") + 1;
+    const parts = [said.slice(0, cut), said.slice(cut)].map((text) => {
+      const part = document.createElement("span");
+      part.textContent = text;
+      return part;
+    });
+    el("saved").replaceChildren(...parts);
+  }
   const locked = state?.readonly ? copy.readonly : "";
   const kept = conflict && `${copy.conflict} ${conflict}`;
   const problem = saveError ? errorText(saveError) : message || kept || locked;

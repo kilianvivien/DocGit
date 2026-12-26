@@ -879,8 +879,11 @@ test("the tools stay on one line, and the others are behind the last button", as
   let fewer = (await shown(page)).length;
   for (const width of [1280, 1000, 390]) {
     await page.setViewportSize({ width, height: 800 });
-    if (!(await page.locator("#format").isVisible()))
+    if (width === 390) {
+      // The bar leaves a small screen until it is asked for.
+      await expect(page.locator("#format")).toBeHidden();
       await page.locator("#formatOpen").click();
+    }
     await expect
       .poll(() =>
         page.locator("#format").evaluate((bar) => {
@@ -889,9 +892,10 @@ test("the tools stay on one line, and the others are behind the last button", as
         }),
       )
       .toBe(true);
-    const now = (await shown(page)).length;
-    expect(now).toBeLessThanOrEqual(fewer);
-    fewer = now;
+    await expect
+      .poll(async () => (await shown(page)).length)
+      .toBeLessThanOrEqual(fewer);
+    fewer = (await shown(page)).length;
   }
   // The pane takes room from them too.
   await page.setViewportSize({ width: 1280, height: 800 });

@@ -34,9 +34,7 @@ function pressable(): Command[] {
       `${group} button`,
     )) {
       const label = (
-        button.textContent!.trim().length > 2
-          ? button.textContent!
-          : (button.getAttribute("aria-label") ?? button.textContent!)
+        button.getAttribute("aria-label") ?? button.textContent!
       ).trim();
       const hidden = button.closest<HTMLElement>("[hidden]");
       // The tools work even when their bar is put away.

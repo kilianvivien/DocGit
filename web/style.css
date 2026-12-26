@@ -1454,8 +1454,14 @@ dialog h2 {
   margin-bottom: 8px;
   overflow-wrap: anywhere;
 }
-#preferences input {
+#preferences input:not([type="checkbox"]) {
   width: 100%;
+}
+#preferences label:has([type="checkbox"]) {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-weight: 400;
 }
 #preferences h3 {
   font-size: 14px;
@@ -2020,9 +2026,26 @@ dialog textarea,
     display: none;
   }
   #saved {
-    max-width: 90px;
+    max-width: 66px;
     font-size: 11.5px;
     line-height: 1.2;
+  }
+  #saved span + span {
+    display: inline-block;
+  }
+  #saved span + span::first-letter {
+    text-transform: uppercase;
+  }
+  #saved span:first-child {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .bare #branchMenu {
+    flex: none;
+    margin: 0 4px 0 36px;
   }
   #lines {
     width: 104px;
@@ -2324,6 +2347,20 @@ main.tight .seg button {
   flex-wrap: wrap;
   margin-right: auto;
 }
+#points .reviewNav .pair button {
+  padding-inline: 8px;
+}
+@media (max-width: 430px) {
+  #points .reviewNav .round {
+    width: 24px;
+  }
+  #incoming .do {
+    flex-wrap: wrap;
+  }
+  #incoming #stays {
+    flex-basis: 100%;
+  }
+}
 #points .reviewNav .pair [aria-pressed="true"] {
   box-shadow: 0 1px 3px #0003;
 }
@@ -2521,6 +2558,7 @@ body.projection {
 }
 #pageLens {
   float: right;
+  font: 14px/1.4 var(--ui);
   color: var(--blue);
 }
 #start > div {
@@ -3298,5 +3336,6 @@ body.projection {
   color: var(--dim);
 }
 .twoFiles button {
+  font: 14px/1.4 var(--ui);
   grid-area: 1 / 2 / 3;
 }

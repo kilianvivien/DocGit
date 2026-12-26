@@ -97,3 +97,14 @@ test("a file that cannot be read makes no project", async ({ page }) => {
   await expect(page.locator("#askFeedback")).not.toBeEmpty();
   await expect(page.locator("#projectList button")).toHaveCount(0);
 });
+
+test("a dialog has its own buttons after two files were compared", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.locator("#compareFiles").click();
+  await expect(page.locator("#askExtra")).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await page.locator("#startNew").click();
+  await expect(page.locator("#askExtra")).toBeEnabled();
+});
