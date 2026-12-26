@@ -6,7 +6,7 @@ Follow the [repository instructions](../AGENTS.md) to fetch and verify main befo
 
 See the [qualification record](QUALIFICATION.md) for all 35 requirements, the three scenario checks, remaining evidence and a bilingual tester notice. No candidate is frozen. Verify four downloaded packages with `npm run verify:release -- DIRECTORY` using a trusted checksum manifest. All four published alpha 2 packages matched their checksums. Neither the installers nor the apps were run.
 
-**The code planned for V1 is written, apart from [what is listed below](#left-out-of-v1-or-waiting).** What remains is mostly checking on machines, in applications and with people that a cloud machine does not have. The last Linux run passed 194 Rust tests, 133 Chromium tests, Clippy, the web build, the release verifier and the removal model. See [measurements](QUALIFICATION.md#performance-observations).
+**The code planned for V1 is written, apart from [what is listed below](#left-out-of-v1-or-waiting).** What remains is mostly checking on machines, in applications and with people that a cloud machine does not have. The last Linux run passed 203 Rust tests, 139 Chromium tests, Clippy, the web build, the release verifier and the removal model. See [measurements](QUALIFICATION.md#performance-observations).
 
 **The GitHub workflows are turned off.** The owner asked for it on 26 December 2026. GitHub was not starting their jobs for this account, and marked every one as failed after two seconds. The red marks on earlier commits say nothing about the code. Checks, Desktop and Release are disabled in the Actions settings of the repository, and their files are unchanged. Until they are back, run the [checks](#build-and-check) by hand. To turn them on again, use **Enable workflow** on the page of each one, or:
 
@@ -14,10 +14,12 @@ See the [qualification record](QUALIFICATION.md) for all 35 requirements, the th
 for name in checks desktop release; do gh api -X PUT "repos/kilianvivien/DocGit/actions/workflows/$name.yml/enable"; done
 ```
 
-**What to do next.** The [plan](IMPLEMENTATION_PLAN.md#next-steps) lists the steps in order, with who can do each one and when it is done. The first ones need the owner: a conversation with a real account for each agent, the build on the Mac, Word copies in Microsoft Word, and a decision on the key that signs desktop updates.
+**What to do next.** The [plan](IMPLEMENTATION_PLAN.md#next-steps) lists the steps in order, with who can do each one and when it is done. The first ones need the owner: a conversation with a real account for each agent, the build on the Mac, Word copies in Microsoft Word, and the key that signs desktop updates.
 
 ## Built last
 
+- **Desktop updates** are built and turned off until the public key of the owner is in the app. The key stays on the owner’s computer. [Desktop updates](UPDATES.md) says how it works, how to make the key and what is not checked. **Nothing of it has run on a Mac or on Windows.**
+- **About**, an eighth category of the settings, with a short sheet of licences and acknowledgements. `LICENSES.txt` used to leave out the Rust packages. It now has everything that is inside. Run `npm run licences` after a dependency changes. A test fails otherwise.
 - **View → Agent** (⌥⌘A) in the Mac app opens and closes the agent. The page’s side is tested. **The Swift side has not been compiled yet.**
 - **Pictures** stand in table cells, headers and footers too, up to 20 in a cell and one in each place of a header or footer. They go to PDF, Word and Writer and come back. A picture that floated in a header goes to its side, and the import says so.
 - **Filters in Tracks** for spaces alone, for passages with comments and for the person who edited. The person comes from the commits between the two versions. In a merge, only what is in none of the joined versions counts for the one who merged. A change whose author is not known is never hidden by a name.
@@ -26,7 +28,7 @@ for name in checks desktop release; do gh api -X PUT "repos/kilianvivien/DocGit/
 - **The agent on 30,000 words**, with the stand-in. Searches, changes, comments and points used to stop at the first 30,000 characters without a way to go on. They now give the rest in parts, as reading did.
 - **The [agent](AGENT_MODE.md)**, moved into V1 by the owner. Mistral Vibe, Codex or Antigravity works in the open project through 33 tools, in the desktop apps. The real programs of Vibe and Codex completed a conversation on Linux with a scripted model. **No real account and no real model was used, and Antigravity was never run.**
 - **The right pane** has an icon and a count on each tab. The name is a tooltip and is read by screen readers.
-- **Settings** are in seven categories. The part of **Updates** about the desktop app is shown disabled, because nothing is behind it yet.
+- **Settings** are in eight categories.
 - **Undo and redo** reach comments, the page setup and the actions of the project, in the order they were done, from the keyboard and from the arrows. The keyboard stays in this session and on this branch. The arrows go further.
 
 - **The first screen** shows a short animated introduction to people who have no project, in [`web/welcome.ts`](../web/welcome.ts). It stays still for those who asked their system for less motion. From there people start from a document, write, open a project or **compare two files**: the earlier one starts a project and the later one opens in the import review.

@@ -7,6 +7,7 @@ mod fonts;
 mod library;
 mod mcp;
 mod ordinary;
+pub mod update;
 mod watch;
 
 use docgit_core::{
@@ -51,11 +52,17 @@ pub struct Desk {
     settling: HashMap<PathBuf, watch::Mark>,
     /// The agent of each window.
     chats: BTreeMap<u64, agent::Chat>,
+    updates: update::Updates,
 }
 
 impl Desk {
     /// `folder` belongs to the app. Samples, recovery copies and the list of projects go there.
     pub fn new(folder: &Path) -> std::io::Result<Self> {
+        Self::with_updates(folder, update::Source::default())
+    }
+
+    /// The same, with new versions from another place. Only for the tests.
+    pub fn with_updates(folder: &Path, source: update::Source) -> std::io::Result<Self> {
         std::fs::create_dir_all(folder)?;
         fonts::offer();
         agent::sweep(folder);
@@ -66,6 +73,7 @@ impl Desk {
             lost: BTreeSet::new(),
             settling: HashMap::new(),
             chats: BTreeMap::new(),
+            updates: update::Updates::new(folder, source),
         })
     }
 
@@ -97,7 +105,10 @@ impl Desk {
         let request = &message["request"];
         let bytes = || files::decode(&message["bytes"]);
         match message["action"].as_str().unwrap_or_default() {
-            "list" => Ok(self.list()),
+            "list" => {
+                self.updates.started();
+                Ok(self.list())
+            }
             "inspect" => Ok(inspect(request, &bytes()?)),
             "create" => {
                 let title = request["title"].as_str().unwrap_or_default().trim();
@@ -253,6 +264,7 @@ impl Desk {
             }
             "unwatch" => self.watch(id, None),
             "arrival" => self.arrival(id, message["name"].as_str().unwrap_or_default()),
+            name if name.starts_with("update") => self.updates.act(name),
             name if name.starts_with("agent") => self.agent(window, message, chosen),
             _ => Err("unknown"),
         }
@@ -272,6 +284,11 @@ impl Desk {
         for id in ids {
             self.close(&id);
         }
+    }
+
+    /// The app ends now, and a new version takes its place. Answers whether one will.
+    pub fn restart(&self) -> bool {
+        self.updates.restart()
     }
 
     /// After a panic nothing in memory can be trusted. The files are complete.

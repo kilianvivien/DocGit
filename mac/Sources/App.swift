@@ -9,6 +9,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenuItemVali
     private(set) var windows: [ProjectWindow] = []
     private var columns: [NSWindow] = []
     private var quitting = false
+    private var updating = false
     private var timer: Timer?
     private let store = UserDefaults.standard
     /// For the checks in CI. Nothing is remembered from them.
@@ -61,18 +62,26 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenuItemVali
         return .terminateLater
     }
 
+    /// Quit as usual, then come back as the new version.
+    func update() {
+        updating = true
+        NSApp.terminate(nil)
+    }
+
     /// One window after the other, so that at most one question is open.
     private func flush(_ rest: [ProjectWindow]) {
         guard let window = rest.first else {
             room.close()
             windows.forEach { host.leave($0.number) }
             host.finish()
+            if updating { host.restart() }
             return NSApp.reply(toApplicationShouldTerminate: true)
         }
         window.flush { [weak self] ok in
             guard let self else { return }
             if ok { return self.flush(Array(rest.dropFirst())) }
             self.quitting = false
+            self.updating = false
             NSApp.reply(toApplicationShouldTerminate: false)
         }
     }

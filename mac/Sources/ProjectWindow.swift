@@ -204,7 +204,9 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSToolbarDelega
                 if reply["error"] as? String == "elsewhere", let other = reply["window"] as? UInt64 {
                     self.app.focus(other)
                 }
-                return self.send(["id": message["id"]!, "reply": reply])
+                self.send(["id": message["id"]!, "reply": reply])
+                if reply["restart"] as? Bool == true { self.app.update() }
+                return
             }
             if ask["kind"] as? String == "trash" {
                 let place = URL(fileURLWithPath: ask["path"] as? String ?? "")

@@ -26,7 +26,9 @@ export const test = base.extend({
     },
     { scope: "worker" },
   ],
-  desk: async ({ page, built }, use) => {
+  /** Prepares new versions of the app, and answers where they are. */
+  releases: [undefined, { option: true }],
+  desk: async ({ page, built, releases }, use) => {
     const folder = fs.mkdtempSync(join(tmpdir(), "docgit-page-"));
     fs.mkdirSync(join(folder, "files"));
     // The stand-in for an agent is the only one that the host finds.
@@ -36,6 +38,7 @@ export const test = base.extend({
       ...process.env,
       HOME: folder,
       PATH: [agent, node].join(delimiter),
+      DOCGIT_RELEASES: JSON.stringify((await releases?.make(folder)) ?? {}),
     };
     const host = spawn(bridge, [join(folder, "app")], { env });
     const answers = [];

@@ -46,6 +46,9 @@ final class Host {
         queue.async { [self] in docgit_leave(desk, window) }
     }
 
+    /// Leave a helper that puts a new version in place once this app has ended.
+    func restart() { queue.sync { docgit_restart(desk) } }
+
     /// Wait for the work already given.
     func finish() { queue.sync {} }
 

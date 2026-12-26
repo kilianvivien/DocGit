@@ -1,6 +1,12 @@
 import AppKit
 
 let arguments = CommandLine.arguments
+// The app has ended and left this behind, to put a new version in its place.
+if arguments.count == 3, arguments[1] == "--update" {
+    let folder = Array(arguments[2].utf8)
+    docgit_update(folder, folder.count)
+    exit(0)
+}
 var checks: SelfTest?
 var place = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
     .appendingPathComponent("DocGit")

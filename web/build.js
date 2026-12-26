@@ -12,20 +12,44 @@ const { metafile } = await build({
   minify: true,
   // The instructions of the agent.
   loader: { ".md": "text" },
+  plugins: [
+    {
+      name: "licences",
+      setup: ({ onResolve }) =>
+        onResolve({ filter: /^\.\/licences\.js$/ }, ({ path }) => ({
+          path,
+          external: true,
+        })),
+    },
+  ],
   metafile: true,
 });
+// Apart from the page: they are loaded only when someone opens them.
+await build({
+  entryPoints: ["web/licences.ts"],
+  outdir: "dist",
+  bundle: true,
+  format: "esm",
+  target: "es2022",
+  minify: true,
+});
 // The licences ask that their text goes with each copy.
-const names = Object.keys(metafile.inputs)
-  .map((path) => /^node_modules\/((?:@[^/]+\/)?[^/]+)\//.exec(path)?.[1])
-  .filter(Boolean);
-const licences = [...new Set(names)]
-  .sort()
-  .map(
-    (name) =>
-      `${name}\n\n${readFileSync(`node_modules/${name}/LICENSE`, "utf8")}`,
-  );
-licences.push(`DocGit Serif\n\n${readFileSync("fonts/LICENSE", "utf8")}`);
-writeFileSync("dist/LICENSES.txt", licences.join("\n\n"));
+const { parts, texts } = JSON.parse(readFileSync("web/licences.json", "utf8"));
+const all = new Set(parts.map(({ name }) => name));
+for (const path of Object.keys(metafile.inputs)) {
+  const name = /^node_modules\/((?:@[^/]+\/)?[^/]+)\//.exec(path)?.[1];
+  if (name && !all.has(name)) throw Error(`Run npm run licences: ${name}`);
+}
+writeFileSync(
+  "dist/LICENSES.txt",
+  texts
+    .map((text, at) => {
+      const users = parts.filter((part) => part.texts.includes(at));
+      const names = users.map(({ name, version }) => `${name} ${version}`);
+      return `${names.map((name) => name.trim()).join("\n")}\n\n${text}\n`;
+    })
+    .join(`\n${"-".repeat(72)}\n\n`),
+);
 
 // A running tab needs its own build identity even if a deployment happens
 // before its first network check.
@@ -35,6 +59,7 @@ const hash = createHash("sha256");
 for (const path of [
   "dist/app.js",
   "dist/projects-worker.js",
+  "dist/licences.js",
   "web/index.html",
   "web/style.css",
   "package-lock.json",

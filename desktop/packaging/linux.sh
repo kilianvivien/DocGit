@@ -26,7 +26,7 @@ Architecture: $machine
 Maintainer: DocGit
 Section: editors
 Priority: optional
-Depends: libwebkit2gtk-4.1-0, libgtk-3-0t64 | libgtk-3-0, libxdo3
+Depends: libwebkit2gtk-4.1-0, libgtk-3-0t64 | libgtk-3-0, libxdo3, curl, pkexec | policykit-1
 Description: Keep every version of your text
  A preview. Use only fictional or public texts.
 END

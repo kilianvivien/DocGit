@@ -414,18 +414,3 @@ test("a menu of the system opens and closes the agent", async ({
   await desk.command("points:agent");
   await expect(page.locator("#points")).toBeHidden();
 });
-
-test("the updates of the web can be turned off, those of the desktop app not yet", async ({
-  page,
-}) => {
-  await page.goto("/");
-  await page.locator("#quickSettings").click();
-  await page.locator("#tab-updates").click();
-  await page.getByLabel("Check for web updates").uncheck();
-  await expect(
-    page.getByLabel("Check for updates of the desktop app"),
-  ).toBeDisabled();
-  await expect(page.getByRole("button", { name: "Check now" })).toBeDisabled();
-  await page.reload();
-  await expect(page.locator("#updates")).not.toBeChecked();
-});

@@ -96,6 +96,8 @@ On Windows, `npm run build` needs a POSIX shell such as the one that comes with 
 
 `sh mac/build.sh test` also starts the app with a sample, checks windows, menus, room and saving, measures memory, and puts pictures in `target/mac/checks`. `DOCGIT_FOLDER` gives the Linux and Windows app another folder for its data.
 
+[Desktop updates](UPDATES.md) says how a version reaches the apps in use.
+
 To publish, add the notes as `docs/releases/<version>.md`, with the commit on the first line. The [Release workflow](../.github/workflows/release.yml) takes the files built on `main` for that commit, checks them and creates a pre-release.
 
 ### To try on a real Mac
@@ -104,6 +106,8 @@ To publish, add the notes as `docs/releases/<version>.md`, with the commit on th
 - [ ] The pane on the right: its toolbar button, ⌥⌘I, dragging its edge, and the left sidebar folding in a small window
 - [ ] The agent: installed programs are found when DocGit is started from the Finder, one is chosen by hand, the sign-in opens the browser, and nothing is left running after the window closes and after quitting
 - [ ] **Agent** in the View menu, and ⌥⌘A: it opens the agent with the caret in the message, has a tick while it is open, closes it, and is grey when agents are off in the settings
+- [ ] An [update](UPDATES.md) from one version to the next, one that fails to start, and one refused because a window could not save
+- [ ] **About** in the settings, and its sheet of licences
 - [ ] The settings, category by category, and the counts on the tabs of the pane
 - [ ] Undo with ⌘Z and from the menu, across typing, a deleted comment, the page setup and a commit
 - [ ] Moving the window by the empty part of the toolbar, with and without tabs, and the double click there

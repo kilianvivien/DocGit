@@ -65,7 +65,7 @@ Documents stay in your browser or in a file on your computer. DocGit has no acco
 
 The features planned for version 1 are written, apart from a [short list](docs/HANDOVER.md#left-out-of-v1-or-waiting). What remains is mostly trying them: Microsoft Word, real Macs and Windows computers, agents with real accounts, and people who draft for a living. The [plan](docs/IMPLEMENTATION_PLAN.md#next-steps) has the next steps.
 
-**Planned:** updates of the desktop apps from the app itself. **Later:** working on one text at the same time.
+**Built, not turned on yet:** [updates](docs/UPDATES.md) of the desktop apps from the app itself. **Later:** working on one text at the same time.
 
 [Product requirements](docs/PRD.md) · [Architecture](docs/ARCHITECTURE.md) · [Plan](docs/IMPLEMENTATION_PLAN.md) · [Evidence so far](docs/QUALIFICATION.md)
 
@@ -131,7 +131,7 @@ Vos documents restent dans votre navigateur ou dans un fichier sur votre ordinat
 
 Les fonctions prévues pour la version 1 sont écrites, sauf une [courte liste](docs/HANDOVER.md#left-out-of-v1-or-waiting). Il reste surtout à les essayer : Microsoft Word, de vrais Mac et PC sous Windows, des agents avec de vrais comptes, et des personnes dont le métier est de rédiger. Le [plan](docs/IMPLEMENTATION_PLAN.md#next-steps) décrit la suite.
 
-**Prévu :** la mise à jour des applications de bureau depuis l’application. **Plus tard :** écrire à plusieurs en même temps.
+**Écrit, pas encore activé :** la [mise à jour](docs/UPDATES.md) des applications de bureau depuis l’application (en anglais). **Plus tard :** écrire à plusieurs en même temps.
 
 ## License / Licence
 

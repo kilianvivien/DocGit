@@ -17,7 +17,7 @@ The hardest promise in the PRD is that nothing is flattened: every position, ses
 | 08 Mac app | Built. The first alpha ran on a real Mac | The Swift code changed since and was not compiled. Projector, VoiceOver |
 | 09 Comments and full exchange | Built, with Writer files | Word itself. Pictures in cells and headers |
 | 10 Larger negotiations | Built | Performance budgets on reference hardware |
-| 11 Windows and Linux | Built. Alpha 2 is published | Nobody has used the Windows app. Signed updates are not built |
+| 11 Windows and Linux | Built. Alpha 2 is published | Nobody has used the Windows app. Signed updates are built, and off until the key exists |
 | 12 Pages | Built | Native print on each system, approved reference pages |
 | 14 Agent | Built, experimental | Real accounts and models, Antigravity, Mac and Windows |
 | 13 Release | [Evidence is being collected](QUALIFICATION.md) | Everything above |
@@ -61,12 +61,11 @@ In this order. A step names who can do it and how to see that it is done.
 
 ### 4. Desktop updates
 
-*A decision of the owner, then about a week of work. The **Updates** settings show this part disabled until then.*
+*The owner keeps the key on their computer, as decided on 26 December 2026. The code and the **Updates** settings are built and turned off until that key exists. See [Desktop updates](UPDATES.md).*
 
-1. Decide who holds the signing key and where. A key on the owner’s computer is safer than one in GitHub Actions.
-2. Host: read a signed manifest from GitHub Releases for the chosen channel, check the signature and the checksum before anything is opened, and keep the running version.
-3. Page: enable **Check for updates of the desktop app** and **Check now**, show the notes of the release, let the person wait, and save before restarting.
-4. Tests: offline, a wrong signature, an interrupted download, a full disk, and a failed start that returns to the version before.
+1. Owner: make the key with `npm run update:key`, keep a second copy offline, and add its public half to `desktop/src/update.rs`.
+2. Compile the Mac part, then try an update, a failed start and a refused restart on a Mac and on Windows. On Linux, try the question for the password.
+3. Publish alpha 3 with the key inside, then sign alpha 4 with `npm run update:sign`.
 
 **Done when** alpha 3 updates itself to alpha 4 on the three systems.
 
@@ -307,7 +306,7 @@ On 26 December 2026, in this order until the owner says otherwise. The first thr
    - For formal documents: headers, footers, page numbers, page format, margins, a table of contents, clause numbers such as 1.1, a) or i), and signature blocks are **built**, and kept in Word copies.
 3. **PDF export** is **built**, moved up from Phase 12, in the browser and in the apps, with footnotes and page numbers. Browser printing and PDF tags for titles, lists, tables, notes and figures are built. Verify them with screen readers, and desktop printing. Page comparison is available in Tracks under Phase 12.
 4. **A real guide**: **a first version is built**, with a drawing for each of six ideas and the glossary below. A worked negotiation is included. A short animated introduction greets people who have no project. Extend both after user trials.
-5. **Better settings**: name, language, appearance, storage and a list of shortcuts are **built**. They are in seven categories: General, Appearance, Documents, AI agent, Storage, Shortcuts and Updates. Page and text size for new documents are available. A setting adds version IDs to exported filenames. Further export defaults remain open. The owner has not chosen the list yet.
+5. **Better settings**: name, language, appearance, storage and a list of shortcuts are **built**. They are in eight categories: General, Appearance, Documents, AI agent, Storage, Shortcuts, Updates and About. Page and text size for new documents are available. A setting adds version IDs to exported filenames. Further export defaults remain open. The owner has not chosen the list yet.
 6. **Zoom** and **two pages side by side** are **built**, on the same pages as the PDF.
 7. A **GitHub** button beside Help and Settings is **built**.
 8. **Compare without preparation** is **built**. The owner could not get a table out of a new project. **Compare → Table** now shows at once how the branches differ, and an empty view names the next step with its button. The table of points stays the place to settle them.
@@ -317,7 +316,7 @@ On 26 December 2026, in this order until the owner says otherwise. The first thr
 12. **An agent for V1** is **built**, with Mistral Vibe, Codex and Antigravity. See [Phase 14](#phase-14-the-agent).
 13. **The right pane** has an icon and a count on each tab, in one low row, with the name as a tooltip: **built**.
 14. **Undo and redo reach every action**: **built**. Comments, page setup and project actions share one order with the typing. Masking a text for good is the one exception. Undoing a commit or a merge returns its words to the working copy, as the [PRD](PRD.md#4-changes-and-saving-follow-git) says.
-15. **Desktop updates** in the settings are shown disabled until [step 4](#4-desktop-updates).
+15. **Desktop updates** are **built**, and turned off until [step 4](#4-desktop-updates).
 
 ## Phase 09: Comments, suggestions and full exchange
 
@@ -347,7 +346,7 @@ Plan automatic desktop updates through GitHub Releases for macOS, Windows and Li
 
 **Started early.** One app serves both systems. A Debian package, a Windows zip and an installer are built on every push. The Linux app was run on a virtual display. The Windows app has not been tried by a person.
 
-**State.** Two copies of one project can be [joined](ARCHITECTURE.md#9-the-file-on-disk), on the web and in the apps. A project from each published release opens with the same commits, in the core and in Chromium. To do: desktop updates, which need a signing key and a decision on who holds it, moves between real Windows, Linux and Mac machines, removable disks, and step 4.
+**State.** Two copies of one project can be [joined](ARCHITECTURE.md#9-the-file-on-disk), on the web and in the apps. A project from each published release opens with the same commits, in the core and in Chromium. To do: turning on desktop updates, which need the key of the owner, moves between real Windows, Linux and Mac machines, removable disks, and step 4.
 
 1. Package Windows and Linux with the same core and each platform’s conventions. Build all three systems in CI from 08 on, so surprises come early.
 2. Move projects between systems in both directions. Test file names, locks, removable disks and missing assets. Open two conflicting copies of one project and join their histories.

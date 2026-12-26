@@ -10,7 +10,7 @@ final class PageFiles: NSObject, WKURLSchemeHandler {
         """
     private static let kinds = [
         "index.html": "text/html", "app.js": "text/javascript", "style.css": "text/css",
-        "editor.css": "text/css", "LICENSES.txt": "text/plain",
+        "editor.css": "text/css", "licences.js": "text/javascript", "LICENSES.txt": "text/plain",
     ]
 
     static func read(_ name: String) -> Data? {

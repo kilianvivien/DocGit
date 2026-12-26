@@ -4,7 +4,7 @@
 mod room;
 mod system;
 
-use docgit_desktop::Desk;
+use docgit_desktop::{Desk, update};
 use room::Room;
 use serde_json::{Value, json};
 use std::{
@@ -29,7 +29,7 @@ use wry::{
 };
 
 /// The files of the page, made by `npm run build`. It needs no WebAssembly here.
-const FILES: [(&str, &str, &[u8]); 5] = [
+const FILES: [(&str, &str, &[u8]); 6] = [
     (
         "/index.html",
         "text/html",
@@ -39,6 +39,11 @@ const FILES: [(&str, &str, &[u8]); 5] = [
         "/app.js",
         "text/javascript",
         include_bytes!("../../../../dist/app.js"),
+    ),
+    (
+        "/licences.js",
+        "text/javascript",
+        include_bytes!("../../../../dist/licences.js"),
     ),
     (
         "/style.css",
@@ -69,8 +74,8 @@ enum Job {
     Next(u64, PathBuf),
     Left(u64),
     Look,
-    /// Close every project, then say so.
-    End(Sender<()>),
+    /// Close every project, then say so. A new version may take the place of this one.
+    End(Sender<()>, bool),
 }
 
 /// For the thread that owns the windows.
@@ -82,6 +87,10 @@ enum Tell {
     Open(PathBuf),
     CloseLate(u64),
     Close(u64),
+    /// Close every window, then come back as a new version.
+    Restart,
+    /// The person kept a window open after all.
+    Stay,
     Tick,
 }
 
@@ -121,7 +130,10 @@ fn serve(mut desk: Desk, jobs: Receiver<Job>, again: Sender<Job>, ui: EventLoopP
                 desk.leave(window);
                 continue;
             }
-            Job::End(done) => {
+            Job::End(done, update) => {
+                if update {
+                    desk.restart();
+                }
                 drop(desk);
                 let _ = done.send(());
                 return;
@@ -162,6 +174,9 @@ fn serve(mut desk: Desk, jobs: Receiver<Job>, again: Sender<Job>, ui: EventLoopP
             });
             continue;
         }
+        if reply["restart"] == true {
+            tell(Tell::Restart);
+        }
         if reply["error"] == "elsewhere"
             && let Some(window) = reply["window"].as_u64()
         {
@@ -192,6 +207,19 @@ impl View {
         let text = Value::String(message.to_string());
         let _ = (self.page).evaluate_script(&format!("window.docgitReceive?.({text})"));
     }
+    /// Let the page save first.
+    fn close(&self, ui: &EventLoopProxy<Tell>) {
+        let (ui, number) = (ui.clone(), self.number);
+        if !self.ready {
+            let _ = ui.send_event(Tell::Close(number));
+            return;
+        }
+        self.send(&json!({"close": true}));
+        thread::spawn(move || {
+            thread::sleep(Duration::from_secs(6));
+            let _ = ui.send_event(Tell::CloseLate(number));
+        });
+    }
     fn command(&mut self, command: String) {
         match self.ready {
             true => self.send(&json!({"command": command})),
@@ -207,6 +235,8 @@ struct Shell {
     count: u64,
     room: Room,
     session: PathBuf,
+    /// A new version is about to take over.
+    leaving: bool,
 }
 
 impl Shell {
@@ -282,6 +312,10 @@ impl Shell {
 
     /// Remember which projects are open, so that they come back at the next start.
     fn remember(&self) {
+        // The windows close one by one now, and all of them come back.
+        if self.leaving {
+            return;
+        }
         let mut open: Vec<_> = self.views.values().collect();
         open.sort_by_key(|view| view.number);
         let files: Vec<_> = (open.iter().map(|view| &view.file))
@@ -335,9 +369,10 @@ impl Shell {
             "closed" => {
                 let (ui, french) = (ui.clone(), view.french);
                 thread::spawn(move || {
-                    if system::close_anyway(french) {
-                        let _ = ui.send_event(Tell::Close(number));
-                    }
+                    let _ = ui.send_event(match system::close_anyway(french) {
+                        true => Tell::Close(number),
+                        false => Tell::Stay,
+                    });
                 });
             }
             _ => {}
@@ -409,6 +444,13 @@ fn main() -> ExitCode {
 }
 
 fn start() -> Result<(), String> {
+    let mut given = std::env::args_os().skip(1);
+    if given.next().is_some_and(|first| first == "--update") {
+        if let Some(folder) = given.next() {
+            update::finish(Path::new(&folder), update::PATIENCE);
+        }
+        return Ok(());
+    }
     let folder = system::folder().ok_or("no folder for application data")?;
     fs::create_dir_all(&folder).map_err(other)?;
     let files: Vec<PathBuf> = std::env::args_os()
@@ -459,6 +501,7 @@ fn start() -> Result<(), String> {
         count: 0,
         room: Room::new(),
         session,
+        leaving: false,
     };
     for file in &last {
         let number = shell.open(&events)?;
@@ -489,17 +532,7 @@ fn start() -> Result<(), String> {
                 let Some(view) = shell.views.get(&window_id) else {
                     return;
                 };
-                let number = view.number;
-                if !view.ready {
-                    let _ = ui.send_event(Tell::Close(number));
-                    return;
-                }
-                view.send(&json!({"close": true}));
-                let ui = ui.clone();
-                thread::spawn(move || {
-                    thread::sleep(Duration::from_secs(6));
-                    let _ = ui.send_event(Tell::CloseLate(number));
-                });
+                view.close(&ui);
             }
             Event::UserEvent(tell) => match tell {
                 Tell::Page(number, message) => {
@@ -535,10 +568,18 @@ fn start() -> Result<(), String> {
                         shell.views.clear();
                         shell.room.close();
                         let (done, wait) = channel();
-                        let _ = shell.jobs.send(Job::End(done));
+                        let _ = shell.jobs.send(Job::End(done, shell.leaving));
                         let _ = wait.recv_timeout(Duration::from_secs(5));
                         *flow = ControlFlow::Exit;
                     }
+                }
+                Tell::Restart => {
+                    shell.leaving = true;
+                    shell.views.values().for_each(|view| view.close(&ui));
+                }
+                Tell::Stay => {
+                    shell.leaving = false;
+                    shell.remember();
                 }
                 Tell::Tick => shell.room.check(target),
             },

@@ -5775,6 +5775,13 @@ export function startProjects() {
   render();
 }
 
+/** Save, before the page goes away. Answers what still stands in the way. */
+export async function mayLeave(): Promise<"busy" | "drafts" | undefined> {
+  if (working || (dirty() && !(await flush())) || dirty() || working)
+    return "busy";
+  if (hasCommentDrafts() || hasPointDrafts()) return "drafts";
+}
+
 let translateUpdate: (() => void) | undefined;
 function watchBuild() {
   const bar = document.createElement("aside");
@@ -5805,13 +5812,10 @@ function watchBuild() {
     bar.remove();
   };
   reload.onclick = async () => {
-    if (
-      working ||
-      document.querySelector("dialog[open]") ||
-      (dirty() && !(await flush())) ||
-      dirty() ||
-      working
-    ) {
+    const reason = document.querySelector("dialog[open]")
+      ? "busy"
+      : await mayLeave();
+    if (reason === "busy") {
       message.textContent =
         copy === fr
           ? "Terminez et enregistrez votre travail avant de recharger."
@@ -5819,7 +5823,7 @@ function watchBuild() {
       return;
     }
     if (
-      (hasCommentDrafts() || hasPointDrafts()) &&
+      reason === "drafts" &&
       !confirm(
         copy === fr
           ? "Les brouillons de discussion ou de négociation seront perdus. Recharger quand même ?"

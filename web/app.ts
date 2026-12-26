@@ -1,6 +1,8 @@
 import { native, tell } from "./native.js";
 import { drawSettings } from "./agent/settings.js";
+import { drawAbout } from "./about.js";
 import { iconOf } from "./points.js";
+import { drawUpdates, startUpdates } from "./updates.js";
 import {
   agentPane,
   agentTurned,
@@ -13,10 +15,6 @@ const en = {
   versionNamesTitle: "Add the version ID to Word, Writer and PDF file names",
   webUpdates: "Web app",
   updatesTitle: "Check for web updates",
-  appUpdates: "Desktop app",
-  appUpdatesTitle: "Check for updates of the desktop app",
-  appUpdatesNow: "Check now",
-  appUpdatesHint: "Not available yet. New versions are on GitHub.",
   defaultsTitle: "New documents",
   defaultPaperLabel: "Paper",
   exportsTitle: "Exports",
@@ -28,6 +26,7 @@ const en = {
     storage: "Storage",
     keys: "Shortcuts",
     updates: "Updates",
+    about: "About",
   },
   textLabel: "Text size",
   settings: "Settings…",
@@ -64,11 +63,6 @@ const fr: typeof en = {
     "Ajouter l’identifiant de version aux noms des fichiers Word, Writer et PDF",
   webUpdates: "Application web",
   updatesTitle: "Rechercher les mises à jour web",
-  appUpdates: "Application de bureau",
-  appUpdatesTitle: "Rechercher les mises à jour de l’application de bureau",
-  appUpdatesNow: "Rechercher maintenant",
-  appUpdatesHint:
-    "Pas encore disponible. Les nouvelles versions sont sur GitHub.",
   defaultsTitle: "Nouveaux documents",
   defaultPaperLabel: "Papier",
   exportsTitle: "Exports",
@@ -80,6 +74,7 @@ const fr: typeof en = {
     storage: "Stockage",
     keys: "Raccourcis",
     updates: "Mises à jour",
+    about: "À propos",
   },
   textLabel: "Corps du texte",
   settings: "Réglages…",
@@ -173,6 +168,7 @@ const icons: Record<Category, string> = {
   storage: "folder",
   keys: "keys",
   updates: "down-to",
+  about: "help",
 };
 const tabs = (Object.keys(icons) as Category[]).map((name) => {
   const tab = document.createElement("button");
@@ -200,6 +196,7 @@ function categorize(name: Category) {
   el("category").scrollTop = 0;
   if (name === "agent")
     drawSettings(el("agentSettings"), copy === fr, agentPane, agentTurned);
+  if (name === "about") drawAbout(el("about"), copy === fr);
 }
 el("categories").onkeydown = (event) => {
   const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[
@@ -227,10 +224,6 @@ function render() {
     "textLabel",
     "webUpdates",
     "updatesTitle",
-    "appUpdates",
-    "appUpdatesTitle",
-    "appUpdatesNow",
-    "appUpdatesHint",
     "versionNamesTitle",
     "languageTitle",
     "lookTitle",
@@ -244,6 +237,8 @@ function render() {
   for (const [name, tab] of tabs)
     tab.lastElementChild!.textContent = copy.categories[name];
   el("categories").setAttribute("aria-label", copy.heading);
+  drawUpdates(copy === fr);
+  drawAbout(el("about"), copy === fr);
   const mac = /Mac/.test(navigator.platform);
   const names: Record<string, string> = {
     mod: mac ? "⌘" : "Ctrl",
@@ -320,11 +315,16 @@ el("settings").onclick = () => {
   categorize("general");
   dialog.showModal();
 };
-addEventListener("agentsettings", () => {
+/** Open the settings at one of their parts. */
+function openSettings(name: Category) {
   el("settings").click();
-  categorize("agent");
-  tabs.find(([name]) => name === "agent")![1].focus();
-});
+  categorize(name);
+  tabs.find(([each]) => each === name)![1].focus();
+}
+addEventListener("agentsettings", () => openSettings("agent"));
+addEventListener("settings", (event) =>
+  openSettings((event as CustomEvent<Category>).detail),
+);
 
 el("myName").onchange = () =>
   keep("name", el<HTMLInputElement>("myName").value.trim());
@@ -394,3 +394,4 @@ el("sidebar").addEventListener("click", (event) => {
 setLanguage(copy === fr);
 render();
 startProjects();
+startUpdates();

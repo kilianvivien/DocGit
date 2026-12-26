@@ -170,6 +170,7 @@ small {
 }
 .plain,
 #done,
+#credits form button,
 #askCancel {
   display: inline-flex;
   align-items: center;
@@ -3038,6 +3039,129 @@ div.step,
 }
 #appUpdatesHint {
   margin-top: 10px;
+}
+#appUpdateStatus:empty {
+  display: none;
+}
+#appUpdateStatus {
+  margin-top: 10px;
+}
+.newVersion {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  margin-top: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+}
+.newVersion > small {
+  color: var(--dim);
+}
+.newVersion :is(details, progress) {
+  width: 100%;
+}
+.newVersion details p {
+  max-height: 180px;
+  margin-top: 6px;
+  overflow: auto;
+  font-size: 13px;
+  white-space: pre-line;
+}
+.aboutHead {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 10px 0 16px;
+}
+.aboutHead > .ic {
+  width: 52px;
+  height: 52px;
+  padding: 11px;
+  border-radius: 13px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--blue);
+}
+.aboutHead strong {
+  display: block;
+  font-size: 19px;
+}
+.aboutHead small,
+#credits small {
+  color: var(--dim);
+}
+#about > button {
+  margin-top: 14px;
+}
+#credits[open] {
+  display: grid;
+  width: min(640px, calc(100% - 24px));
+  height: min(720px, calc(100% - 40px));
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+.creditsBody {
+  overflow: auto;
+  padding-inline: 4px 10px;
+}
+#credits h3 {
+  margin: 18px 0 8px;
+  font-size: 14px;
+}
+#credits dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+  margin: 0 0 14px;
+}
+#credits dl > div {
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--paper);
+}
+#credits dt {
+  font-weight: 600;
+}
+#credits dd,
+.creditsBody details p,
+#licenceText {
+  margin: 0;
+  color: var(--dim);
+  font-size: 13px;
+}
+#credits details {
+  border-top: 1px solid var(--line);
+}
+#credits h3 ~ p {
+  margin-bottom: 8px;
+}
+#credits summary {
+  padding: 8px 0;
+  cursor: pointer;
+}
+#credits summary small {
+  float: inline-end;
+}
+#credits details p {
+  padding-bottom: 10px;
+  overflow-wrap: anywhere;
+}
+#credits label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+#credits select {
+  flex: 1;
+  min-width: 0;
+}
+#licenceText p {
+  margin: 10px 0 0;
+  overflow-wrap: anywhere;
 }
 #appUpdatesHint,
 #agentSettings > p {

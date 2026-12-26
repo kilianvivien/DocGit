@@ -12,6 +12,7 @@ crate-type = ["staticlib", "rlib"]
 [dependencies]
 docgit-core = { path = ".." }
 base64 = "0.22"
+ed25519-dalek = { version = "2", default-features = false, features = ["std"] }
 fontdb = "0.24"
 getrandom = "0.4"
 ttf-parser = "0.25"

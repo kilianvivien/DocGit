@@ -79,6 +79,26 @@ pub unsafe extern "C" fn docgit_leave(desk: *mut Desk, window: u64) {
     }
 }
 
+/// The app ends now, and a new version takes its place.
+///
+/// # Safety
+/// As for `docgit_call`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn docgit_restart(desk: *const Desk) {
+    unsafe { &*desk }.restart();
+}
+
+/// The app was started with `--update` and this folder: put a new version in place.
+///
+/// # Safety
+/// `folder` must point to `length` bytes of UTF-8.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn docgit_update(folder: *const u8, length: usize) {
+    if let Ok(folder) = std::str::from_utf8(unsafe { bytes(folder, length) }) {
+        crate::update::finish(Path::new(folder), crate::update::PATIENCE);
+    }
+}
+
 /// # Safety
 /// `data` and `length` come from one answer, which is freed once.
 #[unsafe(no_mangle)]

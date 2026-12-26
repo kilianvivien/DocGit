@@ -70,7 +70,7 @@ swiftc -O -whole-module-optimization -swift-version 5 -target arm64-apple-macosx
   -o "$app/Contents/MacOS/DocGit"
 cp mac/Info.plist "$app/Contents/Info.plist"
 # The page without its WebAssembly: here the core is in the app.
-for file in index.html app.js style.css editor.css LICENSES.txt; do
+for file in index.html app.js licences.js style.css editor.css LICENSES.txt; do
   cp "dist/$file" "$app/Contents/Resources/page/"
 done
 for size in 16 32 128 256 512; do
