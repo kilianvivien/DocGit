@@ -14,17 +14,20 @@ const types = {
   ".css": "text/css; charset=utf-8",
   ".wasm": "application/wasm",
 };
-const port = Number(process.argv[2] ?? 4173);
-createServer((request, response) => {
-  for (const { key, value } of headers[0].headers)
-    response.setHeader(key, value);
-  try {
-    const path = normalize(new URL(request.url, "http://localhost").pathname);
-    const file = join(root, path === "/" ? "index.html" : path);
-    if (!statSync(file).isFile()) throw new Error("not a file");
-    response.setHeader("Content-Type", types[extname(file)] ?? "text/plain");
-    createReadStream(file).pipe(response);
-  } catch {
-    response.writeHead(404).end();
-  }
-}).listen(port, "127.0.0.1");
+export const serve = () =>
+  createServer((request, response) => {
+    for (const { key, value } of headers[0].headers)
+      response.setHeader(key, value);
+    try {
+      const path = normalize(new URL(request.url, "http://localhost").pathname);
+      const file = join(root, path === "/" ? "index.html" : path);
+      if (!statSync(file).isFile()) throw new Error("not a file");
+      response.setHeader("Content-Type", types[extname(file)] ?? "text/plain");
+      createReadStream(file).pipe(response);
+    } catch {
+      response.writeHead(404).end();
+    }
+  });
+
+if (import.meta.main)
+  serve().listen(Number(process.argv[2] ?? 4173), "127.0.0.1");

@@ -1,15 +1,30 @@
 import { test as base, expect } from "@playwright/test";
 import { choose, read, select, useFrench } from "./window.js";
 
-// WebKit needs a regular profile for private file storage. An empty
-// userDataDir creates a new temporary profile for each launch.
-const freshContext = (browser, baseURL) =>
-  browser.browserType().name() === "webkit"
-    ? browser.browserType().launchPersistentContext("", { baseURL })
-    : browser.newContext({ baseURL });
+import { once } from "node:events";
+import { serve } from "./serve.js";
+
+// WebKit on macOS can share OPFS across temporary profiles. Give each
+// context its own origin as well, including the backup recovery context.
+async function freshContext(browser) {
+  const server = serve().listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const baseURL = "http://127.0.0.1:" + server.address().port;
+  try {
+    const context =
+      browser.browserType().name() === "webkit"
+        ? await browser.browserType().launchPersistentContext("", { baseURL })
+        : await browser.newContext({ baseURL });
+    context.once("close", () => server.close());
+    return context;
+  } catch (error) {
+    server.close();
+    throw error;
+  }
+}
 const test = base.extend({
-  context: async ({ browser, baseURL }, use) => {
-    const context = await freshContext(browser, baseURL);
+  context: async ({ browser }, use) => {
+    const context = await freshContext(browser);
     try {
       await use(context);
     } finally {
@@ -132,7 +147,6 @@ test("no outgoing requests during document processing, intact recovery in empty 
   page,
   context,
   browser,
-  baseURL,
 }, info) => {
   test.setTimeout(60000);
   await start(page);
@@ -169,7 +183,7 @@ test("no outgoing requests during document processing, intact recovery in empty 
   await expect(page.locator("#stations button")).toHaveCount(3);
   expect(traffic).toEqual([]);
   await page.close();
-  const clean = await freshContext(browser, baseURL);
+  const clean = await freshContext(browser);
   try {
     const recovery = await clean.newPage();
     await start(recovery);
