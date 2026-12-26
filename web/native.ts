@@ -63,6 +63,8 @@ export type Events = {
   /** Something asked for by a menu, a shortcut or the system. */
   command(name: string): void;
   arrived(files: { file: string; name: string }[]): void;
+  /** Whether the person uses agents at all. */
+  agents(): boolean;
   /** Save everything before the window closes. */
   close(): Promise<boolean>;
 };
@@ -114,7 +116,7 @@ export function listen(events: Events) {
   let soon = false;
   const report = () => {
     soon = false;
-    const next = JSON.stringify(chrome());
+    const next = JSON.stringify(chrome(events.agents()));
     if (next !== last) host!.post(next);
     last = next;
   };
@@ -183,7 +185,7 @@ const commands = [
   ...["dropRow", "dropColumn", "dropTable", "tracked", "findOpen", "pageLens"],
   ...["upwards", "downwards", "guide", "examples", "resetSample", "back"],
 ];
-function chrome() {
+function chrome(agents: boolean) {
   const el = (id: string) => document.getElementById(id)!;
   const modal = !!document.querySelector("dialog[open]");
   const state: Record<string, { on: boolean; pressed: boolean; text: string }> =
@@ -199,6 +201,13 @@ function chrome() {
       text: button.getAttribute("aria-label") ?? button.textContent!.trim(),
     };
   }
+  // The tab of the agent has an entry of its own, also while the pane is closed.
+  const pane = el("points");
+  state["points:agent"] = {
+    on: state.openPoints.on && agents,
+    pressed: !pane.hidden && pane.dataset.view === "agent",
+    text: "Agent",
+  };
   const branch = (button: Element) => ({
     name: button.textContent!.trim(),
     current: button.getAttribute("aria-current") === "true",

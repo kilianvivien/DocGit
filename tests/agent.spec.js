@@ -385,6 +385,36 @@ test("an agent reads and edits a text of 30,000 words to its end", async ({
   await expectText(page, text);
 });
 
+test("a menu of the system opens and closes the agent", async ({
+  desk,
+  page,
+}) => {
+  await start(page, desk);
+  const entry = () => desk.chrome.commands["points:agent"];
+  await expect.poll(entry).toEqual({ on: true, pressed: true, text: "Agent" });
+  await desk.command("points:agent");
+  await expect(field(page)).toBeHidden();
+  await expect.poll(() => entry().pressed).toBe(false);
+  await desk.command("points:agent");
+  await expect(field(page)).toBeFocused();
+  // Another tab, then the history: the entry follows what is on screen.
+  await page.getByRole("button", { name: "Points", exact: true }).click();
+  await expect.poll(() => entry().pressed).toBe(false);
+  await desk.command("points:columns");
+  await expect(page.locator("#points")).toHaveClass(/full/);
+  await desk.command("points:agent");
+  await expect(field(page)).toBeFocused();
+  await desk.command("points:agent");
+  // Without agents, the entry is grey and does nothing.
+  await page.locator("#quickSettings").click();
+  await page.locator("#tab-agent").click();
+  await page.locator("#agentUse").uncheck();
+  await page.keyboard.press("Escape");
+  await expect.poll(() => entry().on).toBe(false);
+  await desk.command("points:agent");
+  await expect(page.locator("#points")).toBeHidden();
+});
+
 test("the updates of the web can be turned off, those of the desktop app not yet", async ({
   page,
 }) => {

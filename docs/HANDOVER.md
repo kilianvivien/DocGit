@@ -18,6 +18,7 @@ for name in checks desktop release; do gh api -X PUT "repos/kilianvivien/DocGit/
 
 ## Built last
 
+- **View → Agent** (⌥⌘A) in the Mac app opens and closes the agent. The page’s side is tested. **The Swift side has not been compiled yet.**
 - **Pictures** stand in table cells, headers and footers too, up to 20 in a cell and one in each place of a header or footer. They go to PDF, Word and Writer and come back. A picture that floated in a header goes to its side, and the import says so.
 - **Filters in Tracks** for spaces alone, for passages with comments and for the person who edited. The person comes from the commits between the two versions. In a merge, only what is in none of the joined versions counts for the one who merged. A change whose author is not known is never hidden by a name.
 - **The commit message** is composed from the changes, such as “Moved Article 2, edited 1 passage in Article 1”, in [`web/message.ts`](../web/message.ts). It is in the language of the text, or of the interface when the text is too short to tell.

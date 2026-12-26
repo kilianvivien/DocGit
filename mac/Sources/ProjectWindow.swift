@@ -312,7 +312,8 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSToolbarDelega
         case "branch":
             item.state = parts.last.map(String.init) == branch ? .on : .off
             return !modal
-        case "points": return can("openPoints")
+        // The person can turn the agent off, so it has a state of its own.
+        case "points": return can(name == "points:agent" ? name : "openPoints")
         case "style": return can("strong")
         case "watchFolder":
             if !text(name).isEmpty { item.title = text(name) }

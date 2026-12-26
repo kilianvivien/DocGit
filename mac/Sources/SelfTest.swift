@@ -60,6 +60,11 @@ final class SelfTest {
         let pane = try? await window.page.evaluateJavaScript(
             "document.querySelector('#points').getBoundingClientRect().top")
         check("the pane begins below the toolbar", pane as? Double == Double(window.toolbarHeight))
+        window.command("points:agent")
+        await wait("the agent opens") { window.isPressed("points:agent") }
+        await picture("agent", window)
+        window.command("points:agent")
+        await wait("the agent hides") { !window.isPressed("openPoints") }
         window.command("points:columns")
         await wait("the columns open") { window.isPressed("showCompare") }
         await pause(1)

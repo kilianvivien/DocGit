@@ -93,9 +93,9 @@ Close the open requirements of the [qualification record](QUALIFICATION.md), fre
 
 ### Small work that needs nobody
 
-- Agent: an **Agent** entry in the View menu of the Mac.
+Nothing is left on this list.
 
-Done on 26 December 2026: pictures in table cells, headers and footers; filters for a person, for comments and for spaces in Tracks; a commit message composed from the changes; an agent test on 30,000 words; and [approved reference pages](../fixtures/pages/README.md) for print and PDF.
+Done on 26 December 2026: an **Agent** entry (⌥⌘A) in the View menu of the Mac, still to be compiled in step 2; pictures in table cells, headers and footers; filters for a person, for comments and for spaces in Tracks; a commit message composed from the changes; an agent test on 30,000 words; and [approved reference pages](../fixtures/pages/README.md) for print and PDF.
 
 ## Delivery map
 

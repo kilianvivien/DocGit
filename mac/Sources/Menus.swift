@@ -118,6 +118,7 @@ enum Menus {
             page(w.compare, "showCompare", "3"),
             line(), page(w.sidebar, "toggle", "s", [.command, .control]),
             page(w.pane, "openPoints", "i", [.command, .option]),
+            page(w.agent, "points:agent", "a", [.command, .option]),
             page(w.formatting, "formatOpen"),
             line(), page(w.asText, "asText"), page(w.asPages, "asPages"),
             page(w.asPairs, "asPairs"),

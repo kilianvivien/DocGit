@@ -2314,6 +2314,10 @@ function openPane(next: View, at?: string) {
   render();
   points?.show(next, at);
 }
+function showAgent() {
+  openPane("agent");
+  agentPane.focus();
+}
 el("openPoints").onclick = () => {
   if (
     pane &&
@@ -4953,10 +4957,7 @@ function allCommands() {
         .map(([name, label]) => ({
           label,
           note: copy.openPoints,
-          run: () => {
-            openPane(name);
-            if (name === "agent") agentPane.focus();
-          },
+          run: () => (name === "agent" ? showAgent() : openPane(name)),
         })),
       ...branches
         .filter((name) => name !== state!.branch)
@@ -5450,6 +5451,7 @@ function startDesktop() {
     render();
   };
   desktop.listen({
+    agents: turnedOn,
     async command(name) {
       const [what, detail = ""] = name.split(":");
       const field = document.activeElement;
@@ -5484,7 +5486,13 @@ function startDesktop() {
         if (state?.branches.includes(detail) && !working)
           await act(() => change({ do: "state", branch: detail }));
       } else if (what === "points") {
-        if (!el("openPoints").closest("[hidden]")) openPane(detail as View);
+        if (el("openPoints").closest("[hidden]")) return;
+        if (detail !== "agent") return openPane(detail as View);
+        if (!turnedOn()) return;
+        const { hidden, dataset } = el("points");
+        // As for the pane itself, the same entry of the menu closes it again.
+        if (!hidden && dataset.view === "agent") el("openPoints").click();
+        else showAgent();
       } else if (what === "style") {
         const style = el<HTMLSelectElement>("style");
         if (!style.disabled) editor.style(detail);

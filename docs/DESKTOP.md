@@ -103,6 +103,7 @@ To publish, add the notes as `docs/releases/<version>.md`, with the commit on th
 - [ ] First launch from the zip, on a Mac that never had DocGit, in both languages
 - [ ] The pane on the right: its toolbar button, ⌥⌘I, dragging its edge, and the left sidebar folding in a small window
 - [ ] The agent: installed programs are found when DocGit is started from the Finder, one is chosen by hand, the sign-in opens the browser, and nothing is left running after the window closes and after quitting
+- [ ] **Agent** in the View menu, and ⌥⌘A: it opens the agent with the caret in the message, has a tick while it is open, closes it, and is grey when agents are off in the settings
 - [ ] The settings, category by category, and the counts on the tabs of the pane
 - [ ] Undo with ⌘Z and from the menu, across typing, a deleted comment, the page setup and a commit
 - [ ] Moving the window by the empty part of the toolbar, with and without tabs, and the double click there
