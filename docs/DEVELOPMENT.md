@@ -200,6 +200,12 @@ Run `cargo test --test points` for decision snapshots, revised mandates, indepen
 - **Export visible columns** creates a landscape DOCX from the committed version and records a receipt. The table contains visible point rows and source names in display order. Check that the names can be shared. Wording is plain text. Formatting and placement should be reviewed in the project. Keep headers and row numbers intact on return. A recognized return supports one changed wording cell per text row. Competing edits in one row and structural revisions require a separate review. A table with altered identifiers may be treated as an ordinary document. Check the starting version before importing.
 - Tests exercise three sessions with two Word mandates, a late withdrawal against an older version, an edited French column table, three independent contributions, and a failure at each write when closing a session. Browser checks cover selection, room isolation, partial commits and folding. Physical projectors, real power loss and round trips through external word processors for the landscape layout remain unverified.
 
+## Desktop apps
+
+[DocGit on your computer](DESKTOP.md) explains use, building and what is left to try by hand. `npm test` covers the host with [tests on real files](../desktop/tests/desk.rs) and [the page over the real host](../tests/desktop.spec.js), with the dialogs played by the test. The apps themselves are built by their own scripts, because they need the libraries of each system.
+
+Checked by running the Linux app on a virtual display: opening a file by argument, the notice before the first save, the original kept beside it, a second start that hands over its file, windows restored, the system’s file dialog, the trash, the installed package, and the room on a second display that was switched off and on again.
+
 ## The window
 
 The page follows the [mockup](mockups/final.html): sidebar, view switcher, paper page, sheets, menus, and a bare page when the sidebar is hidden. Sheets, menus, the sidebar, notices and moved articles are animated, briefly. Nothing moves when the system asks for less motion. Only Chromium has been tested.

@@ -32,6 +32,12 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSToolbarDelega
         return all.first { $0["current"] as? Bool == true }?["name"] as? String ?? ""
     }
 
+    var sidebarFrame: NSRect { sidebar.viewController.view.superview?.frame ?? .zero }
+    var toolbarHeight: CGFloat {
+        guard let window else { return 0 }
+        return window.frame.height - window.contentLayoutRect.height
+    }
+
     init(app: App) {
         self.app = app
         Self.count += 1

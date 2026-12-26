@@ -529,7 +529,7 @@ The “until decided” column says what the documents assume meanwhile. D2 shou
 | D2 | Do users see the words *branch* and *commit*? | Yes. They are precise, short and close to the French usage. Explain them in place, and test this in the first session with people who do not know Git | The mockup uses them |
 | D3 | How many sources must one comparison hold? | Two in the prototype, six by V1. The mockup shows five, with a column picker | Two, then six |
 | D4 | Must V1 include page comparison? It needs a page layout engine that behaves alike on three systems | Release V1 without it if it is the last item open. Keep print and PDF | V1 includes it |
-| D6 | Native Swift interface or a web view on the Mac? | Decide after the web prototype, with one screen built both ways. The core serves both | Mac shell work waits |
+| D6 | Native Swift interface or a web view on the Mac? | Decide after the web prototype, with one screen built both ways. The core serves both | [Provisional](decisions/0002-mac-shell.md): a native window around the web view, until both screens are tried on a Mac |
 
 ## 14. Requirements by release
 

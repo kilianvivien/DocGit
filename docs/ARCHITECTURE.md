@@ -39,6 +39,17 @@ Considered and set aside: **gitoxide or libgit2** (more than we need, and the st
 
 The core is a set of pure functions over immutable inputs. Given the same commits, it returns the same result on every platform. In the browser the core and SQLite run in one worker, so the page stays responsive.
 
+### Desktop host
+
+[One host in Rust](../desktop/src/lib.rs) serves every desktop system. It answers the same JSON requests as the browser’s worker, plus those for files. The [Mac app](../mac/Sources) calls it through a [small C interface](../desktop/src/abi.rs). [One app](../desktop/src/bin/docgit/main.rs) for Linux and Windows links it directly. These shells own windows, dialogs, menus and the room screen, and nothing about documents.
+
+- **The page never names a path.** When it needs one, the host answers with a question, the shell opens the system’s dialog, and the host gets the person’s choice. The page loads nothing from outside the app and has no network access.
+- **One window per project, one writer per file.** The host holds SQLite’s exclusive lock while a project is open. The lock and the journal are gone once it is closed.
+- **A replaced file is never overwritten.** The host compares the file with the one it opened before each request. If another one took its place, it writes its own version to a new file beside it and tells the page. If it cannot, it stops saving to that project.
+- **Ordinary files** are edited in a draft inside the application’s folder. Saving writes a new file, reads it again, compares the text and only then replaces the old one, which is kept beside it the first time. A change made by another program meanwhile is announced before saving.
+- **The room** is a separate web view with scripts turned off. It receives a finished copy.
+- **Watched folders** are looked at every two seconds. A file is offered once its size and date have stayed the same for two looks.
+
 ## 3. What a project file contains
 
 ### Tables

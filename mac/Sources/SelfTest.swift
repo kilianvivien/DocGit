@@ -42,6 +42,7 @@ final class SelfTest {
         await wait("commit and points can be used") { window.can("openPoints") }
         await pause(1)
         await picture("project", window)
+        layout(window)
 
         window.command("toggle")
         await wait("the sidebar hides") { window.state["sidebar"] as? Bool == false }
@@ -73,16 +74,16 @@ final class SelfTest {
             html + "<script>document.title = 'ran'</script>", french: false,
             operator: window.window?.screen)
         await pause(1.5)
-        let words = try? await app.room.page?.evaluateJavaScript("document.body.innerText")
-        let title = try? await app.room.page?.evaluateJavaScript("document.title")
-        check("the room shows the copy", (words as? String)?.contains("Within 45 days") == true)
-        check("no script runs in the room", title as? String == "Room")
+        let room = app.room.page
+        check("the room shows the copy", await finds("Within 45 days", in: room))
+        check("no script of the copy runs in the room", room?.title == "Room")
+        let forced = try? await room?.evaluateJavaScript("1 + 1")
+        check("no script can be run in the room at all", forced == nil)
         check("typing stays with the operator", app.room.window?.isKeyWindow == false)
         await picture("room", nil)
         app.room.clear()
         await pause(1)
-        let empty = try? await app.room.page?.evaluateJavaScript("document.body.innerText")
-        check("the room is cleared", (empty as? String)?.isEmpty == true)
+        check("the room is cleared", !(await finds("Within", in: app.room.page)))
         app.room.close()
 
         // An ordinary file, as from the Finder.
@@ -104,6 +105,22 @@ final class SelfTest {
         for window in app.windows { window.window?.performClose(nil) }
         await wait("windows save and close") { app.windows.isEmpty }
         app.host.finish()
+    }
+
+    @MainActor private func finds(_ text: String, in page: WKWebView?) async -> Bool {
+        (try? await page?.find(text, configuration: WKFindConfiguration()))?.matchFound == true
+    }
+
+    /// The parts drawn by the system must stand where the page expects them.
+    @MainActor private func layout(_ window: ProjectWindow) {
+        let side = window.sidebarFrame
+        print("measure: sidebar \(side), toolbar \(window.toolbarHeight) points high")
+        check("the sidebar is as wide as in the page", side.width == ProjectWindow.sidebarWidth)
+        let shown = window.window?.toolbar?.visibleItems?.map(\.itemIdentifier.rawValue) ?? []
+        print("measure: toolbar shows \(shown.joined(separator: ", "))")
+        for tool in ["toggle", "branch", "views", "saved", "points", "commit"] {
+            check("the toolbar shows \(tool)", shown.contains(tool))
+        }
     }
 
     private func check(_ name: String, _ ok: Bool) {

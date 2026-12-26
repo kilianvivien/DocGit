@@ -1,7 +1,7 @@
 # DocGit implementation plan
 
 **Scope:** [PRD 0.4](PRD.md), from the web prototype to desktop V1. Technical choices are in the [architecture](ARCHITECTURE.md)  
-**Status:** Phase 00 experiments, the Phase 01 window, the Phase 02 history, with its browser storage and map, the Phase 03 editor, and Phase 04 Word and Markdown import, verified Word copies, export receipts, queued files and separate contributions have started. The Phase 05 Points panel supports taking in sources, proposing and settling wording, merging working branches and inspecting clause history. Phase 06 adds linked review views, session checkpoints, partial commits, a room window and landscape Word tables. The project log supports undo and redo across sessions. Phase 07 adds two bilingual samples, first-use help, [published limits](WEB_PROTOTYPE.md) and automated release scenarios. See [development and evidence](DEVELOPMENT.md).
+**Status:** Phase 00 experiments, the Phase 01 window, the Phase 02 history, with its browser storage and map, the Phase 03 editor, and Phase 04 Word and Markdown import, verified Word copies, export receipts, queued files and separate contributions have started. The Phase 05 Points panel supports taking in sources, proposing and settling wording, merging working branches and inspecting clause history. Phase 06 adds linked review views, session checkpoints, partial commits, a room window and landscape Word tables. The project log supports undo and redo across sessions. Phase 07 adds two bilingual samples, first-use help, [published limits](WEB_PROTOTYPE.md) and automated release scenarios. Phase 08 has a Mac app, and Phase 11 a first Linux and Windows app, all over one [desktop host](ARCHITECTURE.md#desktop-host). The Mac preview gate is not passed: it needs a real Mac and a projector. See [development and evidence](DEVELOPMENT.md).
 
 The hardest promise in the PRD is that nothing is flattened: every position, session and decision stays separate and can be found again. So the plan builds the history first, then import, and the toolbar later. The first useful build lets someone import two returned files, settle some points, commit with the others still open, close the browser and carry on the next day.
 
@@ -177,7 +177,20 @@ This phase turns files into history. It is the center of the product, so it come
 5. Watch a folder chosen by the user and offer to import what arrives.
 6. Package for Apple silicon, ad hoc signed. Write first-launch instructions in both languages and try them on a clean Mac.
 
+**State.** Steps 1 to 6 are built. D6 has a [provisional answer](decisions/0002-mac-shell.md). What remains is [the list to try on a real Mac](DESKTOP.md#to-try-on-a-real-mac). Two branches of one project side by side wait for Phase 10.
+
 **Mac preview gate.** The phase 06 scenario runs offline, on a projector. A project from the web prototype opens with the same commits and hashes. The app meets the budgets measured in 00 or the budget is revised with a reason.
+
+### Interface sweep
+
+Asked for by the owner on 26 December 2026, after the first pictures of the desktop app: parts of the interface are cluttered and some texts confuse. Do it after the Mac trial and before Phase 09 adds comments.
+
+1. List every text on screen. Remove, shorten or move to the guide what does not help with the next action. Start with the first-use banner, the explanations in **Points** and the hints in dialogs, in both languages.
+2. In **Points**, show the clause and the choices first. Fold sources, filters and the author’s name away until needed.
+3. Shorten the ⋯ menu, and group what is about the project apart from what is about the app.
+4. Show the result to the owner before it lands.
+
+The heavy buttons at the bottom of the sidebar are already plain rows.
 
 ## Phase 09: Comments, suggestions and full exchange
 
@@ -200,6 +213,8 @@ This phase turns files into history. It is the center of the product, so it come
 **Gate.** The six-source fixture stays within the [performance budgets](PRD.md#proposed-performance-budgets). The exported repository passes `git fsck` and shows the same graph in `git log`. A removed text cannot be found in the project file or in backups made afterwards.
 
 ## Phase 11: Windows, Linux and portable projects
+
+**Started early.** One app serves both systems. A Debian package, a Windows zip and an installer are built on every push. The Linux app was run on a virtual display. The Windows app has not been tried by a person.
 
 1. Package Windows and Linux with the same core and each platform’s conventions. Build all three systems in CI from 08 on, so surprises come early.
 2. Move projects between systems in both directions. Test file names, locks, removable disks and missing assets. Open two conflicting copies of one project and join their histories.
