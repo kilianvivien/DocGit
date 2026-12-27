@@ -9,6 +9,7 @@ import {
   models,
   service,
   setService,
+  settleModel,
   Trouble,
 } from "./service.js";
 import { words } from "./words.js";
@@ -177,8 +178,7 @@ export function setUpService(
       const all = await models();
       if (!all.length) throw new Trouble("model");
       found = all;
-      if (!all.some(({ id }) => id === service.model))
-        service.model = all[0].id;
+      settleModel(all);
       model.replaceChildren(
         ...all.map(({ id }) => new Option(id, id, false, id === service.model)),
       );

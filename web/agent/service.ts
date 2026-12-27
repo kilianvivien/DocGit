@@ -271,6 +271,13 @@ export async function models(signal?: AbortSignal): Promise<Model[]> {
     });
 }
 
+/** What the person chose stays while it is offered. Albert begins with its DeepSeek model. */
+export function settleModel(all: Model[]) {
+  if (all.some(({ id }) => id === service.model)) return;
+  const usual = service.albert && all.find(({ id }) => /deepseek/i.test(id));
+  service.model = (usual || all[0]).id;
+}
+
 export type Call = { id: string; name: string; arguments: string };
 export type Reply = { text: string; calls: Call[]; cut: boolean };
 const word = () => {

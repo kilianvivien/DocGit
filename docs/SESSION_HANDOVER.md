@@ -28,7 +28,7 @@ Read [AGENTS.md](../AGENTS.md) first and sync main. This session started from `a
 
 On Linux, with the finished code:
 
-- The full browser suite in Chromium was still running when this was written.
+- All 175 browser tests passed in Chromium. In the full run two failed because they expected the old message for an unreadable file. They were corrected and passed on their own, with the test of the security rules and the last one for services.
 - The whole Rust workspace, Clippy, formatting, the TypeScript check, the script tests, the fixture check and the two document experiments passed.
 - The code of the service agent passed the checks of the compiler for macOS and Windows. It was not linked or run there.
 

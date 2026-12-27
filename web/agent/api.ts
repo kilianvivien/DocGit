@@ -8,6 +8,7 @@ import {
   type Model,
   models,
   service,
+  settleModel,
   Trouble,
 } from "./service.js";
 import { instructions } from "./skills.js";
@@ -74,8 +75,7 @@ export class Api extends Talk {
       return this.end(error instanceof Trouble ? error.message : "closed");
     }
     if ((this.state as string) === "ended") return;
-    if (!this.#models.some(({ id }) => id === service.model))
-      service.model = this.#models[0].id;
+    settleModel(this.#models);
     this.#offer();
     this.state = "ready";
     this.host.changed();

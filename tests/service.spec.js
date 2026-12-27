@@ -301,3 +301,51 @@ desktop(
     at.close();
   },
 );
+
+desktop(
+  "Albert begins with its DeepSeek model, and keeps another choice",
+  async ({ page, desk }) => {
+    // Albert itself is not asked. The host answers in its place.
+    await page.addInitScript(() => {
+      const { post } = window.docgitHost;
+      const url = "https://albert.api.etalab.gouv.fr/v1";
+      const data = ["mistral-small", "deepseek-v9-flash", "gpt-oss"].map(
+        (id) => ({ id, type: "text-generation", max_context_length: 131072 }),
+      );
+      const replies = {
+        serviceState: { url, key: true },
+        serviceAsk: { request: "one" },
+        serviceNext: {
+          events: [
+            { status: 200, wait: {} },
+            { line: JSON.stringify({ data }) },
+            { done: true },
+          ],
+        },
+      };
+      window.docgitHost.post = (text) => {
+        const { id, action } = JSON.parse(text);
+        const reply = replies[action];
+        if (!reply) return post(text);
+        setTimeout(() => docgitReceive(JSON.stringify({ id, reply })));
+      };
+    });
+    await page.reload();
+    desk.choices.push(desk.at("Plan.docgit"));
+    await project(page);
+    await open(page);
+    await page.locator('[data-agent="api"]').click();
+    await button(page, "Change…").click();
+    await expect(pane(page).getByLabel("Albert API")).toBeChecked();
+    await button(page, "Connect").click();
+    const model = pane(page).getByLabel("Model");
+    await expect(model).toHaveValue("deepseek-v9-flash");
+    await model.selectOption("gpt-oss");
+    await button(page, "Use this model").click();
+    await expect(log(page)).toContainText("Before you use Albert API");
+    await button(page, "Cancel").click();
+    await button(page, "Change…").click();
+    await button(page, "Connect").click();
+    await expect(model).toHaveValue("gpt-oss");
+  },
+);

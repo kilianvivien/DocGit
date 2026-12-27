@@ -755,16 +755,22 @@ test("a deleted project leaves nothing in the browser", async ({
 
 test("the server sends the deployed security rules", async ({ page }) => {
   const reply = await page.goto("/");
-  expect(reply.headers()["content-security-policy"]).toContain(
-    "connect-src 'self'",
+  const rules = reply.headers()["content-security-policy"];
+  // Encrypted, or on this computer, for a service that the person has a key for.
+  expect(rules).toContain(
+    "connect-src 'self' https: http://localhost:* http://127.0.0.1:*;",
   );
-  const refused = await page.evaluate(() =>
-    fetch("https://example.com").then(
-      () => false,
-      () => true,
-    ),
+  expect(rules).toContain("script-src 'self' 'wasm-unsafe-eval';");
+  const refused = await page.evaluate(
+    () =>
+      new Promise((done) => {
+        addEventListener("securitypolicyviolation", (event) =>
+          done(event.effectiveDirective),
+        );
+        fetch("http://example.com").catch(() => {});
+      }),
   );
-  expect(refused).toBe(true);
+  expect(refused).toBe("connect-src");
 });
 
 test("Points preserve a decision, show origins and block clean copies while open", async ({

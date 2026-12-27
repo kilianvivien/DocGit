@@ -218,14 +218,16 @@ test("a dropped file is received, and a wrong one is refused", async ({
   await page.goto("/");
   await expect(page.locator("#startDocument")).toBeEnabled();
   await drop("notes.docx", Buffer.from("Hello"));
-  await expect(page.locator("#projectsNote")).toContainText("not a Word");
+  await expect(page.locator("#projectsNote")).toContainText(
+    "does not match its name",
+  );
   await drop("draft.docx", readFileSync(original));
   await expect(page.locator("#askPreview")).toContainText("trente jours");
   await page.getByLabel("Your name").fill("Chair");
   await page.locator("#askOk").click();
   await expect(page.locator("#ask")).toBeHidden();
   for (const [bytes, message] of [
-    [Buffer.from("Hello"), "not a Word document"],
+    [Buffer.from("Hello"), "does not match its name"],
     [Buffer.from([0xd0, 0xcf, 0x11, 0xe0]), "password"],
     [readFileSync(returned).subarray(0, 500), "damaged"],
     [Buffer.alloc(20 * 2 ** 20 + 1), "20 MB"],
@@ -463,7 +465,9 @@ test("the French queue allows skipping a bad file and cancelling a contribution"
     },
   ]);
   await page.getByRole("button", { name: "Examiner a.docx" }).click();
-  await expect(page.locator("#queueFeedback")).toContainText("Word");
+  await expect(page.locator("#queueFeedback")).toContainText(
+    "ne correspond pas à son nom",
+  );
   await page.getByRole("button", { name: "Examiner texte.md" }).click();
   await page
     .locator("#importKind")

@@ -67,7 +67,7 @@ Any service with the chat API of OpenAI: Albert API, a provider, or a program on
 | Albert API | Works by design, not tried with a real key | **Refused by Albert**, which [does not accept calls from web pages](https://guides.ia.numerique.gouv.fr/albert-api/ressources/faq) to protect the keys. The pane says so |
 
 - The key belongs to one address and is never sent to another. Redirections are not followed. Only this computer is reached without `https`.
-- The model is chosen from the list of the service. Models for search, speech or pictures are left out. It has to support tool calls.
+- The model is chosen from the list of the service. Albert API begins with its DeepSeek model, and another choice is kept. Models for search, speech or pictures are left out. It has to support tool calls.
 - When the service asks for a break of up to a minute, DocGit waits and says so. Older answers of the tools are left out when the conversation outgrows the model.
 - **Correct, Rephrase and Define** in the right-click menu use this service where there is no model of Apple, and name it in the menu. A Mac that has Apple’s model never uses the service for them, even while that model is turned off. Only the passage goes out. For a definition its sentence goes along.
 - To allow any address, the web version accepts connections to `https:` and to this computer in its [security rules](../vercel.json). Scripts still come only from the app.
