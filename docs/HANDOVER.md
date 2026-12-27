@@ -36,7 +36,7 @@ The plan now separates [V1 qualification milestones](IMPLEMENTATION_PLAN.md#v1-q
 - **Check figures** (F3) filters Tracks comparisons in [figures.ts](../web/figures.ts). Parsing uses common English and French forms. Ambiguous numbers still need human review.
 - **Export checks** (F11) use [preflight.ts](../web/preflight.ts) for committed document copies. Only filename preferences and the last text format persist. See [the bilingual guide](WEB_PROTOTYPE.md#review-a-history).
 
-- **Desktop updates** are built and turned off until the public key of the owner is in the app. The key stays on the owner’s computer. [Desktop updates](UPDATES.md) says how it works, how to make the key and what is not checked. **Nothing of it has run on a Mac or on Windows.**
+- **Desktop updates** are built, and the public key of the owner is in the app since 27 December 2026. The key itself stays on the owner’s computer. [Desktop updates](UPDATES.md) says how it works, how to make the key and what is not checked. **No update has been tried on a Mac or on Windows.**
 - **About**, an eighth category of the settings, with a short sheet of licences and acknowledgements. `LICENSES.txt` used to leave out the Rust packages. It now has everything that is inside. Run `npm run licences` after a dependency changes. A test fails otherwise.
 - **View → Agent** (⌥⌘A) in the Mac app opens and closes the agent. The page’s side is tested.
 - **Pictures** stand in table cells, headers and footers too, up to 20 in a cell and one in each place of a header or footer. They go to PDF, Word and Writer and come back. A picture that floated in a header goes to its side, and the import says so.
@@ -63,7 +63,6 @@ The plan now separates [V1 qualification milestones](IMPLEMENTATION_PLAN.md#v1-q
 
 - Pictures in footnotes, and tables in headers. An import says when it leaves one out.
 - The landscape column table supports Word and PDF. Writer output remains open.
-- Signed desktop updates, until the owner creates the key and includes its public half in a build.
 
 ## Phase 11 and Phase 12
 
@@ -94,13 +93,13 @@ The plan now separates [V1 qualification milestones](IMPLEMENTATION_PLAN.md#v1-q
 
 ## Updates
 
-The [web demo](WEB_PROTOTYPE.md) checks a same-origin build ID on startup, return to the tab and every five minutes while visible. Reload saves pending document edits and warns about discussion drafts. Later dismisses that build for the tab. Settings can turn checks off. Tabs running older code need a manual refresh once. [Desktop updates](UPDATES.md) remain disabled until a public key ships. Leaving the Updates tab or closing Settings cancels the confirmation to discard drafts.
+The [web demo](WEB_PROTOTYPE.md) checks a same-origin build ID on startup, return to the tab and every five minutes while visible. Reload saves pending document edits and warns about discussion drafts. Later dismisses that build for the tab. Settings can turn checks off. Tabs running older code need a manual refresh once. [Desktop updates](UPDATES.md) start with 0.1.0, the first version with a public key. Leaving the Updates tab or closing Settings cancels the confirmation to discard drafts.
 
 ## Not checked
 
-- **The agent** with a real account, on a Mac or on Windows, and Antigravity anywhere. See [what is not checked](AGENT_MODE.md#not-checked).
+- **The agent** with a real account of Codex or Claude Code, on Windows, and Antigravity anywhere. Mistral Vibe worked with a real account on a Mac. See [what is not checked](AGENT_MODE.md#not-checked).
 - **Parts of the Linux app.** The 0.1.0 package was installed on Ubuntu 24.04 in a cloud session on 27 December 2026 and tried on a virtual screen: it starts, opens a sample, saves what is typed, commits, shows it in Tracks and restarts. Its agents, its update window, its dialogs for files and a real desktop, Wayland included, were not tried.
-- **The Mac app.** On 27 December 2026 it was compiled with Xcode 27.3 on macOS 27.3 and passed its own 56 checks, Apple’s model included. The [test list](MAC_RELEASE_HANDOVER.md#2-test) with a person is still to do.
+- **The Mac app.** On 27 December 2026 it was compiled with Xcode 27.3 on macOS 27.3 and passed its own 56 checks, Apple’s model included. The owner tried part of the [test list](MAC_RELEASE_HANDOVER.md#result-on-27-december-2026).
 - **Browser tests on a Mac.** They ran there for the first time on 27 December 2026, with Chromium revision 1260 instead of the pinned 1194: 169 passed and two for the Linux package were skipped. Four agent tests waited too long for the test host with five workers, and passed with `--workers=1`.
 - **Microsoft Word.** Files were checked in DocGit and LibreOffice Writer only.
 - **Join another copy…** in a real synced folder, and through the system dialogs of the three apps. Tests play the dialogs.

@@ -53,7 +53,11 @@ sh mac/build.sh install
 
 This puts the app in Applications and the older one in the Trash. Projects are not touched. **Use only fictional texts**, and copy any project that matters first.
 
-### What is new and never ran on a Mac
+### Result on 27 December 2026
+
+On macOS 27.3.1 with Apple silicon, in French. The owner tried the menu bar, Apple’s model, the imports and Albert API and found no fault, and worked with a real Mistral Vibe account. **The owner chose to publish without the rest.** Not tried: Claude Code, the room on a projector, a restart of DocGit, the Keychain after a new build, and [the rest](#the-rest).
+
+### What was new and had never run on a Mac
 
 - [ ] **Menu bar.** The icon appears. It lists the open projects, opens a new window, commits, and shows when the agent waits. **Hide from Menu Bar** removes it, and the DocGit menu brings it back. It works with no window open.
 - [ ] **Apple’s model.** Right-click a sentence, then **Correct** and **Rephrase**. Right-click a word, then **Define**. Do it in English and in French. Nothing changes before you accept. Turn Apple Intelligence off: the entries go away, and **All commands** says how to turn it on.
@@ -76,7 +80,7 @@ The [full list](DESKTOP.md#to-try-on-a-real-mac) has more. For each fault, note 
 
 ## 3. Turn on updates
 
-Updates are built but off, because the app has no key to check them with. **Do this before the release**: a 0.1.0 without a key can never update itself.
+**Done on 27 December 2026.** The owner made the key and its public half is in the app. These were the steps:
 
 1. Make the key. It asks for a passphrase and prints the public half.
 

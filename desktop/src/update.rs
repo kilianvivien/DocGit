@@ -27,7 +27,7 @@ use std::{
 pub const VERSION: &str = "0.1.0";
 /// The public keys of the owner, in base64, made by `npm run update:key`. As long as there is
 /// none, the app looks for nothing.
-const KEYS: &[&str] = &[];
+const KEYS: &[&str] = &["cBfijlK7PBUI+DHUdGQyBEJjPFCGrlvsZuZ4kto6bVM="];
 const LIST: &str = "https://api.github.com/repos/kilianvivien/DocGit/releases?per_page=10";
 const FILES: &str = "https://github.com/kilianvivien/DocGit/releases/download";
 const MANIFEST: &str = "DocGit-update.json";

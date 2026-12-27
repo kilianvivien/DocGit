@@ -1,6 +1,6 @@
 # Desktop updates
 
-The desktop apps can check for a new version, download it and install it. **This is built and turned off**, because the apps have no key to check a version with. In the settings, **Updates** says so.
+The desktop apps can check for a new version, download it and install it. The public key of the owner is in the app since 27 December 2026, so **versions from 0.1.0 on can update**. Alpha 1 and alpha 2 cannot. No update from GitHub has been tried yet.
 
 The [Mac release handover](MAC_RELEASE_HANDOVER.md) goes through the first release step by step.
 
