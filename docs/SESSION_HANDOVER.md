@@ -13,10 +13,10 @@ Read [AGENTS.md](../AGENTS.md) first and sync main. This session started from `a
 - **F4 to F7 of the plan**: progress of a review, an agenda, identical positions together, and a room that returns blank after its display was away.
 - **Faults repaired.** The welcome page could start its clip behind an open guide. A commit right after typing failed while the Points pane was open, because reading the points discarded the prepared commit. The tool server did not wait for its port to be free, so a quick reconnection could change the address for no reason.
 
-## Decisions for the owner
+## Decisions
 
-1. **Albert API on the web.** Albert refuses calls from web pages on purpose, to protect the keys. The web demo would need a relay on its server, and the keys and texts of its users would pass through it. Nothing of the kind was built.
-2. **`anydoc`** as the reader of other files. It is young and its version is fixed. With files saved by LibreOffice it keeps deleted words beside inserted ones in tracked `.doc` and `.rtf` files, and joined two rows of a table in a PDF. The import warns of both.
+- **Decided: Albert API stays in the desktop apps.** It refuses calls from web pages, and the web demo gets no relay.
+- **Open for the owner:** **`anydoc`** as the reader of other files. It is young and its version is fixed. With files saved by LibreOffice it keeps deleted words beside inserted ones in tracked `.doc` and `.rtf` files, and joined two rows of a table in a PDF. The import warns of both.
 
 ## To do next
 

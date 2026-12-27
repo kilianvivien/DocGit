@@ -373,7 +373,7 @@ The owner moved this into V1 on 26 December 2026. The [agent mode](AGENT_MODE.md
 1. **Built:** a process host and a local tool server in the desktop crate, 33 tools and six skills, the conversation in the right pane, consent, three levels of permission, a card for each change, history on this computer, and settings.
 2. **Checked on Linux:** the stand-in agent in the browser tests, and the real programs of Vibe and Codex with a scripted model.
 3. **Added on 27 December 2026:** [Claude Code from outside](AGENT_MODE.md#claude-code-from-outside), and [a service with an API key](AGENT_MODE.md#a-service-with-an-api-key), also on the web. Both were checked with scripted models only.
-4. **Open for the owner:** whether the web demo gets a relay for Albert API, which refuses calls from web pages. The keys and texts of its users would pass through it.
+4. **Decided on 27 December 2026:** Albert API stays in the desktop apps. It refuses calls from web pages, and the web demo gets no relay, so that no keys or texts pass through a server of DocGit.
 5. **To do:** [step 1](#1-the-agent-with-real-accounts) and [step 2](#2-the-mac-app) above.
 
 **Gate.** With each agent that is offered, a person with a real account compares two branches, writes a compromise and commits it, in both languages, on each system. No change appears without the permission that was given, no process is left behind, and nothing private leaves.
