@@ -2,6 +2,7 @@
 // owner, which is the only place with the key. See docs/UPDATES.md.
 //   npm run update:key -- KEY                 make a key, protected by a passphrase
 //   npm run update:sign -- KEY FOLDER v1.2.3  describe and sign the downloaded packages
+//   npm run update:sign -- KEY FOLDER v1.2.3 mac   the same for a release with the Mac app alone
 import {
   createHash,
   createPrivateKey,
@@ -72,7 +73,8 @@ export function news(notes) {
   return { en: after("**New since"), fr: after("**Nouveautés") };
 }
 
-export async function signUpdate({ key, folder, tag, notes, date, source }) {
+export async function signUpdate(all) {
+  const { key, folder, tag, notes, date, source, only } = all;
   const version = /const VERSION: &str = "(.+)";/.exec(source)[1];
   if (tag !== "v" + version)
     throw Error(
@@ -81,14 +83,18 @@ export async function signUpdate({ key, folder, tag, notes, date, source }) {
   const known = /const KEYS: &\[&str\] = &\[([^\]]*)\];/.exec(source)[1];
   if (!known.includes(`"${publicKey(key)}"`))
     throw Error("The apps do not know this key. See KEYS in update.rs.");
-  await verifyRelease(folder);
+  await verifyRelease(folder, only);
   const names = readdirSync(folder);
   const linux = names.find((name) => /^docgit_.+_amd64\.deb$/.test(name));
   const packages = {};
   for (const [system, name] of [
     ["mac-arm64", "DocGit-mac-arm64.zip"],
-    ["windows-x64", "DocGit-windows-x64.zip"],
-    ["linux-x64", linux],
+    ...(only
+      ? []
+      : [
+          ["windows-x64", "DocGit-windows-x64.zip"],
+          ["linux-x64", linux],
+        ]),
   ]) {
     const bytes = readFileSync(join(folder, name));
     const sha256 = createHash("sha256").update(bytes).digest("hex");
@@ -120,7 +126,7 @@ function secret(question) {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
-  const [what, path, folder, tag] = process.argv.slice(2);
+  const [what, path, folder, tag, only] = process.argv.slice(2);
   try {
     if (what === "key" && path) {
       const passphrase = await secret("Passphrase: ");
@@ -140,12 +146,13 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
         key,
         folder,
         tag,
+        only,
         notes: readFileSync(join(root, `docs/releases/${tag}.md`), "utf8"),
         source: readFileSync(join(root, "desktop/src/update.rs"), "utf8"),
         date: new Date().toISOString().slice(0, 10),
       });
       console.log(`Add both files to the release ${tag}:\n${files.join("\n")}`);
-    } else throw Error("Usage: key KEY, or sign KEY FOLDER vVERSION");
+    } else throw Error("Usage: key KEY, or sign KEY FOLDER vVERSION [mac]");
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;

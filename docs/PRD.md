@@ -427,7 +427,7 @@ A hosted account, cloud storage and live collaboration are outside this prototyp
 
 The Mac app follows once the web prototype has settled the workflow. It adds what a browser cannot do well: real Liquid Glass, native menus and shortcuts, a second window on a projector, files opened from the Finder and dependable local storage. It opens projects downloaded from the web prototype.
 
-Start with Apple silicon. Early builds are direct downloads from GitHub Releases, ad hoc signed and not notarized. The download page and the release notes give first-launch instructions in both languages: try to open the app, then choose **Open Anyway** in System Settings, Privacy & Security, with a link to Apple’s guidance in [English](https://support.apple.com/en-us/102445) and [French](https://support.apple.com/fr-fr/102445). List version, architecture, minimum OS, checksum and known limits. Reassess notarization when an Apple Developer account is available.
+Start with Apple silicon. Early builds are direct downloads from GitHub Releases, signed with a self-signed certificate of the owner and not notarized. The download page and the release notes give first-launch instructions in both languages: try to open the app, then choose **Open Anyway** in System Settings, Privacy & Security, with a link to Apple’s guidance in [English](https://support.apple.com/en-us/102445) and [French](https://support.apple.com/fr-fr/102445). List version, architecture, minimum OS, checksum and known limits.
 
 ### Step 3: Windows and Linux
 

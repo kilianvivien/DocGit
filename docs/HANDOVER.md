@@ -2,7 +2,7 @@
 
 ## Start here
 
-See the [session handover](SESSION_HANDOVER.md) for the latest changes and checks.
+**Next: test the Mac app and release 0.1.0.** The [Mac release handover](MAC_RELEASE_HANDOVER.md) has every step. See the [session handover](SESSION_HANDOVER.md) for the latest changes and checks.
 
 Follow the [repository instructions](../AGENTS.md) to fetch and verify main before starting a new task. [Phase 13](IMPLEMENTATION_PLAN.md#phase-13-qualify-and-release-v1) qualification started on top of `d494583`, which combines the Phase 11 join and compatibility work with page comparison. Earlier gates remain open. The latest published desktop build at the start of this work was [alpha 2](https://github.com/kilianvivien/DocGit/releases/tag/v0.1.0-alpha.2).
 

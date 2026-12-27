@@ -244,7 +244,7 @@ const en = {
   settingsHint:
     "The agent runs on your computer with your own account at its maker. DocGit has no account and no server of its own, and sends nothing by itself. A service with an API key is reached straight from here.",
   settingsBrowser:
-    "Here the agent is a model of a service that you have a key for. The page sends it your words and the parts of the project that it reads, and to nobody else.",
+    "Here, the agent is a model from a service that you have a key for. Your words, and the parts of the project it reads, go to that service and nowhere else.",
 };
 const fr: typeof en = {
   title: "Agent",
@@ -487,7 +487,7 @@ const fr: typeof en = {
   settingsHint:
     "L’agent fonctionne sur votre ordinateur avec votre propre compte chez son éditeur. DocGit n’a ni compte ni serveur, et n’envoie rien de lui-même. Un service avec une clé d’API est appelé directement d’ici.",
   settingsBrowser:
-    "Ici, l’agent est un modèle d’un service dont vous avez une clé. La page lui envoie vos mots et les parties du projet qu’il lit, et à personne d’autre.",
+    "Ici, l’agent est un modèle d’un service dont vous avez une clé. Vos mots et les parties du projet qu’il lit vont à ce service, et nulle part ailleurs.",
 };
 /** What is going to happen, for the question on a card: "Vibe wants to …". */
 const wishes: Record<string, [string, string]> = {

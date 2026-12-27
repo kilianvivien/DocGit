@@ -6,13 +6,15 @@ import { lstat, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
-export async function verifyRelease(folder) {
+/** `only` is "mac" for a release that was built on a Mac alone. */
+export async function verifyRelease(folder, only) {
+  if (only && only !== "mac") throw Error("Only “mac” can stand alone.");
   const sums = await readFile(join(folder, "SHA256SUMS.txt"), "utf8");
   const required = new Set([
     "DocGit-mac-arm64.zip",
-    "DocGit-windows-x64.zip",
-    "DocGit-setup-x64.exe",
-    "linux",
+    ...(only
+      ? []
+      : ["DocGit-windows-x64.zip", "DocGit-setup-x64.exe", "linux"]),
   ]);
   for (const line of sums.replace(/\r?\n$/, "").split(/\r?\n/)) {
     const entry = /^([a-f0-9]{64})  (.+)$/.exec(line);
@@ -37,8 +39,13 @@ if (
   process.argv[1] &&
   import.meta.url === pathToFileURL(process.argv[1]).href
 ) {
-  if (process.argv.length !== 3)
-    throw Error("Usage: npm run verify:release -- DIRECTORY");
-  await verifyRelease(process.argv[2]);
-  console.log("All four packages match SHA256SUMS.txt.");
+  const [folder, only, more] = process.argv.slice(2);
+  if (!folder || more)
+    throw Error("Usage: npm run verify:release -- DIRECTORY [mac]");
+  await verifyRelease(folder, only);
+  console.log(
+    only
+      ? "The Mac package matches SHA256SUMS.txt."
+      : "All four packages match SHA256SUMS.txt.",
+  );
 }

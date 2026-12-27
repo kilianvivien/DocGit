@@ -2,6 +2,8 @@
 
 The desktop apps can check for a new version, download it and install it. **This is built and turned off**, because the apps have no key to check a version with. In the settings, **Updates** says so.
 
+The [Mac release handover](MAC_RELEASE_HANDOVER.md) goes through the first release step by step.
+
 ## What the app does
 
 1. It asks GitHub for the list of releases, only if the person turned on **Check for updates of the desktop app** or chose **Check now**. The check is off at first. The request carries nothing about the person or the documents. GitHub sees the address of the computer, as any site does.
@@ -39,12 +41,15 @@ The command asks for a passphrase and prints the public half. Add that line to `
 npm run update:sign -- ~/docgit-update-key.pem ~/Downloads/release v0.1.0-alpha.3
 ```
 
+For a release that was built on a Mac alone, its folder has the Mac package and `SHA256SUMS.txt`, and the command ends with `mac`. The apps on Linux and Windows then have nothing to install.
+
 5. Add `DocGit-update.json` and `DocGit-update.json.sig` to the release. From that moment the apps offer it. To withdraw it, remove both files.
 
 A Linux release that needs a new package of the system must say so in its notes: `dpkg` does not fetch it.
 
 ## What is not checked
 
+- An update on a Mac that does not know the self-signed certificate. The app looks only whether the new one is signed, because the signed description already vouches for the package.
 - The replacement on a Mac and on Windows. The Swift part has not been compiled. The checks replaced a script, and once the real Linux program, outside of a package.
 - `pkexec` and the question for the password on Linux.
 - A download from GitHub itself, a proxy, and a disk that fills up in the middle.

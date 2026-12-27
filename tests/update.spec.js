@@ -173,6 +173,11 @@ test.describe("with a signed release", () => {
   });
 });
 
+// The test host has no key, whatever is in the app.
+const [, version] = /const VERSION: &str = "(.+)";/.exec(
+  fs.readFileSync(new URL("../desktop/src/update.rs", import.meta.url), "utf8"),
+);
+
 test("without a key, the updates of the app stay off", async ({
   page,
   desk,
@@ -181,12 +186,9 @@ test("without a key, the updates of the app stay off", async ({
   await expect(page.locator("#updates")).toBeHidden();
   await expect(page.locator("#appUpdatesAuto")).toBeDisabled();
   await expect(page.locator("#appUpdatesNow")).toBeDisabled();
-  await expect(page.locator("#appUpdatesHint")).toContainText(
-    "This is DocGit 0.1.0-alpha.",
-  );
-  await expect(page.locator("#appUpdatesHint")).toContainText(
-    "Not available yet",
-  );
+  const hint = page.locator("#appUpdatesHint");
+  await expect(hint).toContainText(`This is DocGit ${version}.`);
+  await expect(hint).toContainText("Not available yet");
 });
 
 for (const fr of [false, true])

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { generateKeyPairSync } from "node:crypto";
-import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import { createHash, generateKeyPairSync } from "node:crypto";
+import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { crates, modules, rust } from "./licences.js";
@@ -32,6 +32,35 @@ test("only the version and the key of the app are signed", async () => {
   const give = (tag, keys) => signUpdate({ key, tag, source: source(keys) });
   await assert.rejects(give("v1.0.1", `"${publicKey(key)}"`), /calls itself/);
   await assert.rejects(give("v1.0.0", ""), /do not know this key/);
+});
+
+test("a release with the Mac app alone is signed when that is asked", async (t) => {
+  const folder = await mkdtemp(join(tmpdir(), "docgit-mac-"));
+  t.after(() => rm(folder, { recursive: true, force: true }));
+  const { privateKey: key } = generateKeyPairSync("ed25519");
+  const name = "DocGit-mac-arm64.zip";
+  const sum = createHash("sha256").update(name).digest("hex");
+  await writeFile(join(folder, name), name);
+  await writeFile(join(folder, "SHA256SUMS.txt"), `${sum}  ${name}\n`);
+  const notes = "**New since x**\n\n- One\n\n**Nouveautés**\n\n- Un\n";
+  const source = `const VERSION: &str = "1.0.0";\nconst KEYS: &[&str] = &["${publicKey(key)}"];`;
+  const ask = { key, folder, tag: "v1.0.0", notes, date: "d", source };
+  await assert.rejects(signUpdate(ask), /Missing packages/);
+  await assert.rejects(signUpdate({ ...ask, only: "linux" }), /Only “mac”/);
+  const [manifest] = await signUpdate({ ...ask, only: "mac" });
+  assert.deepEqual(JSON.parse(await readFile(manifest, "utf8")).packages, {
+    "mac-arm64": { name, size: name.length, sha256: sum },
+  });
+});
+
+test("the notes of the version in the app can be signed", async () => {
+  const read = (path) =>
+    readFile(new URL("../" + path, import.meta.url), "utf8");
+  const version = /const VERSION: &str = "(.+)";/.exec(
+    await read("desktop/src/update.rs"),
+  )[1];
+  const { en, fr } = news(await read(`docs/releases/v${version}.md`));
+  assert.ok(en && fr);
 });
 
 test("the published notes give the news in both languages", async () => {

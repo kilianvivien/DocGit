@@ -39,6 +39,8 @@ jobs:
             cp built/mac/*.zip built/linux/*.deb built/windows/*.zip built/windows/*.exe out/
             (cd out && sha256sum -- * >SHA256SUMS.txt && cat SHA256SUMS.txt)
             tail -n +2 "$notes" >body.md
-            gh release create "$tag" out/* --prerelease --target "$commit" \
+            preview=
+            case $tag in *-*) preview=--prerelease ;; esac
+            gh release create "$tag" out/* $preview --target "$commit" \
               --title "DocGit ${tag#v}" --notes-file body.md
           done

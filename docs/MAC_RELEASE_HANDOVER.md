@@ -1,0 +1,162 @@
+# Handover: test the Mac app and release 0.1.0
+
+Everything here runs on your Mac. **The Mac app has not been compiled since 26 December 2026**, so expect a few errors on the first build. The release has the Mac app alone, because the GitHub workflows are off and nothing else builds the Linux and Windows apps. Those stay on alpha 2.
+
+| Ready in the repository | Only you can do it |
+|---|---|
+| Version 0.1.0 in the app, the [release notes](releases/v0.1.0.md) in both languages, scripts that sign a release with the Mac app alone, the update window | Build, test, make the certificate and the update key, publish |
+
+## 1. Build
+
+### Make the certificate, once
+
+Releases are self-signed and not notarized. With the same certificate each time, macOS can recognise the next version as the same app. Without it, every build looks like another program.
+
+1. Open **Keychain Access**. In its menu, choose **Certificate Assistant > Create a Certificate…**
+2. Name it exactly `DocGit Release`. Choose **Self-Signed Root** and **Code Signing**, and tick **Let me override defaults**.
+3. Set the validity to 3650 days. The usual 365 days would end the updates after a year. Keep the other answers, and store it in the **login** keychain.
+4. Export the certificate with its private key as a `.p12` file with a password, and keep it with the backup of the update key. A new certificate would make macOS see another app again.
+
+This shows whether it can be used. It may be marked as not trusted, which does not matter here:
+
+```bash
+security find-identity -p codesigning
+```
+
+The build finds it by its name. macOS may ask once whether `codesign` may use the key: choose **Always Allow**.
+
+### Make the app
+
+Get the latest `main` in a clean folder. The first command checks for Xcode 26, Rust and Node 24, and names what is missing.
+
+```bash
+git fetch origin main && git switch main && git merge --ff-only origin/main
+```
+
+```bash
+sh mac/build.sh check
+```
+
+```bash
+sh mac/build.sh test
+```
+
+`test` builds the app, starts it with a sample, checks windows, menus, the room, the menu bar and saving, and puts pictures in `target/mac/checks`. Close other windows that could cover it.
+
+**If it does not compile**, look first at what was written without a compiler:
+
+| File | What is new |
+|---|---|
+| [`Model.swift`](../mac/Sources/Model.swift) | Apple’s model. Needs the SDK of macOS 26. With an older one it is left out |
+| [`Tray.swift`](../mac/Sources/Tray.swift) | The menu in the menu bar |
+| [`App.swift`](../mac/Sources/App.swift), [`Host.swift`](../mac/Sources/Host.swift), [`Menus.swift`](../mac/Sources/Menus.swift), [`ProjectWindow.swift`](../mac/Sources/ProjectWindow.swift), [`Room.swift`](../mac/Sources/Room.swift) | Their connections to both, the update helper, and a room that returns blank |
+| [`service.rs`](../desktop/src/service.rs) | The key in the Keychain. The compiler checked its types for the Mac. It was never linked there |
+
+An error such as `Undefined symbols … _SecItem` means that a framework is missing on the `swiftc` line of [`build.sh`](../mac/build.sh). `Security` and `CoreFoundation` were added there without a Mac to try them.
+
+## 2. Test
+
+```bash
+sh mac/build.sh install
+```
+
+This puts the app in Applications and the older one in the Trash. Projects are not touched. **Use only fictional texts**, and copy any project that matters first.
+
+### What is new and never ran on a Mac
+
+- [ ] **Menu bar.** The icon appears. It lists the open projects, opens a new window, commits, and shows when the agent waits. **Hide from Menu Bar** removes it, and the DocGit menu brings it back. It works with no window open.
+- [ ] **Apple’s model.** Right-click a sentence, then **Correct** and **Rephrase**. Right-click a word, then **Define**. Do it in English and in French. Nothing changes before you accept. Turn Apple Intelligence off: the entries go away, and **All commands** says how to turn it on.
+- [ ] **Albert API.** In the agent’s pane, choose **Albert API**, then **Set up…**, and paste a key. DeepSeek is chosen at first. Ask it to change a sentence, refuse once, then allow. Stop it in the middle of an answer. Try `gpt-oss-120b` too, which Albert recommends for writing.
+- [ ] **Keychain.** In Keychain Access, look for “DocGit agent service”. Restart DocGit: the key still works. **Forget the key** removes the entry.
+- [ ] **Keychain after a new build.** Save an API key, change nothing else, build and install again, then use the agent. With the certificate, macOS should give the key without a question. This was not tried. If it asks each time, say so in the notes.
+- [ ] **Claude Code.** Choose it in the pane, then **Connect**. Copy the command into a terminal, start `claude` and ask it to change the open document. The question appears in DocGit. Restart both: it connects again without the command.
+- [ ] **Imports.** Start a project from a PDF, a `.doc`, a `.pptx` and an `.xlsx`. The warning above the preview fits the file. The original can still be saved.
+- [ ] **Room.** Show a text, press ⌥⌘B: the screen is empty. Unplug the projector and plug it in again: it returns empty.
+
+### The rest
+
+- [ ] First start on a Mac that never had DocGit, in both languages, with the zip downloaded from a site, so that macOS shows its warning
+- [ ] Undo, tabs, full screen, windows after a restart, light and dark, VoiceOver
+- [ ] Open the Word and Writer copies of one real-looking text in Microsoft Word and LibreOffice
+
+The [full list](DESKTOP.md#to-try-on-a-real-mac) has more. For each fault, note the step, the version of macOS and a picture without private text.
+
+**Enough for 0.1.0:** the checks of `mac/build.sh test` pass, everything in the first list was tried, and no fault loses or changes a text. Anything else can be a known limit in the notes.
+
+## 3. Turn on updates
+
+Updates are built but off, because the app has no key to check them with. **Do this before the release**: a 0.1.0 without a key can never update itself.
+
+1. Make the key. It asks for a passphrase and prints the public half.
+
+```bash
+npm run update:key -- ~/docgit-update-key.pem
+```
+
+2. Copy the key to a second, offline place, and its passphrase to another. **Whoever has both can put any program on the Macs of your users. Whoever loses them can never update those Macs again.** Never commit the key.
+3. Put the printed line in `KEYS`, in [`desktop/src/update.rs`](../desktop/src/update.rs). The public half is not a secret.
+4. Build again. In **Settings > Updates**, **Check now** can be chosen. It finds nothing yet.
+
+The automatic check stays off until a person turns it on. This follows the rule that DocGit sends nothing by itself.
+
+## 4. Prepare the release
+
+1. Adapt the [notes](releases/v0.1.0.md) to what you saw. The two lists after **New since…** and **Nouveautés…** are what the update window shows. Take out what did not work.
+2. Commit the key line, the corrections and the notes. Push to `main`, and check that the folder is clean:
+
+```bash
+git status --short && git rev-parse HEAD origin/main
+```
+
+3. Build from exactly this commit, and collect the package:
+
+```bash
+sh mac/build.sh release
+```
+
+This does the same as `test`, but refuses to go on without the certificate or with changes that are not committed.
+
+```bash
+mkdir ~/docgit-0.1.0 && cp target/mac/DocGit-mac-arm64.zip ~/docgit-0.1.0/ && (cd ~/docgit-0.1.0 && shasum -a 256 DocGit-mac-arm64.zip > SHA256SUMS.txt)
+```
+
+4. Sign it. The word `mac` at the end says that this release has the Mac app alone. The command refuses a wrong version, an unknown key or a changed package.
+
+```bash
+npm run update:sign -- ~/docgit-update-key.pem ~/docgit-0.1.0 v0.1.0 mac
+```
+
+The folder now holds four files: the zip, `SHA256SUMS.txt`, `DocGit-update.json` and `DocGit-update.json.sig`.
+
+## 5. Publish
+
+1. Make a draft. Nobody sees it, and no app is offered it.
+
+```bash
+tail -n +2 docs/releases/v0.1.0.md > /tmp/docgit-notes.md && gh release create v0.1.0 ~/docgit-0.1.0/* --draft --target "$(git rev-parse HEAD)" --title "DocGit 0.1.0" --notes-file /tmp/docgit-notes.md
+```
+
+2. Open the draft on GitHub, read both languages, download the zip and start it.
+3. Publish it as the latest release:
+
+```bash
+gh release edit v0.1.0 --draft=false --latest
+```
+
+## 6. Prove that updates work
+
+Apps from alpha 2 have no update function, so nobody is offered 0.1.0. The first real use is 0.1.1. Try the whole way with 0.1.0 right after publishing:
+
+1. In a separate copy of the repository, set `VERSION` to `0.0.9` in `desktop/src/update.rs`, without committing it, and run `sh mac/build.sh install`.
+2. **Settings > Updates > Check now** offers 0.1.0 with its notes. Download it, then **Restart and update**.
+3. DocGit starts as 0.1.0, and **About** says so. The projects are there. Check what the Keychain asks.
+4. Do it again with unsaved words in a dialog, and once without a network.
+
+If something is wrong, remove `DocGit-update.json` and its `.sig` from the release. The apps then stop offering it.
+
+For the next version, raise `VERSION` in `update.rs` and `CFBundleShortVersionString` in [`Info.plist`](../mac/Info.plist), add notes under its name in `docs/releases`, and start again from step 4. [Desktop updates](UPDATES.md) explains how it works.
+
+## Decisions that wait for you
+
+1. **DeepSeek as the first model of Albert.** Albert’s [guide](https://guides.ia.numerique.gouv.fr/albert-api/modeles/available-models) advises it for code only, warns that it may censor some answers, and will limit it to partner administrations. It recommends `gpt-oss-120b` for writing.
+2. **Linux and Windows.** To release them too, turn the workflows on again as the [handover](HANDOVER.md#start-here) says, and sign without the word `mac`.

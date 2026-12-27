@@ -5373,3 +5373,44 @@ main.paned:not(.over) #notice.toast {
   border-radius: 10px;
   background: color-mix(in srgb, currentColor 9%, transparent);
 }
+
+/* The preview gives way, so that the buttons of a dialog stay in view. */
+#ask[open] {
+  display: flex;
+  flex-direction: column;
+}
+#ask > :not(#askPreview) {
+  flex: none;
+}
+#askPreview:has(.text, > :nth-child(3)) {
+  flex: 0 1 auto;
+  min-height: 88px;
+}
+/* What to look out for is said by DocGit, not by the document. */
+#askPreview > p.careful {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin: 0 -14px;
+  padding: 9px 14px;
+  border: 0;
+  background: color-mix(in srgb, currentColor 9%, var(--paper));
+  font: 13px/1.5 var(--ui);
+}
+#askPreview > p.careful + p.careful {
+  position: static;
+}
+@media (max-width: 620px) {
+  .agentList summary {
+    flex-wrap: wrap;
+  }
+  .agentList summary > small:not(.state) {
+    order: 1;
+    flex: 0 0 100%;
+  }
+}
+/* The middle of the box meets the middle of the letters. */
+#preferences label > [type="checkbox"] {
+  position: relative;
+  top: 2px;
+}

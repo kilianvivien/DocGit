@@ -94,7 +94,7 @@ This builds the app and puts it in Applications. An older copy goes to the trash
 sh mac/build.sh install
 ```
 
-Use `open` in place of `install` to try the app without installing it. The first build takes the longest, because it fetches the packages and compiles everything. Xcode 26 gives the glass of macOS 26. An older one builds the older look. The app is signed for this Mac only: on another one, macOS asks for confirmation before the first start.
+Use `open` in place of `install` to try the app without installing it. The first build takes the longest, because it fetches the packages and compiles everything. Xcode 26 gives the glass of macOS 26. An older one builds the older look. The app is signed with the certificate “DocGit Release” when it is [in your keychain](MAC_RELEASE_HANDOVER.md#make-the-certificate-once), and ad hoc otherwise. It is not notarized: on another Mac, macOS asks for confirmation before the first start.
 
 On Windows, `npm run build` needs a POSIX shell such as the one that comes with Git.
 
@@ -102,7 +102,7 @@ On Windows, `npm run build` needs a POSIX shell such as the one that comes with 
 
 [Desktop updates](UPDATES.md) says how a version reaches the apps in use.
 
-To publish, add the notes as `docs/releases/<version>.md`, with the commit on the first line. The [Release workflow](../.github/workflows/release.yml) takes the files built on `main` for that commit, checks them and creates a pre-release.
+To publish, add the notes as `docs/releases/<version>.md`, with the commit on the first line. The [Release workflow](../.github/workflows/release.yml) takes the files built on `main` for that commit, checks them and creates the release, as a pre-release when its version is an alpha or a beta. While the workflows are off, publish [by hand](MAC_RELEASE_HANDOVER.md).
 
 ### To try on a real Mac
 
