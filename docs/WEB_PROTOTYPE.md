@@ -24,7 +24,7 @@ Choose **Session minutes** to preview a point’s starting state and subsequent 
 
 For Word, Writer, PDF, Markdown and plain text copies of commits, check the version, comments and pending suggestions in the export dialog. **Export with omissions** accepts the displayed losses for this copy. The filename setting is local to each format, and **Settings → Documents** shows them all, with the usual format of text copies. Choosing to include comments applies only to the current copy.
 
-**Prepare a meeting.** **Session** groups the points by topic. Move them with the arrows, and rename a topic by typing in its heading. Points that wait for something stand under **Carried forward** with their reason. The order stays on this device. In **Compare → Columns**, identical positions share a column with every name and a count, and **Keep in view** pins one.
+**Prepare a meeting.** **Session** groups the points by topic. Move them with the arrows, and rename a topic by typing in its heading. Points that wait for something stand under **Carried forward** with their reason. The order stays on this device. In **Compare → Table**, identical positions share a column with every name and a count, and **Keep in view** pins one.
 
 **Resume a review.** In **Tracks → Changes**, mark each change as reviewed. DocGit remembers on this device where you stopped and what you filtered. A passage that changes later has to be reviewed again.
 
@@ -86,7 +86,7 @@ Choisissez **Compte rendu de séance** pour relire l’état initial de chaque p
 
 Pour les copies de commits au format Word, Writer, PDF, Markdown ou texte, vérifiez la version, les commentaires et les suggestions ouvertes dans la fenêtre d’export. **Exporter avec omissions** accepte les pertes indiquées pour cette copie. Chaque format conserve localement son réglage de nom de fichier. L’inclusion des commentaires vaut pour la copie en cours uniquement.
 
-**Préparer une réunion.** **Séance** groupe les points par sujet. Déplacez-les avec les flèches et renommez un sujet dans son titre. Les points en attente figurent sous **Reporté à une prochaine séance** avec leur raison. L’ordre reste sur cet appareil. Dans **Comparer → Colonnes**, les positions identiques partagent une colonne avec tous les noms et leur nombre, et l’une d’elles peut rester en vue.
+**Préparer une réunion.** **Session** groupe les points par sujet. Déplacez-les avec les flèches et renommez un sujet dans son titre. Les points en attente figurent sous **Reporté à une prochaine séance** avec leur raison. L’ordre reste sur cet appareil. Dans **Comparer → Tableau**, les positions identiques partagent une colonne avec tous les noms et leur nombre, et l’une d’elles peut rester en vue.
 
 **Reprendre une relecture.** Dans **Pistes → Modifications**, marquez chaque modification comme relue. DocGit retient sur cet appareil où vous vous êtes arrêté et vos filtres. Un passage modifié ensuite est à relire.
 

@@ -2169,12 +2169,18 @@ dialog textarea,
   background: color-mix(in srgb, var(--accent) 16%, transparent);
   color: var(--blue);
 }
+#reviewBar > div {
+  flex: 0 0 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
 #reviewBar strong {
   font-weight: 600;
 }
 #reviewBar progress {
-  flex: 1 1 90px;
-  max-width: 180px;
+  flex: 1;
+  width: 0;
   height: 5px;
   border: 0;
   border-radius: 3px;
@@ -2525,9 +2531,19 @@ main.tight .seg button {
   white-space: normal;
   overflow-wrap: anywhere;
 }
+#points :is(.pointTools [aria-pressed="true"], .foldSame[aria-pressed="true"]) {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+  color: var(--blue);
+}
 #points .pointTools [aria-pressed="true"] {
-  box-shadow: inset 0 0 0 2px currentColor;
   font-weight: 600;
+}
+#points .foldSame {
+  min-height: 0;
+  margin-bottom: 8px;
+  padding: 4px 12px;
+  font-size: 13px;
 }
 #points details {
   background: var(--paper);
@@ -3698,7 +3714,7 @@ div.step,
 }
 #points .agendaTools {
   float: right;
-  margin: 6px 0 0 10px;
+  margin: 15px 6px 0 10px;
   gap: 2px;
 }
 #points .agendaTools select {

@@ -1839,7 +1839,9 @@ function renderReview(all: Change[]) {
     meter.max = all.length;
     meter.value = done.size;
     meter.setAttribute("aria-hidden", "true");
-    parts.push(count, meter);
+    const line = document.createElement("div");
+    line.append(count, meter);
+    parts.push(line);
     const rest = all.filter((c) => !done.has(c));
     if (rest.length)
       add("next", french ? "Suivant à relire" : "Next to review", () => {

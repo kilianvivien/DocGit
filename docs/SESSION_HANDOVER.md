@@ -10,7 +10,7 @@ Read [AGENTS.md](../AGENTS.md) first and sync main. This session started from `a
 - **A menu in the menu bar of the Mac.**
 - **Import of other kinds of files**: PDF, older Word files, slides, sheets and e-books. See [the formats](WEB_PROTOTYPE.md#supported-files-and-limits).
 - **F4 to F7 of the plan**: progress of a review, an agenda, identical positions together, and a room that returns blank after its display was away.
-- **Two faults repaired.** A commit right after typing failed while the Points pane was open, because reading the points discarded the prepared commit. The tool server did not wait for its port to be free, so a quick reconnection could change the address for no reason.
+- **Three faults repaired.** The welcome page could start its clip behind an open guide. A commit right after typing failed while the Points pane was open, because reading the points discarded the prepared commit. The tool server did not wait for its port to be free, so a quick reconnection could change the address for no reason.
 
 ## Decisions for the owner
 
@@ -28,7 +28,7 @@ Read [AGENTS.md](../AGENTS.md) first and sync main. This session started from `a
 
 On Linux, with the finished code:
 
-- All 175 browser tests passed in Chromium. In the full run two failed because they expected the old message for an unreadable file. They were corrected and passed on their own, with the test of the security rules and the last one for services.
+- The last full run in Chromium passed 174 of 175 browser tests. The other one found a real fault: the welcome page could start its clip behind a guide that was opened early, and stop the guide’s own. After the repair that test passed 16 times in a row, and the welcome, motion and review tests passed. The full suite was not run again after it.
 - The whole Rust workspace, Clippy, formatting, the TypeScript check, the script tests, the fixture check and the two document experiments passed.
 - The code of the service agent passed the checks of the compiler for macOS and Windows. It was not linked or run there.
 

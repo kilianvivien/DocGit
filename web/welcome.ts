@@ -18,5 +18,6 @@ export function showTour(show: boolean, french: boolean) {
   }
   if (begun) return;
   begun = true;
-  clip.play();
+  // The guide may already be open, with a clip of its own.
+  if (!document.querySelector("dialog[open]")) clip.play();
 }

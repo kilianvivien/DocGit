@@ -1457,6 +1457,7 @@ export function createPoints(root: HTMLElement, host: Host) {
           },
         );
         fold.setAttribute("aria-pressed", String(together));
+        fold.classList.add("foldSame");
         wrap.before(fold);
       }
       // Beside the arrows, so that the table starts higher.
