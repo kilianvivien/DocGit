@@ -19,7 +19,7 @@ Use the [qualification milestones](#v1-qualification-milestones) to track releas
 | 08 Mac app | Built. The first alpha ran on a real Mac | Compiled and self-tested on macOS 27 on 27 December 2026. Projector, VoiceOver |
 | 09 Comments and full exchange | Built, with Writer files | Word itself, including pictures in cells and headers |
 | 10 Larger negotiations | Built | Performance budgets on reference hardware |
-| 11 Windows and Linux | Built. Alpha 2 is published | Nobody has used the Windows app. Signed updates are built, and off until the key exists |
+| 11 Windows and Linux | Built. 0.1.0 is published for Linux, alpha 2 for Windows | Nobody has used the Windows app. Signed updates are on since 0.1.0, and not tried on either system |
 | 12 Pages | Built | Native print on each system against the approved reference pages |
 | 14 Agent | Built, experimental | Real accounts and models, Antigravity, Mac and Windows |
 | 13 Release | [Evidence is being collected](QUALIFICATION.md) | Everything above |
@@ -317,6 +317,11 @@ On 26 December 2026, in this order until the owner says otherwise. The first thr
 13. **The right pane** has an icon and a count on each tab, in one low row, with the name as a tooltip: **built**.
 14. **Undo and redo reach every action**: **built**. Comments, page setup and project actions share one order with the typing. Masking a text for good is the one exception. Undoing a commit or a merge returns its words to the working copy, as the [PRD](PRD.md#4-changes-and-saving-follow-git) says.
 15. **Desktop updates** are **built**, with the key of the owner. An update from GitHub worked on a Mac on 27 December 2026. Windows and Linux were not tried, see [step 4](#4-desktop-updates).
+16. **Make the export of the comparison easy to find.** Planned, asked for on 27 December 2026. On the Mac, the owner looked for a way to send **Compare → Table** to Word or PDF and did not see one. The buttons appear only once the differences were settled into points, and nothing says so. The File menu exports the document, not the table.
+    - Offer Word and PDF on the first table too, the one that shows how the branches differ, without a commit. Settle first whether such a copy can come back edited: today only a table made from points is recognised.
+    - Make the two tables easy to tell apart, and say in plain words what settling does and what it adds to the branch.
+    - Name the comparison among the exports, in the export menu and in the File menu of the Mac, so that it is not mistaken for the document.
+    - **Done when** someone who has never used DocGit gets a comparison of two branches into Word and PDF without help, in English and in French.
 
 ## Phase 09: Comments, suggestions and full exchange
 
