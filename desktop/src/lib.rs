@@ -52,6 +52,8 @@ pub struct Desk {
     settling: HashMap<PathBuf, watch::Mark>,
     /// The agent of each window.
     chats: BTreeMap<u64, agent::Chat>,
+    /// The window whose tools are open to an agent that the person started.
+    link: Option<agent::Link>,
     updates: update::Updates,
 }
 
@@ -73,6 +75,7 @@ impl Desk {
             lost: BTreeSet::new(),
             settling: HashMap::new(),
             chats: BTreeMap::new(),
+            link: None,
             updates: update::Updates::new(folder, source),
         })
     }
@@ -301,6 +304,7 @@ impl Desk {
     /// A window has closed. Its project becomes free for others, and its agent ends.
     pub fn leave(&mut self, window: u64) {
         self.chats.remove(&window);
+        self.link.take_if(|link| link.window == window);
         self.release(window);
     }
 
@@ -323,6 +327,7 @@ impl Desk {
     pub fn reset(&mut self) {
         self.open.clear();
         self.chats.clear();
+        self.link = None;
     }
 
     /// The name of the file a window shows, for its title.

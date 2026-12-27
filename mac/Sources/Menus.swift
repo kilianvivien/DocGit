@@ -44,6 +44,7 @@ enum Menus {
         menu("DocGit", [
             entry(w.about, #selector(NSApplication.orderFrontStandardAboutPanel(_:))),
             line(), page(w.settings, "settings", ","),
+            own(w.showTray, #selector(App.toggleTray)),
             line(), services,
             line(), entry(w.hide, #selector(NSApplication.hide), "h"),
             entry(
@@ -106,12 +107,15 @@ enum Menus {
         format.addItem(line())
         format.addItem(page(w.trackedText, "tracked"))
 
+        // The same keys as in the page. They work from any window.
+        let blank = own(w.blankRoom, #selector(App.blankRoom), "b")
+        blank.keyEquivalentModifierMask = [.command, .option]
         let branch = menu(w.branch, [])
         branch.delegate = app
         menu(w.session, [
             page(w.columns, "points:columns"), page(w.changes, "points:changes"),
             page(w.record, "points:session"),
-            line(), own(w.closeRoom, #selector(App.closeRoom)),
+            line(), blank, own(w.closeRoom, #selector(App.closeRoom)),
         ])
         menu(w.view, [
             page(w.write, "write", "1"), page(w.tracks, "showTracks", "2"),

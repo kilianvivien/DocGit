@@ -3,18 +3,18 @@
 import { iconButton, iconOf } from "../points.js";
 import { readable } from "../editor.js";
 import {
-  type Access,
-  accesses,
   type Agent,
   agentNames,
   agents,
   Chat,
-  type Entry,
   type Kept,
+  outside,
 } from "./chat.js";
+import { Link } from "./link.js";
 import { markdown } from "./markdown.js";
 import { type Desk, type Line, tools } from "./tools.js";
 import { acting, wish, words } from "./words.js";
+import { type Access, accesses, type Entry } from "./work.js";
 
 export type Installed = Record<
   Agent,
@@ -85,6 +85,8 @@ export function command(text: string, french: boolean) {
   return line;
 }
 
+const REMOVE = "claude mcp remove --scope user docgit";
+
 export type AgentPane = ReturnType<typeof createAgentPane>;
 export function createAgentPane(host: Host) {
   const root = node("section", "agent");
@@ -92,6 +94,8 @@ export function createAgentPane(host: Host) {
   let t = words(french);
   let file: string | undefined;
   let chat: Chat | undefined;
+  /** The tools are open to an agent that the person runs. Never beside a conversation. */
+  let link: Link | undefined;
   let past: Kept[] | undefined;
   /** An earlier conversation that is only read. */
   let reading: Kept | undefined;
@@ -146,28 +150,38 @@ export function createAgentPane(host: Host) {
     await host.call("agentKeep", { file, chat: about });
     past = undefined;
   }
+  function end() {
+    const [talk, tie] = [chat, link];
+    chat = link = undefined;
+    talk?.close();
+    tie?.close();
+  }
   function begin(earlier?: Kept) {
     chat?.close();
+    link?.close();
     reading = undefined;
     view = "talk";
     agent = earlier?.agent ?? agent;
     const own = file;
-    chat = new Chat(
-      agent,
-      access,
-      {
-        desk: host.desk,
-        call: host.call,
-        here: () => host.file() === own,
-        who: (name) => {
-          const author = host.author();
-          return author ? `${name} (${t.for} ${author})` : name;
-        },
-        changed: () => chat && changed(),
-        rest: () => void store(),
+    const lent = {
+      desk: host.desk,
+      call: host.call,
+      here: () => host.file() === own,
+      who: (name: string) => {
+        const author = host.author();
+        return author ? `${name} (${t.for} ${author})` : name;
       },
-      earlier,
-    );
+      changed: () => (chat || link) && changed(),
+      rest: () => void store(),
+    };
+    chat = link = undefined;
+    if (outside(agent)) {
+      link = new Link(agent, access, lent);
+      void link.start();
+      changed();
+      return log.focus();
+    }
+    chat = new Chat(agent, access, lent, earlier);
     void chat.start();
     changed();
     field.focus();
@@ -280,7 +294,7 @@ export function createAgentPane(host: Host) {
       case "ask": {
         const { id, own, name, lines, answer } = entry;
         const open = !answer || answer === "late";
-        const by = agents[chat?.agent ?? reading?.agent ?? agent].name;
+        const by = agents[(chat ?? link ?? reading)?.agent ?? agent].name;
         const about = own
           ? `${by} ${t.wants} ${wish(name, french)}`
           : `${by} ${t.ownTool}`;
@@ -292,13 +306,15 @@ export function createAgentPane(host: Host) {
         const shown = node("div", "wishLines", ...changesOf(lines));
         if (lines.length) card.append(shown);
         if (answer) card.append(node("small", "", t.answers[answer]));
-        if (!open || !chat) return card;
+        const work = chat ?? link;
+        if (!open || !work) return card;
         const reply =
           (yes: boolean, always = false) =>
           () => {
             if (always) access = "edit";
-            void chat?.answer(id, yes, always);
-            field.focus();
+            void work.answer(id, yes, always);
+            if (chat) field.focus();
+            else log.focus();
           };
         const bar = node(
           "div",
@@ -343,7 +359,7 @@ export function createAgentPane(host: Host) {
       const quiet = (e?: Entry) =>
         (e?.kind === "tool" && e.state === "done") || e?.kind === "thought";
       while (quiet(entries[end])) end++;
-      const live = end === entries.length && chat?.state === "busy";
+      const live = end === entries.length && (chat ?? link)?.open;
       if (end - i > 2 && !live) {
         const part = entries.slice(i, end);
         const steps = part.filter((e) => e.kind === "tool").length;
@@ -403,12 +419,13 @@ export function createAgentPane(host: Host) {
   }
 
   function heading() {
-    const now = chat ?? reading;
+    const now = chat ?? link ?? reading;
+    const about = now && "title" in now ? now.title : "";
     const title =
       view === "past"
         ? t.history
         : now
-          ? now.title || agents[now.agent].name
+          ? about || agents[now.agent].name
           : t.title;
     const parts: HTMLElement[] = [];
     if (view === "past" || reading)
@@ -425,16 +442,16 @@ export function createAgentPane(host: Host) {
     parts.push(name);
     if (now && view === "talk") {
       name.title = title;
-      if (now.title) name.append(node("small", "", agents[now.agent].name));
+      if (about) name.append(node("small", "", agents[now.agent].name));
     }
     if (host.native) {
       if (view === "talk" && !reading)
         parts.push(iconButton("history", t.history, () => void showPast()));
-      if (chat || reading)
+      if (now)
         parts.push(
           iconButton("plus", t.fresh, () => {
-            chat?.close();
-            chat = reading = undefined;
+            end();
+            reading = undefined;
             view = "talk";
             installed = undefined;
             void look();
@@ -537,7 +554,9 @@ export function createAgentPane(host: Host) {
           "div",
           "consent",
           node("h3", "", t.consentTitle(name)),
-          ...t.consent(name, from).map((text) => node("p", "", text)),
+          ...(outside(agent) ? t.consentOutside : t.consent)(name, from).map(
+            (text) => node("p", "", text),
+          ),
           node(
             "div",
             "pointTools",
@@ -588,7 +607,19 @@ export function createAgentPane(host: Host) {
     group.setAttribute("role", "group");
     group.setAttribute("aria-label", t.choose);
     const next = node("div", "agentNext");
-    if (installed?.[agent].installed)
+    if (outside(agent) && installed)
+      next.append(
+        node("p", "", t.outsideText(name)),
+        button(t.connect, () => start(), "prime"),
+        // It can also run where DocGit does not look for it, such as in another app.
+        ...(installed[agent].installed
+          ? []
+          : [
+              node("small", "", t.outsideMissing(name)),
+              command(install, french),
+            ]),
+      );
+    else if (installed?.[agent].installed)
       next.append(button(t.start, () => start(), "prime"));
     else if (installed)
       next.append(
@@ -655,11 +686,74 @@ export function createAgentPane(host: Host) {
     if (chat!.error) part.append(node("p", "why", t.errors[chat!.error] ?? ""));
     return part;
   }
+  /** How the agent finds DocGit, until it has come. */
+  function setUp(link: Link): HTMLElement {
+    const { name, login } = agents[link.agent];
+    const met = keep("met-" + link.agent) === "yes";
+    const part = node("section", "wish setUp");
+    const first = [
+      node("p", "", t.runOnce),
+      ...(met && link.moved ? [command(REMOVE, french)] : []),
+      command(link.command, french),
+      node("small", "", t.keyHint),
+    ];
+    if (met && !link.moved) {
+      // The agent knows the way already.
+      const more = node("details", "aside", node("summary", "", t.setUpAgain));
+      more.append(command(REMOVE, french), ...first);
+      part.append(
+        node("p", "", t.thenStart(name)),
+        command(login, french),
+        more,
+      );
+    } else
+      part.append(
+        node("strong", "", met && link.moved ? t.movedTitle : t.connectTitle),
+        ...first,
+        node("p", "", t.thenStart(name)),
+        command(login, french),
+      );
+    part.append(
+      node(
+        "div",
+        "pointTools",
+        button(t.newKey, () => {
+          void link.start(true);
+        }),
+      ),
+    );
+    return part;
+  }
+  function connection(link: Link) {
+    const { name } = agents[link.agent];
+    const end: HTMLElement[] = [];
+    if (link.met) keep("met-" + link.agent, "yes");
+    if (link.state === "opening") end.push(node("p", "busy", t.opening));
+    else if (link.state === "ended")
+      end.push(
+        node(
+          "div",
+          "over",
+          node(
+            "p",
+            "remark",
+            link.error ? t.errors[link.error] : t.disconnected(name),
+          ),
+          button(t.connect, () => start(), "prime"),
+        ),
+      );
+    else if (link.met)
+      end.push(
+        node("p", "remark", waiting(link) ? t.waiting : t.connected(name)),
+      );
+    else end.push(node("p", "busy", t.waitsFor(name)), setUp(link));
+    entriesOf(link.entries, end);
+  }
+  const waiting = (work: Chat | Link) =>
+    work.open && work.entries.some((e) => e.kind === "ask" && !e.answer);
   function conversation(chat: Chat) {
     const end: HTMLElement[] = [];
-    const waits = chat.entries.some(
-      (e) => e.kind === "ask" && !e.answer && chat.state === "busy",
-    );
+    const waits = waiting(chat);
     if (chat.state === "starting")
       end.push(node("p", "busy", t.starting(agents[chat.agent].name)));
     else if (chat.state === "busy")
@@ -709,27 +803,31 @@ export function createAgentPane(host: Host) {
 
   /** The line under the message: what the agent may do, its model, and send or stop. */
   function buttons() {
-    const on = !!chat && chat.state !== "ended" && view === "talk" && !reading;
+    const work = chat ?? link;
+    const on = !!work && work.state !== "ended" && view === "talk" && !reading;
     foot.hidden = !on;
     if (!on) return;
-    const busy = chat!.state === "busy";
-    const key = [busy, chat!.access, !!chat!.choices.length, french].join();
+    // The person writes to an agent of their own in its window, and not here.
+    field.hidden = !chat;
+    const choices = chat?.choices ?? [];
+    const busy = chat?.state === "busy";
+    const key = [busy, !!link, work.access, !!choices.length, french].join();
     if (row.dataset.key !== key) {
       row.dataset.key = key;
       const allowed = node("select");
       allowed.setAttribute("aria-label", t.access);
       for (const one of accesses)
         allowed.add(
-          new Option(t.accesses[one], one, false, one === chat!.access),
+          new Option(t.accesses[one], one, false, one === work.access),
         );
-      allowed.title = t.accessHints[chat!.access];
+      allowed.title = t.accessHints[work.access];
       allowed.onchange = () => {
-        access = chat!.access = allowed.value as Access;
+        access = work.access = allowed.value as Access;
         draw();
         row.querySelector("select")?.focus();
       };
       const parts: HTMLElement[] = [allowed];
-      if (chat!.choices.length) {
+      if (choices.length) {
         const open = iconButton("sliders", t.options, () => {
           more.hidden = !more.hidden;
           open.setAttribute("aria-expanded", String(!more.hidden));
@@ -738,6 +836,12 @@ export function createAgentPane(host: Host) {
         parts.push(open);
       }
       parts.push(node("span", "gap"));
+      if (link) {
+        const leave = button(t.disconnect, () => link?.close());
+        row.replaceChildren(...parts, leave);
+        more.hidden = true;
+        return;
+      }
       const act = busy
         ? iconButton("square", t.stop, () => chat?.stop())
         : iconButton("send", t.send, () => send());
@@ -749,11 +853,11 @@ export function createAgentPane(host: Host) {
     }
     const go = row.querySelector<HTMLButtonElement>(".send");
     if (go) go.disabled = !draft.trim();
-    const about = JSON.stringify(chat!.choices);
+    const about = JSON.stringify(choices);
     if (more.dataset.key !== about) {
       more.dataset.key = about;
       more.replaceChildren(
-        ...chat!.choices.map(({ id, name, now, options }) => {
+        ...choices.map(({ id, name, now, options }) => {
           const select = node("select");
           for (const { value, name } of options)
             select.add(new Option(name, value, false, value === now));
@@ -798,6 +902,7 @@ export function createAgentPane(host: Host) {
           ),
         ]);
       } else if (chat && !asking) conversation(chat);
+      else if (link && !asking) connection(link);
       else welcome();
       buttons();
       selected();
@@ -816,9 +921,9 @@ export function createAgentPane(host: Host) {
   return {
     element: root,
     /** Whether the person has to answer something. */
-    waits: () =>
-      chat?.state === "busy" &&
-      chat.entries.some((e) => e.kind === "ask" && !e.answer),
+    waits: () => !!(chat ?? link) && waiting((chat ?? link)!),
+    /** The tools are open to an agent outside of DocGit: "waits" for it, or it is "here". */
+    link: () => (link?.open ? (link.met ? "here" : "waits") : ""),
     /** The language, the project or the selection may have changed. */
     refresh() {
       const now = host.file();
@@ -832,8 +937,8 @@ export function createAgentPane(host: Host) {
         draw();
       }
       if (now !== file) {
-        chat?.close();
-        chat = reading = past = undefined;
+        end();
+        reading = past = undefined;
         view = "talk";
         asking = false;
         file = now;
@@ -847,12 +952,12 @@ export function createAgentPane(host: Host) {
     },
     /** Open the message field with these words in it, or with an empty one. */
     focus() {
-      if (!foot.hidden) field.focus();
+      if (!foot.hidden && chat) field.focus();
       else log.querySelector<HTMLElement>("button")?.focus();
     },
     /** The settings have changed. */
     settle() {
-      if (!chat) {
+      if (!chat && !link) {
         agent = usualAgent();
         access = usualAccess();
       }
@@ -867,9 +972,8 @@ export function createAgentPane(host: Host) {
     },
     /** Forget the conversation on the page as well. */
     reset() {
-      const old = chat;
-      chat = reading = past = undefined;
-      old?.close();
+      end();
+      reading = past = undefined;
       view = "talk";
       draw();
       host.signal();
@@ -877,6 +981,7 @@ export function createAgentPane(host: Host) {
     /** End the conversation, for example because it is turned off. */
     close() {
       chat?.close();
+      link?.close();
     },
   };
 }

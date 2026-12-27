@@ -41,8 +41,15 @@ pub struct Server {
 }
 
 impl Server {
-    pub fn start(token: &str, guide: &str, tools: &Value, events: Queue) -> io::Result<Self> {
-        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
+    /// On this port, or on any free one with 0.
+    pub fn start(
+        port: u16,
+        token: &str,
+        guide: &str,
+        tools: &Value,
+        events: Queue,
+    ) -> io::Result<Self> {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, port))?;
         let port = listener.local_addr()?.port();
         let shared = Arc::new(Shared {
             token: token.to_owned(),
@@ -250,6 +257,9 @@ impl Shared {
             "initialize" => {
                 let asked = params["protocolVersion"].as_str().unwrap_or_default();
                 let version = VERSIONS.iter().find(|v| **v == asked);
+                // The page shows that an agent has come, and names it.
+                self.events
+                    .push(json!({"hello": params["clientInfo"]["name"]}));
                 Ok(json!({
                     "protocolVersion": version.unwrap_or(&VERSIONS[0]),
                     "capabilities": {"tools": {}},
@@ -350,7 +360,7 @@ mod tests {
     fn only_the_agent_of_the_conversation_reaches_the_tools() {
         let tools = json!([{"name": "docgit_read"}]);
         let events = Queue::default();
-        let server = Server::start("secret", "Guide", &tools, events).unwrap();
+        let server = Server::start(0, "secret", "Guide", &tools, events).unwrap();
         let port = server.port;
         let host = format!("Host: 127.0.0.1:{port}\r\n");
         let key = "Authorization: Bearer secret\r\n";

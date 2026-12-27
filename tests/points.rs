@@ -58,6 +58,23 @@ fn save(p: &mut P, name: &str, r: Value) -> Value {
     points
 }
 #[test]
+fn the_pane_can_read_the_points_while_a_commit_is_previewed() {
+    let mut p = project("Pay in 30 days");
+    branch(&mut p, "council");
+    edit(&mut p, "council", "Pay in 45 days");
+    write(&mut p, "main", "Pay in 60 days");
+    let commit = json!({"do":"commit","branch":"main","message":"Edit"});
+    run(&mut p, json!({"do":"prepare","branch":"main"}));
+    panel(&mut p, "main");
+    run(&mut p, json!({"do":"differ","branch":"main"}));
+    run(&mut p, commit.clone());
+    // Anything that changes the text still ends the preview.
+    write(&mut p, "main", "Pay in 90 days");
+    run(&mut p, json!({"do":"prepare","branch":"main"}));
+    write(&mut p, "main", "Pay in 10 days");
+    assert_eq!(p.run(&stamp(commit))["error"], "moved");
+}
+#[test]
 fn agreement_is_a_snapshot_and_a_parked_point_can_reopen() {
     let mut p = project("Pay in 30 days");
     for (name, days) in [("council", 45), ("assembly", 60)] {

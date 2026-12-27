@@ -137,8 +137,8 @@ impl Room {
         self.shown.lock().unwrap().clear();
     }
 
-    /// Follow the second screen: hide without it, and show the same published copy again when it
-    /// is back.
+    /// Follow the second screen: hide without it. It comes back empty, because the text may have
+    /// moved on while it was away, and only a new publication shows something again.
     pub fn check(&mut self, target: &EventLoopWindowTarget<Tell>) {
         let (Some((_, window)), Some(screen)) = (&self.window, &self.screen) else {
             return;
@@ -152,6 +152,7 @@ impl Room {
             window.set_fullscreen(None);
             window.set_visible(false);
             self.away = true;
+            self.clear();
         } else if let Some(screen) = back.filter(|_| self.away) {
             window.set_outer_position(screen.position());
             window.set_visible(true);

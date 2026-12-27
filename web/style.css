@@ -2096,6 +2096,104 @@ dialog textarea,
   font: 16px/1.5 var(--serif);
 }
 
+/* Reading the changes one by one. The marks stay quiet until they are used. */
+.reviewRow {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr);
+  align-items: start;
+  border-top: 1px solid var(--line);
+}
+#changed .reviewRow p {
+  border-top: 0;
+}
+.reviewRow .tick {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  margin-top: 11px;
+  padding: 0;
+  border: 1.5px solid var(--edge);
+  border-radius: 50%;
+  background: none;
+  color: transparent;
+  transition:
+    background 0.18s,
+    border-color 0.18s,
+    color 0.18s;
+}
+/* Easier to hit than it is large. */
+.reviewRow .tick::after {
+  content: "";
+  position: absolute;
+  width: 30px;
+  height: 34px;
+}
+.reviewRow .tick .ic {
+  width: 11px;
+  height: 11px;
+}
+.reviewRow .tick:hover {
+  border-color: var(--accent);
+}
+.reviewRow .tick[aria-checked="true"] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+.reviewRow p {
+  transition: opacity 0.18s;
+}
+.reviewRow.read p {
+  opacity: 0.75;
+}
+#reviewBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin: 12px 0 4px;
+  font-size: 14px;
+}
+#reviewBar[hidden] {
+  display: none;
+}
+#reviewBar button {
+  min-height: 0;
+  padding: 3px 11px;
+  border-radius: 99px;
+  font: 13px/1.5 var(--ui);
+}
+#reviewBar [aria-pressed="true"] {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--blue);
+}
+#reviewBar strong {
+  font-weight: 600;
+}
+#reviewBar progress {
+  flex: 1 1 90px;
+  max-width: 180px;
+  height: 5px;
+  border: 0;
+  border-radius: 3px;
+  overflow: hidden;
+  background: var(--fill);
+  accent-color: var(--accent);
+}
+#reviewBar progress::-webkit-progress-bar {
+  background: var(--fill);
+}
+#reviewBar progress::-webkit-progress-value {
+  border-radius: 3px;
+  background: var(--accent);
+  transition: inline-size 0.24s;
+}
+#reviewBar progress::-moz-progress-bar {
+  background: var(--accent);
+}
+
 /* Room for the floating view switcher. */
 
 @media (max-width: 760px) {
@@ -3418,6 +3516,84 @@ div.step,
 }
 .reviewDesk .chosen > td:first-child {
   box-shadow: inset 3px 0 var(--blue);
+}
+/* The column to compare with stays in view beside the others. */
+@media (min-width: 761px) {
+  .reviewDesk .columnWrap :is(td, th):first-child:not([colspan]) {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background: var(--win);
+  }
+  .reviewDesk .columnWrap thead th:first-child {
+    z-index: 2;
+  }
+}
+.alike small {
+  margin-inline-start: 8px;
+  padding: 1px 8px;
+  border-radius: 99px;
+  background: var(--fill);
+  font: 12px/1.6 var(--ui);
+  color: var(--dim);
+  white-space: nowrap;
+}
+.agendaGroup {
+  margin-top: 22px;
+}
+.agendaGroup > header {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--line);
+}
+.agendaGroup > header h4 {
+  margin: 0;
+}
+.agendaGroup > header small {
+  margin-inline-start: 6px;
+}
+/* A heading that can be written in. */
+#points .agendaGroup > header input {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  margin: 0 0 0 -9px;
+  padding: 5px 8px;
+  border: 1px solid transparent;
+  background: none;
+  font: 600 16px/1.4 var(--ui);
+}
+#points .agendaGroup > header input:hover {
+  background: var(--fill);
+}
+#points .agendaGroup > header input:focus {
+  border-color: var(--accent);
+  background: var(--paper);
+}
+.agendaGroup .pointRow {
+  position: relative;
+  padding-block: 6px;
+}
+#points .agendaTools {
+  float: right;
+  margin: 6px 0 0 10px;
+  gap: 2px;
+}
+#points .agendaTools select {
+  width: auto;
+  max-width: 170px;
+  margin: 0;
+  padding: 4px 24px 4px 8px;
+  border: 0;
+  background-color: transparent;
+  font-size: 13px;
+  color: var(--dim);
+}
+.agendaReason {
+  margin: 6px 0 0;
+  color: var(--dim);
 }
 .reviewDesk .columnWrap {
   overflow: auto;

@@ -65,6 +65,15 @@ final class SelfTest {
         await picture("agent", window)
         window.command("points:agent")
         await wait("the agent hides") { !window.isPressed("openPoints") }
+        let tray = NSMenu()
+        app.tray.menuNeedsUpdate(tray)
+        check("the menu bar has the menu", app.tray.isShown)
+        check(
+            "it names the open project",
+            tray.items.contains { $0.title == window.window?.title && $0.state == .on })
+        check(
+            "the room is not in it without a room",
+            !tray.items.contains { $0.title == Words.now.blankRoom })
         window.command("points:columns")
         await wait("the columns open") { window.isPressed("showCompare") }
         await pause(1)
@@ -134,7 +143,7 @@ final class SelfTest {
         check("no script can be run in the room at all", forced == nil)
         check("typing stays with the operator", app.room.window?.isKeyWindow == false)
         await picture("room", nil)
-        app.room.clear()
+        app.blankRoom(nil)
         await pause(1)
         check("the room is cleared", !(await finds("Within", in: app.room.page)))
         app.room.close()

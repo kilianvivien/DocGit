@@ -2,6 +2,18 @@ import { explore } from "./explore.js";
 import { preflight, textFormat } from "./preflight.js";
 import { drawStored } from "./storage.js";
 import { figureNames, figureKinds, type Figure } from "./figures.js";
+import { forgetLocal, renameLocal } from "./local.js";
+import {
+  type Filters,
+  keepReview,
+  keyOf,
+  markOf,
+  progress,
+  type Review,
+  reviewFor,
+  startReview,
+  unfinished,
+} from "./review.js";
 import { createAgentPane, turnedOn } from "./agent/pane.js";
 import type { Desk } from "./agent/tools.js";
 import { openCommands } from "./commands.js";
@@ -37,8 +49,10 @@ import {
 } from "./editor.js";
 import { type Item, contextMenus } from "./context.js";
 import {
+  blankRoom,
   hasPointDrafts,
   createPoints,
+  iconOf,
   wideViews,
   type Points,
   type View,
@@ -1614,6 +1628,177 @@ let onlyDiscussed = false;
 let origins:
   | { people: Record<string, string[]>; discussed: string[] }
   | undefined;
+/** What was read of the changes on screen, and whether only the rest is listed. */
+let review: Review | undefined;
+let onlyLeft = false;
+/** The pair whose filters were put back. */
+let reviewed = "";
+const filtersNow = (): Filters => ({
+  unshown: [...unshown],
+  person: byPerson,
+  figure,
+  discussed: onlyDiscussed,
+});
+/** The filters belong to a review that has begun. */
+function keepFilters() {
+  if (!review) return;
+  review = { ...review, filters: filtersNow() };
+  keepReview(file!, review);
+}
+function openReview(from: string, to: string) {
+  review = reviewFor(file!, map!, from, to);
+  const pair = [file, from, to].join("\n");
+  if (reviewed === pair) return;
+  reviewed = pair;
+  onlyLeft = false;
+  if (!review) return;
+  const { filters } = review;
+  unshown.clear();
+  for (const kind of filters.unshown ?? []) unshown.add(kind);
+  byPerson = filters.person;
+  figure = Object.hasOwn(figureNames, filters.figure)
+    ? (filters.figure as Figure)
+    : "";
+  onlyDiscussed = !!filters.discussed;
+}
+function markRead(change: Change, all: Change[]) {
+  const now = review ?? startReview(map!, sides.from, sides.to, filtersNow());
+  const { done } = progress(now, all);
+  const marks = { ...now.done };
+  if (done.has(change)) delete marks[keyOf(change)];
+  else marks[keyOf(change)] = markOf(change);
+  review = {
+    ...{ ...now, done: marks, at: keyOf(change) },
+    ...{ time: Date.now(), total: all.length, filters: filtersNow() },
+  };
+  keepReview(file!, review);
+}
+/** A change with the button that says whether it was read. */
+function reviewRow(change: Change, all: Change[]) {
+  const french = copy === fr;
+  const row = document.createElement("div");
+  row.className = "reviewRow";
+  const tick = document.createElement("button");
+  tick.className = "tick";
+  tick.append(iconOf("check"));
+  tick.setAttribute("role", "checkbox");
+  const text = line(change);
+  const name = text.textContent!.trim().slice(0, 80);
+  tick.setAttribute(
+    "aria-label",
+    (french ? "Relu\u00a0: " : "Reviewed: ") + name,
+  );
+  tick.title = french ? "Marquer comme relu" : "Mark as reviewed";
+  const old = document.createElement("small");
+  old.className = "stale";
+  old.textContent = french
+    ? "Modifié depuis votre relecture"
+    : "Changed since you reviewed it";
+  const look = () => {
+    const { done, stale } = progress(review, all);
+    tick.setAttribute("aria-checked", String(done.has(change)));
+    row.classList.toggle("read", done.has(change));
+    if (stale.has(change)) text.append(old);
+    else old.remove();
+  };
+  look();
+  tick.onclick = () => {
+    markRead(change, all);
+    // The row stays where it is, so that a slip can be put right. The rest is not drawn again.
+    look();
+    renderReview(all);
+  };
+  tick.onkeydown = (event) => {
+    const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+    if (!step) return;
+    event.preventDefault();
+    const ticks = [...el("changed").querySelectorAll<HTMLElement>(".tick")];
+    ticks[ticks.indexOf(tick) + step]?.focus();
+  };
+  row.append(tick, text);
+  return row;
+}
+/** How far the review went, the next change to read, and a review that was left before. */
+function renderReview(all: Change[]) {
+  const french = copy === fr;
+  const bar = el("reviewBar");
+  const { done, stale } = progress(review, all);
+  const parts: HTMLElement[] = [];
+  const add = (key: string, text: string, run: () => void) => {
+    const button = document.createElement("button");
+    button.textContent = text;
+    button.dataset.key = key;
+    button.className = "plain";
+    button.onclick = run;
+    parts.push(button);
+    return button;
+  };
+  if (review && !showsText && all.length) {
+    const count = document.createElement("strong");
+    count.setAttribute("role", "status");
+    count.textContent = french
+      ? `${done.size} sur ${all.length} relus`
+      : `${done.size} of ${all.length} reviewed`;
+    if (stale.size)
+      count.textContent += french
+        ? ` · ${stale.size} à revoir`
+        : ` · ${stale.size} to read again`;
+    const meter = document.createElement("progress");
+    meter.max = all.length;
+    meter.value = done.size;
+    meter.setAttribute("aria-hidden", "true");
+    parts.push(count, meter);
+    const rest = all.filter((c) => !done.has(c));
+    if (rest.length)
+      add("next", french ? "Suivant à relire" : "Next to review", () => {
+        // From the last one that was marked, then from the start.
+        const start = all.findIndex((c) => keyOf(c) === review!.at) + 1;
+        const seen = [...all.slice(start), ...all.slice(0, start)].filter(
+          (c) => !done.has(c) && inView(c),
+        );
+        const target = seen[0] ?? rest[0];
+        if (!seen.length) {
+          showEverything();
+          keepFilters();
+          render();
+        }
+        const row = [...el("changed").children].find(
+          (r) => (r as HTMLElement).dataset.passage === keyOf(target),
+        );
+        row?.scrollIntoView({ block: "center" });
+        row
+          ?.querySelector<HTMLElement>(".tick")
+          ?.focus({ preventScroll: true });
+      });
+    if (rest.length || onlyLeft)
+      add(
+        "left",
+        french ? "Seulement ce qui reste" : "Only what is left",
+        () => {
+          onlyLeft = !onlyLeft;
+          render();
+        },
+      ).setAttribute("aria-pressed", String(onlyLeft));
+  }
+  const last = !showsText && map ? unfinished(file!, map) : undefined;
+  if (last && (last.from !== sides.from || last.to !== sides.to))
+    add(
+      "resume",
+      french
+        ? `Reprendre la relecture · ${last.count} sur ${last.total}`
+        : `Resume the review · ${last.count} of ${last.total}`,
+      () => {
+        if (stops().includes(last.to)) selected = last.to;
+        void compare(last.from, last.to);
+      },
+    );
+  const focus = bar.contains(document.activeElement)
+    ? (document.activeElement as HTMLElement).dataset.key
+    : undefined;
+  bar.hidden = !parts.length;
+  bar.replaceChildren(...parts);
+  if (focus) parts.find((p) => p.dataset.key === focus)?.focus();
+}
 /** Whether the words are the same once their spaces are left out. */
 function spacesOnly({ runs }: Change) {
   const side = (gone: string) =>
@@ -1681,6 +1866,7 @@ function renderKinds(all: Change[]) {
     button.setAttribute("aria-pressed", String(pressed));
     button.onclick = () => {
       toggle();
+      keepFilters();
       render();
     };
     return button;
@@ -1724,6 +1910,7 @@ function renderKinds(all: Change[]) {
     select.value = at < 0 ? "" : String(at);
     select.onchange = () => {
       byPerson = select.value ? people[Number(select.value)] : undefined;
+      keepFilters();
       render();
     };
     tools.push(select);
@@ -1754,6 +1941,7 @@ function renderKinds(all: Change[]) {
     select.value = figure;
     select.onchange = () => {
       figure = select.value as Figure | "";
+      keepFilters();
       render();
     };
     tools.push(select);
@@ -1765,6 +1953,7 @@ function renderKinds(all: Change[]) {
     reset.textContent = `${copy.showAll} (${hidden} ${copy.notShown})`;
     reset.onclick = () => {
       showEverything();
+      keepFilters();
       render();
       row.querySelector<HTMLElement>("button, select")?.focus();
     };
@@ -1816,7 +2005,7 @@ el("fromReview").onclick = async () => {
 /** Show what changes from one side to the other. Only the latest request counts. */
 async function compare(from: string, to: string) {
   sides = { from, to };
-  changes = origins = undefined;
+  changes = origins = review = undefined;
   compareError = "";
   const turn = ++comparison;
   render();
@@ -1828,6 +2017,7 @@ async function compare(from: string, to: string) {
   if (turn !== comparison) return;
   compareError = reply.error ?? "";
   changes = reply.changes;
+  if (!compareError && changes?.length) openReview(from, to);
   render();
   if (compareError || !changes?.length) return;
   // The list does not wait for the names, which come from every commit in between.
@@ -1852,7 +2042,8 @@ function forget() {
   map = changes = reading = undefined;
   closeVersion?.();
   closeVersion = undefined;
-  versionShown = selected = "";
+  versionShown = selected = reviewed = "";
+  review = undefined;
   comparison++;
 }
 
@@ -2671,6 +2862,8 @@ export const agentPane = createAgentPane({
     points?.badges();
     const waits = agentPane.waits();
     el("openPoints").classList.toggle("waits", waits);
+    // The menu bar of the Mac shows this too, also while the window is behind others.
+    el("openPoints").dataset.agent = waits ? "asks" : agentPane.link();
   },
 });
 /** The settings turn the agent on or off. */
@@ -2693,6 +2886,7 @@ function pointsHost(): Parameters<typeof createPoints>[1] {
   const project = file;
   return {
     french: copy === fr,
+    file: project!,
     branch,
     place: keyFor(branch),
     branches: () => state?.branches ?? [],
@@ -3846,7 +4040,13 @@ el("renameBranch").onclick = () =>
       ok: copy.rename,
       fields: [{ key: "name", label: copy.branchName, value: state!.branch }],
     },
-    ({ name }) => act(() => change({ do: "rename", name })),
+    ({ name }) =>
+      act(async () => {
+        const [here, old] = [file!, state!.branch];
+        const error = await change({ do: "rename", name });
+        if (!error) renameLocal(here, old, state!.branch);
+        return error;
+      }),
   );
 el("tag").onclick = () => {
   const commit = station()?.id;
@@ -3929,6 +4129,7 @@ async function removeProject(gone: string, action: "delete" | "unlist") {
   if (action === "delete")
     try {
       localStorage.removeItem("docgit-notes:" + gone);
+      forgetLocal(gone);
     } catch {}
   if (here) {
     clearTimeout(pause);
@@ -4324,6 +4525,7 @@ el("maintenance").onclick = () => {
       // The host has deleted the conversations, which could quote what was removed.
       agentPane.reset();
       editor.forget(file);
+      forgetLocal(file!);
       forget();
       view = "write";
     }
@@ -5165,6 +5367,10 @@ document.addEventListener(
     if (event.key === "Escape" && el("findBar").hidden)
       if (!document.querySelector("dialog[open], .drop[open], #context"))
         focusMode(false);
+    if ((event.metaKey || event.ctrlKey) && event.altKey)
+      if (event.code === "KeyB" && blankRoom())
+        // The room is emptied at once, whatever is on screen here.
+        return event.preventDefault();
     const held = (event.metaKey || event.ctrlKey) && !event.altKey;
     const letter = held ? event.key.toLowerCase() : "";
     if (event.key === "F1" || (letter === "p" && event.shiftKey)) {
@@ -5740,6 +5946,8 @@ function startDesktop() {
         if (el("openPoints").closest("[hidden]")) return;
         if (detail !== "agent") return openPane(detail as View);
         if (!turnedOn()) return;
+        // The menu bar of the Mac only ever brings it to the front.
+        if (name.endsWith(":show")) return showAgent();
         const { hidden, dataset } = el("points");
         // As for the pane itself, the same entry of the menu closes it again.
         if (!hidden && dataset.view === "agent") el("openPoints").click();
@@ -5970,22 +6178,31 @@ function renderTracks(editable: boolean) {
     sides.from.startsWith("=") ||
     !listed.length ||
     !!state?.readonly;
-  const shownChanges = listed.filter(inView).map((change) => {
-    const row = line(change);
-    if (figure && figureKinds(change).has("format")) {
-      const note = document.createElement("small");
-      note.textContent = figureNames.format[copy === fr ? 1 : 0];
-      row.append(note);
-    }
-    return row;
-  });
+  const read = progress(review, listed).done;
+  const shownChanges = listed
+    .filter((c) => inView(c) && !(onlyLeft && read.has(c)))
+    .map((change) => {
+      const row = reviewRow(change, listed);
+      row.dataset.passage = keyOf(change);
+      if (figure && figureKinds(change).has("format")) {
+        const note = document.createElement("small");
+        note.textContent = figureNames.format[copy === fr ? 1 : 0];
+        row.lastElementChild!.append(note);
+      }
+      return row as HTMLElement;
+    });
+  renderReview(listed);
   const allHidden = !!listed.length && !shownChanges.length;
   if (compareError || changes?.length === 0 || allHidden) {
     const none = document.createElement("p");
     none.textContent = compareError
       ? errorText(compareError)
       : allHidden
-        ? copy.noneInView
+        ? onlyLeft && read.size === listed.length
+          ? copy === fr
+            ? "Tout est relu."
+            : "Everything is reviewed."
+          : copy.noneInView
         : copy.same;
     shownChanges.push(none);
   }

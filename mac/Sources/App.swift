@@ -6,6 +6,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenuItemVali
 {
     let host: Host
     let room = Room()
+    private(set) lazy var tray = Tray(app: self)
     private(set) var windows: [ProjectWindow] = []
     private var columns: [NSWindow] = []
     private var quitting = false
@@ -33,6 +34,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenuItemVali
         NSWorkspace.shared.notificationCenter.addObserver(
             self, selector: #selector(displayOptions),
             name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
+        tray.show(checks != nil || store.object(forKey: "tray") as? Bool ?? true)
         if checks == nil { restore() }
         if windows.isEmpty { newWindow(nil) }
         timer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
@@ -110,12 +112,14 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenuItemVali
     func focus(_ number: UInt64) {
         guard let window = windows.first(where: { $0.number == number })?.window else { return }
         NSApp.activate(ignoringOtherApps: true)
+        if window.isMiniaturized { window.deminiaturize(nil) }
         window.makeKeyAndOrderFront(nil)
     }
 
     func closed(_ window: ProjectWindow) {
         host.leave(window.number)
         windows.removeAll { $0 === window }
+        tray.refresh()
         remember()
     }
 
@@ -167,19 +171,61 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenuItemVali
         Words.french = french
         if checks == nil { store.set(french ? "fr" : "en", forKey: "language") }
         NSApp.mainMenu = Menus.build(app: self)
+        tray.refresh()
+    }
+
+    /// The window that was used last, also while another app is in front.
+    var latest: ProjectWindow? {
+        let ordered = NSApp.orderedWindows.lazy.compactMap { $0.windowController as? ProjectWindow }
+        return front ?? ordered.first ?? windows.last
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) { Menus.fillBranch(menu, for: front) }
 
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         switch item.action {
-        case #selector(closeRoom): return room.isOpen
+        case #selector(closeRoom), #selector(blankRoom): return room.isOpen
+        case #selector(toggleTray):
+            item.state = tray.isShown && item.menu === NSApp.mainMenu?.item(at: 0)?.submenu
+                ? .on : .off
+            return true
         case #selector(openColumns): return front?.can("openPoints") == true
         default: return true
         }
     }
 
     @objc func closeRoom(_ sender: Any?) { room.close() }
+
+    /// The others see nothing, at once. Only a new publication shows something again.
+    @objc func blankRoom(_ sender: Any?) { room.clear() }
+
+    // MARK: The menu bar of the system
+
+    @objc func toggleTray(_ sender: Any?) {
+        let on = !tray.isShown
+        tray.show(on)
+        if checks == nil { store.set(on, forKey: "tray") }
+    }
+
+    @objc func trayNew(_ sender: Any?) {
+        NSApp.activate(ignoringOtherApps: true)
+        newWindow(sender)
+    }
+
+    @objc func trayFocus(_ item: NSMenuItem) {
+        if let number = item.representedObject as? UInt64 { focus(number) }
+    }
+
+    @objc func trayCommand(_ item: NSMenuItem) {
+        guard let about = item.representedObject as? Message,
+            let command = about["command"] as? String
+        else { return }
+        let number = about["window"] as? UInt64 ?? 0
+        let window = windows.first { $0.number == number } ?? open()
+        window.window?.makeKeyAndOrderFront(nil)
+        focus(window.number)
+        window.command(command)
+    }
 
     @objc func openColumns(_ sender: Any?) {
         guard let front else { return }

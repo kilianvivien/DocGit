@@ -18,6 +18,7 @@ struct Words {
     var window, minimize, zoom, bringAll, help, guide, examples: String
     var room, views, arrived, arrivedText, closeAnyway, closeText, cancel: String
     var cannotStart, cannotStartText, starting, noPoints, tryTyping, trialNote: String
+    var blankRoom, showTray, hideTray, openProjects, agentAsks, agentHere, agentWaits: String
 
     static var french = false
     static var now: Words { french ? fr : en }
@@ -68,7 +69,11 @@ struct Words {
         cannotStartText: "Check the free space and the access rights, then start DocGit again.",
         starting: "Starting version", noPoints: "No points on this branch.",
         tryTyping: "Try typing here. Nothing is saved.",
-        trialNote: "Trial of a native screen, for comparison with Points, Columns.")
+        trialNote: "Trial of a native screen, for comparison with Points, Columns.",
+        blankRoom: "Empty the Room Screen", showTray: "Show in Menu Bar",
+        hideTray: "Hide from Menu Bar", openProjects: "Open",
+        agentAsks: "The Agent Waits for Your Answer", agentHere: "Claude Code Is Connected",
+        agentWaits: "Waiting for Claude Code")
 
     static let fr = Words(
         about: "À propos de DocGit", settings: "Réglages…", services: "Services",
@@ -122,5 +127,9 @@ struct Words {
         cannotStartText: "Vérifiez l’espace libre et les droits d’accès, puis relancez DocGit.",
         starting: "Version de départ", noPoints: "Aucun point sur cette branche.",
         tryTyping: "Essayez d’écrire ici. Rien n’est enregistré.",
-        trialNote: "Essai d’un écran natif, à comparer avec Points, Colonnes.")
+        trialNote: "Essai d’un écran natif, à comparer avec Points, Colonnes.",
+        blankRoom: "Vider l’écran de la salle", showTray: "Afficher dans la barre des menus",
+        hideTray: "Retirer de la barre des menus", openProjects: "Ouverts",
+        agentAsks: "L’agent attend votre réponse", agentHere: "Claude Code est connecté",
+        agentWaits: "En attente de Claude Code")
 }

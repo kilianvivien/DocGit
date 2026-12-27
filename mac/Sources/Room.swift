@@ -103,13 +103,14 @@ final class Room: NSObject, WKURLSchemeHandler, WKNavigationDelegate, NSWindowDe
     }
 
     /// Follow the second screen: hide without it, so that nothing lands on the screen of the
-    /// operator, and show the same published copy when it is back.
+    /// operator. It comes back empty, because the text may have moved on while it was away.
     @objc func check() {
         guard let window, let screen else { return }
         if let back = NSScreen.screens.first(where: { $0.name == screen }) {
             window.setFrame(back.frame, display: true)
             if !window.isVisible { window.orderFrontRegardless() }
-        } else {
+        } else if window.isVisible {
+            clear()
             window.orderOut(nil)
         }
     }

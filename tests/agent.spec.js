@@ -414,3 +414,141 @@ test("a menu of the system opens and closes the agent", async ({
   await desk.command("points:agent");
   await expect(page.locator("#points")).toBeHidden();
 });
+
+/** The agent of the person, outside of DocGit: it knows only the command that the pane shows. */
+async function outsider(page) {
+  const add = page.locator(".setUp code", { hasText: "claude mcp add" });
+  const command = await add.textContent();
+  const [, url] = command.match(/docgit (http:\/\/127\.0\.0\.1:\d+\/mcp) /);
+  const [, key] = command.match(/"Authorization: (Bearer \w+)"$/);
+  let id = 0;
+  const post = (method, params, authorization = key) =>
+    fetch(url, {
+      method: "POST",
+      headers: { authorization, "content-type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: ++id, method, params }),
+    });
+  const call = async (name, given = {}) => {
+    const reply = await post("tools/call", { name, arguments: given });
+    const { result, error } = await reply.json();
+    return error ? error.message : result.content[0].text;
+  };
+  return { url, key, post, call };
+}
+/** Nothing listens any more, and a connection that was open before is told so. */
+const gone = (post) =>
+  post("tools/list", {}).then(
+    ({ status }) => status === 404,
+    () => true,
+  );
+async function connect(page, desk) {
+  desk.choices.push(desk.at("Plan.docgit"));
+  await page.locator("#startNew").click();
+  await page.getByLabel("Title", { exact: true }).fill("Plan");
+  await page.getByLabel("Your name").fill("Ana");
+  await page
+    .getByLabel("Text", { exact: true })
+    .fill("Aim\nShips wait at the pier.");
+  await page.locator("#askOk").click();
+  await expectText(page, "Aim\nShips wait at the pier.");
+  await page.locator("#openPoints").click();
+  await page.getByRole("button", { name: "Agent", exact: true }).click();
+  await page.locator('[data-agent="claude"]').click();
+  await page.getByRole("button", { name: "Connect", exact: true }).click();
+  await expect(log(page)).toContainText("go to Anthropic");
+  await expect(log(page)).toContainText("DocGit does not see them");
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  return outsider(page);
+}
+const wordsOf = async (call, word) => {
+  const { passages } = JSON.parse(await call("docgit_read"));
+  return passages.find(({ text }) => text.includes(word)).id;
+};
+
+test("Claude Code connects from outside, and its changes are asked and signed", async ({
+  desk,
+  page,
+}) => {
+  const { post, call } = await connect(page, desk);
+  await expect(field(page)).toBeHidden();
+  await expect.poll(() => desk.chrome.agent).toBe("waits");
+  expect((await post("initialize", {}, "Bearer wrong")).status).toBe(401);
+  await expect(log(page)).toContainText("Waiting for Claude Code");
+  const hello = await (
+    await post("initialize", { clientInfo: { name: "claude-code" } })
+  ).json();
+  // Claude Code shows its model no more than this of the instructions.
+  expect(hello.result.instructions.length).toBeLessThan(2000);
+  await expect(log(page)).toContainText("Claude Code is connected");
+  await expect.poll(() => desk.chrome.agent).toBe("here");
+  expect(await call("docgit_guide", { topic: "basics" })).toContain("Passage");
+
+  const passage = await wordsOf(call, "Ships");
+  const edit = (word) =>
+    call("docgit_replace_text", {
+      edits: [{ passage, old: "wait", new: word }],
+    });
+  let said = edit("sail");
+  await expect(card(page)).toContainText("Claude Code wants to edit the text");
+  await expect.poll(() => desk.chrome.agent).toBe("asks");
+  // From the menu bar of the Mac, which only ever opens it.
+  await desk.command("points:agent:show");
+  await expect(card(page)).toBeVisible();
+  await page.getByRole("button", { name: "Refuse", exact: true }).click();
+  expect(await said).toContain("did not allow this");
+  said = edit("sail");
+  await allow(page);
+  await said;
+  await expectText(page, "Aim\nShips sail at the pier.");
+
+  await page.getByLabel("What the agent may do").selectOption("edit");
+  await call("docgit_commit", { message: "Ships sail" });
+  await call("docgit_show", { view: "tracks" });
+  await expect(page.locator("#tracks")).toContainText("Claude Code");
+  await page.locator("#write").click();
+
+  await page.getByRole("button", { name: "Disconnect", exact: true }).click();
+  await expect(log(page)).toContainText("can no longer reach this project");
+  expect(await gone(post)).toBe(true);
+  await expect.poll(() => desk.chrome.agent).toBe("");
+});
+
+test("a late answer reaches Claude Code with its next call, and a new key shuts out the old one", async ({
+  desk,
+  page,
+}) => {
+  await page.clock.install();
+  const first = await connect(page, desk);
+  await first.post("initialize", { clientInfo: { name: "claude-code" } });
+  await page.clock.runFor(1000);
+  const said = first.call("docgit_insert", {
+    passages: [{ text: "New words." }],
+  });
+  await expect(async () => {
+    await page.clock.runFor(300);
+    await expect(card(page)).toBeVisible({ timeout: 200 });
+  }).toPass();
+  await page.clock.runFor(52_000);
+  expect(await said).toContain("has not answered yet");
+  await allow(page);
+  await expectText(page, "Aim\nShips wait at the pier.\nNew words.");
+  await page.clock.resume();
+  const { news, answer } = JSON.parse(await first.call("docgit_status"));
+  expect(news[0]).toContain("has now allowed docgit_insert");
+  expect(answer.title).toBe("Plan");
+  expect(JSON.parse(await first.call("docgit_status")).news).toBeUndefined();
+
+  // The address stays when the person connects again, and changes only with a new key.
+  await page.getByRole("button", { name: "Disconnect", exact: true }).click();
+  await page.getByRole("button", { name: "Connect", exact: true }).click();
+  await page.getByText("It does not find DocGit").click();
+  const second = await outsider(page);
+  expect([second.url, second.key]).toEqual([first.url, first.key]);
+  await page.getByRole("button", { name: "Make a new key" }).click();
+  await expect(log(page)).toContainText("The address has changed");
+  const third = await outsider(page);
+  expect(third.key).not.toBe(first.key);
+  expect(await gone(first.post)).toBe(true);
+  expect((await third.post("tools/list", {}, first.key)).status).toBe(401);
+  expect((await third.post("tools/list", {})).status).toBe(200);
+});

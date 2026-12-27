@@ -642,8 +642,10 @@ impl<B: Backend> Project<B> {
     }
 
     fn answer(&mut self, request: &Value, file: &[u8]) -> Result<Value> {
-        // A preview is valid for one step only.
-        let candidate = self.candidate.take();
+        // A preview is valid for one step only. These read, and the pane beside the text can ask
+        // for them while the person looks at the preview.
+        let reads = ["points", "differ", "origin"].contains(&text(request, "do")?);
+        let candidate = if reads { None } else { self.candidate.take() };
         let mut branch = request["branch"].as_str().unwrap_or("main").to_owned();
         match text(request, "do")? {
             "points" => return crate::points::list(&self.store, self.head(&branch)?),

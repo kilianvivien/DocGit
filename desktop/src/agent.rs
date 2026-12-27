@@ -19,6 +19,10 @@ use std::{
 };
 
 const AGENTS: [&str; 3] = ["vibe", "codex", "agy"];
+/// This one is never started from here. The person runs it, and it connects to the tools.
+const OUTSIDE: &str = "claude";
+/// Below the ports that systems give to other programs for a moment.
+const PORTS: std::ops::Range<u16> = 21_000..29_000;
 /// A message is one line of at most this length.
 const LIMIT: u64 = 32 << 20;
 /// Conversations kept for each project.
@@ -213,6 +217,38 @@ impl Drop for Chat {
     }
 }
 
+/// The tools of one window, open to an agent that the person started. Dropping it closes them.
+pub struct Link {
+    id: String,
+    pub window: u64,
+    events: Queue,
+    tools: mcp::Server,
+}
+
+impl Drop for Link {
+    fn drop(&mut self) {
+        self.tools.close();
+    }
+}
+
+/// Where the agent finds the tools. It stays the same from one day to the next, because the agent
+/// keeps it in its own settings.
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Address {
+    port: u16,
+    token: String,
+}
+
+impl Address {
+    fn new() -> Result<Self, &'static str> {
+        let mut any = [0; 2];
+        getrandom::fill(&mut any).map_err(|_| "storage")?;
+        let port = PORTS.start + u16::from_ne_bytes(any) % (PORTS.end - PORTS.start);
+        let token = secret()?;
+        Ok(Self { port, token })
+    }
+}
+
 /// Each line is an object. Anything else ends the conversation.
 fn lines(from: impl Read, mut each: impl FnMut(Value)) {
     let mut from = BufReader::new(from);
@@ -288,6 +324,7 @@ impl Desk {
                 Ok(self.agents())
             }
             "agentStart" => self.start(window, agent, message),
+            "agentLink" => self.link(window, message),
             "agentSend" => {
                 let chat = self.chat(window, message)?;
                 let line = message["message"].to_string();
@@ -298,20 +335,21 @@ impl Desk {
                 Ok(json!({}))
             }
             "agentNext" => {
-                let chat = self.chat(window, message)?;
-                Ok(json!({"events": chat.events.take()}))
+                let (events, _) = self.talk(window, message)?;
+                Ok(json!({"events": events.take()}))
             }
             "agentAnswer" => {
-                let chat = self.chat(window, message)?;
+                let (_, tools) = self.talk(window, message)?;
                 let call = message["call"].as_u64().ok_or("unknown")?;
                 let failed = message["failed"] == true;
-                chat.tools.answer(call, &message["result"], failed);
+                tools.answer(call, &message["result"], failed);
                 Ok(json!({}))
             }
             "agentStop" => {
                 if self.chat(window, message).is_ok() {
                     self.chats.remove(&window);
                 }
+                self.link.take_if(|link| message["chat"] == *link.id);
                 Ok(json!({}))
             }
             "agentChats" => Ok(json!({"chats": self.kept(message)?})),
@@ -346,13 +384,14 @@ impl Desk {
             "vibe" => find("vibe-acp"),
             "codex" => find("codex-acp"),
             "agy" => find("agy"),
+            OUTSIDE => find("claude"),
             _ => None,
         })
     }
 
     fn agents(&self) -> Value {
         let own = self.programs();
-        let agents: Map<String, Value> = (AGENTS.iter())
+        let agents: Map<String, Value> = (AGENTS.iter().chain(&[OUTSIDE]))
             .map(|agent| {
                 let path = self.program(agent);
                 let about = json!({
@@ -372,7 +411,74 @@ impl Desk {
             .ok_or("closed")
     }
 
+    /// What has arrived for the page, and the tools that wait for its answers.
+    fn talk(&self, window: u64, message: &Value) -> Result<(&Queue, &mcp::Server), &'static str> {
+        let link = (self.link.as_ref())
+            .filter(|link| link.window == window && message["chat"] == *link.id)
+            .map(|link| (&link.events, &link.tools));
+        let chat = (self.chats.get(&window))
+            .filter(|chat| message["chat"] == *chat.id)
+            .map(|chat| (&chat.events, &chat.tools));
+        link.or(chat).ok_or("closed")
+    }
+
+    /// Open the tools of this window to the person's own agent. Only one window has them open, so
+    /// that the agent never writes in another project than the one the person means.
+    fn link(&mut self, window: u64, message: &Value) -> Outcome {
+        self.link = None;
+        self.chats.remove(&window);
+        let folder = self.folder.join("link");
+        let file = folder.join("address.json");
+        let kept = (fs::read(&file).ok())
+            .filter(|_| message["fresh"] != true)
+            .and_then(|bytes| serde_json::from_slice::<Address>(&bytes).ok())
+            .filter(|kept| PORTS.contains(&kept.port) && kept.token.len() == 64);
+        let guide = message["instructions"].as_str().unwrap_or_default();
+        let events = Queue::default();
+        let open = |to: &Address| {
+            let tools = &message["tools"];
+            mcp::Server::start(to.port, &to.token, guide, tools, events.clone()).ok()
+        };
+        let old = kept.and_then(|kept| open(&kept).map(|tools| (kept, tools)));
+        let new = old.is_none();
+        let (address, tools) = match old {
+            Some(old) => old,
+            // Another program may have taken the port and seen the key, so both are new.
+            None => {
+                let mut found = None;
+                for _ in 0..20 {
+                    let address = Address::new()?;
+                    if let Some(tools) = open(&address) {
+                        found = Some((address, tools));
+                        break;
+                    }
+                }
+                found.ok_or("storage")?
+            }
+        };
+        let link = Link {
+            id: secret()?[..32].to_owned(),
+            window,
+            events,
+            tools,
+        };
+        if new {
+            private(&folder).map_err(disk)?;
+            let bytes = serde_json::to_vec(&address).map_err(|_| "storage")?;
+            files::write(&file, &bytes).map_err(disk)?;
+        }
+        let answer = json!({
+            "chat": link.id, "token": address.token, "new": new,
+            "url": format!("http://127.0.0.1:{}/mcp", address.port),
+        });
+        self.link = Some(link);
+        Ok(answer)
+    }
+
     fn start(&mut self, window: u64, agent: &str, message: &Value) -> Outcome {
+        if !AGENTS.contains(&agent) {
+            return Err("unknown");
+        }
         let program = self.program(agent).ok_or("missing")?;
         // A window has one conversation at a time.
         self.chats.remove(&window);
@@ -403,7 +509,7 @@ impl Desk {
         let events = Queue::default();
         let token = secret().map_err(undo)?;
         let guide = message["instructions"].as_str().unwrap_or_default();
-        let tools = mcp::Server::start(&token, guide, &message["tools"], events.clone())
+        let tools = mcp::Server::start(0, &token, guide, &message["tools"], events.clone())
             .map_err(|e| undo(disk(e)))?;
         let port = tools.port;
         let child = (command.current_dir(&cwd))

@@ -1,6 +1,6 @@
 // What the agent's pane and its settings say, in both languages.
 import { styleLabel } from "../toolbar.js";
-import type { Access } from "./chat.js";
+import type { Access } from "./work.js";
 
 const en = {
   title: "Agent",
@@ -50,6 +50,32 @@ const en = {
     `DocGit does not know what ${from} keeps, or whether it learns from it. See their terms and the settings of your account.`,
     `${name} also has its own settings and tools. When it wants to use one of those, DocGit asks you each time.`,
   ],
+  connect: "Connect",
+  disconnect: "Disconnect",
+  outsideText: (name: string) =>
+    `${name} stays in its own window. You talk to it there, and it works in this project. DocGit does not start it or sign you in.`,
+  outsideMissing: (name: string) =>
+    `DocGit did not find ${name} on this computer. To install it:`,
+  consentOutside: (name: string, from: string) => [
+    `The parts of this project that ${name} reads go to ${from} through your own account with them.`,
+    "It can read the text, the history, the comments and the points of this project. Never your private notes, the original files you imported or your other projects.",
+    `DocGit does not know what ${from} keeps, or whether it learns from it. See their terms and the settings of your account.`,
+    `The project stays open to it until you disconnect, open another project or close the window. ${name} also has its own tools on your computer. DocGit does not see them and cannot ask you about them.`,
+  ],
+  opening: "Opening the project to it…",
+  waitsFor: (name: string) => `Waiting for ${name}…`,
+  connected: (name: string) =>
+    `${name} is connected. Ask it in its own window. What it does appears here.`,
+  disconnected: (name: string) => `${name} can no longer reach this project.`,
+  connectTitle: "Connect it once",
+  movedTitle: "The address has changed",
+  runOnce: "Run this in a terminal. It is needed only once:",
+  thenStart: (name: string) =>
+    `Then start ${name}, or start it again, and ask it to work on the open document:`,
+  keyHint:
+    "The command holds the key to your open project. Do not share it. Claude Code keeps it in its settings.",
+  setUpAgain: "It does not find DocGit",
+  newKey: "Make a new key",
   agree: "Continue",
   cancel: "Cancel",
   starting: (name: string) => `Starting ${name}…`,
@@ -94,6 +120,9 @@ const en = {
     slow: "The agent does not answer. Try again.",
     "sign-in": "The sign-in did not work. Try again.",
     limit: "The message is too long.",
+    link: "The project could not be opened to it. Try again.",
+    elsewhere:
+      "Another window is connected now, or DocGit has started again. Only one project is open to it at a time.",
   } as Record<string, string>,
   again: "Start again",
   access: "What the agent may do",
@@ -202,6 +231,32 @@ const fr: typeof en = {
     `DocGit ne sait pas ce que ${from} conserve ni si ces données servent à l’entraînement. Consultez ses conditions et les réglages de votre compte.`,
     `${name} a aussi ses propres réglages et outils. S’il veut utiliser l’un d’eux, DocGit vous le demande à chaque fois.`,
   ],
+  connect: "Connecter",
+  disconnect: "Déconnecter",
+  outsideText: (name) =>
+    `${name} reste dans sa propre fenêtre. Vous lui parlez là-bas, et il travaille dans ce projet. DocGit ne le lance pas et ne vous connecte pas à votre compte.`,
+  outsideMissing: (name) =>
+    `DocGit n’a pas trouvé ${name} sur cet ordinateur. Pour l’installer\u00a0:`,
+  consentOutside: (name, from) => [
+    `Les parties du projet que lit ${name} sont transmises à ${from}, avec votre propre compte.`,
+    "Il peut lire le texte, l’historique, les commentaires et les points de ce projet. Jamais vos notes privées, les fichiers d’origine importés ni vos autres projets.",
+    `DocGit ne sait pas ce que ${from} conserve ni si ces données servent à l’entraînement. Consultez ses conditions et les réglages de votre compte.`,
+    `Le projet lui reste ouvert jusqu’à ce que vous le déconnectiez, ouvriez un autre projet ou fermiez la fenêtre. ${name} a aussi ses propres outils sur votre ordinateur. DocGit ne les voit pas et ne peut pas vous demander votre accord pour eux.`,
+  ],
+  opening: "Ouverture du projet…",
+  waitsFor: (name) => `En attente de ${name}…`,
+  connected: (name) =>
+    `${name} est connecté. Écrivez-lui dans sa propre fenêtre. Ce qu’il fait apparaît ici.`,
+  disconnected: (name) => `${name} n’a plus accès à ce projet.`,
+  connectTitle: "Connectez-le une seule fois",
+  movedTitle: "L’adresse a changé",
+  runOnce: "Lancez ceci dans un terminal. Une seule fois suffit\u00a0:",
+  thenStart: (name) =>
+    `Lancez ensuite ${name}, ou relancez-le, et demandez-lui de travailler sur le document ouvert\u00a0:`,
+  keyHint:
+    "La commande contient la clé du projet ouvert. Ne la partagez pas. Claude Code la garde dans ses réglages.",
+  setUpAgain: "Il ne trouve pas DocGit",
+  newKey: "Créer une nouvelle clé",
   agree: "Continuer",
   cancel: "Annuler",
   starting: (name) => `Démarrage de ${name}…`,
@@ -246,6 +301,9 @@ const fr: typeof en = {
     slow: "L’agent ne répond pas. Réessayez.",
     "sign-in": "La connexion n’a pas abouti. Réessayez.",
     limit: "Le message est trop long.",
+    link: "Le projet n’a pas pu lui être ouvert. Réessayez.",
+    elsewhere:
+      "Une autre fenêtre est maintenant connectée, ou DocGit a redémarré. Un seul projet lui est ouvert à la fois.",
   },
   again: "Recommencer",
   access: "Ce que l’agent peut faire",

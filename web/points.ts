@@ -1,8 +1,10 @@
 // The pane beside the text, and the full-width views that compare. Only a reviewed tree can be saved.
 import type { Talk } from "./comments.js";
 import { show, type Block, type Change } from "./editor.js";
+import { keep, kept } from "./local.js";
 import { arrive } from "./motion.js";
 import { native, tell } from "./native.js";
+import { key } from "./toolbar.js";
 
 const english = {
   title: "Points",
@@ -186,6 +188,8 @@ export const paneViews: View[] = ["points", "comments", "lens", "agent"];
 export const wideViews: View[] = ["columns", "changes", "session"];
 type Host = {
   french: boolean;
+  /** The project, for what is kept on this device. */
+  file: string;
   branch: string;
   /** Tells this branch of this project from all others. */
   place: string;
@@ -268,6 +272,16 @@ function tools(...items: HTMLElement[]) {
   return bar;
 }
 let room: Window | null = null;
+/** Something was shown to the room, and not taken away from here. */
+let projecting = false;
+/** The room sees nothing, at once. Only a new publication shows something again. */
+export function blankRoom() {
+  if (!projecting) return false;
+  projecting = false;
+  if (native) tell({ action: "roomClear" });
+  else if (room && !room.closed) room.document.body.replaceChildren();
+  return true;
+}
 /** What was written for a point and not yet proposed. It outlasts edits of the text beside it. */
 type Draft = {
   selected: string[];
@@ -711,6 +725,10 @@ export function createPoints(root: HTMLElement, host: Host) {
     lensAt = "",
     source = "";
   let order: string[] = [];
+  /** The source whose column stays in view, first. Without one, it is the original. */
+  let pin = "";
+  /** Sources that say the same share a column. */
+  let together = true;
   const hidden = new Set<string>();
   let managing = false;
   nav.setAttribute("aria-label", tr("Review views", "Vues de comparaison"));
@@ -719,7 +737,42 @@ export function createPoints(root: HTMLElement, host: Host) {
   let cards: HTMLElement[] = [];
   let historyBox: HTMLElement;
   let lensDestroy: (() => void) | undefined;
-  const visible = () => order.filter((s) => !hidden.has(s));
+  const visible = () =>
+    [...order]
+      .sort((a, b) => Number(b === pin) - Number(a === pin))
+      .filter((s) => !hidden.has(s));
+  const keepColumns = () =>
+    keep(host.file, (all) => {
+      (all.columns ??= {})[host.branch] = { order: [...order], pin };
+    });
+  /** What a source proposes for a point, to compare it with the others. */
+  const position = (p: Point, name: string) => {
+    const option = p.options.find((o) => o.source === name);
+    return option ? JSON.stringify(option.value) : "";
+  };
+  /** Sources with the same position on all these points, in the order of the columns. */
+  function alike(names: string[], points: Point[]) {
+    const groups = new Map<string, string[]>();
+    for (const name of names) {
+      const all = JSON.stringify(points.map((p) => position(p, name)));
+      const group = groups.get(all);
+      if (group) group.push(name);
+      else groups.set(all, [name]);
+    }
+    return [...groups.values()];
+  }
+  /** Names that stand for one position, and how many they are. */
+  function namesOf(names: string[]) {
+    const box = node("span", names.join(", "), "alike");
+    if (names.length > 1)
+      box.append(
+        node(
+          "small",
+          tr(`${names.length} identical`, `${names.length} identiques`),
+        ),
+      );
+    return box;
+  }
   const settled = (p: Point) =>
     ["approved", "agreed"].includes(p.decision?.state ?? "");
   const status = (p: Point) => t.states[p.decision?.state ?? "open"];
@@ -833,6 +886,7 @@ export function createPoints(root: HTMLElement, host: Host) {
       toggle.setAttribute("aria-pressed", String(!hidden.has(s)));
       const move = (d: number) => {
         [order[i], order[i + d]] = [order[i + d], order[i]];
+        keepColumns();
         paint();
       };
       const prev = iconButton(
@@ -847,7 +901,17 @@ export function createPoints(root: HTMLElement, host: Host) {
         );
       prev.disabled = !i;
       next.disabled = i === order.length - 1;
-      manage.append(tools(toggle, prev, next));
+      const hold = iconButton(
+        "pin",
+        tr("Keep in view ", "Garder en vue ") + s,
+        () => {
+          pin = pin === s ? "" : s;
+          keepColumns();
+          paint();
+        },
+      );
+      hold.setAttribute("aria-pressed", String(pin === s));
+      manage.append(tools(toggle, prev, next, hold));
     });
     const all = tools(manage);
     if (filter || article || hidden.size)
@@ -922,6 +986,11 @@ export function createPoints(root: HTMLElement, host: Host) {
       }
     };
     text.oninput = refresh;
+    const clear = button(tr("Clear room", "Effacer la projection"), () => {
+      projecting = true;
+      blankRoom();
+    });
+    clear.title = `${clear.textContent} (${key("⌥B")})`;
     const sources = tools();
     for (const name of visible().filter((n) =>
       p.options.some((o) => o.source === n),
@@ -944,6 +1013,7 @@ export function createPoints(root: HTMLElement, host: Host) {
         button(
           tr("Show this to the room", "Projeter en salle"),
           () => {
+            projecting = true;
             if (native) {
               // The app shows a copy of this in a window without scripts or access to anything.
               tell({
@@ -981,10 +1051,15 @@ export function createPoints(root: HTMLElement, host: Host) {
           },
           true,
         ),
-        button(tr("Clear room", "Effacer la projection"), () => {
-          if (native) tell({ action: "roomClear" });
-          else if (room && !room.closed) room.document.body.replaceChildren();
-        }),
+        clear,
+      ),
+      node(
+        "p",
+        tr(
+          "If the screen is unplugged, it comes back empty. Show the wording again when you are ready.",
+          "Si l’écran est débranché, il revient vide. Projetez de nouveau le texte quand vous êtes prêt.",
+        ),
+        "pointHint",
       ),
     );
     return box;
@@ -1212,7 +1287,8 @@ export function createPoints(root: HTMLElement, host: Host) {
           (opts[j + 1] as HTMLElement).hidden = hidden.has(o.source);
       });
     });
-    const points = active();
+    const groups = view === "session" ? agenda(active()) : [];
+    const points = groups.length ? groups.flatMap((g) => g.points) : active();
     const pos = Math.max(
       0,
       points.findIndex((p) => p.key === selected),
@@ -1319,8 +1395,23 @@ export function createPoints(root: HTMLElement, host: Host) {
         table = node("table"),
         header = table.createTHead().insertRow();
       const names = visible();
-      for (const name of [t.original, ...names, tr("Compromise", "Compromis")])
-        header.append(node("th", name));
+      const columns = together
+        ? alike(names, points)
+        : names.map((name) => [name]);
+      // The first column stays in view: the original, or the source that is pinned.
+      const pinned = names[0] === pin;
+      const heads = columns.map(namesOf);
+      const original = node("span", t.original);
+      for (const head of [
+        ...(pinned ? [heads[0], original] : [original, heads[0]]),
+        ...heads.slice(1),
+        node("span", tr("Compromise", "Compromis")),
+      ]) {
+        if (!head) continue;
+        const cell = node("th");
+        cell.append(head);
+        header.append(cell);
+      }
       const body = table.createTBody();
       const send = button("", () => proposeWritten(points), true);
       const review = () => {
@@ -1335,7 +1426,7 @@ export function createPoints(root: HTMLElement, host: Host) {
         if (several && section(p) !== last) {
           last = section(p);
           const head = node("th", titles.get(last) ?? t.first);
-          head.colSpan = names.length + 2;
+          head.colSpan = columns.length + 2;
           head.scope = "colgroup";
           const group = body.insertRow();
           group.className = "articleRow";
@@ -1344,18 +1435,30 @@ export function createPoints(root: HTMLElement, host: Host) {
         const row = body.insertRow();
         row.dataset.point = p.key;
         row.onclick = () => pick(p);
-        row
-          .insertCell()
-          .append(
-            node("p", wording(p.base, p.key.split(".")[1])),
-            node("small", "№ " + p.number),
-          );
-        names.forEach((s) => row.insertCell().append(variant(p, s)));
+        const said = columns.map(([name]) => variant(p, name));
+        const base = [
+          node("p", wording(p.base, p.key.split(".")[1])),
+          node("small", "№ " + p.number),
+        ];
+        if (pinned) row.insertCell().append(said.shift()!);
+        row.insertCell().append(...base);
+        for (const cell of said) row.insertCell().append(cell);
         row.insertCell().append(compromise(p, review), getCard(p));
       }
       wrap.append(table);
       review();
       if (points.length) desk.append(tools(send), wrap);
+      if (columns.length < names.length || !together) {
+        const fold = button(
+          tr("Group identical positions", "Regrouper les positions identiques"),
+          () => {
+            together = !together;
+            paint();
+          },
+        );
+        fold.setAttribute("aria-pressed", String(together));
+        wrap.before(fold);
+      }
       // Beside the arrows, so that the table starts higher.
       desk.querySelector(".placeBar strong")?.after(
         ...(["docx", "pdf"] as const).map((format) => {
@@ -1378,6 +1481,8 @@ export function createPoints(root: HTMLElement, host: Host) {
           return action;
         }),
       );
+    } else if (view === "session") {
+      if (points.length) meeting(groups, getCard);
     } else {
       const list = node("div", "", "pointList");
       for (const p of points) {
@@ -1389,16 +1494,18 @@ export function createPoints(root: HTMLElement, host: Host) {
             row.append(
               node("p", t.original + " · " + wording(p.base, "place")),
             );
-          for (const [i, name] of visible().entries())
-            if (p.options.some((o) => o.source === name))
-              row.append(
-                node(
-                  "h4",
-                  ["●", "◆", "▲", "■", "✦", "◉"][i % 6] + " " + name,
-                  "party" + (i % 6),
-                ),
-                variant(p, name),
-              );
+          const names = visible();
+          const some = names.filter((name) => position(p, name));
+          for (const same of alike(some, [p])) {
+            const i = names.indexOf(same[0]);
+            const head = node(
+              "h4",
+              ["●", "◆", "▲", "■", "✦", "◉"][i % 6] + " ",
+              "party" + (i % 6),
+            );
+            head.append(namesOf(same));
+            row.append(head, variant(p, same[0]));
+          }
         }
         row.append(getCard(p));
         list.append(row);
@@ -1407,6 +1514,221 @@ export function createPoints(root: HTMLElement, host: Host) {
     }
     if (!points.length) desk.append(node("p", t.empty));
     if (current) pick(current);
+  }
+  // ---- The agenda of a meeting ----
+
+  type Group = {
+    kind: "topic" | "parked" | "settled";
+    topic: string;
+    points: Point[];
+  };
+  const kindOf = (p: Point): Group["kind"] =>
+    settled(p)
+      ? "settled"
+      : p.decision?.state === "parked"
+        ? "parked"
+        : "topic";
+  /** Topics in the order chosen for the meeting, then what is carried forward and what is settled. */
+  function agenda(points: Point[]): Group[] {
+    const { order = [], topics = {} } =
+      kept(host.file).agenda?.[host.branch] ?? {};
+    const titles = new Map(articles(panel.doc).map((g) => [g.id, g.title]));
+    // A point that is new since then follows the others, in the order of the text.
+    const rank = (p: Point) => {
+      const at = order.indexOf(p.key);
+      return at < 0 ? order.length + panel.points.indexOf(p) : at;
+    };
+    const groups: Group[] = [];
+    for (const p of [...points].sort((a, b) => rank(a) - rank(b))) {
+      const kind = kindOf(p);
+      const topic =
+        kind === "topic"
+          ? topics[p.key] || titles.get(section(p)) || t.first
+          : "";
+      const known = groups.find((g) => g.kind === kind && g.topic === topic);
+      if (known) known.points.push(p);
+      else groups.push({ kind, topic, points: [p] });
+    }
+    const place = { topic: 0, parked: 1, settled: 2 };
+    return groups.sort((a, b) => place[a.kind] - place[b.kind]);
+  }
+  function keepAgenda(
+    change: (all: Point[], topics: Record<string, string>) => Point[] | void,
+  ) {
+    const all = agenda(panel.points).flatMap((g) => g.points);
+    keep(host.file, (kept) => {
+      const old = kept.agenda?.[host.branch];
+      const topics = { ...old?.topics };
+      const order = (change(all, topics) ?? all).map((p) => p.key);
+      (kept.agenda ??= {})[host.branch] = { order, topics };
+    });
+    paint();
+  }
+  function meeting(groups: Group[], card: (p: Point) => HTMLElement) {
+    const box = node("section", "", "agenda");
+    box.setAttribute("aria-label", tr("Agenda", "Ordre du jour"));
+    box.append(
+      node("h3", tr("Agenda", "Ordre du jour")),
+      node(
+        "p",
+        tr(
+          "The order and the topics stay on this device.",
+          "L’ordre et les thèmes restent sur cet appareil.",
+        ),
+        "pointHint",
+      ),
+    );
+    const own = groups.filter((g) => g.kind === "topic");
+    const arrow = (up: boolean, name: string, id: string, go?: () => void) => {
+      const b = iconButton(up ? "up" : "down", name, () => {
+        go?.();
+        // The same button again, or the other one at the end of the list.
+        const again = [
+          ...desk.querySelectorAll<HTMLButtonElement>("[data-move]"),
+        ].filter((other) => other.dataset.move!.slice(1) === id);
+        (
+          again.find(
+            (o) => !o.disabled && o.dataset.move![0] === (up ? "u" : "d"),
+          ) ?? again.find((o) => !o.disabled)
+        )?.focus();
+      });
+      b.dataset.move = (up ? "u" : "d") + id;
+      b.disabled = !go;
+      return b;
+    };
+    /** Put these points before or after those. */
+    const shift = (moved: Point[], beside: Point[], after: boolean) => () =>
+      keepAgenda((all) => {
+        const rest = all.filter((p) => !moved.includes(p));
+        const at = after
+          ? Math.max(...beside.map((p) => rest.indexOf(p))) + 1
+          : Math.min(...beside.map((p) => rest.indexOf(p)));
+        return [...rest.slice(0, at), ...moved, ...rest.slice(at)];
+      });
+    for (const group of groups) {
+      const part = node("section", "", "agendaGroup");
+      part.dataset.kind = group.kind;
+      const head = node("header");
+      if (group.kind === "topic") {
+        const i = own.indexOf(group);
+        const [before, after] = [own[i - 1], own[i + 1]];
+        const name = node("input");
+        name.value = group.topic;
+        name.setAttribute("aria-label", tr("Topic", "Thème"));
+        name.onkeydown = (event) => {
+          if (event.key === "Enter" && !event.isComposing) name.blur();
+        };
+        name.onchange = () =>
+          keepAgenda((_, topics) => {
+            for (const p of group.points) topics[p.key] = name.value.trim();
+          });
+        head.append(
+          name,
+          arrow(
+            true,
+            tr("Move the topic up", "Monter le thème"),
+            "topic " + group.topic,
+            before && shift(group.points, before.points, false),
+          ),
+          arrow(
+            false,
+            tr("Move the topic down", "Descendre le thème"),
+            "topic " + group.topic,
+            after && shift(group.points, after.points, true),
+          ),
+        );
+      } else
+        head.append(
+          node(
+            "h4",
+            group.kind === "parked"
+              ? tr("Carried forward", "Reporté à une prochaine séance")
+              : tr("Settled", "Réglé"),
+          ),
+          node("small", String(group.points.length)),
+        );
+      part.append(head);
+      group.points.forEach((p, i) => {
+        const row = node("section", "", "pointRow");
+        row.dataset.point = p.key;
+        row.onclick = () => pick(p);
+        const [before, after] = [group.points[i - 1], group.points[i + 1]];
+        const bar = tools(
+          arrow(
+            true,
+            tr("Move the point up", "Monter le point"),
+            p.key,
+            before && shift([p], [before], false),
+          ),
+          arrow(
+            false,
+            tr("Move the point down", "Descendre le point"),
+            p.key,
+            after && shift([p], [after], true),
+          ),
+        );
+        if (group.kind === "topic") {
+          const fresh = "\n";
+          const other = choices(
+            tr("Topic of the point", "Thème du point"),
+            [
+              ...own.map((g) => [g.topic, g.topic] as [string, string]),
+              [fresh, tr("New topic…", "Nouveau thème…")],
+            ],
+            group.topic,
+            (topic) => {
+              let name = topic;
+              if (topic === fresh) {
+                const start = tr("New topic", "Nouveau thème");
+                name = start;
+                for (let n = 2; own.some((g) => g.topic === name); n++)
+                  name = `${start} ${n}`;
+              }
+              const last = own.find((g) => g.topic === name)?.points.at(-1);
+              keepAgenda((all, topics) => {
+                topics[p.key] = name;
+                // It joins the others at their end.
+                const rest = all.filter((other) => other !== p);
+                const at = last ? rest.indexOf(last) + 1 : rest.length;
+                return [...rest.slice(0, at), p, ...rest.slice(at)];
+              });
+              if (topic !== fresh) return;
+              const field = [
+                ...desk.querySelectorAll<HTMLInputElement>(
+                  ".agenda header input",
+                ),
+              ].find((input) => input.value === name);
+              field?.focus();
+              field?.select();
+            },
+          );
+          bar.append(other);
+        }
+        bar.classList.add("agendaTools");
+        row.append(bar);
+        // Why it waits is what the next meeting needs first.
+        if (group.kind === "parked") {
+          const { reason, condition } = p.decision!;
+          row.append(
+            node(
+              "p",
+              [
+                reason && t.reason + " · " + reason,
+                condition && t.condition + " · " + condition,
+              ]
+                .filter(Boolean)
+                .join(" · ") ||
+                tr("No reason was given.", "Aucun motif indiqué."),
+              "agendaReason",
+            ),
+          );
+        }
+        row.append(card(p));
+        part.append(row);
+      });
+      box.append(part);
+    }
+    desk.append(box);
   }
   /** Without points, Compare shows how the branches differ, and says what to do next. */
   async function start() {
@@ -1643,6 +1965,9 @@ export function createPoints(root: HTMLElement, host: Host) {
         intake.open = !panel.points.length;
       }
     }
+    const saved = kept(host.file).columns?.[host.branch];
+    if (!order.length) order = saved?.order ?? [];
+    pin = saved?.pin ?? "";
     order = [...new Set([...order, ...Object.keys(panel.sources)])].filter(
       (s) => Object.hasOwn(panel.sources, s),
     );

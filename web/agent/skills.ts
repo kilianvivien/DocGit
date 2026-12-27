@@ -7,6 +7,7 @@ import review from "./skills/review.md";
 import compare from "./skills/compare.md";
 import versions from "./skills/versions.md";
 import settle from "./skills/settle.md";
+import outside from "./skills/outside.md";
 
 const all: Record<string, string> = {
   basics,
@@ -18,9 +19,11 @@ const all: Record<string, string> = {
 };
 export const topics = Object.keys(all);
 /** Without the lines at the top, which are for the agent's own list of skills. */
-export const guide = (topic: string): string | undefined =>
-  all[topic]?.replace(/^---\n[\s\S]*?\n---\n+/, "");
+const plain = (text?: string) => text?.replace(/^---\n[\s\S]*?\n---\n+/, "");
+export const guide = (topic: string): string | undefined => plain(all[topic]);
 export const skills = () =>
   topics.map((topic) => ({ name: "docgit-" + topic, text: all[topic] }));
 /** What every agent reads first. */
 export const instructions = guide("basics")!;
+/** For an agent that the person started. It has other work and tools, and reads only a short text. */
+export const introduction = plain(outside)!;

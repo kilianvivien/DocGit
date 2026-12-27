@@ -27,6 +27,10 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSToolbarDelega
     private var top: NSKeyValueObservation?
 
     var file: String { state["file"] as? String ?? "" }
+    /// "asks" while an agent waits for an answer, "here" or "waits" for one outside of DocGit.
+    var agent: String { state["agent"] as? String ?? "" }
+    var isOrdinary: Bool { state["ordinary"] as? Bool == true }
+    var savedText: String { state["saved"] as? String ?? "" }
     var isUnused: Bool { file.isEmpty && next == nil && waiting.isEmpty }
     var branch: String {
         let all = state["branches"] as? [Message] ?? []
@@ -269,6 +273,7 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSToolbarDelega
             (calm ? sidebar : sidebar.animator()).isCollapsed = hidden
         }
         updateToolbar()
+        app.tray.refresh()
         if before != file { app.remember() }
     }
 

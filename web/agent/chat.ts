@@ -2,14 +2,8 @@
 // starts the process and moves the lines. Here they become a list of entries, and the calls of the
 // tools of DocGit are checked, allowed and run.
 import { instructions, skills } from "./skills.js";
-import {
-  descriptions,
-  type Desk,
-  type Line,
-  misfit,
-  Refusal,
-  tools,
-} from "./tools.js";
+import { descriptions, tools } from "./tools.js";
+import { type Access, type Entry, type Host, LONGEST, Work } from "./work.js";
 
 export const agents = {
   vibe: {
@@ -33,42 +27,18 @@ export const agents = {
     login: "agy login",
     page: "https://antigravity.google/docs/",
   },
+  /** The person starts this one, and it connects to DocGit. See link.ts. */
+  claude: {
+    name: "Claude Code",
+    from: "Anthropic",
+    install: "npm install -g @anthropic-ai/claude-code",
+    login: "claude",
+    page: "https://code.claude.com/docs/",
+  },
 } as const;
 export type Agent = keyof typeof agents;
 export const agentNames = Object.keys(agents) as Agent[];
-
-/** Read only, ask before each change, or make changes. */
-export type Access = "read" | "ask" | "edit";
-export const accesses: Access[] = ["read", "ask", "edit"];
-
-export type Entry =
-  | { kind: "you"; text: string; about?: string }
-  | { kind: "agent" | "thought"; text: string }
-  | {
-      kind: "tool";
-      id: string;
-      /** One of the tools of DocGit. Others belong to the agent. */
-      own: boolean;
-      name: string;
-      state: "running" | "done" | "failed" | "refused";
-      lines?: Line[];
-      why?: string;
-    }
-  | {
-      kind: "ask";
-      id: string;
-      own: boolean;
-      name: string;
-      lines: Line[];
-      /** `late`: the agent no longer waits, but the person can still answer. */
-      answer?: "yes" | "no" | "late" | "gone";
-    }
-  | { kind: "plan"; steps: { text: string; state: string }[] }
-  | {
-      kind: "note";
-      what: "stopped" | "late" | "ended" | "limit";
-      text?: string;
-    };
+export const outside = (agent: Agent) => agent === "claude";
 
 export type Kept = {
   id: string;
@@ -85,22 +55,7 @@ export type Choice = {
 };
 type Method = { id: string; name: string; description?: string; type?: string };
 
-/** Agents give up on a tool after 60 seconds. The answer has to come before. */
-const PATIENCE = 50_000;
 const START = 60_000;
-const LONGEST = 400;
-
-type Host = {
-  desk: Desk;
-  call(action: string, message?: any): Promise<any>;
-  /** The project that this conversation is about is still the one on the page. */
-  here(): boolean;
-  /** The signature of what the agent does. */
-  who(agent: string): string;
-  changed(): void;
-  /** A turn is over: a good time to keep the conversation. */
-  rest(): void;
-};
 class Failure extends Error {
   constructor(
     readonly what: string,
@@ -110,8 +65,7 @@ class Failure extends Error {
   }
 }
 
-export class Chat {
-  entries: Entry[] = [];
+export class Chat extends Work {
   state: "starting" | "sign-in" | "ready" | "busy" | "ended" = "starting";
   /** Why it ended, as a short name. */
   error = "";
@@ -122,7 +76,6 @@ export class Chat {
   id: string = crypto.randomUUID();
   time = Date.now();
 
-  #chat = "";
   #cwd = "";
   #server = "docgit_" + crypto.randomUUID().slice(0, 8);
   #mcp: object[] = [];
@@ -131,17 +84,16 @@ export class Chat {
   #open = new Map<number, (message: any) => void>();
   /** What the agent said of its calls, by their IDs. */
   #calls = new Map<string, any>();
-  #answers = new Map<string, (yes: boolean) => void>();
-  #work: Promise<unknown> = Promise.resolve();
   #before = "";
 
   constructor(
     readonly agent: Agent,
-    public access: Access,
-    private host: Host,
+    access: Access,
+    host: Host,
     /** An earlier conversation that goes on. The agent reads it again. */
     earlier?: Kept,
   ) {
+    super(agents[agent].name, access, host);
     if (!earlier) return;
     this.id = earlier.id;
     this.entries = earlier.entries;
@@ -185,7 +137,7 @@ export class Chat {
       return;
     }
     if (reply.error) return this.#end(reply.error);
-    this.#chat = reply.chat;
+    this.link = reply.chat;
     this.#cwd = reply.cwd;
     this.#mcp = [
       {
@@ -301,7 +253,7 @@ export class Chat {
 
   #tell(message: object) {
     return this.host.call("agentSend", {
-      chat: this.#chat,
+      chat: this.link,
       message: { jsonrpc: "2.0", ...message },
     });
   }
@@ -331,13 +283,13 @@ export class Chat {
   async #pump() {
     while (this.state !== "ended") {
       const { events, error } = await this.host.call("agentNext", {
-        chat: this.#chat,
+        chat: this.link,
       });
       if ((this.state as string) === "ended") return;
       if (error) return this.#end("closed");
       for (const event of events) {
         if (event.closed) return this.#end("closed");
-        if (event.call !== undefined) this.#call(event);
+        if (event.call !== undefined) this.call(event);
         else if (event.message) this.#heard(event.message);
       }
       if (events.length) this.host.changed();
@@ -452,7 +404,7 @@ export class Chat {
         typeof input === "string" ? input : input ? JSON.stringify(input) : "";
       const name = String(call.title || call.name || "…").slice(0, LONGEST);
       yes =
-        (await this.#question(
+        (await this.question(
           false,
           name,
           detail && detail !== name ? [{ text: detail.slice(0, 2000) }] : [],
@@ -470,141 +422,17 @@ export class Chat {
       },
     });
   }
-  /** Show a card, and wait for the answer or until the agent would give up. */
-  #question(
-    own: boolean,
-    name: string,
-    lines: Line[],
-    wait: number,
-    id: string = crypto.randomUUID(),
-  ) {
-    const entry: Entry & { kind: "ask" } = {
-      kind: "ask",
-      id,
-      own,
-      name,
-      lines,
-    };
-    this.entries.push(entry);
-    this.host.changed();
-    return new Promise<"yes" | "no" | "late">((done) => {
-      const timer = setTimeout(() => {
-        this.#answers.delete(id);
-        entry.answer = own ? "late" : "gone";
-        this.host.changed();
-        done("late");
-      }, wait);
-      this.#answers.set(id, (yes) => {
-        clearTimeout(timer);
-        this.#answers.delete(id);
-        entry.answer = yes ? "yes" : "no";
-        this.host.changed();
-        done(yes ? "yes" : "no");
-      });
-    });
-  }
-  #late = new Map<string, () => Promise<unknown>>();
-  /** The person allows an action or not. With `always`, later changes need no question. */
-  async answer(id: string, yes: boolean, always = false) {
-    if (always) this.access = "edit";
-    const now = this.#answers.get(id);
-    if (now) return now(yes);
-    const late = this.#late.get(id);
-    const entry = this.entries.find((e) => e.kind === "ask" && e.id === id);
-    if (!late || entry?.kind !== "ask") return;
-    this.#late.delete(id);
-    entry.answer = yes ? "yes" : "no";
-    this.host.changed();
-    // The agent has stopped waiting, so it learns of the answer in a message.
-    let text = `(DocGit: the person did not allow ${entry.name}.)`;
-    if (yes) {
-      const result = await late();
-      text = `(DocGit: the person has now allowed ${entry.name}, and it was run. The answer: ${JSON.stringify(result)}. Go on from there.)`;
-    }
-    this.#send({ text: "", context: text });
-  }
-
-  // ---- The tools ----
-
-  #call({ call, tool: name, arguments: args }: any) {
-    const answer = (result: unknown, failed = false) =>
-      void this.host.call("agentAnswer", {
-        chat: this.#chat,
-        ...{ call, result, failed },
-      });
-    // One after the other, in the order they came.
-    this.#work = this.#work.then(() => this.#run(name, args, answer));
-  }
-  async #run(
-    name: string,
-    args: any,
-    answer: (result: unknown, failed?: boolean) => void,
-  ) {
-    const tool = tools.find((tool) => tool.name === name);
-    if (!tool || this.state !== "busy")
-      return answer("The conversation is not waiting for this.", true);
-    const wrong = misfit(tool.inputSchema, args);
-    if (wrong) return answer(wrong, true);
-    const { desk, here, who } = this.host;
-    let lines: Line[] = [];
-    try {
-      lines = tool.kind === "read" ? [] : (tool.preview?.(args, desk) ?? []);
-    } catch {}
-    const entry: Entry & { kind: "tool" } = {
-      ...{ kind: "tool", id: crypto.randomUUID(), own: true, name },
-      state: "running",
-      ...(lines.length && { lines: short(lines) }),
-    };
-    const act = async () => {
-      if (!this.entries.includes(entry)) this.entries.push(entry);
-      this.host.changed();
-      try {
-        if (!here())
-          throw new Refusal(
-            "The person has opened another project. This conversation is about the one before.",
-          );
-        const result = await tool.run(args, desk, who(agents[this.agent].name));
-        entry.state = "done";
-        return { result, failed: false };
-      } catch (error) {
-        entry.state = "failed";
-        entry.why =
-          error instanceof Refusal ? error.message : "DocGit could not do it.";
-        return { result: entry.why, failed: true };
-      } finally {
-        this.host.changed();
-      }
-    };
-    if (tool.kind !== "read") {
-      if (this.access === "read") {
-        this.entries.push({ ...entry, state: "refused" });
-        return answer(
-          "This conversation is read only, so nothing was changed. The person can change that under the message field. Answer in words instead.",
-          true,
-        );
-      }
-      if (tool.always || this.access === "ask") {
-        const id = crypto.randomUUID();
-        const said = await this.#question(true, name, lines, PATIENCE, id);
-        if (said === "late") {
-          this.#late.set(id, act);
-          return answer(
-            "The person has not answered yet, and nothing was changed. End your turn now with one short sentence. DocGit will tell you the answer in a message.",
-            true,
-          );
-        }
-        if (said === "no")
-          return answer(
-            "The person did not allow this. Nothing was changed. Do not try it another way. Ask what they prefer.",
-            true,
-          );
-      }
-    }
-    const { result, failed } = await act();
-    answer(result, failed);
-  }
-
   // ---- What the person says ----
+
+  get open() {
+    return this.state === "busy";
+  }
+  /** The agent has stopped waiting, so it learns of the answer in a message. */
+  protected told(news: string) {
+    this.#send({ text: "", context: `(DocGit: ${news} Go on from there.)` });
+  }
+  protected readonly unanswered =
+    "The person has not answered yet, and nothing was changed. End your turn now with one short sentence. DocGit will tell you the answer in a message.";
 
   send(text: string, about?: string, context?: string) {
     this.#send({ text, about, context });
@@ -649,22 +477,16 @@ export class Chat {
     }
     if ((this.state as string) === "ended") return;
     if (this.state === "busy") this.state = "ready";
-    this.#settle();
+    this.still();
     this.host.changed();
     this.host.rest();
     void this.#next();
-  }
-  /** Nothing runs any more, whatever the agent said of it last. */
-  #settle() {
-    for (const entry of this.entries)
-      if (entry.kind === "tool" && entry.state === "running")
-        entry.state = "failed";
   }
   /** End this turn. The conversation goes on. */
   stop() {
     this.queue = [];
     if (this.state !== "busy") return this.host.changed();
-    for (const answer of [...this.#answers.values()]) answer(false);
+    this.decline();
     void this.#tell({
       method: "session/cancel",
       params: { sessionId: this.#session },
@@ -682,13 +504,8 @@ export class Chat {
     this.error = error;
     for (const open of [...this.#open.values()])
       open({ error: { message: "closed" } });
-    for (const answer of [...this.#answers.values()]) answer(false);
-    this.#late.clear();
-    for (const entry of this.entries)
-      if (entry.kind === "ask" && entry.answer === "late")
-        entry.answer = "gone";
-    this.#settle();
-    if (this.#chat) void this.host.call("agentStop", { chat: this.#chat });
+    this.settle();
+    if (this.link) void this.host.call("agentStop", { chat: this.link });
     this.host.changed();
     if (this.entries.length) this.host.rest();
   }
@@ -697,17 +514,6 @@ export class Chat {
   }
 }
 
-const short = (lines: Line[]) =>
-  lines.slice(0, 20).map((line) => {
-    const cut = (text?: string) =>
-      text && text.length > LONGEST ? text.slice(0, LONGEST - 1) + "…" : text;
-    return {
-      ...line,
-      text: cut(line.text),
-      del: cut(line.del),
-      ins: cut(line.ins),
-    };
-  });
 /** The options of a choice, without the groups they may come in. */
 function flat(option: any): { value: string; name: string }[] {
   return (option.options ?? [])

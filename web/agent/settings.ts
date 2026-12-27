@@ -1,5 +1,5 @@
 // The part of the settings about the agent.
-import { accesses, type Agent, agentNames, agents } from "./chat.js";
+import { type Agent, agentNames, agents, outside } from "./chat.js";
 import {
   type AgentPane,
   command,
@@ -10,6 +10,7 @@ import {
 } from "./pane.js";
 import { native } from "../native.js";
 import { words } from "./words.js";
+import { accesses } from "./work.js";
 
 let turn = 0;
 export function drawSettings(
@@ -103,6 +104,7 @@ export function drawSettings(
       if (wrong) error.textContent = t.errors[wrong] ?? t.errors.program;
       else await draw();
     };
+    if (outside(name)) part.append(make("p", t.outsideText(agents[name].name)));
     part.append(
       make("small", t.installIt),
       command(install, french),
@@ -110,7 +112,8 @@ export function drawSettings(
       command(login, french),
       make(
         "div",
-        button(t.pick, () => void pick(false)),
+        // DocGit never starts it, so it needs no program.
+        ...(outside(name) ? [] : [button(t.pick, () => void pick(false))]),
         ...(chosen ? [button(t.usual, () => void pick(true))] : []),
         button(t.check, () => void draw(true)),
       ),

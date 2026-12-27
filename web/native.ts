@@ -135,6 +135,7 @@ export function listen(events: Events) {
       "aria-pressed",
       "lang",
       "data-file",
+      "data-agent",
     ],
   });
   for (const id of ["bar", "branchList", "projectTitle", "moreMenu", "sidebar"])
@@ -228,6 +229,7 @@ function chrome(agents: boolean) {
       ? []
       : [...el("branchChoices").children].map(branch),
     sidebar: !el("sidebar").hidden,
+    agent: el("openPoints").dataset.agent ?? "",
   };
 }
 
