@@ -1,5 +1,6 @@
 // The writing surface. Every block has an ID of its own, which stays with it when it is edited,
 // split, joined or moved. ProseMirror holds the text being typed. The core gets changed blocks.
+import { still } from "./motion.js";
 import type { Page } from "./pages.js";
 import {
   baseKeymap,
@@ -2369,7 +2370,7 @@ export class Editor {
 
   /** Blocks that change places slide there, so the eye can follow them. */
   #watch() {
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (still()) return;
     const seen = () => {
       const tops = new Map<string, [HTMLElement, number]>();
       for (const node of this.#view.dom.children as Iterable<HTMLElement>) {
@@ -2756,7 +2757,7 @@ export class Editor {
     tr.setSelection(TextSelection.create(state.doc, place));
     this.#view.dispatch(tr);
     const block = this.#view.nodeDOM(place - 1) as HTMLElement | null;
-    const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const calm = still();
     block?.scrollIntoView({
       block: "center",
       behavior: calm || state.doc.childCount > 400 ? "auto" : "smooth",
@@ -2806,7 +2807,7 @@ export class Editor {
       : DecorationSet.empty;
     this.#view.updateState(state.apply(state.tr.setMeta(pointing, marks)));
     if (!node || !scroll) return;
-    const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const calm = still();
     (this.#view.nodeDOM(place) as HTMLElement | null)?.scrollIntoView({
       block: "center",
       behavior: calm || state.doc.childCount > 400 ? "auto" : "smooth",

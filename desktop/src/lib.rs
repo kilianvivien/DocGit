@@ -222,12 +222,23 @@ impl Desk {
                 if self.is_open(to) || files::same(&from, to) {
                     return Err("exists");
                 }
-                match self.hold(window, id) {
-                    Ok(open) => place(to, |new| {
-                        open.project.store().backend().copy_to(new).map_err(short)
+                if let Some(open) = self.open.get(id) {
+                    if open.window != window {
+                        return Err("elsewhere");
+                    }
+                    let backend = open.project.store().backend();
+                    place(to, |new| backend.copy_to(new).map_err(short))?;
+                    return Ok(json!({}));
+                }
+                if !from.exists() {
+                    return Err("missing");
+                }
+                // The project on the page stays open while another one is copied.
+                match Sqlite::hold(&from).and_then(Project::open) {
+                    Ok(project) => place(to, |new| {
+                        project.store().backend().copy_to(new).map_err(short)
                     })?,
                     // This version cannot show it, but the file can still be copied.
-                    Err("elsewhere") => return Err("elsewhere"),
                     Err(_) => place(to, |new| std::fs::copy(&from, new).map(drop).map_err(disk))?,
                 }
                 Ok(json!({}))

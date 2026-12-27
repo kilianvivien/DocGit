@@ -1,4 +1,6 @@
+import { keepStill, still, system } from "./motion.js";
 import { native, tell } from "./native.js";
+import { textFormat, versioned } from "./preflight.js";
 import { drawSettings } from "./agent/settings.js";
 import { drawAbout } from "./about.js";
 import { iconOf } from "./points.js";
@@ -7,12 +9,20 @@ import {
   agentPane,
   agentTurned,
   describeStorage,
+  listStored,
   setLanguage,
   startProjects,
 } from "./projects.js";
 
 const en = {
-  versionNamesTitle: "Add the version ID to Word, Writer and PDF file names",
+  versionNamesTitle: "Add the version ID to file names",
+  textCopiesLabel: "Text copies",
+  plainText: "Plain text",
+  magnifyTitle: "Zoom",
+  motionTitle: "Motion",
+  motionLabel: "Reduce motion",
+  motionHint: "The setting of your system is always followed.",
+  storedTitle: "Projects",
   webUpdates: "Web app",
   updatesTitle: "Check for web updates",
   defaultsTitle: "New documents",
@@ -59,8 +69,14 @@ const en = {
   repository: "DocGit on GitHub",
 };
 const fr: typeof en = {
-  versionNamesTitle:
-    "Ajouter l’identifiant de version aux noms des fichiers Word, Writer et PDF",
+  versionNamesTitle: "Ajouter l’identifiant de version aux noms des fichiers",
+  textCopiesLabel: "Copies en texte",
+  plainText: "Texte brut",
+  magnifyTitle: "Zoom",
+  motionTitle: "Animations",
+  motionLabel: "Réduire les animations",
+  motionHint: "Le réglage de votre système est toujours respecté.",
+  storedTitle: "Projets",
   webUpdates: "Application web",
   updatesTitle: "Rechercher les mises à jour web",
   defaultsTitle: "Nouveaux documents",
@@ -129,10 +145,41 @@ for (const id of ["defaultPaper", "defaultText"]) {
     keep(id, input.value);
   };
 }
-const versionNames = el<HTMLInputElement>("versionNames");
-versionNames.checked = keep("versionNames") === "on";
-versionNames.onchange = () => {
-  keep("versionNames", versionNames.checked ? "on" : "off");
+// The dialogs of the exports keep the same choices, so they are read again each time.
+const textCopies = el<HTMLSelectElement>("textCopies");
+textCopies.onchange = () => textFormat(textCopies.value);
+const formats = ["docx", "odt", "pdf", "md", "txt"].map((format) => {
+  const label = document.createElement("label");
+  const input = document.createElement("input");
+  input.type = "checkbox";
+  input.dataset.format = format;
+  input.onchange = () => versioned(format, input.checked);
+  label.append(input, document.createElement("span"));
+  return label;
+});
+el("versionNames").append(...formats);
+function drawExports() {
+  const plain = `${copy.plainText} (.txt)`;
+  textCopies.options[1].text = plain;
+  textCopies.value = textFormat();
+  const names = ["Word", "Writer", "PDF", "Markdown", copy.plainText];
+  formats.forEach((label, i) => {
+    const input = label.querySelector("input")!;
+    input.checked = versioned(input.dataset.format!);
+    label.lastElementChild!.textContent = names[i];
+  });
+}
+const motion = el<HTMLInputElement>("motion");
+function drawMotion() {
+  motion.checked = still();
+  motion.disabled = system.matches;
+}
+keepStill(keep("still") === "on");
+drawMotion();
+system.addEventListener("change", drawMotion);
+motion.onchange = () => {
+  keep("still", motion.checked ? "on" : "off");
+  keepStill(motion.checked);
 };
 const updates = el<HTMLInputElement>("updates");
 updates.parentElement!.hidden = el("webUpdates").hidden = native;
@@ -153,9 +200,12 @@ function magnify(to: number) {
   const percent = new Intl.NumberFormat(copy === fr ? "fr" : "en", {
     style: "percent",
   });
-  el("zoomReset").textContent = percent.format(zooms[zoom]);
-  (el("zoomOut") as HTMLButtonElement).disabled = !zoom;
-  (el("zoomIn") as HTMLButtonElement).disabled = zoom === zooms.length - 1;
+  // On the page and in the settings.
+  for (const at of ["zoom", "magnify"]) {
+    el(at + "Reset").textContent = percent.format(zooms[zoom]);
+    el<HTMLButtonElement>(at + "Out").disabled = !zoom;
+    el<HTMLButtonElement>(at + "In").disabled = zoom === zooms.length - 1;
+  }
 }
 
 // The settings, one category at a time.
@@ -198,6 +248,8 @@ function categorize(name: Category) {
   if (name === "agent")
     drawSettings(el("agentSettings"), copy === fr, agentPane, agentTurned);
   if (name === "about") drawAbout(el("about"), copy === fr);
+  if (name === "documents") drawExports();
+  if (name === "storage") void listStored();
 }
 el("categories").onkeydown = (event) => {
   const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[
@@ -226,6 +278,12 @@ function render() {
     "webUpdates",
     "updatesTitle",
     "versionNamesTitle",
+    "textCopiesLabel",
+    "magnifyTitle",
+    "motionTitle",
+    "motionLabel",
+    "motionHint",
+    "storedTitle",
     "languageTitle",
     "lookTitle",
     "auto",
@@ -240,6 +298,7 @@ function render() {
   el("categories").setAttribute("aria-label", copy.heading);
   drawUpdates(copy === fr);
   drawAbout(el("about"), copy === fr);
+  drawExports();
   const mac = /Mac/.test(navigator.platform);
   const names: Record<string, string> = {
     mod: mac ? "⌘" : "Ctrl",
@@ -266,7 +325,9 @@ function render() {
   el("quickSettings").title = settings;
   for (const key of ["zoom", "zoomOut", "zoomIn", "repository"] as const)
     el(key).setAttribute("aria-label", copy[key]);
-  el("zoomReset").title = copy.zoomReset;
+  el("zoomReset").title = el("magnifyReset").title = copy.zoomReset;
+  el("magnifyOut").setAttribute("aria-label", copy.zoomOut);
+  el("magnifyIn").setAttribute("aria-label", copy.zoomIn);
   el("repository").title = copy.repository;
   magnify(zoom);
   el("english").setAttribute("aria-pressed", String(copy === en));
@@ -329,9 +390,11 @@ addEventListener("settings", (event) =>
 
 el("myName").onchange = () =>
   keep("name", el<HTMLInputElement>("myName").value.trim());
-el("zoomOut").onclick = () => magnify(Math.max(zoom - 1, 0));
-el("zoomIn").onclick = () => magnify(zoom + 1);
-el("zoomReset").onclick = () => magnify(2);
+for (const at of ["zoom", "magnify"]) {
+  el(at + "Out").onclick = () => magnify(Math.max(zoom - 1, 0));
+  el(at + "In").onclick = () => magnify(zoom + 1);
+  el(at + "Reset").onclick = () => magnify(2);
+}
 el("repository").onclick = (event) => {
   // The page of a desktop app goes nowhere. The system opens its browser.
   if (!native) return;

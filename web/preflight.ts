@@ -9,7 +9,18 @@ function preference(key: string, value?: string) {
     return null;
   }
 }
-export const textFormat = () => (preference("text") === "txt" ? "txt" : "md");
+export const textFormat = (next?: string) =>
+  preference("text", next) === "txt" ? "txt" : "md";
+/** Whether the names of this format hold the version. One choice used to stand for them all. */
+export function versioned(format: string, on?: boolean) {
+  const saved = preference(format, on === undefined ? on : on ? "on" : "off");
+  if (saved !== null) return saved === "on";
+  try {
+    return localStorage.getItem("docgit-versionNames") === "on";
+  } catch {
+    return false;
+  }
+}
 
 type Review = {
   open: number;
@@ -46,14 +57,8 @@ export function preflight(
   function check(next: string) {
     if (next !== format) {
       format = next;
-      const saved = preference(format);
-      version.checked =
-        saved === null
-          ? (document.getElementById("versionNames") as HTMLInputElement)
-              .checked
-          : saved === "on";
-      version.onchange = () =>
-        preference(format, version.checked ? "on" : "off");
+      version.checked = versioned(next);
+      version.onchange = () => versioned(next, version.checked);
     }
     const pending = document.createElement("span");
     summary.replaceChildren(pending);

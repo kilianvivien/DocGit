@@ -1,5 +1,6 @@
 import { explore } from "./explore.js";
 import { preflight, textFormat } from "./preflight.js";
+import { drawStored } from "./storage.js";
 import { figureNames, figureKinds, type Figure } from "./figures.js";
 import { createAgentPane, turnedOn } from "./agent/pane.js";
 import type { Desk } from "./agent/tools.js";
@@ -97,6 +98,13 @@ const en = {
   reload: "Read the file again",
   recovered: "recovered text",
   unlist: "Remove from the list",
+  unlistThis: (name: string) => `Remove “${name}” from the list?`,
+  unlistHint:
+    "The file stays where it is, with its history. Open project brings it back. Conversations with the agent about it are deleted.",
+  unlisted: "Removed from the list. The file is still there.",
+  noProjects: "No projects yet.",
+  noSizes: "The sizes could not be read.",
+  copySaved: "Copy saved",
   watchFolder: "Watch a folder…",
   unwatch: "Stop watching",
   watching: "New documents in this folder will be offered for review:",
@@ -587,6 +595,14 @@ const fr: typeof en = {
   reload: "Relire le fichier",
   recovered: "texte récupéré",
   unlist: "Retirer de la liste",
+  unlistThis: (name: string) =>
+    `Retirer «\u00a0${name}\u00a0» de la liste\u00a0?`,
+  unlistHint:
+    "Le fichier reste à sa place, avec son historique. Ouvrir un projet permet de le retrouver. Les conversations avec l’agent à son sujet sont supprimées.",
+  unlisted: "Retiré de la liste. Le fichier est toujours là.",
+  noProjects: "Aucun projet pour l’instant.",
+  noSizes: "Les tailles n’ont pas pu être lues.",
+  copySaved: "Copie enregistrée",
   watchFolder: "Surveiller un dossier…",
   unwatch: "Ne plus surveiller",
   watching: "Les nouveaux documents de ce dossier vous seront proposés\u00a0:",
@@ -3891,55 +3907,101 @@ el("restore").onclick = () => {
 el("restoreOld").onclick = () => {
   if (reading) restore(reading.id);
 };
-el("deleteProject").onclick = () => {
-  const gone = file;
-  const title = state?.title;
-  const remove = async (action: string) => {
-    // Its last words need no saving, and a full disk must not prevent this.
-    if (working) return "moved";
-    working = true;
-    render();
-    await saving;
-    const reply = await send(action, { file: gone });
+/** Take a project away, be it on the page or not. */
+async function removeProject(gone: string, action: "delete" | "unlist") {
+  if (working) return "moved";
+  const here = gone === file;
+  working = true;
+  render();
+  // The last words of a deleted project need no saving, and a full disk must not prevent this.
+  // A file that stays must have them.
+  if (here && action === "unlist" && dirty() && !(await flush())) {
     working = false;
-    if (reply.error) {
-      render();
-      return reply.error as string;
-    }
+    render();
+    return saveError || "storage";
+  }
+  if (here) await saving;
+  const reply = await send(action, { file: gone });
+  working = false;
+  if (reply.error) {
+    render();
+    return reply.error as string;
+  }
+  editor.forget(gone);
+  if (action === "delete")
+    try {
+      localStorage.removeItem("docgit-notes:" + gone);
+    } catch {}
+  if (here) {
     clearTimeout(pause);
     clearTimeout(latest);
     latest = undefined;
     leave();
     file = state = undefined;
-    editor.forget(gone);
-    if (action === "delete")
-      try {
-        localStorage.removeItem("docgit-notes:" + gone);
-      } catch {}
     saveError = "";
     shown = false;
     notice =
       action === "delete" ? () => copy.projectDeleted : (undefined as any);
-    await refresh();
+  }
+  await refresh();
+}
+/** A copy of a whole project. The one on the page is saved first. */
+async function backUp(from: string, name: string): Promise<string> {
+  const run = async () => {
+    const reply = await send("export", { file: from });
+    if (reply.error) return reply.error as string;
+    // The app has already written the file where the person chose.
+    if (!native) offer(reply.bytes, name, ".docgit", "application/vnd.sqlite3");
+    return "";
+  };
+  return from === file ? act(run) : run();
+}
+function askRemoval(
+  gone: string,
+  title = copy.unreadable,
+  action: "delete" | "unlist" = "delete",
+  after?: () => void,
+) {
+  const remove = async (action: "delete" | "unlist") => {
+    const error = await removeProject(gone, action);
+    // Closing the dialog gives the focus back first.
+    if (!error) ask.addEventListener("close", () => after?.(), { once: true });
+    return error;
+  };
+  if (action === "unlist")
+    return dialog(
+      {
+        title: copy.unlistThis(title),
+        hint: copy.unlistHint,
+        ok: copy.unlist,
+      },
+      () => remove("unlist"),
+    );
+  const extra = async (run: () => Promise<string | void>, close: boolean) => {
+    const error = await run();
+    if (error) el("askFeedback").textContent = errorText(error);
+    else if (close) ask.close();
   };
   dialog(
     {
-      title: copy.deleteThis(title ?? copy.unreadable),
+      title: copy.deleteThis(title),
       hint: copy.deleteHint,
       ok: copy.remove,
       extra: native
         ? {
             label: copy.unlist,
-            run: async () => {
-              const error = await remove("unlist");
-              if (error) el("askFeedback").textContent = errorText(error);
-              else ask.close();
-            },
+            run: () => void extra(() => remove("unlist"), true),
           }
-        : { label: copy.download, run: () => el("download").click() },
+        : {
+            label: copy.download,
+            run: () => void extra(() => backUp(gone, title), false),
+          },
     },
     () => remove("delete"),
   );
+}
+el("deleteProject").onclick = () => {
+  if (file) askRemoval(file, state?.title);
 };
 el("deleteBranch").onclick = () =>
   act(async () => {
@@ -3969,15 +4031,9 @@ for (const [id, what] of [
     if (next === "project") void stepProject(what);
     else if (next) editor.step(what);
   };
-el("download").onclick = () =>
-  act(async () => {
-    const reply = await send("export", { file });
-    if (reply.error) return reply.error;
-    // The app has already written the file where the person chose.
-    if (native) return;
-    const title = state?.title ?? "DocGit";
-    offer(reply.bytes, title, ".docgit", "application/vnd.sqlite3");
-  });
+el("download").onclick = () => {
+  if (file) void backUp(file, state?.title ?? "DocGit");
+};
 /** Give a file to the browser's own download. */
 function offer(
   bytes: Uint8Array<ArrayBuffer>,
@@ -4089,11 +4145,6 @@ el("print").onclick = () => {
   );
 };
 
-function exportName(title: string, commit?: string) {
-  return commit && el<HTMLInputElement>("versionNames").checked
-    ? title + " " + commit.slice(0, 12)
-    : title;
-}
 el("exportPdf").onclick = () => {
   if (!state) return;
   const { branch, title, ordinary } = state;
@@ -4111,13 +4162,7 @@ el("exportPdf").onclick = () => {
     const request = { ...stamp(), do: "export", format: "pdf", ...what };
     const reply = await send("run", { file, request });
     if (reply.error) return reply.error as string;
-    const name =
-      (check
-        ? check.name(title)
-        : exportName(
-            title,
-            commit ?? (ordinary ? undefined : state?.history[0]?.id),
-          )) + (bracketed ? " []" : "");
+    const name = (check?.name(title) ?? title) + (bracketed ? " []" : "");
     offer(reply.bytes, name, ".pdf", "application/pdf");
   };
   const has = !ordinary && (!!state.hasPoints || !!reading);
@@ -5919,6 +5964,98 @@ export async function describeStorage() {
   }
 }
 
+let listing = 0;
+/** The projects of the storage settings. Their sizes are read only when somebody looks. */
+export async function listStored(said = "") {
+  const turn = ++listing;
+  const list = el("storedList");
+  const note = el("storedNote");
+  if (status !== "ready") {
+    list.replaceChildren();
+    return set(note, el("projectsNote").textContent ?? "");
+  }
+  const reply = await send("storage");
+  if (turn !== listing) return;
+  const sizes = new Map<string, number | null>(
+    (reply.sizes ?? []).map((each: any) => [each.file, each.size]),
+  );
+  const preferences = el<HTMLDialogElement>("preferences");
+  const go = async (entry: Entry) => {
+    preferences.close();
+    if (!(shown && entry.file === file)) await open(entry);
+    return shown && entry.file === file && !!state;
+  };
+  const rows = entries.map((entry) => {
+    const name = entry.ordinary ?? entry.title ?? copy.unreadable;
+    const after = (what: string) => () => {
+      void describeStorage();
+      void listStored(what);
+      // The line is gone, and its buttons with it.
+      document.getElementById("tab-storage")?.focus();
+    };
+    const missing = entry.error === "missing";
+    // A file without a project is saved from its own page.
+    const whole = !entry.ordinary;
+    const usable = !entry.error;
+    const act = (label: string, run: () => void) => ({ label, run });
+    return {
+      file: entry.file,
+      name,
+      size: sizes.get(entry.file) ?? undefined,
+      problem:
+        entry.error &&
+        // The store says this of any project that it cannot read.
+        errorText(entry.error === "storage" ? "damaged" : entry.error),
+      current: shown && entry.file === file,
+      actions: [
+        ...(usable ? [act(copy.open, () => void go(entry))] : []),
+        ...(whole && !missing
+          ? [
+              act(copy.download, async () => {
+                set(note, "");
+                const error = await backUp(entry.file, entry.title ?? "DocGit");
+                set(note, error ? errorText(error) : copy.copySaved);
+              }),
+            ]
+          : []),
+        ...(whole && usable
+          ? [
+              act(copy.maintenance, async () => {
+                if (!(await go(entry))) return;
+                const button = el<HTMLButtonElement>("maintenance");
+                if (!button.disabled) button.click();
+              }),
+            ]
+          : []),
+        ...(whole && native
+          ? [
+              act(copy.unlist + "…", () =>
+                askRemoval(entry.file, name, "unlist", after(copy.unlisted)),
+              ),
+            ]
+          : []),
+        ...(whole && !missing
+          ? [
+              act(copy.deleteProject + "…", () =>
+                askRemoval(
+                  entry.file,
+                  name,
+                  "delete",
+                  after(copy.projectDeleted),
+                ),
+              ),
+            ]
+          : []),
+      ],
+    };
+  });
+  drawStored(list, rows, copy === fr);
+  set(
+    note,
+    reply.error ? copy.noSizes : said || (rows.length ? "" : copy.noProjects),
+  );
+}
+
 export function setLanguage(french: boolean) {
   copy = french ? fr : en;
   translateUpdate?.();
@@ -5942,7 +6079,10 @@ export function startProjects() {
         if (data.status === "failed") return lost();
         if (data.status === "ready") await refresh();
         if (worker) status = data.status;
-        return render();
+        render();
+        // The settings can be open already, for example while another tab had the projects.
+        if (el("storedList").offsetParent) void listStored();
+        return;
       }
       waiting.get(data.id)?.(data.reply);
       waiting.delete(data.id);

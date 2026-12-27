@@ -759,9 +759,16 @@ fn three_sessions_with_word_and_writer_mandates_and_a_late_return() {
         .unwrap();
     let mut table = docx::read(&file).unwrap();
     assert!(!table.lines.join(" ").contains("Private condition"));
-    table.blocks[0].rows[1][4].text = "Report within 50 days".into();
+    // The colours of an exported cell cover its old words only.
+    let rewrite = |cell: &mut Block, text: &str| {
+        for mark in cell.marks().into_iter().flatten().collect::<Vec<_>>() {
+            cell.unmark(&mark);
+        }
+        cell.text = text.into();
+    };
+    rewrite(&mut table.blocks[0].rows[1][4], "Report within 50 days");
     let mut conflicting = table.blocks.clone();
-    conflicting[0].rows[1][2].text = "Report within 15 days".into();
+    rewrite(&mut conflicting[0].rows[1][2], "Report within 15 days");
     let ambiguous = export::table(&conflicting, &wide()).unwrap();
     let receipt = p.run_with(&json!({"do":"receive","file":"two-cells.docx"}), &ambiguous);
     assert_eq!(

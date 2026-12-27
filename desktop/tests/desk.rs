@@ -160,6 +160,24 @@ fn a_copy_has_the_same_history_and_never_lands_on_an_open_project() {
     assert_eq!(attempt(&mut desk, 1, export, Some(&a))["error"], "exists");
     // The lock survives making the copy.
     assert!(Sqlite::hold(&a).is_err());
+    // So it does while another project of the list is copied, which nobody has open afterwards.
+    let c = place.at("c.docgit");
+    let other = create(&mut desk, 2, &c);
+    desk.leave(2);
+    let export = json!({"action": "export", "file": other["file"]});
+    send(&mut desk, 1, export, Some(&place.at("d.docgit")));
+    assert!(!head(&place.at("d.docgit")).is_empty());
+    assert!(Sqlite::hold(&a).is_err());
+    assert!(Sqlite::hold(&c).is_ok());
+    // The sizes come without opening anything, and a file that is away has none.
+    fs::rename(&c, place.at("away.docgit")).unwrap();
+    let sizes = send(&mut desk, 1, json!({"action": "storage"}), None)["sizes"].clone();
+    let size = |id: &Value| {
+        let all = sizes.as_array().unwrap();
+        all.iter().find(|s| &s["file"] == id).unwrap()["size"].clone()
+    };
+    assert_eq!(size(&state["file"]), fs::metadata(&a).unwrap().len());
+    assert_eq!(size(&other["file"]), Value::Null);
     desk.leave(1);
     assert_eq!(head(&a), copied);
 }

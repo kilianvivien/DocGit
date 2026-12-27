@@ -2147,6 +2147,14 @@ dialog textarea,
     animation: none !important;
   }
 }
+/* The same, chosen in the settings. */
+[data-still] *,
+[data-still] *::before,
+[data-still] *::after,
+[data-still] *::backdrop {
+  transition: none !important;
+  animation: none !important;
+}
 
 #brand,
 #historyActions,
@@ -3164,52 +3172,75 @@ div.step,
   overflow-wrap: anywhere;
 }
 #appUpdatesHint,
+#motionHint,
+#storedNote,
+#storedList p,
 #agentSettings > p {
   color: var(--dim);
   font-size: 13px;
 }
-.agentList {
+:is(.agentList, #storedList) {
   display: grid;
   gap: 8px;
   margin-block: 8px 12px;
 }
-.agentList details {
+:is(.agentList, #storedList) details {
   border: 1px solid var(--line);
   border-radius: 12px;
   background: var(--paper);
 }
-.agentList summary {
+:is(.agentList, #storedList) summary {
   display: flex;
   align-items: baseline;
   gap: 9px;
   padding: 11px 14px;
   cursor: pointer;
 }
-.agentList summary strong {
+:is(.agentList, #storedList) summary strong {
   font-weight: 600;
 }
 .agentList .state {
   margin-left: auto;
 }
-.agentList details[open] {
+:is(.agentList, #storedList) details[open] {
   padding: 0 14px 12px;
 }
-.agentList details[open] summary {
+:is(.agentList, #storedList) details[open] summary {
   padding-inline: 0;
 }
-.agentList details > :not(summary) {
+:is(.agentList, #storedList) details > :not(summary) {
   margin-bottom: 8px;
 }
-.agentList details > small,
-.agentList details > code {
+:is(.agentList, #storedList) details > small,
+:is(.agentList, #storedList) details > code {
   display: block;
   margin-bottom: 4px;
   overflow-wrap: anywhere;
 }
-.agentList details > div:not(.command) {
+:is(.agentList, #storedList) details > div:not(.command) {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+}
+#storedNote:empty {
+  display: none;
+}
+#storedList summary strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#storedList summary small {
+  margin-left: auto;
+  flex: none;
+  color: var(--dim);
+}
+#magnifyReset {
+  min-width: 64px;
+}
+#versionNames {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
 }
 @media (max-width: 620px) {
   #preferences {
@@ -3217,6 +3248,7 @@ div.step,
   }
   #categories {
     grid-auto-flow: column;
+    grid-auto-columns: max-content;
     justify-content: start;
     overflow: auto;
     margin-inline: 0;

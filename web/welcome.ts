@@ -1,3 +1,5 @@
+import { still, system } from "./motion.js";
+
 /**
  * The first screen shows what DocGit does in one short scene: a clause, a branch for each party,
  * the point where they differ, and the wording that was agreed. It plays once and stops there.
@@ -45,10 +47,6 @@ const texts = {
 const LAST = 3;
 const el = <T extends HTMLElement>(id: string) =>
   document.getElementById(id) as T;
-const calm = matchMedia("(prefers-reduced-motion: reduce)");
-
-const reduced = () =>
-  calm.matches || document.documentElement.hasAttribute("data-still");
 let copy = texts.en;
 let step = 0;
 let playing = false;
@@ -67,13 +65,13 @@ function draw() {
   el("tourPlay").setAttribute("aria-label", label);
   el("tourPlay").title = label;
   // Moving pictures are not offered to people who asked their system for none.
-  el("tourPlay").hidden = reduced();
+  el("tourPlay").hidden = still();
   const text = copy.steps[step][1];
   if (el("tourText").textContent !== text) el("tourText").textContent = text;
 }
 function go(to: number, play: boolean) {
   step = to;
-  playing = play && !reduced();
+  playing = play && !still();
   draw();
 }
 
@@ -90,7 +88,7 @@ export function startTour() {
     else go(step === LAST ? 0 : step, true);
   };
   addEventListener("motionchange", () => go(step, false));
-  calm.addEventListener("change", () => go(step, false));
+  system.addEventListener("change", () => go(step, false));
 }
 
 export function showTour(show: boolean, french: boolean) {
@@ -129,6 +127,6 @@ export function showTour(show: boolean, french: boolean) {
   if (!begun) {
     begun = true;
     // Without motion, the scene shows its end, where everything can be seen.
-    go(reduced() ? LAST : 0, true);
+    go(still() ? LAST : 0, true);
   } else draw();
 }

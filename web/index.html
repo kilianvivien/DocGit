@@ -917,6 +917,20 @@
             <button id="light"></button>
             <button id="dark"></button>
           </div>
+          <h3 id="magnifyTitle"></h3>
+          <div class="pair" role="group" aria-labelledby="magnifyTitle">
+            <button id="magnifyOut">−</button>
+            <button id="magnifyReset"></button>
+            <button id="magnifyIn">+</button>
+          </div>
+          <h3 id="motionTitle"></h3>
+          <label
+            ><input
+              id="motion"
+              type="checkbox"
+              aria-describedby="motionHint" /><span id="motionLabel"></span
+          ></label>
+          <p id="motionHint"></p>
         </section>
         <section data-category="documents">
           <h3 id="defaultsTitle"></h3>
@@ -938,15 +952,25 @@
           >
           <h3 id="exportsTitle"></h3>
           <label
-            ><input id="versionNames" type="checkbox" /><span
-              id="versionNamesTitle"
-            ></span
+            ><span id="textCopiesLabel"></span
+            ><select id="textCopies">
+              <option value="md">Markdown (.md)</option>
+              <option value="txt"></option></select
           ></label>
+          <h3 id="versionNamesTitle"></h3>
+          <div
+            id="versionNames"
+            role="group"
+            aria-labelledby="versionNamesTitle"
+          ></div>
         </section>
         <section data-category="agent" id="agentSettings"></section>
         <section data-category="storage">
           <h3 id="storageTitle"></h3>
           <p id="storage"></p>
+          <h3 id="storedTitle"></h3>
+          <p id="storedNote" role="status"></p>
+          <div id="storedList"></div>
         </section>
         <section data-category="keys">
           <h3 id="keysTitle"></h3>
