@@ -10,3 +10,5 @@ fi
 command -v cc >/dev/null || dnf install -y gcc
 rustup toolchain install
 npm run build
+# Only the web demo counts visits. The desktop apps are built without this step.
+node scripts/add-analytics.js

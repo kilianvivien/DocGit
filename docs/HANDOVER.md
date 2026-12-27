@@ -97,6 +97,7 @@ The [web demo](WEB_PROTOTYPE.md) checks a same-origin build ID on startup, retur
 
 ## Not checked
 
+- **Visit counts of the web demo.** [Vercel Web Analytics](DEVELOPMENT.md#deploying-on-vercel) is added by the Vercel build only. It was tried with a stand-in script. It must be turned on in the Vercel project, then checked on the deployed site.
 - **The agent** with a real account of Codex or Claude Code, on Windows, and Antigravity anywhere. Mistral Vibe worked with a real account on a Mac. See [what is not checked](AGENT_MODE.md#not-checked).
 - **Parts of the Linux app.** The 0.1.0 package was installed on Ubuntu 24.04 in a cloud session on 27 December 2026 and tried on a virtual screen: it starts, opens a sample, saves what is typed, commits, shows it in Tracks and restarts. Its agents, its update window, its dialogs for files and a real desktop, Wayland included, were not tried.
 - **The Mac app.** On 27 December 2026 it was compiled with Xcode 27.3 on macOS 27.3 and passed its own 56 checks, Apple’s model included. The owner tried part of the [test list](MAC_RELEASE_HANDOVER.md#result-on-27-december-2026).

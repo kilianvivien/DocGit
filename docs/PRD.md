@@ -415,7 +415,7 @@ English and French are release requirements for every public surface from the we
 
 The first usable build is a web app deployed on Vercel. It is the quickest way to put the comparison views and the session workflow in front of people, on any computer, with nothing to install.
 
-- It is a static site. Documents are opened, compared and stored in the browser and are not uploaded. Vercel serves the app, not the documents.
+- It is a static site. Documents are opened, compared and stored in the browser and are not uploaded. Vercel serves the app, not the documents. It counts page views of the demo with Web Analytics, which receives nothing from a project. The desktop apps have no analytics.
 - Projects persist in the browser’s own storage, using the same object model as the desktop app. Browsers may clear that storage, so say so, ask for persistent storage and offer **Download project** at every commit.
 - Test with synthetic or public texts only until the storage and export tests pass. Say this in the prototype.
 - Test current Safari, Firefox and Chromium. Publish file size limits and check them before processing.

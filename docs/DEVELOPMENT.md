@@ -70,8 +70,9 @@ Le dernier bouton de la barre d’outils affiche le volet de droite, avec **Poin
 
 The site is static: Vercel serves the files of `dist/`, and documents stay in the browser. Import the repository in Vercel and keep the settings it reads from [`vercel.json`](../vercel.json). Vercel then builds `main` and gives every other branch a preview.
 
-- [`vercel-build.sh`](../vercel-build.sh) installs the pinned Rust version, because Vercel’s build machines have none, then runs `npm run build`.
-- `vercel.json` sends the security rules. The page can reach only its own address, so nothing it holds can be sent elsewhere. This also blocks Vercel’s toolbar and analytics.
+- [`vercel-build.sh`](../vercel-build.sh) installs the pinned Rust version, because Vercel’s build machines have none, then runs `npm run build` and adds [Vercel Web Analytics](../scripts/add-analytics.js) to the built page.
+- **Analytics** must also be turned on for the project in Vercel, under **Analytics**, followed by a new deployment. Until then the script answers 404 and the app works as usual. Only page views are counted: do not add custom events that carry anything from a project. `npm run build` leaves the script out, so the desktop apps and local builds never have it.
+- `vercel.json` sends the security rules. Scripts come only from the site itself, which blocks Vercel’s toolbar. The analytics script and its reports use the site’s own address, so they need no exception.
 - `npm start` and the browser tests serve `dist/` with the same rules.
 - Projects belong to one address. A preview and the main site do not share them. Move a project with **Download backup** and **Open project**.
 

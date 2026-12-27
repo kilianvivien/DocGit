@@ -2,7 +2,7 @@
 
 [Open DocGit](https://docgit-demo.vercel.app) · [Français](#docgit-sur-le-web) · [Run locally](DEVELOPMENT.md)
 
-**Use only fictional or public texts.** DocGit processes your files in the browser. The hosting service delivers the app. Each browser profile and site address has its own projects. A shared computer account can expose your projects to other people.
+**Use only fictional or public texts.** DocGit processes your files in the browser. The hosting service delivers the app. It also counts visits, [without your documents](#visit-counts). Each browser profile and site address has its own projects. A shared computer account can expose your projects to other people.
 
 ## Try a project
 
@@ -52,6 +52,10 @@ Check HTML reports before sharing. They can include deleted text. A Git archive 
 
 **Project maintenance** can clean up unused objects after at least 90 days. Exact masking lists matches in committed history and working copies, including text across formatting within a paragraph. Review the files and commit IDs before confirming. This is irreversible. If the project contains original files, you must explicitly agree to remove **all embedded originals**, even unrelated ones. Pictures and unused objects that would keep the text are named and removed with it. A whole passage can be removed with every wording it ever had. Private notes, exported files and old backups remain. Check the result before sharing.
 
+## Visit counts
+
+The web demo uses [Vercel Web Analytics](https://vercel.com/docs/analytics/privacy-policy) to count visits. It receives the page address, the site you came from, your approximate location, and your type of device, system and browser. It sets no cookies. DocGit gives it no text, file name, comment or project information. The desktop apps do not include it.
+
 ## Browser storage and recovery
 
 Use a recent Chromium browser in a regular window. WebAssembly, Web Locks and origin-private file storage are required. Firefox and WebKit have separate [compatibility checks](https://github.com/kilianvivien/DocGit/actions/workflows/checks.yml). A WebKit run does not establish support for Safari on Apple devices. Use one editing tab at a time.
@@ -64,7 +68,7 @@ DocGit requests persistent storage. Check **Settings → Storage** for the brows
 
 [Ouvrir DocGit](https://docgit-demo.vercel.app) · [English](#docgit-on-the-web)
 
-**Utilisez uniquement des textes fictifs ou publics.** DocGit traite les fichiers dans le navigateur. L’hébergeur fournit l’application. Les projets sont propres au profil du navigateur et à l’adresse du site. Les personnes qui utilisent le même compte sur votre ordinateur peuvent y accéder.
+**Utilisez uniquement des textes fictifs ou publics.** DocGit traite les fichiers dans le navigateur. L’hébergeur fournit l’application. Il compte aussi les visites, [sans vos documents](#mesure-daudience). Les projets sont propres au profil du navigateur et à l’adresse du site. Les personnes qui utilisent le même compte sur votre ordinateur peuvent y accéder.
 
 ## Essayer un projet
 
@@ -113,6 +117,10 @@ Vérifiez les rapports HTML avant de les partager. Ils peuvent contenir du texte
 **Réunir avec une autre copie…**, dans le menu du projet, ajoute les branches d’une autre copie du même projet à côté des vôtres, avec leur texte non validé. La fenêtre liste d’abord ce qui sera ajouté. Rien n’est fusionné, et une seule annulation retire le tout. Une copie antérieure au masquage d’un texte est refusée, car elle le ferait revenir.
 
 **Entretien du projet** permet de supprimer les objets inutilisés après au moins 90 jours. Le masquage liste les occurrences exactes dans l’historique et les copies de travail, même si le style change dans un paragraphe. Vérifiez les fichiers et les identifiants de commit avant de confirmer. Cette opération est irréversible. Si le projet contient des originaux, vous devez accepter explicitement de supprimer **tous les originaux intégrés**, même ceux qui ne contiennent pas le texte. Les images et les objets inutilisés qui garderaient le texte sont nommés et supprimés avec lui. Un passage entier peut être supprimé avec toutes ses rédactions. Les notes privées, les fichiers exportés et les anciennes sauvegardes restent intacts. Vérifiez le résultat avant tout partage.
+
+## Mesure d’audience
+
+La démo web compte les visites avec [Vercel Web Analytics](https://vercel.com/docs/analytics/privacy-policy). Ce service reçoit l’adresse de la page, le site d’où vous venez, votre localisation approximative, ainsi que votre type d’appareil, de système et de navigateur. Il ne dépose aucun cookie. DocGit ne lui transmet ni texte, ni nom de fichier, ni commentaire, ni information sur vos projets. Les applications de bureau ne l’incluent pas.
 
 ## Stockage et récupération
 

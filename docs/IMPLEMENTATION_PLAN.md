@@ -184,7 +184,7 @@ Questions 1 to 6 can run in parallel with 7. While doing this, build the corpus:
 ## Phase 01: A bilingual web shell
 
 1. Set up the workspace, the WebAssembly build, the web app, language catalogs, fixtures and tests. Pin tool versions and document the commands.
-2. Deploy to Vercel as a static site, with a preview for each change. Set a strict content security policy that blocks connections to other hosts. No analytics.
+2. Deploy to Vercel as a static site, with a preview for each change. Set a strict content security policy that blocks connections to other hosts. No analytics at first. Page views of the web demo are counted since 27 December 2026, never in the desktop apps.
 3. Build the window from the [mockup](mockups/final.html): sidebar shown and hidden, view switcher, sheets, menus, light and dark, keyboard and focus.
 4. Run formatting, static checks, unit tests, a missing-translation check and browser tests in CI.
 
