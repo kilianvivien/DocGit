@@ -5,9 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self'; img-src blob:; worker-src 'self'; base-uri 'none'; form-action 'none'"
+      content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self'; img-src 'self' blob:; worker-src 'self'; base-uri 'none'; form-action 'none'"
     />
     <title>DocGit</title>
+    <link rel="icon" href="favicon.ico" sizes="any" />
+    <link rel="icon" type="image/svg+xml" href="favicon.svg" />
     <link rel="stylesheet" href="editor.css" />
     <link rel="stylesheet" href="style.css" />
     <script type="module" src="app.js"></script>
@@ -781,6 +783,7 @@
                 </button>
               </div>
               <p id="tourText"></p>
+              <button id="tourGuide" class="plain"></button>
             </section>
             <strong id="publicOnly"></strong>
             <button id="startDocument" class="prime" disabled></button>
@@ -858,6 +861,8 @@
             <div>
               <h2 id="stationTitle"></h2>
               <div class="actions">
+                <button id="exploreHistory" class="plain"></button>
+                <button id="returnStation" class="plain" hidden></button>
                 <button id="toggleHistory" class="plain" hidden></button>
                 <button id="read" class="plain"></button>
                 <button id="today" class="plain"></button>
@@ -1102,6 +1107,7 @@
       <form autocomplete="off">
         <div id="askFields"></div>
         <p id="askHint"></p>
+        <div id="preflight"></div>
         <p id="askFeedback" role="alert"></p>
         <button type="button" id="askExtra" class="plain" hidden></button>
         <button type="button" id="askCancel"></button>

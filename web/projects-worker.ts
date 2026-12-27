@@ -167,6 +167,25 @@ async function newFile() {
 }
 
 const actions: Record<string, (message: any) => Answer | Promise<Answer>> = {
+  storage() {
+    // Read the logical database size without copying the file or replacing the current connection.
+    const sizes = names().map((file) => {
+      let other;
+      try {
+        const handle =
+          current === file ? db : (other = new pool.OpfsSAHPoolDb(file, "r"));
+        const size =
+          handle.selectValue("PRAGMA page_size") *
+          handle.selectValue("PRAGMA page_count");
+        return { file, size };
+      } catch {
+        return { file };
+      } finally {
+        other?.close();
+      }
+    });
+    return { sizes };
+  },
   list() {
     const projects = [];
     for (const file of names()) {

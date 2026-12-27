@@ -122,11 +122,18 @@ test("a text copy says what it leaves out", async ({ page }) => {
   await expect(page.locator("#ask")).toContainText(
     /not keep|leaves out|without/i,
   );
+  await expect(page.locator("#preflight")).toContainText(/TXT · [a-f0-9]{10}/);
+  await expect(page.locator("#askOk")).toHaveText("Export with omissions");
+  await page.locator("#preflight input").check();
+  await page.locator("#askFields select").selectOption("md");
+  await expect(page.locator("#preflight input")).not.toBeChecked();
+  await page.locator("#askFields select").selectOption("txt");
+  await expect(page.locator("#preflight input")).toBeChecked();
   const [file] = await Promise.all([
     page.waitForEvent("download"),
     page.locator("#askOk").click(),
   ]);
-  expect(file.suggestedFilename()).toMatch(/\.txt$/);
+  expect(file.suggestedFilename()).toMatch(/[0-9a-f]{12}\.txt$/);
   expect(readFileSync(await file.path(), "utf8")).toContain(
     "Pay within 30 days.",
   );

@@ -584,7 +584,15 @@ fn shared_word_groups_and_landscape_receipt() {
         .read_to_string(&mut body)
         .unwrap();
     assert!(body.contains(r#"w:orient="landscape""#));
+    assert!(body.contains("223D60") && body.contains("145D55") && body.contains("tblHeader"));
+    assert!(word.blocks[0].rows[0][0].layout.column < word.blocks[0].rows[0][1].layout.column);
     assert_eq!(word.blocks[0].rows.len(), 2);
+    let pdf = p
+        .export(&stamp(
+            json!({"branch":"main","format":"pdf","columns":{"sources":["B","A"]}}),
+        ))
+        .unwrap();
+    assert!(pdf.starts_with(b"%PDF-"));
     assert_eq!(word.lines[2], "B");
     let received = p.run_with(&json!({"do":"receive","file":"table.docx"}), &bytes);
     assert_eq!(received["from"], first["head"]);
@@ -1066,4 +1074,50 @@ fn six_parties_with_two_hundred_open_points() {
             .iter()
             .all(|pt| pt["decision"].is_null() && pt["options"].as_array().unwrap().len() == 6)
     );
+}
+
+#[test]
+fn minutes_keep_every_committed_state_and_no_uncommitted_wording() {
+    let mut p = project("Pay in 30 days");
+    branch(&mut p, "council");
+    edit(&mut p, "council", "Pay in 45 days");
+    let start = save(&mut p, "main", json!({"mode":"take","sources":["council"]}));
+    let key = &start["points"][0]["key"];
+    save(
+        &mut p,
+        "main",
+        json!({"mode":"proposed","key":key,"selected":["council"]}),
+    );
+    let agreed = save(
+        &mut p,
+        "main",
+        json!({"mode":"agreed","key":key,"condition":"After signature"}),
+    );
+    let reopened = save(&mut p, "main", json!({"mode":"open","key":key}));
+    let parked = save(
+        &mut p,
+        "main",
+        json!({"mode":"parked","key":key,"reason":"Waiting"}),
+    );
+    for (state, version) in [
+        ("agreed", &agreed),
+        ("open", &reopened),
+        ("parked", &parked),
+    ] {
+        let reply = run(
+            &mut p,
+            json!({"do":"snapshot","kind":"minutes","commit":version["head"]}),
+        );
+        let item = &reply["points"][0];
+        assert_eq!(item["state"], state);
+        assert_eq!(item["key"], *key);
+        assert_eq!(item["condition"] == "After signature", state == "agreed");
+        assert_eq!(item["reason"] == "Waiting", state == "parked");
+    }
+    let found = run(
+        &mut p,
+        json!({"do":"snapshot","kind":"passages","commit":agreed["head"],"query":"PAY IN 45"}),
+    );
+    assert_eq!(found["rows"][0]["text"], "Pay in 45 days");
+    assert!(p.run(&json!({"do":"snapshot","kind":"minutes","commit":"bad"}))["error"].is_string());
 }

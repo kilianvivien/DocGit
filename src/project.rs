@@ -417,11 +417,36 @@ impl<B: Backend> Project<B> {
             (Ok(copy.ok_or(Error::NothingToCommit)?), marked)
         } else if columns.is_object() {
             doc = crate::points::columns(&files, &doc, columns)?;
+            let fr = columns["fr"] == true;
             doc.page = Page {
                 landscape: true,
-                margins: [720; 4],
+                margins: [1080, 720, 1080, 720],
+                text: 20,
                 ..Page::default()
             };
+            doc.page.header[0] = if fr {
+                "Tableau des positions"
+            } else {
+                "Positions for review"
+            }
+            .into();
+            doc.page.footer[0] = if fr {
+                "Entre crochets : points ouverts"
+            } else {
+                "Brackets mark open points"
+            }
+            .into();
+            doc.page.footer[2] = "{page} / {pages}".into();
+            // The first column holds only an eight-character reference.
+            let available = doc.page.size().0 - doc.page.margins[1] - doc.page.margins[3];
+            for row in &mut doc.blocks[0].rows {
+                let count = row.len() as u16;
+                let reference = 1280.min(available / (count + 1));
+                let body = (available - reference) / (count - 1);
+                for (i, cell) in row.iter_mut().enumerate() {
+                    cell.layout.column = Some(if i == 0 { reference } else { body });
+                }
+            }
             let copy = match pdf {
                 true => formats::pdf::write(&mut layout(&doc), &doc.title)
                     .ok_or(formats::Error::Unreadable),
@@ -842,6 +867,37 @@ impl<B: Backend> Project<B> {
                 return Ok(json!({"doc": old.json()}));
             }
             "map" => return self.map(),
+            "snapshot" => {
+                let files = self.store.files(commit(&request["commit"])?)?;
+                let doc = Document::read(&files)?;
+                match text(request, "kind")? {
+                    "minutes" => return crate::points::minutes(&files, &doc),
+                    "preflight" => {
+                        let threads = crate::comments::list(&files, &doc)?;
+                        let open = threads.iter().filter(|t| t["state"] == "open");
+                        let suggestions = open.clone().filter(|t| t["instead"].is_string()).count();
+                        let lost = crate::comments::remarks(&files, &doc, false, false)?.1;
+                        return Ok(
+                            json!({"open":open.count(),"suggestions":suggestions,"lost":lost}),
+                        );
+                    }
+                    "passages" => {
+                        let query = request["query"].as_str().unwrap_or("").to_lowercase();
+                        let mut rows = Vec::new();
+                        for (index, block) in leaves(&doc.blocks).enumerate() {
+                            for item in std::iter::once(block).chain(&block.notes) {
+                                let words = item.bare();
+                                if !query.is_empty() && !words.to_lowercase().contains(&query) {
+                                    continue;
+                                }
+                                rows.push(json!({"id":item.id, "text":words,"position":index+1,"note":item.id!=block.id}));
+                            }
+                        }
+                        return Ok(json!({"rows":rows}));
+                    }
+                    _ => return Err(Error::Unsupported),
+                }
+            }
             "tracking" => return self.tracking(request),
             "losses" => {
                 let files = self.store.files(commit(&request["commit"])?)?;

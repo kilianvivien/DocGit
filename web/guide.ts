@@ -18,7 +18,7 @@ const en = {
     "Open the pane on the right to compare the sources and settle a wording.",
   dismiss: "Got it",
   backup: "Download backup",
-  words: "All the words, from branch to backup",
+  words: "Glossary",
   lessons: [
     [
       "versions",
@@ -62,7 +62,7 @@ const en = {
     ],
     [
       "Commit",
-      "A saved version with an author and a message. DocGit proposes the message from the changes, and you can write your own. Tracks keeps earlier versions, and lists what changed by kind, by person or with comments only.",
+      "A saved version with an author and a message. DocGit proposes the message from the changes, and you can write your own. Tracks keeps earlier versions, and lists what changed by kind, by person or with comments only. Choose Check figures to narrow the list. Explore… searches earlier wording, follows a clause or prepares session minutes.",
     ],
     [
       "Tag",
@@ -145,7 +145,7 @@ const fr: typeof en = {
     "Ouvrez le volet de droite pour comparer les sources et fixer une formulation.",
   dismiss: "Compris",
   backup: "Télécharger une copie",
-  words: "Tous les mots, de branche à sauvegarde",
+  words: "Glossaire",
   lessons: [
     [
       "versions",
@@ -189,7 +189,7 @@ const fr: typeof en = {
     ],
     [
       "Commit et validation",
-      "Valider crée un commit, une version accompagnée d’un nom et d’un message. DocGit propose le message à partir des modifications, et vous pouvez écrire le vôtre. Pistes conserve les versions antérieures et liste les modifications par type, par personne ou seulement avec commentaires.",
+      "Valider crée un commit, une version accompagnée d’un nom et d’un message. DocGit propose le message à partir des modifications, et vous pouvez écrire le vôtre. Pistes conserve les versions antérieures et liste les modifications par type, par personne ou seulement avec commentaires. Vérifier les chiffres affine la liste. Explorer… permet de retrouver une formulation, de suivre une clause ou de préparer un compte rendu de séance.",
     ],
     [
       "Étiquette",
@@ -324,6 +324,13 @@ export function guideContent(french: boolean) {
   const name = document.createElement("summary");
   name.textContent = g.words;
   words.append(name, list);
-  all.append(lessons, words);
+  const practice = document.createElement("details");
+  practice.className = "practice";
+  const label = document.createElement("summary");
+  label.textContent = french
+    ? "Six gestes pour commencer"
+    : "Six ways to get started";
+  practice.append(label, lessons);
+  all.append(practice, words);
   return all;
 }

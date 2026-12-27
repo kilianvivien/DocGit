@@ -1,5 +1,5 @@
 // Bundle the page. Its security policy allows no script from elsewhere and none in the page.
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { build } from "esbuild";
 
 rmSync("dist", { recursive: true, force: true });
@@ -56,6 +56,11 @@ writeFileSync(
 import { createHash } from "node:crypto";
 const app = readFileSync("dist/app.js", "utf8");
 const hash = createHash("sha256");
+for (const ext of ["svg", "ico"]) {
+  const name = "dist/favicon." + ext;
+  copyFileSync("desktop/packaging/docgit." + ext, name);
+  hash.update(readFileSync(name));
+}
 for (const path of [
   "dist/app.js",
   "dist/projects-worker.js",

@@ -1,3 +1,6 @@
+import { explore } from "./explore.js";
+import { preflight, textFormat } from "./preflight.js";
+import { figureNames, figureKinds, type Figure } from "./figures.js";
 import { createAgentPane, turnedOn } from "./agent/pane.js";
 import type { Desk } from "./agent/tools.js";
 import { openCommands } from "./commands.js";
@@ -339,7 +342,7 @@ const en = {
   textPlain: "Plain text (.txt)",
   textHint: "The committed text, without its page setup.",
   textLost: "Left out or changed",
-  textWhole: "Nothing is left out.",
+  textWhole: "No formatting losses detected.",
   textOk: native ? "Save…" : "Download",
   zipOk: native ? "Save .zip…" : "Download .zip",
   losses: {
@@ -837,7 +840,7 @@ const fr: typeof en = {
   textPlain: "Texte brut (.txt)",
   textHint: "Le texte validé, sans sa mise en page.",
   textLost: "Omis ou modifié",
-  textWhole: "Rien n’est omis.",
+  textWhole: "Aucune perte de mise en forme détectée.",
   textOk: native ? "Enregistrer…" : "Télécharger",
   zipOk: native ? "Enregistrer le .zip…" : "Télécharger le .zip",
   losses: {
@@ -1532,6 +1535,7 @@ async function loadMap(moved = false) {
   const line = map.lines.find(
     (line) => line.live && line.name === state!.branch,
   );
+  previousStop = undefined;
   const known = stops().includes(selected);
   if (moved || !known) {
     const head = line && map.stations[line.head!].id;
@@ -1577,6 +1581,7 @@ const unshown = new Set<string>();
 const kinds = ["words", "space", "format", "place", "table"] as const;
 /** Only the edits of this person, if any. Without a name, those that are not committed. */
 let byPerson: string | undefined;
+let figure: Figure | "" = "";
 let onlyDiscussed = false;
 /** Who edited each passage that is compared, and which ones are discussed. */
 let origins:
@@ -1611,10 +1616,12 @@ const inView = (change: Change) => {
   return (
     [...kindsOf(change)].some((kind) => !unshown.has(kind)) &&
     (byPerson === undefined || !people.length || people.includes(byPerson)) &&
+    (!figure || figureKinds(change).has(figure)) &&
     (!onlyDiscussed || isDiscussed(change))
   );
 };
 function showEverything() {
+  figure = "";
   unshown.clear();
   byPerson = undefined;
   onlyDiscussed = false;
@@ -1690,6 +1697,36 @@ function renderKinds(all: Change[]) {
     select.value = at < 0 ? "" : String(at);
     select.onchange = () => {
       byPerson = select.value ? people[Number(select.value)] : undefined;
+      render();
+    };
+    tools.push(select);
+  }
+  const figures = (Object.keys(figureNames) as Figure[]).filter((key) =>
+    all.some((c) => figureKinds(c).has(key)),
+  );
+  if (figures.length || figure) {
+    row.hidden = showsText;
+    const select = document.createElement("select");
+    select.dataset.kind = "figure";
+    const title = copy === fr ? "Vérifier les chiffres" : "Check figures";
+    select.setAttribute("aria-label", title);
+    select.add(new Option(title, ""));
+    for (const key of figures)
+      select.add(
+        new Option(
+          figureNames[key][copy === fr ? 1 : 0] +
+            " · " +
+            all.filter((c) => figureKinds(c).has(key)).length,
+          key,
+        ),
+      );
+    if (figure && !figures.includes(figure))
+      select.add(
+        new Option(figureNames[figure][copy === fr ? 1 : 0] + " · 0", figure),
+      );
+    select.value = figure;
+    select.onchange = () => {
+      figure = select.value as Figure | "";
       render();
     };
     tools.push(select);
@@ -1783,6 +1820,7 @@ async function compare(from: string, to: string) {
 
 /** Another project starts on its text, not on the history of the last one. */
 function forget() {
+  previousStop = undefined;
   view = "write";
   map = changes = reading = undefined;
   closeVersion?.();
@@ -1881,6 +1919,7 @@ function line(change: Change) {
   return block;
 }
 
+let dialogGeneration = 0;
 function dialog(
   options: {
     title: string;
@@ -1894,6 +1933,8 @@ function dialog(
 ) {
   // The dots of a menu say that a dialog opens. Here it is open.
   el("askTitle").textContent = options.title.replace(/…$/, "");
+  el("preflight").replaceChildren();
+  dialogGeneration++;
   el("askHint").textContent = options.hint ?? "";
   el("askPreview").replaceChildren(...(options.preview ?? []));
   el("askPreview").hidden = !options.preview;
@@ -1976,14 +2017,33 @@ el("dismissGuide").onclick = () => {
   render();
   editor.focus();
 };
-el("quickGuide").onclick = el("guide").onclick = () => {
-  const g = guide(copy === fr);
-  dialog({
-    title: g.help,
-    hint: g.warning + " " + g.storage,
-    preview: [guideContent(copy === fr)],
-  });
-};
+el("tourGuide").onclick =
+  el("quickGuide").onclick =
+  el("guide").onclick =
+    () => {
+      const g = guide(copy === fr);
+      dialog({
+        title: g.help,
+        hint: g.warning + " " + g.storage,
+        preview: [guideContent(copy === fr)],
+      });
+      const tour = el("tour");
+      const home = tour.parentElement!;
+      el("askPreview").prepend(tour);
+      showTour(true, copy === fr);
+      el("askPreview").scrollTop = 0;
+      ask.addEventListener(
+        "close",
+        () => {
+          home.insertBefore(tour, el("publicOnly"));
+          showTour(
+            !shown && status === "ready" && !entries.length,
+            copy === fr,
+          );
+        },
+        { once: true },
+      );
+    };
 async function sample(kind: string, french = copy === fr) {
   return act(async () => {
     const reply = await send("sample", {
@@ -2029,6 +2089,7 @@ function renderGuide(ready: boolean) {
     publicOnly: g.warning,
     sampleTitle: g.samples,
     guide: g.help,
+    tourGuide: g.help + "…",
     examples: g.samples,
     resetSample: g.reset,
     dismissGuide: g.dismiss,
@@ -2703,7 +2764,7 @@ function pointsHost(): Parameters<typeof createPoints>[1] {
       else act(() => change({ do: "state", branch: to.open }));
     },
     changeLine: line,
-    async columns(sources, keys, head) {
+    async columns(sources, keys, head, format) {
       const reply = await send("run", {
         file: project,
         request: {
@@ -2711,6 +2772,7 @@ function pointsHost(): Parameters<typeof createPoints>[1] {
           do: "export",
           branch,
           commit: head,
+          format,
           columns: { sources, keys, fr: copy === fr },
         },
       });
@@ -2718,8 +2780,8 @@ function pointsHost(): Parameters<typeof createPoints>[1] {
       offer(
         reply.bytes,
         state!.title + (copy === fr ? " - Tableau" : " - Table"),
-        ".docx",
-        wordType,
+        "." + format,
+        format === "pdf" ? "application/pdf" : wordType,
       );
     },
     async run(request) {
@@ -3628,6 +3690,47 @@ el("write").onclick = () => {
   reading = undefined;
   render();
 };
+let revealPassage: string | undefined;
+let previousStop:
+  | { key: string; from: string; to: string; text: boolean }
+  | undefined;
+el("exploreHistory").onclick = () => {
+  if (!map || !state) return;
+  const title = state.title;
+  explore({
+    history: map,
+    selected,
+    branch: state.branch,
+    french: copy === fr,
+    read: askCore,
+    save: (text) =>
+      offer(
+        new TextEncoder().encode(text),
+        title + (copy === fr ? " - compte rendu" : " - minutes"),
+        ".txt",
+        "text/plain",
+      ),
+    jump: (id, passage) => {
+      revealPassage = passage;
+      versionShown = "";
+      previousStop ??= { key: selected, ...sides, text: showsText };
+      showsText = true;
+      select(id);
+      reveal();
+      el("version").focus();
+    },
+  });
+};
+el("returnStation").onclick = () => {
+  if (!previousStop) return;
+  const { key, from, to, text } = previousStop;
+  previousStop = undefined;
+  selected = key;
+  showsText = text;
+  void compare(from, to);
+  reveal();
+  el("exploreHistory").focus();
+};
 el("showTracks").onclick = async () => {
   await act(async () => {
     const error = await loadMap();
@@ -3686,6 +3789,8 @@ async function previewVersion() {
   if (versionShown === key) return;
   versionShown = key;
   const place = el("version");
+  const focus = revealPassage;
+  revealPassage = undefined;
   const at = live ? { branch: selected.slice(1) } : { commit: selected };
   const reply = await send("run", { file, request: { do: "read", at } });
   if (versionShown !== key) return;
@@ -3693,7 +3798,16 @@ async function previewVersion() {
   closeVersion = undefined;
   place.scrollTop = 0;
   if (reply.error) place.textContent = errorText(reply.error);
-  else closeVersion = showDocument(place, reply.doc);
+  else {
+    closeVersion = showDocument(place, reply.doc);
+    if (focus) {
+      const target = place.querySelector<HTMLElement>(
+        `[data-id="${CSS.escape(focus)}"]`,
+      );
+      target?.classList.add("foundPassage");
+      target?.scrollIntoView({ block: "center" });
+    }
+  }
 }
 el("stations").ondblclick = () => {
   if (!el("read").hidden) el("read").click();
@@ -3986,16 +4100,24 @@ el("exportPdf").onclick = () => {
   const commit = reading?.id;
   if (!ordinary && !commit && (dirty() || state.uncommitted))
     return commitFirst(copy.exportPdf);
+  let check: ReturnType<typeof preflight> | undefined;
   const download = async (bracketed?: boolean) => {
-    const what = { branch, commit, bracketed, draft: !!ordinary };
+    const what = {
+      branch,
+      commit: ordinary ? undefined : id,
+      bracketed,
+      draft: !!ordinary,
+    };
     const request = { ...stamp(), do: "export", format: "pdf", ...what };
     const reply = await send("run", { file, request });
     if (reply.error) return reply.error as string;
     const name =
-      exportName(
-        title,
-        commit ?? (ordinary ? undefined : state?.history[0]?.id),
-      ) + (bracketed ? " []" : "");
+      (check
+        ? check.name(title)
+        : exportName(
+            title,
+            commit ?? (ordinary ? undefined : state?.history[0]?.id),
+          )) + (bracketed ? " []" : "");
     offer(reply.bytes, name, ".pdf", "application/pdf");
   };
   const has = !ordinary && (!!state.hasPoints || !!reading);
@@ -4018,10 +4140,22 @@ el("exportPdf").onclick = () => {
     },
     () => act(() => download()),
   );
+  const id = commit ?? state.history[0]?.id;
+  if (!ordinary && id)
+    check = preflight(
+      id,
+      copy === fr,
+      askCore({ do: "snapshot", kind: "preflight", commit: id }),
+      errorText,
+    );
+  const finish = check?.check("pdf");
+  const generation = dialogGeneration;
   // A character that the file cannot show is named before it is written.
   void askCore({ do: "pages", commit }).then((sheets) => {
-    if (!sheets.error && ask.open)
-      el("askFeedback").textContent = missingText(sheets).join(" ");
+    if (!ask.open || generation !== dialogGeneration) return;
+    const missing = sheets.error ? [] : missingText(sheets);
+    el("askFeedback").textContent = missing.join(" ");
+    void finish?.(!!missing.length, false, 0, sheets.error);
   });
 };
 el("exportText").onclick = () => {
@@ -4035,7 +4169,7 @@ el("exportText").onclick = () => {
     const what = { do: "export", branch, commit: at, format, bracketed };
     const reply = await askCore({ ...stamp(), ...what });
     if (reply.error) return reply.error as string;
-    const name = exportName(title, at) + (bracketed ? " []" : "");
+    const name = check.name(title) + (bracketed ? " []" : "");
     offer(
       reply.bytes,
       name,
@@ -4046,10 +4180,13 @@ el("exportText").onclick = () => {
   let asked = 0;
   /** What this format cannot hold, before the file is written. */
   const describe = async (format: string) => {
+    const finish = check.check(format);
+    const generation = dialogGeneration;
     const turn = ++asked;
     const reply = await askCore({ do: "losses", commit: at, format });
-    if (turn !== asked || !ask.open) return;
+    if (generation !== dialogGeneration || turn !== asked || !ask.open) return;
     const found: string[] = reply.found ?? [];
+    void finish(!!found.length, false, 0, reply.error);
     const lines = found.length
       ? found.map((kind) => copy.losses[kind] ?? kind)
       : [copy.textWhole];
@@ -4079,7 +4216,7 @@ el("exportText").onclick = () => {
         {
           key: "format",
           label: copy.textFormat,
-          value: "md",
+          value: textFormat(),
           options: [
             ["md", "Markdown (.md)"],
             ["txt", copy.textPlain],
@@ -4101,7 +4238,13 @@ el("exportText").onclick = () => {
     },
     ({ format }) => act(() => download(format)),
   );
-  void describe("md");
+  const check = preflight(
+    at,
+    copy === fr,
+    askCore({ do: "snapshot", kind: "preflight", commit: at }),
+    errorText,
+  );
+  void describe(textFormat());
 };
 /** Exports are made of a commit, so that a returned file can be recognised. */
 function commitFirst(what: string) {
@@ -4495,7 +4638,7 @@ function exportOffice(writer: boolean) {
   const download = async (since: string, bracketed?: boolean) => {
     const request = {
       ...stamp(),
-      ...{ do: "export", branch, commit, bracketed },
+      ...{ do: "export", branch, commit: at, bracketed },
       format: writer ? "odt" : "docx",
       since: since.startsWith("suggest:") ? undefined : since || undefined,
       suggestion:
@@ -4510,7 +4653,7 @@ function exportOffice(writer: boolean) {
     const reply = await send("run", { file, request });
     if (reply.error === "nothing") return "untracked";
     if (reply.error) return reply.error;
-    const name = exportName(title, at) + (since ? ` ${copy.trackedName}` : "");
+    const name = check.name(title) + (since ? ` ${copy.trackedName}` : "");
     offer(
       reply.bytes,
       name + (bracketed ? " []" : ""),
@@ -4529,12 +4672,18 @@ function exportOffice(writer: boolean) {
   let asked = 0;
   /** What Word will show, and what it cannot, before the file is written. */
   const describe = async (since: string) => {
+    const suggestions = since.startsWith("suggest:");
+    const comments = el("askFields").querySelectorAll("select")[1];
+    if (comments) comments.disabled = suggestions;
+    const finish = check.check(writer ? "odt" : "docx");
+    const generation = dialogGeneration;
     const turn = ++asked;
     const about = el("askPreview");
     about.replaceChildren();
     el("askFeedback").textContent = "";
-    if (!since) return;
+    if (!since) return finish(false, talks());
     if (since === "suggest:all") {
+      void finish(false, false, eligible.length);
       about.replaceChildren(
         paragraph(
           copy === fr
@@ -4546,6 +4695,7 @@ function exportOffice(writer: boolean) {
       return;
     }
     if (since.startsWith("suggest:")) {
+      void finish(false, false, 1);
       about.textContent =
         copy === fr
           ? "Seule cette suggestion sera suivie. Les commentaires sont exclus."
@@ -4554,7 +4704,8 @@ function exportOffice(writer: boolean) {
     }
     const request = { do: "tracking", commit: at, since };
     const reply = await send("run", { file, request });
-    if (turn !== asked || !ask.open) return;
+    if (generation !== dialogGeneration || turn !== asked || !ask.open) return;
+    void finish(!!reply.untracked?.length, talks(), 0, reply.error);
     if (reply.error) {
       el("askFeedback").textContent = errorText(reply.error);
       return;
@@ -4623,6 +4774,7 @@ function exportOffice(writer: boolean) {
               {
                 key: "comments",
                 label: copy.commentsIn,
+                change: () => void describe(since()),
                 options: [
                   ["", copy.commentsOut],
                   ["open", `${copy.commentsOpen} (${open.length})`],
@@ -4644,6 +4796,13 @@ function exportOffice(writer: boolean) {
     },
     ({ since }) => act(() => download(since)),
   );
+  const check = preflight(
+    at,
+    copy === fr,
+    askCore({ do: "snapshot", kind: "preflight", commit: at }),
+    errorText,
+  );
+  void describe("");
 }
 const original = (commit: string, name: string) =>
   act(async () => {
@@ -5619,6 +5778,12 @@ function renderTracks(editable: boolean) {
     },
   );
   const live = selected.startsWith("=");
+  set(el("exploreHistory"), copy === fr ? "Explorer…" : "Explore…");
+  el("returnStation").hidden = !previousStop;
+  set(
+    el("returnStation"),
+    copy === fr ? "Revenir à la sélection" : "Return to selection",
+  );
   set(el("stationTitle"), title(selected));
   el("read").hidden = live;
   el("today").hidden = live;
@@ -5714,7 +5879,15 @@ function renderTracks(editable: boolean) {
     sides.from.startsWith("=") ||
     !listed.length ||
     !!state?.readonly;
-  const shownChanges = listed.filter(inView).map(line);
+  const shownChanges = listed.filter(inView).map((change) => {
+    const row = line(change);
+    if (figure && figureKinds(change).has("format")) {
+      const note = document.createElement("small");
+      note.textContent = figureNames.format[copy === fr ? 1 : 0];
+      row.append(note);
+    }
+    return row;
+  });
   const allHidden = !!listed.length && !shownChanges.length;
   if (compareError || changes?.length === 0 || allHidden) {
     const none = document.createElement("p");

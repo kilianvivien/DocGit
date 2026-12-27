@@ -12,6 +12,8 @@ const types = {
   ".js": "text/javascript; charset=utf-8",
   ".mjs": "text/javascript; charset=utf-8",
   ".css": "text/css; charset=utf-8",
+  ".ico": "image/x-icon",
+  ".svg": "image/svg+xml",
   ".wasm": "application/wasm",
 };
 export const serve = () =>

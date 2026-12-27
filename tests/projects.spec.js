@@ -922,6 +922,16 @@ test("session views agree, publish only a frozen room copy and export a table", 
     click("Export visible columns (.docx)"),
   ]);
   expect(copy.suggestedFilename()).toContain("Table");
+  const [pdf] = await Promise.all([
+    page.waitForEvent("download"),
+    click("Export visible columns (.pdf)"),
+  ]);
+  expect(pdf.suggestedFilename()).toMatch(/Table.*\.pdf$/);
+  expect(
+    readFileSync(await pdf.path())
+      .subarray(0, 5)
+      .toString(),
+  ).toBe("%PDF-");
   await row.locator("summary").click();
   await click("Add a reason or condition");
   await row.getByLabel("Reason").fill("Private note");
@@ -987,6 +997,25 @@ test("session views agree, publish only a frozen room copy and export a table", 
   await expectText(
     page,
     text.replace("Payment is due within 30 days.", "Public proposal"),
+  );
+  await page.locator("#showTracks").click();
+  await page.locator("#exploreHistory").click();
+  const dlg = page.locator("#explore");
+  await dlg.locator("select").first().selectOption("minutes");
+  const from = dlg.getByLabel("From", { exact: true });
+  await from.selectOption({
+    index: (await from.locator("option").count()) - 1,
+  });
+  await dlg.locator("form button").click();
+  const preview = dlg.locator(".exploreResults p");
+  await expect(preview).toContainText("Approved");
+  await expect(preview).toContainText("Public proposal");
+  const [minutes] = await Promise.all([
+    page.waitForEvent("download"),
+    dlg.getByText("Export minutes (.txt)").click(),
+  ]);
+  expect(readFileSync(await minutes.path(), "utf8")).toEqual(
+    await preview.textContent(),
   );
 });
 
@@ -1396,4 +1425,70 @@ test("masking imported text says that the originals go", async ({ page }) => {
   );
   await page.locator("#askOk").click();
   await expectText(page, "A █████████ example");
+});
+
+test("Explore finds earlier wording and follows a chosen copy without editing", async ({
+  page,
+}) => {
+  await start(page);
+  await create(page, "Agreement", "Price 30 €\nDelivery");
+  await commit(page, (body) => body + "\nPrice 30 €", "Duplicate");
+  await commit(page, (body) => body.replace(/30 €$/, "45 €"), "New price");
+  await page.locator("#showTracks").click();
+  await page.locator("#exploreHistory").click();
+  const dlg = page.locator("#explore");
+  const find = dlg.getByRole("searchbox");
+  await find.fill("absent");
+  await find.press("Enter");
+  await expect(dlg.getByRole("status")).toHaveText("No results.");
+  await find.fill("PRICE 30");
+  await find.press("Enter");
+  await expect(dlg.locator("article")).toHaveCount(1);
+  await expect(dlg.locator("small")).toHaveText("3 versions");
+  await dlg.getByRole("button", { name: "Follow" }).click();
+  await dlg.locator("form button").click();
+  await dlg.getByLabel("Possible successors").selectOption({ index: 2 });
+  await expect(dlg.locator(".exploreResults")).toContainText("45 €");
+  await dlg.locator("article button").first().click();
+  await expect(page.locator("#version .foundPassage")).toContainText(
+    "Price 30",
+  );
+  await page.locator("#returnStation").click();
+  await expect(page.locator("#stationTitle")).toHaveText("New price");
+  await page.locator("#write").click();
+  await expectText(page, "Price 30 €\nDelivery\nPrice 45 €");
+});
+
+test("figure filters keep the spelling and separate amount formatting from changed dates", async ({
+  page,
+}) => {
+  await start(page);
+  await create(
+    page,
+    "Amounts",
+    "Fee 1 200,50 €\nDue 2026-03-10\nRate 3 %\nLoad 10 kg",
+  );
+  await commit(
+    page,
+    () => "Fee 1200.50 €\nDue 2026-04-10\nRate 4 %\nLoad 14 kg",
+    "Revised",
+  );
+  await page.locator("#showTracks").click();
+  const figures = page.getByLabel("Check figures");
+  for (const [kind, words] of [
+    ["format", "Fee"],
+    ["unit", "Load"],
+    ["percent", "Rate"],
+    ["date", "Due"],
+  ]) {
+    await figures.selectOption(kind);
+    await expect(page.locator("#changed p")).toHaveCount(1);
+    await expect(page.locator("#changed")).toContainText(words);
+  }
+  await figures.selectOption("amount");
+  await expect(page.locator("#changed")).toContainText("Number formatting");
+  await figures.selectOption("");
+  await expect(page.locator("#changed p")).toHaveCount(4);
+  await useFrench(page);
+  await expect(page.getByLabel("Vérifier les chiffres")).toBeVisible();
 });

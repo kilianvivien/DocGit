@@ -3529,6 +3529,7 @@ body.projection {
   font-size: 13px;
   line-height: 1.4;
 }
+.practice summary,
 .words summary {
   margin-top: 14px;
   font-weight: 600;
@@ -3998,7 +3999,7 @@ body.projection {
   border-radius: 12px;
   background: var(--win);
 }
-#start .clause p {
+:is(#start, #ask) .clause p {
   margin: 4px 0 0;
   color: var(--ink);
   font: 18px/1.7 var(--serif);
@@ -4095,7 +4096,7 @@ body.projection {
   margin: 0;
   padding: 0;
 }
-#start #tourSteps button {
+:is(#start, #ask) #tourSteps button {
   position: relative;
   width: 100%;
   height: auto;
@@ -4105,7 +4106,7 @@ body.projection {
   font-size: 13px;
   text-align: left;
 }
-#start #tourSteps [aria-current="step"] {
+:is(#start, #ask) #tourSteps [aria-current="step"] {
   color: var(--ink);
   font-weight: 600;
 }
@@ -4138,7 +4139,7 @@ body.projection {
     scale: 1;
   }
 }
-#start #tourPlay {
+:is(#start, #ask) #tourPlay {
   height: 32px;
   margin: 0;
 }
@@ -4146,7 +4147,7 @@ body.projection {
 #tour.playing .play {
   display: none;
 }
-#start #tourText {
+:is(#start, #ask) #tourText {
   min-height: 1.42em;
   margin: 6px 2px 0;
 }
@@ -4158,7 +4159,7 @@ body.projection {
   #scene {
     padding-top: 40px;
   }
-  #start #tourSteps button {
+  :is(#start, #ask) #tourSteps button {
     font-size: 12px;
     padding-inline: 0;
   }
@@ -4169,10 +4170,10 @@ body.projection {
     inset-block-start: 8px;
     padding: 8px 12px;
   }
-  #start .clause p {
+  :is(#start, #ask) .clause p {
     font-size: 15px;
   }
-  #start #tourText {
+  :is(#start, #ask) #tourText {
     min-height: 2.9em;
   }
 }
@@ -4263,4 +4264,100 @@ body.projection {
 }
 #fromReview:not([hidden]) {
   margin-top: 12px;
+}
+
+#explore {
+  width: min(660px, calc(100% - 24px));
+  overflow-wrap: anywhere;
+}
+#explore header,
+#explore form,
+.exploreFields {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+#explore header {
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 16px;
+}
+#explore h2,
+#explore p {
+  margin: 0;
+}
+#explore form {
+  margin: 14px 0;
+}
+.exploreFields {
+  flex: 1 1 340px;
+}
+.exploreFields label {
+  flex: 1 1 150px;
+  color: var(--dim);
+  font-size: 13px;
+}
+.exploreFields :is(input, select) {
+  display: block;
+  width: 100%;
+  margin-top: 5px;
+}
+#explore select {
+  max-width: 100%;
+}
+#explore [role="status"],
+#explore small,
+#preflight {
+  color: var(--dim);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.exploreResults {
+  max-height: 46vh;
+  overflow: auto;
+  margin-top: 8px;
+}
+.exploreResults article {
+  border-top: 1px solid var(--line);
+  padding: 10px 0;
+}
+.exploreResults p,
+.exploreResults del {
+  font: 16px/1.5 var(--serif);
+  white-space: pre-wrap;
+  display: block;
+}
+.exploreResults del {
+  color: var(--dim);
+}
+.exploreResults button {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  margin: 5px 4px 0 0;
+}
+#preflight:not(:empty) {
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
+#preflight p {
+  margin: 0 0 4px;
+}
+#preflight label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+#preflight input {
+  margin: 0;
+  width: auto;
+}
+#version .foundPassage {
+  background: color-mix(in srgb, var(--blue) 12%, transparent);
+  outline: 2px solid var(--blue);
+  outline-offset: 3px;
+}
+#ask #tourGuide {
+  display: none;
 }

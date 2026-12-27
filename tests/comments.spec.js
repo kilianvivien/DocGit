@@ -164,11 +164,16 @@ test("open comments go to Word when asked, and come back once", async ({
     await page.locator("#more").click();
     await page.locator("#exportMenu > summary").click();
     await page.locator("#exportWord").click();
+    await expect(page.locator("#preflight")).toContainText("No comments");
     if (name === "with")
       await page
         .locator("#askFields")
         .getByLabel("Comments")
         .selectOption("open");
+    if (name === "with")
+      await expect(page.locator("#preflight")).toContainText(
+        "Open comments included: 1",
+      );
     const [file] = await Promise.all([
       page.waitForEvent("download"),
       page.locator("#askOk").click(),
@@ -211,6 +216,9 @@ test("export both eligible suggestions as tracked changes", async ({
   await page.locator("#exportMenu > summary").click();
   await page.locator("#exportWord").click();
   await page.locator("#askFields select").first().selectOption("suggest:all");
+  await expect(page.locator("#preflight")).toContainText(
+    "Open suggestions: 2 · Tracked: 2",
+  );
   await expect(page.locator("#askPreview")).toContainText("400 → 450");
   await expect(page.locator("#askPreview")).toContainText("30 → 45");
   const [file] = await Promise.all([

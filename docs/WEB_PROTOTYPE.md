@@ -12,6 +12,18 @@ Choose **Regional climate plan** to combine contributions. Open the pane on the 
 
 Use **⋯ → Reset sample** to open a fresh copy. The previous version stays in My projects so you can recover your changes. Reset applies only to built-in samples. Downloaded projects reopen as independent projects. The sample text follows the interface language at creation. Changing language keeps existing text and history intact.
 
+## Review a history
+
+Open **Tracks → Explore…**. Search a branch, including versions merged into it, or search every branch and tag. Results group identical passages and link to their first and last appearances in Tracks. **Return to selection** restores the previous comparison. The search reads committed paragraphs, cells and footnotes locally. It keeps no search index.
+
+Choose **Follow a clause** and pin a passage in a version before the change. Choose which branch to follow. The trail follows the first parent at merges and shows wording and position changes. If a passage disappears or might have split, choose its successor or end the trail. That choice lasts for this review only.
+
+Choose **Session minutes** to preview a point’s starting state and subsequent decisions through the end version. The starting list follows the first parent of the end version. It defaults to the preceding session close or the first version. The text file contains the preview, including reasons, conditions, names and earlier wording. Check it before sharing. Private notes and uncommitted drafts stay out.
+
+**Check figures** appears beside the comparison filters when a number changes. It recognizes common amounts, dates, percentages and units. Check the original spelling in context, particularly where a comma could separate thousands or decimals.
+
+For Word, Writer, PDF, Markdown and plain text copies of commits, check the version, comments and pending suggestions in the export dialog. **Export with omissions** accepts the displayed losses for this copy. The filename setting is local to each format. Choosing to include comments applies only to the current copy.
+
 ## Supported files and limits
 
 | File                        | What works                                                                                                                | Limits                                                                                                                                   |
@@ -53,6 +65,18 @@ Choisissez **Accord sur la rivière Marel** pour poursuivre la négociation. Dan
 Choisissez **Plan climat régional** pour assembler des contributions. Ouvrez le volet de droite. Dans **Points**, sélectionnez Mobilité et Logement dans l’ordre souhaité. Proposez puis approuvez les deux passages ensemble. Examinez séparément la contribution de Nature. Dépliez chaque décision pour retrouver ses sources.
 
 **⋯ → Réinitialiser l’exemple** ouvre une copie neuve. La version précédente reste dans Mes projets. Seuls les exemples intégrés peuvent être réinitialisés. Un projet téléchargé se rouvre comme un projet indépendant. L’exemple prend la langue de l’interface à sa création. Changer de langue préserve les textes existants et leur historique.
+
+## Examiner un historique
+
+Ouvrez **Pistes → Explorer…**. Recherchez un passage dans une branche, y compris les versions qui y ont été fusionnées, ou dans toutes les branches et étiquettes. Les résultats regroupent les passages identiques et indiquent leur première et leur dernière apparition dans Pistes. **Revenir à la sélection** rétablit la comparaison précédente. La recherche parcourt les paragraphes, cellules et notes de bas de page des commits sur cet appareil, sans conserver d’index.
+
+Choisissez **Suivre une clause** et épinglez un passage dans une version antérieure à la modification. Choisissez la branche à suivre. Le suivi remonte le premier parent des fusions et indique les changements de texte et de position. Si le passage disparaît ou semble scindé, choisissez sa suite ou arrêtez le suivi. Ce choix reste limité à la consultation en cours.
+
+Choisissez **Compte rendu de séance** pour relire l’état initial de chaque point et les décisions prises jusqu’à la version finale. Les versions de départ remontent le premier parent de la version finale. Par défaut, le compte rendu commence à la clôture précédente ou à la première version. Le fichier texte reprend l’aperçu avec les motifs, conditions, noms et formulations antérieures. Relisez-le avant de le partager. Les notes privées et brouillons non validés en sont exclus.
+
+**Vérifier les chiffres** apparaît dans les filtres de comparaison lorsqu’un nombre change. Le filtre reconnaît les montants, dates, pourcentages et unités courantes. Vérifiez la graphie en contexte, notamment si une virgule peut séparer des milliers ou des décimales.
+
+Pour les copies de commits au format Word, Writer, PDF, Markdown ou texte, vérifiez la version, les commentaires et les suggestions ouvertes dans la fenêtre d’export. **Exporter avec omissions** accepte les pertes indiquées pour cette copie. Chaque format conserve localement son réglage de nom de fichier. L’inclusion des commentaires vaut pour la copie en cours uniquement.
 
 ## Formats et limites
 

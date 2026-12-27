@@ -47,6 +47,8 @@ const el = <T extends HTMLElement>(id: string) =>
   document.getElementById(id) as T;
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 
+const reduced = () =>
+  calm.matches || document.documentElement.hasAttribute("data-still");
 let copy = texts.en;
 let step = 0;
 let playing = false;
@@ -65,13 +67,13 @@ function draw() {
   el("tourPlay").setAttribute("aria-label", label);
   el("tourPlay").title = label;
   // Moving pictures are not offered to people who asked their system for none.
-  el("tourPlay").hidden = calm.matches;
+  el("tourPlay").hidden = reduced();
   const text = copy.steps[step][1];
   if (el("tourText").textContent !== text) el("tourText").textContent = text;
 }
 function go(to: number, play: boolean) {
   step = to;
-  playing = play && !calm.matches;
+  playing = play && !reduced();
   draw();
 }
 
@@ -87,12 +89,14 @@ export function startTour() {
     if (playing) go(step, false);
     else go(step === LAST ? 0 : step, true);
   };
+  addEventListener("motionchange", () => go(step, false));
   calm.addEventListener("change", () => go(step, false));
 }
 
 export function showTour(show: boolean, french: boolean) {
   copy = french ? texts.fr : texts.en;
   const tour = el("tour");
+  if (tour.closest("#ask")) show = true;
   tour.hidden = !show;
   tour.setAttribute("aria-label", copy.name);
   if (!show) {
@@ -125,6 +129,6 @@ export function showTour(show: boolean, french: boolean) {
   if (!begun) {
     begun = true;
     // Without motion, the scene shows its end, where everything can be seen.
-    go(calm.matches ? LAST : 0, true);
+    go(reduced() ? LAST : 0, true);
   } else draw();
 }

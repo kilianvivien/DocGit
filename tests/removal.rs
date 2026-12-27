@@ -423,3 +423,48 @@ fn words_that_cannot_be_covered_stop_everything() {
     assert_eq!(p.store().branches().unwrap(), after);
     assert_ne!(before, after);
 }
+
+#[test]
+fn search_after_rename_and_permanent_removal() {
+    use docgit_core::{document::Document, store::Signature};
+    let folder = Folder::new("search");
+    let path = folder.0.join("review.docgit");
+    let first = stamp(
+        json!({"title":"Agreement","message":"Start","text":"Earlier amount 214.50 EUR\nKept"}),
+    );
+    let mut store = Project::create(Sqlite::create(&path).unwrap(), &first)
+        .unwrap()
+        .into_store();
+    let mut document = Document::read(&store.current("main").unwrap()).unwrap();
+    let who = Signature {
+        name: "Chair".into(),
+        time: 1700000000,
+        offset: 0,
+    };
+    store.rename_branch("main", "negotiation", &who).unwrap();
+    // Build the fixture without rendering a history after every commit.
+    for i in 1..500 {
+        document.blocks[0].text = format!("Payment term {i}");
+        let edits = document
+            .files()
+            .into_iter()
+            .map(|(k, v)| (k, Some(v)))
+            .collect();
+        store.save("negotiation", &edits).unwrap();
+        let next = store.candidate("negotiation", &[]).unwrap();
+        store.commit(&next, &who, &who, "Revise\n").unwrap();
+    }
+    let mut p = Project::open(store.into_backend()).unwrap();
+    let matches = |p: &mut P| {
+        let map = run(p, json!({"do":"map"}));
+        let all = map["stations"].as_array().unwrap();
+        assert_eq!(all.len(), 500);
+        all.iter().filter(|s|{
+            let found=run(p,json!({"do":"snapshot","kind":"passages","commit":s["id"],"query":"214.50 eur"}));
+            !found["rows"].as_array().unwrap().is_empty()
+        }).count()
+    };
+    assert_eq!(matches(&mut p), 1);
+    remove(&mut p, &json!(document.blocks[0].id));
+    assert_eq!(matches(&mut p), 0);
+}

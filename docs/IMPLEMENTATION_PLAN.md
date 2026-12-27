@@ -5,7 +5,7 @@
 
 The hardest promise in the PRD is that nothing is flattened: every position, session and decision stays separate and can be found again. So the plan builds the history first, then import, and the toolbar later. The first useful build lets someone import two returned files, settle some points, commit with the others still open, close the browser and carry on the next day.
 
-Use the [qualification milestones](#v1-qualification-milestones) to track release evidence. The [feature proposals](#proposed-feature-milestones-after-v1) are a separate backlog for the next planning round.
+Use the [qualification milestones](#v1-qualification-milestones) to track release evidence. The [feature milestones](#proposed-feature-milestones-after-v1) track five early implementations and the remaining proposals.
 
 ## Where things stand
 
@@ -408,15 +408,17 @@ Use these milestones to divide the remaining work in [Phase 13](#phase-13-qualif
 
 ## Proposed feature milestones after V1
 
-These are proposals for prioritization after the trials. The numbers give a suggested order within each group. Start with the failed task that affects the most reviewers. A proposal can be dropped if the existing workflow passes the same exercise. Each row gives the related PRD requirements and a test for a first usable version.
+**Implemented early at the owner’s request** — F1, F2, F3, F8 and F11. See [the review workflow](WEB_PROTOTYPE.md#review-a-history) and [the handover](HANDOVER.md#built-last) for the scope of the first versions. Qualification remains open. Search and minutes use commits, including commits before the current session. Reviewers choose between possible successors of a clause. Figure filters are reading aids and do not validate the figures.
+
+The remaining items are proposals for prioritization after the trials. The numbers give a suggested order within each group. Start with the failed task that affects the most reviewers. A proposal can be dropped if the existing workflow passes the same exercise. Each row gives the related PRD requirements and a test for a first usable version.
 
 ### Find and explain changes
 
 | Milestone | Features | Acceptance exercise |
 |---|---|---|
-| F1. Search across versions (R01, R06) | Search a branch or all reachable commits. Group identical wording, mark first and last occurrence and jump back to the original selection. | In a 500-commit project find a deleted amount, follow it across a rename and return without changing the working copy. After permanent removal, the result must disappear too. |
-| F2. Follow a clause (R06, R09) | Pin a passage in Tracks, show wording before and after each change and flag splits or uncertain matches. | Move a clause twice, duplicate it and edit one copy. Show both possible successors until the reviewer chooses. |
-| F3. Check figures (R07, R08) | Filter amounts, dates, percentages and units. Show surrounding words and the original spelling beside each match. | Compare French decimal commas, narrow spaces, a currency change and a deleted table row. Find every seeded value and distinguish formatting from changed quantities. |
+| **F1.** Search across versions (R01, R06) | Search a branch or all reachable commits. Group identical wording, mark first and last occurrence and jump back to the original selection. | In a 500-commit project find a deleted amount, follow it across a rename and return without changing the working copy. After permanent removal, the result must disappear too. |
+| **F2.** Follow a clause (R06, R09) | Pin a passage in Tracks, show wording before and after each change and flag splits or uncertain matches. | Move a clause twice, duplicate it and edit one copy. Show both possible successors until the reviewer chooses. |
+| **F3.** Check figures (R07, R08) | Filter amounts, dates, percentages and units. Show surrounding words and the original spelling beside each match. | Compare French decimal commas, narrow spaces, a currency change and a deleted table row. Find every seeded value and distinguish formatting from changed quantities. |
 | F4. Resume a review (R05, R10) | Save a local review position, filters and reviewed changes against a version pair. Show what became stale after another commit. | Review half of 200 changes, reopen offline and edit one reviewed passage. Require review of that passage again without losing unrelated progress. |
 
 ### Run a negotiation
@@ -426,7 +428,7 @@ These are proposals for prioritization after the trials. The numbers give a sugg
 | F5. Prepare an agenda (R10, R11) | Group points by topic, order them for a meeting and carry parked items forward with reasons. | Reorder six points, close two and reopen the project. Preserve the remaining order and all six decisions or open states. |
 | F6. Compare six positions (R08, R13) | Pin a reference column, save a column order and collapse identical positions with a count and source names. | Start with three identical offers. Change one in a branch and verify it separates with correct attribution in every view. |
 | F7. Rehearse the room screen (R12) | Preview the exact public view locally, blank the projector with a shortcut and require explicit publication after reconnect. | Disconnect while editing a private compromise. Reconnect to a blank screen, publish once and verify only approved words appear. |
-| F8. Prepare minutes (R03, R11, R20) | Select two session boundaries and preview decisions, conditions, reopened points and unresolved items by topic. | Agree, reopen and defer the same point. Show its sequence and final status, with private notes excluded from the exported minutes. |
+| **F8.** Prepare minutes (R03, R11, R20) | Select two session boundaries and preview decisions, conditions, reopened points and unresolved items by topic. | Agree, reopen and defer the same point. Show its sequence and final status, with private notes excluded from the exported minutes. |
 
 ### Exchange documents with confidence
 
@@ -434,7 +436,7 @@ These are proposals for prioritization after the trials. The numbers give a sugg
 |---|---|---|
 | F9. Inspect returned files (R18, R19, R31) | Show evidence for each possible starting version, preview differences between candidates and queue uncertain passages for placement. | Return a file with stripped metadata and two plausible ancestors. Keep both choices available and leave history untouched on cancel. |
 | F10. Assemble contributions (R32–R34) | Preview repeated headings and duplicate contributions, reorder additions at a shared anchor and save an unfinished placement locally. | Resume the five-contribution scenario after closing halfway. Preserve source files, chosen order and the destination of every accepted passage. |
-| F11. Check before sending (R17–R21) | Remember local export preferences by format. Preview omitted features, unresolved suggestions, version and comment inclusion together. | Alternate a commented Word draft and clean Markdown copy. Reopen both outputs and match them to the previews. Require explicit consent for each lossy export. |
+| **F11.** Check before sending (R17–R21) | Remember local export preferences by format. Preview omitted features, unresolved suggestions, version and comment inclusion together. | Alternate a commented Word draft and clean Markdown copy. Reopen both outputs and match them to the previews. Require explicit consent for each lossy export. |
 | F12. Improve accessible output (R22–R24) | Add PDF document language, tagged links and a review of missing picture descriptions. | Read a bilingual agreement aloud, follow links by keyboard and check figure descriptions and table reading order against the source. |
 | F13. Extend page fidelity (R18, R19, R22) | Prototype pictures in footnotes, tables in headers and landscape column output in Writer. Qualify each feature separately. | Round-trip a multi-page fixture in both office suites and compare with PDF. Keep the existing warning for each case that still loses content. |
 

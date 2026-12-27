@@ -2,6 +2,8 @@
 
 ## Start here
 
+See the [session handover](SESSION_HANDOVER.md) for the latest changes, checks and unfinished Settings work.
+
 Follow the [repository instructions](../AGENTS.md) to fetch and verify main before starting a new task. [Phase 13](IMPLEMENTATION_PLAN.md#phase-13-qualify-and-release-v1) qualification started on top of `d494583`, which combines the Phase 11 join and compatibility work with page comparison. Earlier gates remain open. The latest published desktop build at the start of this work was [alpha 2](https://github.com/kilianvivien/DocGit/releases/tag/v0.1.0-alpha.2).
 
 See the [qualification record](QUALIFICATION.md) for all 35 requirements, the three scenario checks, remaining evidence and a bilingual tester notice. No candidate is frozen. Verify four downloaded packages with `npm run verify:release -- DIRECTORY` using a trusted checksum manifest. All four published alpha 2 packages matched their checksums. Neither the installers nor the apps were run.
@@ -19,6 +21,10 @@ for name in checks desktop release; do gh api -X PUT "repos/kilianvivien/DocGit/
 The plan now separates [V1 qualification milestones](IMPLEMENTATION_PLAN.md#v1-qualification-milestones) from [proposed features after V1](IMPLEMENTATION_PLAN.md#proposed-feature-milestones-after-v1). Record results in the qualification record before closing any gate.
 
 ## Built last
+
+- **Tracks → Explore…** now covers F1, F2 and F8 in [explore.ts](../web/explore.ts). The shared `snapshot` request reads one commit at a time. Search follows all parents. Clause history and minutes use the first parent, with explicit choices for ambiguous successors. Minutes are plain text. Review conditions before sharing.
+- **Check figures** (F3) filters Tracks comparisons in [figures.ts](../web/figures.ts). Parsing uses common English and French forms. Ambiguous numbers still need human review.
+- **Export checks** (F11) use [preflight.ts](../web/preflight.ts) for committed document copies. Only filename preferences and the last text format persist. See [the bilingual guide](WEB_PROTOTYPE.md#review-a-history).
 
 - **Desktop updates** are built and turned off until the public key of the owner is in the app. The key stays on the owner’s computer. [Desktop updates](UPDATES.md) says how it works, how to make the key and what is not checked. **Nothing of it has run on a Mac or on Windows.**
 - **About**, an eighth category of the settings, with a short sheet of licences and acknowledgements. `LICENSES.txt` used to leave out the Rust packages. It now has everything that is inside. Run `npm run licences` after a dependency changes. A test fails otherwise.
@@ -46,7 +52,7 @@ The plan now separates [V1 qualification milestones](IMPLEMENTATION_PLAN.md#v1-q
 ## Left out of V1, or waiting
 
 - Pictures in footnotes, and tables in headers. An import says when it leaves one out.
-- The landscape column table is a Word file only.
+- The landscape column table supports Word and PDF. Writer output remains open.
 - Signed desktop updates, until the owner creates the key and includes its public half in a build.
 
 ## Phase 11 and Phase 12

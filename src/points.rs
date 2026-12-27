@@ -1044,6 +1044,43 @@ impl Preview {
     }
 }
 
+/// Only the public state of each point, without alternatives or discussion drafts.
+pub(crate) fn minutes(files: &Files, doc: &Document) -> Result<Value> {
+    let book = Book::load(files)?;
+    let mut topics = Map::new();
+    let mut heading = "";
+    for block in &doc.blocks {
+        if matches!(block.style, crate::document::Style::Heading { .. }) {
+            heading = &block.text;
+        }
+        for item in std::iter::once(block).chain(block.rows.iter().flatten()) {
+            topics.insert(item.id.as_str(), heading);
+        }
+    }
+    let mut rows = vec![];
+    for key in ordered(&book, doc) {
+        let point = &book.points[key];
+        let decision = book.decisions.get(key);
+        let mut row = json!({
+            "key": key, "number": number(key),
+            "topic": topics.get(key.trim_start_matches("add-").split('.').next().unwrap_or_default()),
+            "state": if point.conflicts.is_empty() { "open" } else { "conflict" },
+            "text": point.base.words()?,
+        });
+        if let Some(d) = decision {
+            row["state"] = json!(d.state);
+            row["text"] = json!(d.value.words()?);
+            row["reason"] = json!(d.reason);
+            row["condition"] = json!(d.condition);
+            row["by"] = json!(d.by);
+            row["time"] = json!(d.time);
+            row["changed"] = json!(point.snapshot() != d.snapshot);
+        }
+        rows.push(row);
+    }
+    Ok(json!({"points": rows}))
+}
+
 pub(crate) fn list<B: Backend>(store: &Store<B>, head: Id) -> Result<Value> {
     let side = side(store, "", head)?;
     let clauses = leaves(&side.doc.blocks)

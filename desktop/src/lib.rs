@@ -105,6 +105,23 @@ impl Desk {
         let request = &message["request"];
         let bytes = || files::decode(&message["bytes"]);
         match message["action"].as_str().unwrap_or_default() {
+            "storage" => {
+                let sizes: Vec<_> = self
+                    .library
+                    .entries
+                    .iter()
+                    .map(|entry| {
+                        let size = entry
+                            .path
+                            .metadata()
+                            .ok()
+                            .filter(|m| m.is_file())
+                            .map(|m| m.len());
+                        json!({"file":entry.id,"size":size})
+                    })
+                    .collect();
+                Ok(json!({"sizes":sizes}))
+            }
             "list" => {
                 self.updates.started();
                 Ok(self.list())

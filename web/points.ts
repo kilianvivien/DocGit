@@ -208,7 +208,12 @@ type Host = {
   /** The next step from an empty view. */
   go: (to: "branch" | "import" | { open: string }) => void;
   changeLine: (change: Change) => HTMLElement;
-  columns: (sources: string[], keys: string[], head: string) => Promise<void>;
+  columns: (
+    sources: string[],
+    keys: string[],
+    head: string,
+    format: "docx" | "pdf",
+  ) => Promise<void>;
   run: (request: object) => Promise<any>;
   commit: (token: string, message: string, author: string) => Promise<void>;
 };
@@ -1345,20 +1350,24 @@ export function createPoints(root: HTMLElement, host: Host) {
         desk.append(
           tools(
             send,
-            button(
-              tr(
-                "Export visible columns (.docx)",
-                "Exporter les colonnes visibles (.docx)",
-              ),
-              () =>
+            ...(["docx", "pdf"] as const).map((format) => {
+              const action = button(format === "pdf" ? "PDF" : "Word", () =>
                 run(() =>
                   host.columns(
                     names,
                     points.map((p) => p.key),
                     panel.head,
+                    format,
                   ),
                 ),
-            ),
+              );
+              action.title = tr(
+                `Export visible columns (.${format})`,
+                `Exporter les colonnes visibles (.${format})`,
+              );
+              action.setAttribute("aria-label", action.title);
+              return action;
+            }),
           ),
           wrap,
         );

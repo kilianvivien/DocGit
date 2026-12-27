@@ -643,6 +643,7 @@ impl Parts {
         new: &[Block],
         kind: Kind,
         places: &[Option<(usize, usize)>],
+        position_row: Option<usize>,
     ) -> Result<String, Error> {
         let mut xml = String::from("<w:tr>");
         let header = (new.iter()).all(|cell| cell.style.titled());
@@ -663,11 +664,37 @@ impl Parts {
             let left = |c: &&Block| c.layout.join == Join::Left;
             let wide = 1 + new[i + 1..].iter().take_while(left).count();
             let high = places[i].map_or(1, |(_, h)| h);
-            let pieces = match old.and_then(|row| row.get(i)) {
+            let mut pieces = match old.and_then(|row| row.get(i)) {
                 Some(before) => both(before, cell, &mut self.revisions),
                 None => whole(cell, kind),
             };
             xml += "<w:tc><w:tcPr>";
+            // Only the exported negotiation table gets this treatment. Keep every
+            // identifier and word editable so a returned copy can still be matched.
+            if let Some(row) = position_row {
+                let last = i + 1 == new.len();
+                let (fill, ink) = match (header, last, i) {
+                    (true, true, _) => ("145D55", "#FFFFFF"),
+                    (true, _, _) => ("223D60", "#FFFFFF"),
+                    (_, true, _) => ("E9F5F1", "#164F49"),
+                    (_, _, 0) => ("EAF0F7", "#365579"),
+                    _ if row.is_multiple_of(2) => ("F4F7FB", "#20334C"),
+                    _ => ("FFFFFF", "#20334C"),
+                };
+                if let Some(width) = cell.layout.column {
+                    xml += &format!(r#"<w:tcW w:w="{width}" w:type="dxa"/>"#);
+                }
+                xml += &format!(r#"<w:shd w:val="clear" w:fill="{fill}"/>"#);
+                for piece in &mut pieces {
+                    piece.marks.insert(Mark::Color(ink.into()));
+                    if header {
+                        piece.marks.insert(Mark::Strong);
+                    }
+                    if !header && i == 0 {
+                        piece.marks.insert(Mark::Size(16));
+                    }
+                }
+            }
             if wide > 1 {
                 xml += &format!(r#"<w:gridSpan w:val="{wide}"/>"#);
             }
@@ -698,7 +725,7 @@ impl Parts {
         landscape: bool,
     ) -> Result<String, Error> {
         let mut xml = String::from(if landscape {
-            r#"<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/><w:tblBorders><w:bottom w:val="single"/><w:insideH w:val="single"/><w:insideV w:val="single"/></w:tblBorders></w:tblPr><w:tblGrid>"#
+            r#"<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/><w:tblBorders><w:bottom w:val="single" w:sz="8" w:color="91A8BD"/><w:insideH w:val="single" w:sz="4" w:color="CFDAE6"/><w:insideV w:val="single" w:sz="4" w:color="DCE5ED"/></w:tblBorders><w:tblLayout w:type="fixed"/><w:tblCellMar><w:top w:w="80" w:type="dxa"/><w:left w:w="130" w:type="dxa"/><w:bottom w:w="160" w:type="dxa"/><w:right w:w="130" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>"#
         } else if new.layout.bare {
             r#"<w:tbl><w:tblPr><w:tblStyle w:val="Plain"/><w:tblW w:w="5000" w:type="pct"/><w:tblLook w:val="0000" w:firstRow="0"/></w:tblPr><w:tblGrid>"#
         } else {
@@ -728,16 +755,16 @@ impl Parts {
             xml += &match step {
                 Step::Keep(old, new) => {
                     (i, j) = (i + 1, j + 1);
-                    self.row(Some(old), new, Kind::Same, &here[j - 1])?
+                    self.row(Some(old), new, Kind::Same, &here[j - 1], None)?
                 }
                 Step::Del(old) => {
                     i += 1;
-                    self.row(None, old, Kind::Del, &gone[i - 1])?
+                    self.row(None, old, Kind::Del, &gone[i - 1], None)?
                 }
                 Step::Ins(new) => {
                     j += 1;
                     let kind = if old.is_some() { Kind::Ins } else { kind };
-                    self.row(None, new, kind, &here[j - 1])?
+                    self.row(None, new, kind, &here[j - 1], landscape.then_some(j - 1))?
                 }
             };
             if xml.len() > docx::LIMIT {

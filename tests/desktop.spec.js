@@ -386,3 +386,30 @@ test("Ctrl+P prints the working text through the desktop page", async ({
     .toContain("Latest wording");
   await expect(page.locator("#printPages")).toHaveCount(0);
 });
+
+test("desktop history search jumps to the same committed wording as the web app", async ({
+  page,
+  desk,
+}) => {
+  await create(
+    page,
+    desk,
+    "Agreement",
+    "Price 30 €\nDelivery",
+    desk.at("Agreement.docgit"),
+  );
+  await expectText(page, "Price 30 €\nDelivery");
+  await write(page, "Price 45 €\nDelivery");
+  await page.locator("#commit").click();
+  await page.locator("#askOk").click();
+  await page.locator("#showTracks").click();
+  await page.locator("#exploreHistory").click();
+  const dlg = page.locator("#explore");
+  await dlg.getByRole("searchbox").fill("price 30");
+  await dlg.locator("form button").click();
+  await dlg.getByRole("button", { name: /^First ·/ }).click();
+  await expect(page.locator("#version .foundPassage")).toHaveText("Price 30 €");
+  await page.locator("#returnStation").click();
+  await page.locator("#write").click();
+  await expectText(page, "Price 45 €\nDelivery");
+});
