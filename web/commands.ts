@@ -50,6 +50,7 @@ function pressable(): Command[] {
 }
 
 let commands: Command[] = [];
+let searchable: string[] = [];
 let shown: Command[] = [];
 let at = 0;
 
@@ -57,10 +58,9 @@ function draw(none: string) {
   const words = simple(el<HTMLInputElement>("commandWords").value)
     .split(/\s+/)
     .filter(Boolean);
-  shown = commands.filter(({ label, note }) => {
-    const text = simple(`${label} ${note ?? ""}`);
-    return words.every((word) => text.includes(word));
-  });
+  shown = commands.filter((_, i) =>
+    words.every((word) => searchable[i].includes(word)),
+  );
   at = 0;
   el("commandList").replaceChildren(
     ...shown.map(({ label, note }, i) => {
@@ -106,6 +106,10 @@ export function openCommands(
   const dialog = el<HTMLDialogElement>("commands");
   if (document.querySelector("dialog[open]")) return;
   commands = [...pressable(), ...more];
+  searchable = commands.map(({ label, note }) =>
+    simple(`${label} ${note ?? ""}`),
+  );
+  el("commandList").setAttribute("aria-label", text.title);
   dialog.setAttribute("aria-label", text.title);
   const words = el<HTMLInputElement>("commandWords");
   words.placeholder = text.find;
@@ -113,6 +117,7 @@ export function openCommands(
   words.value = "";
   words.oninput = () => draw(text.none);
   dialog.onkeydown = (event) => {
+    if (event.isComposing) return;
     const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
     if (step && shown.length) {
       event.preventDefault();
@@ -128,7 +133,7 @@ export function openCommands(
   dialog.onclick = (event) => {
     if (event.target === dialog) dialog.close();
   };
-  draw(text.none);
   dialog.showModal();
+  draw(text.none);
   words.focus();
 }

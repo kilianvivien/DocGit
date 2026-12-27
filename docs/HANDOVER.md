@@ -16,6 +16,8 @@ for name in checks desktop release; do gh api -X PUT "repos/kilianvivien/DocGit/
 
 **What to do next.** The [plan](IMPLEMENTATION_PLAN.md#next-steps) lists the steps in order, with who can do each one and when it is done. The first ones need the owner: a conversation with a real account for each agent, the build on the Mac, Word copies in Microsoft Word, and the key that signs desktop updates.
 
+The plan now separates [V1 qualification milestones](IMPLEMENTATION_PLAN.md#v1-qualification-milestones) from [proposed features after V1](IMPLEMENTATION_PLAN.md#proposed-feature-milestones-after-v1). Record results in the qualification record before closing any gate.
+
 ## Built last
 
 - **Desktop updates** are built and turned off until the public key of the owner is in the app. The key stays on the owner’s computer. [Desktop updates](UPDATES.md) says how it works, how to make the key and what is not checked. **Nothing of it has run on a Mac or on Windows.**
@@ -45,7 +47,7 @@ for name in checks desktop release; do gh api -X PUT "repos/kilianvivien/DocGit/
 
 - Pictures in footnotes, and tables in headers. An import says when it leaves one out.
 - The landscape column table is a Word file only.
-- Signed desktop updates, until the owner decides who keeps the key.
+- Signed desktop updates, until the owner creates the key and includes its public half in a build.
 
 ## Phase 11 and Phase 12
 
@@ -72,11 +74,11 @@ for name in checks desktop release; do gh api -X PUT "repos/kilianvivien/DocGit/
 
 - **Join another copy…** in the project menu brings the branches of a second copy of the project beside ours, with their uncommitted text. It shows a preview, merges nothing and is undone in one step. The rules are in [`src/store/join.rs`](../src/store/join.rs) and the [architecture](ARCHITECTURE.md#9-the-file-on-disk). Deleted branches and the undo log of the other copy are not brought. The message about a sync conflict points to it.
 - [Projects written by alpha 1 and alpha 2](../fixtures/projects/README.md) are fixtures. Add one for each release. Both have the same storage version as today. The copy made before an upgrade is built and tested with a made-up older version.
-- Still to do: signed desktop updates, real moves between systems, removable disks, screen readers on each system, and a review by a French speaker. Updates need a signing key. The owner has to decide where it is kept.
+- Still to do: signed desktop updates, real moves between systems, removable disks, screen readers on each system, and a review by a French speaker. The owner will keep the signing key on their computer with a second copy offline.
 
 ## Updates
 
-The [web demo](WEB_PROTOTYPE.md) checks a same-origin build ID on startup, return to the tab and every five minutes while visible. Reload saves pending document edits and warns about discussion drafts. Later dismisses that build for the tab. Settings can turn checks off. Tabs running older code need a manual refresh once. Desktop updates through signed GitHub Releases are [planned for Phase 11](IMPLEMENTATION_PLAN.md#phase-11-windows-linux-and-portable-projects).
+The [web demo](WEB_PROTOTYPE.md) checks a same-origin build ID on startup, return to the tab and every five minutes while visible. Reload saves pending document edits and warns about discussion drafts. Later dismisses that build for the tab. Settings can turn checks off. Tabs running older code need a manual refresh once. [Desktop updates](UPDATES.md) remain disabled until a public key ships. Leaving the Updates tab or closing Settings cancels the confirmation to discard drafts.
 
 ## Not checked
 

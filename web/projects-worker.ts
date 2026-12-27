@@ -120,7 +120,8 @@ function call(request: object, file?: ArrayBuffer): Answer {
   if (file)
     memory(into + input.length + 1, file.byteLength).set(new Uint8Array(file));
   const out = core.project_run();
-  const answer = memory(out, core.project_answer()).slice();
+  // Decode in place before the next core call. Only the transferred file needs a copy.
+  const answer = memory(out, core.project_answer());
   const end = answer.indexOf(0);
   if (end < 0) return JSON.parse(decode.decode(answer));
   const bytes = answer.slice(end + 1);

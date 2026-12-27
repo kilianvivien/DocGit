@@ -127,7 +127,8 @@ async function act(action: string) {
     wrong = reply.error;
     return draw();
   }
-  if (reply.restart) return;
+  // Another window can still refuse to close. Let the user try again.
+  if (reply.restart) return draw();
   state = reply;
   draw();
   if (busy()) timer = setTimeout(() => void act("update"), 300);
@@ -135,16 +136,30 @@ async function act(action: string) {
 const busy = () =>
   state?.phase === "checking" || state?.phase === "downloading";
 
+export function cancelRestart() {
+  if (!asked) return;
+  asked = false;
+  draw();
+}
+
 async function restart() {
+  const install = el<HTMLButtonElement>("updateInstall");
+  if (install.getAttribute("aria-disabled") === "true") return;
+  install.setAttribute("aria-disabled", "true");
   wrong = "";
   const reason = await mayLeave();
+  install.removeAttribute("aria-disabled");
+  if (!install.isConnected || !install.getClientRects().length) return;
   if (reason === "drafts" && !asked) {
     asked = true;
     return draw();
   }
   asked = false;
   if (reason === "busy") wrong = "busy";
-  else return act("updateInstall");
+  else {
+    install.setAttribute("aria-disabled", "true");
+    return act("updateInstall");
+  }
   draw();
 }
 
@@ -247,9 +262,13 @@ function draw() {
   status.classList.toggle("why", !!(error || (said && state?.failed)));
   // The button that was used is replaced by the next one. The focus goes with it.
   const had = root.contains(document.activeElement);
+  const summary = document.activeElement?.matches("summary");
   root.replaceChildren(...(ready ? offer(t) : []));
   if (had)
-    (root.querySelector<HTMLElement>("button") ?? el("appUpdatesNow")).focus();
+    (
+      root.querySelector<HTMLElement>(summary ? "summary" : "button") ??
+      el("appUpdatesNow")
+    ).focus();
   notice(t);
 }
 
@@ -290,6 +309,7 @@ export function drawUpdates(inFrench: boolean) {
 }
 export function startUpdates() {
   if (!native) return;
+  el("preferences").addEventListener("close", cancelRestart);
   const auto = el<HTMLInputElement>("appUpdatesAuto");
   auto.checked = automatic();
   auto.onchange = () => {

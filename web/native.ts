@@ -91,6 +91,7 @@ export function listen(events: Events) {
   // On a Mac the menu bar has these. Elsewhere the page is the only place for them.
   if (!mac)
     addEventListener("keydown", (event) => {
+      if (event.isComposing) return;
       if (event.ctrlKey && event.altKey && event.code === "KeyI") {
         event.preventDefault();
         return events.command("openPoints");

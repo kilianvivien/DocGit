@@ -5,6 +5,8 @@
 
 The hardest promise in the PRD is that nothing is flattened: every position, session and decision stays separate and can be found again. So the plan builds the history first, then import, and the toolbar later. The first useful build lets someone import two returned files, settle some points, commit with the others still open, close the browser and carry on the next day.
 
+Use the [qualification milestones](#v1-qualification-milestones) to track release evidence. The [feature proposals](#proposed-feature-milestones-after-v1) are a separate backlog for the next planning round.
+
 ## Where things stand
 
 “Built” means written, with automated tests that pass on Linux. It does not mean that the gate is closed.
@@ -15,10 +17,10 @@ The hardest promise in the PRD is that nothing is flattened: every position, ses
 | 01 to 06 Window, history, editor, files, points, views | Built | Usability sessions in both languages |
 | 07 Web prototype | [Released](https://docgit-demo.vercel.app) | The mock session by someone who drafts for a living |
 | 08 Mac app | Built. The first alpha ran on a real Mac | The Swift code changed since and was not compiled. Projector, VoiceOver |
-| 09 Comments and full exchange | Built, with Writer files | Word itself. Pictures in cells and headers |
+| 09 Comments and full exchange | Built, with Writer files | Word itself, including pictures in cells and headers |
 | 10 Larger negotiations | Built | Performance budgets on reference hardware |
 | 11 Windows and Linux | Built. Alpha 2 is published | Nobody has used the Windows app. Signed updates are built, and off until the key exists |
-| 12 Pages | Built | Native print on each system, approved reference pages |
+| 12 Pages | Built | Native print on each system against the approved reference pages |
 | 14 Agent | Built, experimental | Real accounts and models, Antigravity, Mac and Windows |
 | 13 Release | [Evidence is being collected](QUALIFICATION.md) | Everything above |
 
@@ -90,9 +92,7 @@ In this order. A step names who can do it and how to see that it is done.
 
 Close the open requirements of the [qualification record](QUALIFICATION.md), freeze a candidate and follow the [rehearsal](QUALIFICATION.md#rehearsal).
 
-### Small work that needs nobody
-
-Nothing is left on this list.
+### Completed implementation tasks
 
 Done on 26 December 2026: an **Agent** entry (⌥⌘A) in the View menu of the Mac, still to be compiled in step 2; pictures in table cells, headers and footers; filters for a person, for comments and for spaces in Tracks; a commit message composed from the changes; an agent test on 30,000 words; and [approved reference pages](../fixtures/pages/README.md) for print and PDF.
 
@@ -388,6 +388,65 @@ The owner moved this into V1 on 26 December 2026. The [agent mode](AGENT_MODE.md
 **Progress.** The [qualification record](QUALIFICATION.md) maps all 35 requirements to checks and remaining evidence. It includes a rehearsal procedure and a bilingual tester notice. V1 is still blocked.
 
 **V1 gate.** Every requirement in [PRD section 14](PRD.md#14-requirements-by-release) has recorded evidence.
+
+## V1 qualification milestones
+
+Use these milestones to divide the remaining work in [Phase 13](#phase-13-qualify-and-release-v1). All are open. Record the build, platform, language, fixture, expected result and observed result in [Qualification](QUALIFICATION.md). Link a regression test for each repair. A failed check stays open across builds until someone repeats it successfully.
+
+| Milestone | Lead and prerequisites | Evidence to collect |
+|---|---|---|
+| Q1. Reproducible baseline | Engineering, current main | Run the [local checks](HANDOVER.md#build-and-check) and archive tool versions and fixture hashes. Reopen both [alpha projects](../fixtures/projects/README.md) and compare branch heads, working text and comments before and after a save. |
+| Q2. Editing under load | Performance lead, Q1 | Measure the [standard and large fixtures](PRD.md#proposed-performance-budgets) for 30 runs on each reference system. Report p95, peak and settled memory. Repeat 20 open and close cycles. Check accents while comparing, cancellation and switching branches. |
+| Q3. Safe recovery | Desktop maintainers, Q1 | Interrupt autosave, import and upgrade separately. Disconnect a removable drive during save. Reopen the last intact copy, recover the original and verify every commit. Join two diverged synced copies and undo the join. |
+| Q4. Independent exchange | Word and Writer testers, Q1 | Return a copy with a changed amount, moved clause, deleted row and overlapping suggestions. Check attribution and placement against an answer sheet. Compare printed output with the [approved pages](../fixtures/pages/README.md). List every loss by application version. |
+| Q5. Accessible review | Language and accessibility reviewers, Q1 | Run the same conflict from import through export with VoiceOver, NVDA and Orca in both languages. Log lost focus, inaccessible choices and untranslated labels. Repeat with zoom, high contrast and reduced motion. |
+| Q6. Private session | Session chair, Q1 | Seed a private note, a deleted clause and an unsent proposal in River Marel. Inspect the projector through reconnect, branch changes and undo. Check each export against its disclosure prompt. Stop on any unexpected disclosure. |
+| Q7. Agent trial | Owner, Q6 and real accounts | Run [the account trial](#1-the-agent-with-real-accounts) per provider. Refuse an edit, interrupt a turn, reopen offline and compare the project with its starting state. Record only outcomes and tool names. |
+| Q8. Installer rehearsal | Release maintainer, Q3 and owner key | Verify four downloaded packages. Exercise the [signed update](UPDATES.md) from alpha 3 to alpha 4, including a refused restart with two windows and a failed launch. Both projects must reopen intact. |
+| Q9. Moderated negotiation | Research lead, Q4–Q6 | Run the three PRD scenarios and [score each language separately](PRD.md#how-success-will-be-measured). Record time, missed edits, wrong agreements and whether recipients understood which comments would leave the project. Repeat failed tasks after fixes. |
+| Q10. Candidate decision | Release maintainer, Q1–Q9 | Check all 35 evidence entries against the candidate. Repeat affected checks after any change. Freeze the exact revision, rehearse withdrawal and verify the published downloads before closing Phase 13. |
+
+## Proposed feature milestones after V1
+
+These are proposals for prioritization after the trials. The numbers give a suggested order within each group. Start with the failed task that affects the most reviewers. A proposal can be dropped if the existing workflow passes the same exercise. Each row gives the related PRD requirements and a test for a first usable version.
+
+### Find and explain changes
+
+| Milestone | Features | Acceptance exercise |
+|---|---|---|
+| F1. Search across versions (R01, R06) | Search a branch or all reachable commits. Group identical wording, mark first and last occurrence and jump back to the original selection. | In a 500-commit project find a deleted amount, follow it across a rename and return without changing the working copy. After permanent removal, the result must disappear too. |
+| F2. Follow a clause (R06, R09) | Pin a passage in Tracks, show wording before and after each change and flag splits or uncertain matches. | Move a clause twice, duplicate it and edit one copy. Show both possible successors until the reviewer chooses. |
+| F3. Check figures (R07, R08) | Filter amounts, dates, percentages and units. Show surrounding words and the original spelling beside each match. | Compare French decimal commas, narrow spaces, a currency change and a deleted table row. Find every seeded value and distinguish formatting from changed quantities. |
+| F4. Resume a review (R05, R10) | Save a local review position, filters and reviewed changes against a version pair. Show what became stale after another commit. | Review half of 200 changes, reopen offline and edit one reviewed passage. Require review of that passage again without losing unrelated progress. |
+
+### Run a negotiation
+
+| Milestone | Features | Acceptance exercise |
+|---|---|---|
+| F5. Prepare an agenda (R10, R11) | Group points by topic, order them for a meeting and carry parked items forward with reasons. | Reorder six points, close two and reopen the project. Preserve the remaining order and all six decisions or open states. |
+| F6. Compare six positions (R08, R13) | Pin a reference column, save a column order and collapse identical positions with a count and source names. | Start with three identical offers. Change one in a branch and verify it separates with correct attribution in every view. |
+| F7. Rehearse the room screen (R12) | Preview the exact public view locally, blank the projector with a shortcut and require explicit publication after reconnect. | Disconnect while editing a private compromise. Reconnect to a blank screen, publish once and verify only approved words appear. |
+| F8. Prepare minutes (R03, R11, R20) | Select two session boundaries and preview decisions, conditions, reopened points and unresolved items by topic. | Agree, reopen and defer the same point. Show its sequence and final status, with private notes excluded from the exported minutes. |
+
+### Exchange documents with confidence
+
+| Milestone | Features | Acceptance exercise |
+|---|---|---|
+| F9. Inspect returned files (R18, R19, R31) | Show evidence for each possible starting version, preview differences between candidates and queue uncertain passages for placement. | Return a file with stripped metadata and two plausible ancestors. Keep both choices available and leave history untouched on cancel. |
+| F10. Assemble contributions (R32–R34) | Preview repeated headings and duplicate contributions, reorder additions at a shared anchor and save an unfinished placement locally. | Resume the five-contribution scenario after closing halfway. Preserve source files, chosen order and the destination of every accepted passage. |
+| F11. Check before sending (R17–R21) | Remember local export preferences by format. Preview omitted features, unresolved suggestions, version and comment inclusion together. | Alternate a commented Word draft and clean Markdown copy. Reopen both outputs and match them to the previews. Require explicit consent for each lossy export. |
+| F12. Improve accessible output (R22–R24) | Add PDF document language, tagged links and a review of missing picture descriptions. | Read a bilingual agreement aloud, follow links by keyboard and check figure descriptions and table reading order against the source. |
+| F13. Extend page fidelity (R18, R19, R22) | Prototype pictures in footnotes, tables in headers and landscape column output in Writer. Qualify each feature separately. | Round-trip a multi-page fixture in both office suites and compare with PDF. Keep the existing warning for each case that still loses content. |
+
+### Recover and maintain local projects
+
+| Milestone | Features | Acceptance exercise |
+|---|---|---|
+| F14. Inspect backups (R02, R04, R27) | List local recovery copies with their age and branch heads. Verify a selected copy and restore beside the current file. | Truncate the newest backup. Explain the failure, restore the previous one and verify that neither original file changed. |
+| F15. Explain disk use (R27, R30, R35) | Break down space used by embedded originals, reachable history and unused objects. Show which external backups and Git exports remain outside permanent removal. | Use a project with a shared picture and two branches. Count shared bytes once and compare estimated savings with a compacted copy. |
+| F16. Inspect agent actions (R04, R29) | Show the version a proposal was prepared against, a local list of affected passages and a way to discard pending proposals together. | Edit the same passage during a turn. Require fresh review before applying the stale proposal. Refusal leaves document history unchanged. |
+
+For any selected milestone, add an English and French keyboard path, a synthetic fixture and a failure case before implementation. Compare desktop and browser results for shared features. For changes to stored data, rehearse upgrade and recovery with the oldest supported fixture. Keep private review state out of shared copies, exports and the room.
 
 ## Risks to watch
 

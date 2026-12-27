@@ -2,7 +2,7 @@ import { native, tell } from "./native.js";
 import { drawSettings } from "./agent/settings.js";
 import { drawAbout } from "./about.js";
 import { iconOf } from "./points.js";
-import { drawUpdates, startUpdates } from "./updates.js";
+import { cancelRestart, drawUpdates, startUpdates } from "./updates.js";
 import {
   agentPane,
   agentTurned,
@@ -188,6 +188,7 @@ const tabs = (Object.keys(icons) as Category[]).map((name) => {
 el("categories").append(...tabs.map(([, tab]) => tab));
 /** Open the settings at one of their parts, for example from the agent's pane. */
 function categorize(name: Category) {
+  if (name !== "updates") cancelRestart();
   for (const [each, tab, part] of tabs) {
     part.hidden = each !== name;
     tab.setAttribute("aria-selected", String(each === name));

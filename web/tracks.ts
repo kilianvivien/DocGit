@@ -61,20 +61,22 @@ export function drawTracks(
   stations.forEach((station, i) => (last[station.line] = i));
 
   // A working copy hangs on the commit its branch points at, often on its own line.
-  const links = [...history.links];
+  const into: Link[][] = stops.map(() => []);
+  const tracks = lines.map(() => 0);
+  function connect(link: Link) {
+    into[link.to].push(link);
+    const row = stations[link.from].line;
+    tracks[row] = Math.max(tracks[row], link.track);
+  }
+  history.links.forEach(connect);
   copies.forEach((copy, i) => {
     const from = copy.head!;
     if (from === last[copy.row]) return;
     const line = stations[from].line;
-    const beside = links.filter((link) => stations[link.from].line === line);
-    const track =
-      from === last[line]
-        ? 0
-        : 1 + Math.max(0, ...beside.map((link) => link.track));
-    links.push({ from, to: stations.length + i, start: true, track });
+    const track = from === last[line] ? 0 : tracks[line] + 1;
+    connect({ from, to: stations.length + i, start: true, track });
   });
 
-  const into = stops.map((_, i) => links.filter((link) => link.to === i));
   let x = 24 - WIDTH;
   const X = into.map(
     (list) => (x += WIDTH + 14 + Math.max(1, list.length) * GAP),
@@ -82,9 +84,7 @@ export function drawTracks(
   // Links that run beside a line need room above it.
   let y = 0;
   const Y = lines.map((_, row) => {
-    const beside = links.filter((link) => stations[link.from].line === row);
-    const tracks = Math.max(0, ...beside.map((link) => link.track));
-    y += (row ? ROW : 26) + Math.max(0, tracks - 2) * 6;
+    y += (row ? ROW : 26) + Math.max(0, tracks[row] - 2) * 6;
     return y;
   });
 

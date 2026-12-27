@@ -4921,6 +4921,7 @@ el("leaveFocus").onclick = () => focusMode(false);
 document.addEventListener(
   "keydown",
   (event) => {
+    if (event.isComposing) return;
     // An open sheet, menu or search closes first.
     if (event.key === "Escape" && el("findBar").hidden)
       if (!document.querySelector("dialog[open], .drop[open], #context"))
@@ -5548,7 +5549,11 @@ function renderTracks(editable: boolean) {
     dateStyle: "medium",
     timeStyle: "short",
   });
-  const commit = (id: string) => stations.find((station) => station.id === id)!;
+  const byId = new Map(stations.map((station) => [station.id, station]));
+  const liveLines = new Map(
+    lines.filter((line) => line.live).map((line) => ["=" + line.name, line]),
+  );
+  const commit = (id: string) => byId.get(id)!;
   const title = (key: string) =>
     key.startsWith("=") ? copy.workingCopy : subject(commit(key));
   const lineName = (row: number) =>
@@ -5556,7 +5561,7 @@ function renderTracks(editable: boolean) {
 
   function label(key: string): Label {
     if (key.startsWith("=")) {
-      const line = lines.find((line) => line.live && "=" + line.name === key)!;
+      const line = liveLines.get(key)!;
       return {
         title: copy.workingCopy,
         notes: [line.uncommitted ? copy.changed : copy.unchanged],

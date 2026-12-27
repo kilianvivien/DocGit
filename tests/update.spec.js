@@ -5,6 +5,7 @@ import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import { join } from "node:path";
 import { makeKey, publicKey, signUpdate } from "../scripts/sign-update.js";
+import { select } from "./window.js";
 import { test, expect } from "./desk.js";
 
 const passphrase = "only for the tests";
@@ -97,6 +98,38 @@ test.describe("with a signed release", () => {
     });
     await card.locator("#updateInstall").click();
     await expect.poll(() => answers.join()).toContain('"restart":true');
+  });
+
+  test("leaving Updates cancels permission to discard drafts", async ({
+    page,
+    desk,
+  }) => {
+    desk.choices.push(desk.at("Notes.docgit"));
+    await page.locator("#startNew").click();
+    await page.getByLabel("Title", { exact: true }).fill("Notes");
+    await page.getByLabel("Your name").fill("Ana");
+    await page.getByLabel("Text", { exact: true }).fill("Payment terms");
+    await page.locator("#askOk").click();
+    await expect(page.locator("#writing .text")).toBeVisible();
+    await select(page, 0, 0, 0, 7);
+    await page.locator("#comment").click();
+    await page.locator('[data-key="new"]').fill("Keep this draft");
+    await settings(page, "updates");
+    await page.locator("#appUpdatesNow").click();
+    await page.locator("#updateDownload").click();
+    const install = page.locator("#updateInstall");
+    for (const leave of ["tab", "close"]) {
+      await install.click();
+      await expect(install).toHaveText("Restart anyway");
+      if (leave === "tab") {
+        await page.locator("#tab-general").click();
+        await page.locator("#tab-updates").click();
+      } else {
+        await page.keyboard.press("Escape");
+        await settings(page, "updates");
+      }
+      await expect(install).toHaveText("Restart and update");
+    }
   });
 
   test("a notice comes only to those who want it, once for each version", async ({

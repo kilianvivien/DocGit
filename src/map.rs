@@ -132,13 +132,13 @@ pub fn map<B: Backend>(store: &Store<B>) -> Result<Map> {
     }
 
     // `main` first, then in the order in which the lines start. Empty branches come last.
-    let first = |l: usize| {
-        line.iter()
-            .position(|x| *x == Some(l))
-            .unwrap_or(usize::MAX)
-    };
+    let mut first = vec![usize::MAX; lines.len()];
+    for (i, &owner) in line.iter().enumerate() {
+        let l = owner.unwrap();
+        first[l] = first[l].min(i);
+    }
     let mut order: Vec<_> = (0..lines.len()).collect();
-    order.sort_by_key(|&l| (!(lines[l].live && lines[l].name == "main"), first(l), l));
+    order.sort_by_key(|&l| (!(lines[l].live && lines[l].name == "main"), first[l], l));
     let mut place = vec![0; lines.len()];
     for (row, l) in order.iter().enumerate() {
         place[*l] = row;
@@ -151,13 +151,14 @@ pub fn map<B: Backend>(store: &Store<B>) -> Result<Map> {
     let mut links = Vec::new();
     // For each line, the tracks beside it: where the last link on each one turned off.
     let mut beside: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+    let mut last = vec![0; lines.len()];
     for (to, (_, commit)) in history.iter().enumerate() {
         for (n, id) in commit.parents.iter().enumerate() {
             let from = at[id];
             if n == 0 && row[from] == row[to] {
                 continue;
             }
-            let moved_on = (from + 1..to).any(|i| row[i] == row[from]);
+            let moved_on = last[row[from]] > from;
             let track = if moved_on {
                 let tracks = beside.entry(row[from]).or_default();
                 let free = tracks.iter().position(|end| *end < from);
@@ -175,6 +176,7 @@ pub fn map<B: Backend>(store: &Store<B>) -> Result<Map> {
                 track,
             });
         }
+        last[row[to]] = to;
     }
     let stations = (history.into_iter().zip(row))
         .map(|((id, commit), line)| Station { id, commit, line })

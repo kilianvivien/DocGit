@@ -3,7 +3,7 @@ use base64::{Engine, engine::general_purpose::STANDARD};
 use serde_json::Value;
 use std::{
     fs, io,
-    io::Write,
+    io::{Read, Write},
     path::{Path, PathBuf},
     time::SystemTime,
 };
@@ -175,7 +175,31 @@ pub fn read(path: &Path) -> Result<Vec<u8>, &'static str> {
     if about.len() > LARGEST {
         return Err("file");
     }
-    fs::read(path).map_err(|_| "storage")
+    let file = fs::File::open(path).map_err(|_| "storage")?;
+    read_document(file, about.len())
+}
+
+// Another application can still be writing after the size check.
+fn read_document(file: impl Read, expected: u64) -> Result<Vec<u8>, &'static str> {
+    let mut bytes = Vec::with_capacity(expected as usize + 1);
+    file.take(LARGEST + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|_| "storage")?;
+    if bytes.len() as u64 > LARGEST {
+        return Err("file");
+    }
+    if bytes.len() as u64 != expected {
+        return Err("storage");
+    }
+    Ok(bytes)
+}
+
+#[test]
+fn a_document_changing_size_during_open_is_not_imported() {
+    assert_eq!(read_document(&b"abc"[..], 3).unwrap(), b"abc");
+    assert_eq!(read_document(&b"abc"[..], 4), Err("storage"));
+    assert_eq!(read_document(&b"abc"[..], 2), Err("storage"));
+    assert_eq!(read_document(io::repeat(0), LARGEST), Err("file"));
 }
 
 pub fn odt(path: &Path) -> bool {

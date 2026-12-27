@@ -32,6 +32,11 @@ test("words are found and replaced as asked, in one step to undo", async ({
   await page.getByRole("button", { name: "Capital letters" }).click();
   await page.locator("#findReplace").click();
   await page.locator("#replaceWords").fill("$& pay");
+  await page.locator("#replaceWords").dispatchEvent("keydown", {
+    key: "Enter",
+    isComposing: true,
+  });
+  await expectText(page, text);
   await page.locator("#replaceOne").click();
   await expectText(
     page,
@@ -62,6 +67,10 @@ test("every command is found by name, in both languages", async ({ page }) => {
   const list = page.locator("#commandList [role=option]");
   await page.keyboard.type("page set");
   await expect(list).toHaveText(["Page setup…"]);
+  await page
+    .locator("#commandWords")
+    .dispatchEvent("keydown", { key: "Enter", isComposing: true });
+  await expect(page.locator("#commands")).toBeVisible();
   await page.keyboard.press("Enter");
   await expect(page.locator("#commands")).toBeHidden();
   await expect(page.locator("dialog[open]")).toHaveCount(1);

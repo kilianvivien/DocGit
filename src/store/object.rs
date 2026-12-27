@@ -193,7 +193,8 @@ impl Signature {
         if self.name.is_empty()
             || self.name.trim() != self.name
             || self.name.contains(bad)
-            || self.time < 0
+            // History dates must be representable by the web view (ECMAScript TimeClip).
+            || !(0..=8_640_000_000_000).contains(&self.time)
             || self.offset.unsigned_abs() > 14 * 60
         {
             return Err(Error::InvalidName(self.name.clone()));
@@ -209,13 +210,22 @@ impl Signature {
             "-" => -1,
             _ => return None,
         };
+        // Check the field widths before arithmetic, even on a damaged project.
+        if zone.len() != 5 || !zone.as_bytes()[1..].iter().all(u8::is_ascii_digit) {
+            return None;
+        }
         let (hours, minutes): (i16, i16) =
             (zone.get(1..3)?.parse().ok()?, zone.get(3..)?.parse().ok()?);
-        Some(Self {
+        if minutes >= 60 {
+            return None;
+        }
+        let signature = Self {
             name: name.to_owned(),
             time: time.parse().ok()?,
             offset: sign * (hours * 60 + minutes),
-        })
+        };
+        signature.check().ok()?;
+        Some(signature)
     }
 }
 
@@ -263,5 +273,28 @@ impl Commit {
             })
         };
         parse().ok_or(Error::Damaged(id))
+    }
+}
+
+#[test]
+fn stored_signatures_obey_the_same_limits_as_new_commits() {
+    for zone in ["+0000", "-0330", "+0545", "-1400", "+1400"] {
+        let when = format!("1700000000 {zone}");
+        let who = Signature::parse(&format!("Ana <> {when}")).unwrap();
+        assert_eq!(who.when(), when);
+    }
+    for when in [
+        "1 +0060",
+        "1 +1401",
+        "1 -00-1",
+        "1 +0132767",
+        "1 +010",
+        "-1 +0000",
+        "8640000000001 +0000",
+    ] {
+        assert!(
+            Signature::parse(&format!("Ana <> {when}")).is_none(),
+            "{when}"
+        );
     }
 }

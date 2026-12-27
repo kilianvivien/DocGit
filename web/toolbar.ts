@@ -545,6 +545,7 @@ export class Toolbar {
     const words = el<HTMLInputElement>("findWords");
     words.oninput = () => this.#search(0);
     el("findBar").onkeydown = (event) => {
+      if (event.isComposing) return;
       if (event.key === "Escape") this.closeFind();
       if (event.key !== "Enter") return;
       if (event.target === el("replaceWords")) {
