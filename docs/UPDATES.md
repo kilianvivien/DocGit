@@ -41,7 +41,7 @@ The command asks for a passphrase and prints the public half. Add that line to `
 npm run update:sign -- ~/docgit-update-key.pem ~/Downloads/release v0.1.0-alpha.3
 ```
 
-For a release that was built on a Mac alone, its folder has the Mac package and `SHA256SUMS.txt`, and the command ends with `mac`. The apps on Linux and Windows then have nothing to install.
+For a release without every system, the command ends with those it has, such as `mac,linux`. The folder holds their packages and `SHA256SUMS.txt`. The apps of the other systems then have nothing to install.
 
 5. Add `DocGit-update.json` and `DocGit-update.json.sig` to the release. From that moment the apps offer it. To withdraw it, remove both files.
 

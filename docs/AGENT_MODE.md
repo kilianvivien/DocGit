@@ -64,7 +64,7 @@ Any service with the chat API of OpenAI: Albert API, a provider, or a program on
 |---|---|---|
 | Who sends | The host, with the curl of the system | The page |
 | The key | In the Keychain on a Mac. On Linux and Windows in DocGit’s folder, not encrypted. The page never gets it back | Until the tab is closed, or in this browser if the person asks |
-| Albert API | Works by design, not tried with a real key | **Refused by Albert**, which [does not accept calls from web pages](https://guides.ia.numerique.gouv.fr/albert-api/ressources/faq) to protect the keys. The pane says so |
+| Albert API | Works by design, not tried with a real key | **Refused by Albert**, which [does not accept calls from web pages](https://guides.ia.numerique.gouv.fr/albert-api/ressources/faq) to protect the keys. The web app does not offer it, and names it among the agents of the desktop app |
 
 - The key belongs to one address and is never sent to another. Redirections are not followed. Only this computer is reached without `https`.
 - The model is chosen from the list of the service. Albert API begins with its DeepSeek model, as the owner decided, and another choice is kept. Without that model it begins with `gpt-oss`. The [guide of Albert](https://guides.ia.numerique.gouv.fr/albert-api/modeles/available-models) recommends `gpt-oss-120b` for writing and tools, and DeepSeek for code only. It warns that DeepSeek may censor some answers, and that access to it will be limited to partner administrations. Models for search, speech or pictures are left out. It has to support tool calls.

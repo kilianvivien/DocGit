@@ -10,6 +10,7 @@ import {
   usualAgent,
 } from "./pane.js";
 import { native } from "../native.js";
+import { service } from "./service.js";
 import { setUpService } from "./setup.js";
 import { words } from "./words.js";
 import { accesses } from "./work.js";
@@ -94,7 +95,10 @@ export function drawSettings(
       "details",
       make(
         "summary",
-        make("strong", agents[name].name),
+        make(
+          "strong",
+          api && !native && !service.url ? t.serviceNone : agents[name].name,
+        ),
         make("small", api ? t.serviceFrom() : from),
         state,
       ),

@@ -13,16 +13,16 @@ crate-type = ["staticlib", "rlib"]
 docgit-core = { path = ".." }
 docgit-reader = { path = "../reader" }
 base64 = "0.22"
-ed25519-dalek = { version = "2", default-features = false, features = ["std"] }
+ed25519-dalek = { version = "3", default-features = false }
 fontdb = "0.24"
 getrandom = "0.4"
 ttf-parser = "0.25"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
-wry = { version = "0.57", optional = true }
-tao = { version = "0.37.3", optional = true }
-rfd = { version = "0.17.2", default-features = false, features = ["gtk3"], optional = true }
+wry = { version = "0.58", optional = true }
+tao = { version = "0.38", optional = true }
+rfd = { version = "0.18", default-features = false, features = ["gtk3"], optional = true }
 
 # The app for Linux and Windows. The Mac has its own, in mac/.
 [features]
@@ -43,7 +43,7 @@ libc = "0.2"
 security-framework = { version = "3", default-features = false }
 
 [target.'cfg(target_os = "linux")'.dependencies]
-gtk = { version = "0.18", optional = true }
+gtk = { version = "0.19", optional = true }
 
 [target."cfg(windows)".dependencies]
 windows-sys = { version = "0.101.0", features = ["Win32_UI_Shell"], optional = true }

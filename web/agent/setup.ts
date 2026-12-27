@@ -75,7 +75,7 @@ export function setUpService(
   guide.target = "_blank";
   guide.rel = "noreferrer";
   const about = make("small", "", t.albertWho + " ", guide);
-  const web = make("p", "why", t.errors.albertWeb);
+  const web = make("p", "", t.serviceWeb);
   const why = make("p", "why");
   why.setAttribute("role", "alert");
   const model = make("select");
@@ -98,7 +98,14 @@ export function setUpService(
     }
   });
   bar.append(forget);
-  form.append(which, about, web, url.line, key.line, staying, place);
+  // Albert API refuses web pages, so only the desktop app offers it.
+  form.append(
+    ...(native ? [which, about] : [web]),
+    url.line,
+    key.line,
+    staying,
+    place,
+  );
   form.append(chosen, why, bar);
 
   let found: Model[] | undefined;
@@ -106,12 +113,9 @@ export function setUpService(
   const wanted = () => (albert.checked ? ALBERT : address(url.input.value));
   const same = () => wanted() === service.url && !key.input.value;
   function show() {
-    const blocked = albert.checked && !native;
     url.line.hidden = albert.checked;
     about.hidden = !albert.checked;
-    web.hidden = !blocked;
-    for (const part of [key.line, place, go]) part.hidden = blocked;
-    staying.hidden = blocked || native;
+    staying.hidden = native;
     const kept = service.hasKey && wanted() === service.url;
     key.input.placeholder = kept
       ? t.keyKept
@@ -120,7 +124,7 @@ export function setUpService(
         : t.keyOptional;
     if (!same()) found = undefined;
     chosen.hidden = !found;
-    forget.hidden = !service.url || blocked;
+    forget.hidden = !service.url;
     go.disabled = busy;
     form.setAttribute("aria-busy", String(busy));
     go.textContent = busy ? t.connecting : found ? t.useModel : t.connect;
@@ -129,7 +133,7 @@ export function setUpService(
     const name = error instanceof Trouble ? error.message : "closed";
     why.textContent = t.errors[name] ?? t.errors.refused;
     const at =
-      name === "address" && !url.line.hidden
+      (name === "address" || name === "albertWeb") && !url.line.hidden
         ? url.input
         : name === "key"
           ? key.input
@@ -140,8 +144,7 @@ export function setUpService(
   function fill() {
     found = undefined;
     const own = service.url && service.url !== ALBERT;
-    // The web page cannot use Albert, so it does not begin there.
-    (own || (!native && !service.url) ? other : albert).checked = true;
+    (own || !native ? other : albert).checked = true;
     url.input.value = own ? service.url! : "";
     key.input.value = "";
     stay.checked = service.stays;
@@ -166,6 +169,7 @@ export function setUpService(
     if (found && same()) return done();
     const to = wanted();
     if (!to) return fail(new Trouble("address"));
+    if (!native && to === ALBERT) return fail(new Trouble("albertWeb"));
     const typed = key.input.value.trim();
     const kept = service.hasKey && to === service.url;
     if (albert.checked && !typed && !kept) return fail(new Trouble("keyless"));

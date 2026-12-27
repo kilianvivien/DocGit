@@ -1,6 +1,6 @@
 # Local prototype
 
-Use Git, Python 3.9+, Node 24.22.3 and rustup. The [toolchain file](../rust-toolchain.toml) selects Rust 1.90.0, Clippy, rustfmt and the WebAssembly target. From the repository root run
+Use Git, Python 3.9+, Node 24.22.3 and rustup. The [toolchain file](../rust-toolchain.toml) selects Rust 1.92.0, Clippy, rustfmt and the WebAssembly target. From the repository root run
 
 ```sh
 npm ci --ignore-scripts

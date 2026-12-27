@@ -28,7 +28,7 @@ For Word, Writer, PDF, Markdown and plain text copies of commits, check the vers
 
 **Resume a review.** In **Tracks → Changes**, mark each change as reviewed. DocGit remembers on this device where you stopped and what you filtered. A passage that changes later has to be reviewed again.
 
-**An agent with your own API key.** The **Agent** tab works with a service that accepts calls from web pages and has the chat API of OpenAI. What the agent reads goes to that service. Albert API works only in the desktop apps. See [agent mode](AGENT_MODE.md#a-service-with-an-api-key).
+**An agent with your own API key.** The **Agent** tab works with a service that accepts calls from web pages and has the chat API of OpenAI. What the agent reads goes to that service. Albert API, Mistral Vibe, Codex, Antigravity and Claude Code work only in the desktop apps, and the pane says so. See [agent mode](AGENT_MODE.md#a-service-with-an-api-key).
 
 ## Supported files and limits
 
@@ -90,7 +90,7 @@ Pour les copies de commits au format Word, Writer, PDF, Markdown ou texte, véri
 
 **Reprendre une relecture.** Dans **Pistes → Modifications**, marquez chaque modification comme relue. DocGit retient sur cet appareil où vous vous êtes arrêté et vos filtres. Un passage modifié ensuite est à relire.
 
-**Un agent avec votre propre clé d’API.** L’onglet **Agent** fonctionne avec un service qui accepte les appels des pages web et suit l’API d’OpenAI. Ce que l’agent lit est transmis à ce service. Albert API ne fonctionne que dans les applications de bureau. Voir [le mode agent](AGENT_MODE.md#a-service-with-an-api-key) (en anglais).
+**Un agent avec votre propre clé d’API.** L’onglet **Agent** fonctionne avec un service qui accepte les appels des pages web et suit l’API d’OpenAI. Ce que l’agent lit est transmis à ce service. Albert API, Mistral Vibe, Codex, Antigravity et Claude Code ne fonctionnent que dans les applications de bureau, et le volet l’indique. Voir [le mode agent](AGENT_MODE.md#a-service-with-an-api-key) (en anglais).
 
 ## Formats et limites
 

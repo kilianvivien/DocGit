@@ -2,7 +2,7 @@
 // owner, which is the only place with the key. See docs/UPDATES.md.
 //   npm run update:key -- KEY                 make a key, protected by a passphrase
 //   npm run update:sign -- KEY FOLDER v1.2.3  describe and sign the downloaded packages
-//   npm run update:sign -- KEY FOLDER v1.2.3 mac   the same for a release with the Mac app alone
+//   npm run update:sign -- KEY FOLDER v1.2.3 mac,linux   the same for a release without Windows
 import {
   createHash,
   createPrivateKey,
@@ -20,7 +20,7 @@ import {
 import { basename, dirname, join, resolve, sep } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { verifyRelease } from "./verify-release.js";
+import { systemsOf, verifyRelease } from "./verify-release.js";
 
 const root = realpathSync(fileURLToPath(new URL("..", import.meta.url)));
 /** The 32 bytes that go into desktop/src/update.rs. */
@@ -87,15 +87,13 @@ export async function signUpdate(all) {
   const names = readdirSync(folder);
   const linux = names.find((name) => /^docgit_.+_amd64\.deb$/.test(name));
   const packages = {};
-  for (const [system, name] of [
-    ["mac-arm64", "DocGit-mac-arm64.zip"],
-    ...(only
-      ? []
-      : [
-          ["windows-x64", "DocGit-windows-x64.zip"],
-          ["linux-x64", linux],
-        ]),
-  ]) {
+  const kinds = {
+    mac: ["mac-arm64", "DocGit-mac-arm64.zip"],
+    windows: ["windows-x64", "DocGit-windows-x64.zip"],
+    linux: ["linux-x64", linux],
+  };
+  for (const one of systemsOf(only)) {
+    const [system, name] = kinds[one];
     const bytes = readFileSync(join(folder, name));
     const sha256 = createHash("sha256").update(bytes).digest("hex");
     packages[system] = { name, size: bytes.length, sha256 };
@@ -152,7 +150,8 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
         date: new Date().toISOString().slice(0, 10),
       });
       console.log(`Add both files to the release ${tag}:\n${files.join("\n")}`);
-    } else throw Error("Usage: key KEY, or sign KEY FOLDER vVERSION [mac]");
+    } else
+      throw Error("Usage: key KEY, or sign KEY FOLDER vVERSION [mac,linux]");
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;

@@ -29,7 +29,8 @@ async function setUp(page) {
   await button(page, "Set up…").click();
 }
 async function connect(page, at, key = "sk-test") {
-  await pane(page).getByLabel("Another service").check();
+  const other = pane(page).getByLabel("Another service");
+  if (await other.count()) await other.check();
   await pane(page).getByRole("textbox", { name: "Address" }).fill(at.url);
   await pane(page).getByLabel("API key", { exact: true }).fill(key);
   await button(page, "Connect").click();
@@ -137,13 +138,19 @@ web(
     await expect(page.locator("#startNew")).toBeEnabled();
     await project(page);
     await open(page);
-    // Only what a page can reach is offered, and Albert says why it is not.
+    // Only what a page can reach is offered. The rest is named as part of the desktop app.
     await expect(pane(page).locator(".agentCard")).toHaveCount(0);
-    await pane(page).getByLabel("Albert API").check();
+    await expect(pane(page).getByRole("radio")).toHaveCount(0);
     await expect(pane(page)).toContainText(
+      "The desktop app also works with Albert API, Mistral Vibe, Codex, Antigravity and Claude Code.",
+    );
+    const address = pane(page).getByRole("textbox", { name: "Address" });
+    await address.fill("https://albert.api.etalab.gouv.fr/v1");
+    await button(page, "Connect").click();
+    await expect(pane(page).getByRole("alert")).toContainText(
       "does not accept calls from web pages",
     );
-    await expect(button(page, "Connect")).toBeHidden();
+    await expect(address).toBeFocused();
     await begin(page, at);
     await work(page, at);
     const kept = () =>

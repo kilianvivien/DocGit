@@ -1,10 +1,12 @@
 # Handover: test the Mac app and release 0.1.0
 
-Everything here runs on your Mac. **The Mac app has not been compiled since 26 December 2026**, so expect a few errors on the first build. The release has the Mac app alone, because the GitHub workflows are off and nothing else builds the Linux and Windows apps. Those stay on alpha 2.
+The Mac app is built and tested on your Mac. **It has not been compiled since 26 December 2026**, so expect a few errors on the first build. The Linux package is built in a cloud session with `sh desktop/packaging/linux.sh`. Windows stays on alpha 2, because the GitHub workflows are off and nothing else builds it.
+
+**Both packages need the same public update key inside.** So make the key first (step 3), then build both from one commit. A Linux package built before that can be tried, but must be replaced: it could never update itself.
 
 | Ready in the repository | Only you can do it |
 |---|---|
-| Version 0.1.0 in the app, the [release notes](releases/v0.1.0.md) in both languages, scripts that sign a release with the Mac app alone, the update window | Build, test, make the certificate and the update key, publish |
+| Version 0.1.0 in the app, the [release notes](releases/v0.1.0.md) in both languages, scripts that sign a release for the Mac and Linux, the update window | Build, test, make the certificate and the update key, publish |
 
 ## 1. Build
 
@@ -94,7 +96,7 @@ npm run update:key -- ~/docgit-update-key.pem
 ```
 
 2. Copy the key to a second, offline place, and its passphrase to another. **Whoever has both can put any program on the Macs of your users. Whoever loses them can never update those Macs again.** Never commit the key.
-3. Put the printed line in `KEYS`, in [`desktop/src/update.rs`](../desktop/src/update.rs). The public half is not a secret.
+3. Put the printed line in `KEYS`, in [`desktop/src/update.rs`](../desktop/src/update.rs). The public half is not a secret. A cloud session can do this step when you paste the line there. The key itself must stay with you.
 4. Build again. In **Settings > Updates**, **Check now** can be chosen. It finds nothing yet.
 
 The automatic check stays off until a person turns it on. This follows the rule that DocGit sends nothing by itself.
@@ -117,16 +119,22 @@ sh mac/build.sh release
 This does the same as `test`, but refuses to go on without the certificate or with changes that are not committed.
 
 ```bash
-mkdir ~/docgit-0.1.0 && cp target/mac/DocGit-mac-arm64.zip ~/docgit-0.1.0/ && (cd ~/docgit-0.1.0 && shasum -a 256 DocGit-mac-arm64.zip > SHA256SUMS.txt)
+mkdir ~/docgit-0.1.0 && cp target/mac/DocGit-mac-arm64.zip ~/docgit-0.1.0/
 ```
 
-4. Sign it. The word `mac` at the end says that this release has the Mac app alone. The command refuses a wrong version, an unknown key or a changed package.
+4. Add the Linux package, **built from the same commit**, to the folder. Then list both:
 
 ```bash
-npm run update:sign -- ~/docgit-update-key.pem ~/docgit-0.1.0 v0.1.0 mac
+(cd ~/docgit-0.1.0 && shasum -a 256 DocGit-mac-arm64.zip docgit_0.1.0_amd64.deb > SHA256SUMS.txt)
 ```
 
-The folder now holds four files: the zip, `SHA256SUMS.txt`, `DocGit-update.json` and `DocGit-update.json.sig`.
+5. Sign them. The words at the end name the systems of this release. The command refuses a wrong version, an unknown key or a changed package.
+
+```bash
+npm run update:sign -- ~/docgit-update-key.pem ~/docgit-0.1.0 v0.1.0 mac,linux
+```
+
+The folder now holds five files: the two packages, `SHA256SUMS.txt`, `DocGit-update.json` and `DocGit-update.json.sig`.
 
 ## 5. Publish
 
@@ -159,4 +167,4 @@ For the next version, raise `VERSION` in `update.rs` and `CFBundleShortVersionSt
 ## Decisions that wait for you
 
 1. **DeepSeek as the first model of Albert.** Albert’s [guide](https://guides.ia.numerique.gouv.fr/albert-api/modeles/available-models) advises it for code only, warns that it may censor some answers, and will limit it to partner administrations. It recommends `gpt-oss-120b` for writing.
-2. **Linux and Windows.** To release them too, turn the workflows on again as the [handover](HANDOVER.md#start-here) says, and sign without the word `mac`.
+2. **Windows.** To release it too, turn the workflows on again as the [handover](HANDOVER.md#start-here) says, and sign without naming systems.

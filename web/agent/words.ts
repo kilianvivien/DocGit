@@ -1,4 +1,5 @@
 // What the agent's pane and its settings say, in both languages.
+import { native } from "../native.js";
 import { styleLabel } from "../toolbar.js";
 import { service } from "./service.js";
 import type { Access } from "./work.js";
@@ -50,13 +51,18 @@ const en = {
   ],
   service: "Service",
   serviceTitle: "Connect a service",
+  serviceWeb:
+    "Use any service with the API of OpenAI that accepts calls from web pages, with a key of your own.",
   serviceAbout:
     "Albert API, or any other service with the API of OpenAI, with a key of your own. There is nothing to install.",
   setUpService: "Set up…",
+  serviceNone: "Service with an API key",
   serviceFrom: () =>
     service.url
       ? service.model || "API key"
-      : "Or another service, with an API key",
+      : !native
+        ? "API of OpenAI"
+        : "Or another service, with an API key",
   albertAbout: "French State staff",
   otherService: "Another service",
   otherAbout: "Any compatible address",
@@ -90,7 +96,7 @@ const en = {
   pause: (seconds: number) =>
     `The service asks for a break. Going on in ${seconds} s…`,
   browserMore:
-    "In the desktop app, agents of your computer such as Mistral Vibe, Codex, Antigravity and Claude Code work here too.",
+    "The desktop app also works with Albert API, Mistral Vibe, Codex, Antigravity and Claude Code.",
   connect: "Connect",
   disconnect: "Disconnect",
   outsideText: (name: string) =>
@@ -169,7 +175,7 @@ const en = {
     browser:
       "This page cannot reach the service. It may be away, or it may not accept calls from web pages. The desktop app has no such limit.",
     albertWeb:
-      "Albert API does not accept calls from web pages, to protect the keys. Use it in the desktop app, or choose another service here.",
+      "Albert API does not accept calls from web pages, to protect the keys. Use it in the desktop app, or enter another address here.",
     address:
       "There is no such service at this address. It begins with https:// and often ends with /v1.",
     keyless: "Enter your key first.",
@@ -293,13 +299,18 @@ const fr: typeof en = {
   ],
   service: "Service",
   serviceTitle: "Connecter un service",
+  serviceWeb:
+    "Utilisez tout service compatible avec l’API d’OpenAI qui accepte les appels des pages web, avec votre propre clé.",
   serviceAbout:
     "Albert API, ou tout autre service compatible avec l’API d’OpenAI, avec votre propre clé. Il n’y a rien à installer.",
   setUpService: "Configurer…",
+  serviceNone: "Service avec une clé d’API",
   serviceFrom: () =>
     service.url
       ? service.model || "Clé d’API"
-      : "Ou un autre service, avec une clé d’API",
+      : !native
+        ? "API d’OpenAI"
+        : "Ou un autre service, avec une clé d’API",
   albertAbout: "Agents de l’État",
   otherService: "Un autre service",
   otherAbout: "Toute adresse compatible",
@@ -333,7 +344,7 @@ const fr: typeof en = {
   pause: (seconds) =>
     `Le service demande une pause. Reprise dans ${seconds}\u00a0s…`,
   browserMore:
-    "Dans l’application de bureau, des agents de votre ordinateur comme Mistral Vibe, Codex, Antigravity et Claude Code fonctionnent aussi ici.",
+    "L’application de bureau fonctionne aussi avec Albert API, Mistral Vibe, Codex, Antigravity et Claude Code.",
   connect: "Connecter",
   disconnect: "Déconnecter",
   outsideText: (name) =>
@@ -412,7 +423,7 @@ const fr: typeof en = {
     browser:
       "Cette page ne peut pas joindre le service. Il est peut-être indisponible, ou il refuse les appels des pages web. L’application de bureau n’a pas cette limite.",
     albertWeb:
-      "Albert API refuse les appels des pages web, pour protéger les clés. Utilisez-le dans l’application de bureau, ou choisissez un autre service ici.",
+      "Albert API refuse les appels des pages web, pour protéger les clés. Utilisez-le dans l’application de bureau, ou saisissez une autre adresse ici.",
     address:
       "Aucun service de ce type à cette adresse. Elle commence par https:// et finit souvent par /v1.",
     keyless: "Saisissez d’abord votre clé.",

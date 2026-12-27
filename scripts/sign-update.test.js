@@ -34,7 +34,7 @@ test("only the version and the key of the app are signed", async () => {
   await assert.rejects(give("v1.0.0", ""), /do not know this key/);
 });
 
-test("a release with the Mac app alone is signed when that is asked", async (t) => {
+test("a release for some systems is signed when they are named", async (t) => {
   const folder = await mkdtemp(join(tmpdir(), "docgit-mac-"));
   t.after(() => rm(folder, { recursive: true, force: true }));
   const { privateKey: key } = generateKeyPairSync("ed25519");
@@ -46,11 +46,25 @@ test("a release with the Mac app alone is signed when that is asked", async (t) 
   const source = `const VERSION: &str = "1.0.0";\nconst KEYS: &[&str] = &["${publicKey(key)}"];`;
   const ask = { key, folder, tag: "v1.0.0", notes, date: "d", source };
   await assert.rejects(signUpdate(ask), /Missing packages/);
-  await assert.rejects(signUpdate({ ...ask, only: "linux" }), /Only “mac”/);
+  await assert.rejects(signUpdate({ ...ask, only: "mac,linux" }), /Missing/);
+  for (const only of ["", "mac,mac", "Mac", "mac,"])
+    await assert.rejects(signUpdate({ ...ask, only }), /Name the systems/);
   const [manifest] = await signUpdate({ ...ask, only: "mac" });
   assert.deepEqual(JSON.parse(await readFile(manifest, "utf8")).packages, {
     "mac-arm64": { name, size: name.length, sha256: sum },
   });
+  const deb = "docgit_1.0.0_amd64.deb";
+  const other = createHash("sha256").update(deb).digest("hex");
+  await writeFile(join(folder, deb), deb);
+  await writeFile(
+    join(folder, "SHA256SUMS.txt"),
+    `${sum}  ${name}\n${other}  ${deb}\n`,
+  );
+  await assert.rejects(signUpdate({ ...ask, only: "mac" }), /Unexpected/);
+  await signUpdate({ ...ask, only: "mac,linux" });
+  const { packages } = JSON.parse(await readFile(manifest, "utf8"));
+  assert.deepEqual(Object.keys(packages), ["mac-arm64", "linux-x64"]);
+  assert.equal(packages["linux-x64"].sha256, other);
 });
 
 test("the notes of the version in the app can be signed", async () => {

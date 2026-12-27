@@ -6,16 +6,25 @@ import { lstat, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
-/** `only` is "mac" for a release that was built on a Mac alone. */
+const files = {
+  mac: ["DocGit-mac-arm64.zip"],
+  windows: ["DocGit-windows-x64.zip", "DocGit-setup-x64.exe"],
+  linux: ["linux"],
+};
+/** `only` names the systems of a release that is not for all three, such as "mac,linux". */
+export function systemsOf(only) {
+  const systems = only === undefined ? Object.keys(files) : only.split(",");
+  if (
+    new Set(systems).size !== systems.length ||
+    systems.some((name) => !Object.hasOwn(files, name))
+  )
+    throw Error("Name the systems as in “mac,linux”.");
+  return systems;
+}
 export async function verifyRelease(folder, only) {
-  if (only && only !== "mac") throw Error("Only “mac” can stand alone.");
+  const systems = systemsOf(only);
   const sums = await readFile(join(folder, "SHA256SUMS.txt"), "utf8");
-  const required = new Set([
-    "DocGit-mac-arm64.zip",
-    ...(only
-      ? []
-      : ["DocGit-windows-x64.zip", "DocGit-setup-x64.exe", "linux"]),
-  ]);
+  const required = new Set(systems.flatMap((name) => files[name]));
   for (const line of sums.replace(/\r?\n$/, "").split(/\r?\n/)) {
     const entry = /^([a-f0-9]{64})  (.+)$/.exec(line);
     if (!entry) throw Error("Invalid checksum entry");
@@ -41,11 +50,9 @@ if (
 ) {
   const [folder, only, more] = process.argv.slice(2);
   if (!folder || more)
-    throw Error("Usage: npm run verify:release -- DIRECTORY [mac]");
+    throw Error("Usage: npm run verify:release -- DIRECTORY [mac,linux]");
   await verifyRelease(folder, only);
   console.log(
-    only
-      ? "The Mac package matches SHA256SUMS.txt."
-      : "All four packages match SHA256SUMS.txt.",
+    `The packages for ${systemsOf(only).join(", ")} match SHA256SUMS.txt.`,
   );
 }
