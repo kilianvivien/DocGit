@@ -1,14 +1,13 @@
 #!/bin/sh
-# Build DocGit.app for Apple silicon and sign it. It first checks the tools it needs, and names each
-# one that is missing with the way to get it. The signature is that of the self-signed certificate
-# "DocGit Release" in the keychain, or of the one named in DOCGIT_CERTIFICATE. Without a certificate
-# the app is signed ad hoc, which is enough for this Mac but not for a release.
+# Build DocGit.app for Apple silicon and sign it ad hoc. It first checks the tools it needs, and names
+# each one that is missing with the way to get it. No certificate is needed. Updates are checked with
+# the update key of the owner instead, see docs/UPDATES.md.
 #   sh mac/build.sh          build
 #   sh mac/build.sh check    only check the tools
 #   sh mac/build.sh open     build, then open the app
 #   sh mac/build.sh install  build, then put the app in /Applications
 #   sh mac/build.sh test     build, then run the app's own checks
-#   sh mac/build.sh release  the same, but only with the certificate and from a clean commit
+#   sh mac/build.sh release  the same, but only from a clean commit
 set -eu
 cd "$(dirname "$0")/.."
 export MACOSX_DEPLOYMENT_TARGET=15.0
@@ -46,18 +45,6 @@ else
   node=$(node -p 'process.versions.node')
   [ "${node%%.*}" -ge 22 ] || need "Node 24 (this is $node)" "Install it from https://nodejs.org"
   [ "${node%%.*}" = 24 ] || echo "Note: Node $node. The project is tested with Node 24."
-fi
-certificate=${DOCGIT_CERTIFICATE:-DocGit Release}
-# A certificate that this Mac does not trust can still sign, so all of them are looked at.
-if security find-identity -p codesigning 2>/dev/null | grep -qF "\"$certificate\""; then
-  identity=$certificate
-else
-  identity=-
-  if [ "$what" = release ]; then
-    need "The certificate \"$certificate\"" "See docs/MAC_RELEASE_HANDOVER.md, step 1."
-  else
-    echo "Note: no certificate \"$certificate\". The app is signed ad hoc, for this Mac."
-  fi
 fi
 if [ "$what" = release ] && [ -n "$(git status --porcelain)" ]; then
   need "A clean folder" "Commit or put away the changes, so that the release matches its commit."
@@ -106,19 +93,8 @@ for size in 16 32 128 256 512; do
     --out "$out/DocGit.iconset/icon_${size}x$size@2x.png" >/dev/null
 done
 iconutil -c icns "$out/DocGit.iconset" -o "$app/Contents/Resources/DocGit.icns"
-codesign --force --sign "$identity" "$app"
-# A self-signed certificate is not trusted, which is no fault here. Anything else is.
-if ! said=$(codesign --verify --strict "$app" 2>&1); then
-  case $said in
-  *CSSMERR_TP_NOT_TRUSTED*) ;;
-  *)
-    echo "$said" >&2
-    exit 1
-    ;;
-  esac
-fi
-# What macOS recognises the next version by. An ad hoc signature gives only the hash of this build.
-codesign --display --requirements - "$app" 2>/dev/null
+codesign --force --sign - "$app"
+codesign --verify --strict "$app"
 (cd $out && ditto -c -k --keepParent DocGit.app DocGit-mac-arm64.zip &&
   shasum -a 256 DocGit-mac-arm64.zip >DocGit-mac-arm64.zip.sha256)
 echo "Built $app"

@@ -6,26 +6,15 @@ The Mac app is built and tested on your Mac. On 27 December 2026 it compiled the
 
 | Ready in the repository | Only you can do it |
 |---|---|
-| Version 0.1.0 in the app, the [release notes](releases/v0.1.0.md) in both languages, scripts that sign a release for the Mac and Linux, the update window | Build, test, make the certificate and the update key, publish |
+| Version 0.1.0 in the app, the [release notes](releases/v0.1.0.md) in both languages, scripts that sign a release for the Mac and Linux, the update window | Build, test, make the update key, publish |
 
 ## 1. Build
 
-### Make the certificate, once
+### The signature
 
-Releases are self-signed and not notarized. With the same certificate each time, macOS can recognise the next version as the same app. Without it, every build looks like another program.
+Releases are signed ad hoc and not notarized, like the other Mac apps of the owner. No certificate is needed, and `build.sh` signs by itself. What protects updates is the update key of [step 3](#3-turn-on-updates).
 
-1. Open **Keychain Access**. In its menu, choose **Certificate Assistant > Create a Certificate…**
-2. Name it exactly `DocGit Release`. Choose **Self-Signed Root** and **Code Signing**, and tick **Let me override defaults**.
-3. Set the validity to 3650 days. The usual 365 days would end the updates after a year. Keep the other answers, and store it in the **login** keychain.
-4. Export the certificate with its private key as a `.p12` file with a password, and keep it with the backup of the update key. A new certificate would make macOS see another app again.
-
-This shows whether it can be used. It may be marked as not trusted, which does not matter here:
-
-```bash
-security find-identity -p codesigning
-```
-
-The build finds it by its name. macOS may ask once whether `codesign` may use the key: choose **Always Allow**.
+An ad hoc signature belongs to one build only, so macOS sees each version as another program. It may ask again for an API key kept in the Keychain after an update. The test list below checks this.
 
 ### Make the app
 
@@ -70,7 +59,7 @@ This puts the app in Applications and the older one in the Trash. Projects are n
 - [ ] **Apple’s model.** Right-click a sentence, then **Correct** and **Rephrase**. Right-click a word, then **Define**. Do it in English and in French. Nothing changes before you accept. Turn Apple Intelligence off: the entries go away, and **All commands** says how to turn it on.
 - [ ] **Albert API.** In the agent’s pane, choose **Albert API**, then **Set up…**, and paste a key. DeepSeek is chosen at first. Ask it to change a sentence, refuse once, then allow. Stop it in the middle of an answer. Try `gpt-oss-120b` too, which Albert recommends for writing.
 - [ ] **Keychain.** In Keychain Access, look for “DocGit agent service”. Restart DocGit: the key still works. **Forget the key** removes the entry.
-- [ ] **Keychain after a new build.** Save an API key, change nothing else, build and install again, then use the agent. With the certificate, macOS should give the key without a question. This was not tried. If it asks each time, say so in the notes.
+- [ ] **Keychain after a new build.** Save an API key, change nothing else, build and install again, then use the agent. The signature is ad hoc, so macOS may ask for permission after each new version. This was not tried. If it asks, say so in the notes.
 - [ ] **Claude Code.** Choose it in the pane, then **Connect**. Copy the command into a terminal, start `claude` and ask it to change the open document. The question appears in DocGit. Restart both: it connects again without the command.
 - [ ] **Imports.** Start a project from a PDF, a `.doc`, a `.pptx` and an `.xlsx`. The warning above the preview fits the file. The original can still be saved.
 - [ ] **Room.** Show a text, press ⌥⌘B: the screen is empty. Unplug the projector and plug it in again: it returns empty.
@@ -116,7 +105,7 @@ git status --short && git rev-parse HEAD origin/main
 sh mac/build.sh release
 ```
 
-This does the same as `test`, but refuses to go on without the certificate or with changes that are not committed.
+This does the same as `test`, but refuses to go on with changes that are not committed.
 
 ```bash
 mkdir ~/docgit-0.1.0 && cp target/mac/DocGit-mac-arm64.zip ~/docgit-0.1.0/

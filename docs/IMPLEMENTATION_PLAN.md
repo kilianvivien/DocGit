@@ -267,7 +267,7 @@ This phase turns files into history. It is the center of the product, so it come
 3. Open the room screen on the second display. Test plugging and unplugging it in mid-session.
 4. Store projects as files. Handle a project in a synced folder, a second writer and a sync conflict. Open and save an ordinary DOCX or Markdown file without a project.
 5. Watch a folder chosen by the user and offer to import what arrives.
-6. Package for Apple silicon, self-signed and not notarized. Write first-launch instructions in both languages and try them on a clean Mac.
+6. Package for Apple silicon, signed ad hoc and not notarized. Write first-launch instructions in both languages and try them on a clean Mac.
 
 **State.** Steps 1 to 6 are built. D6 has an [answer](decisions/0002-mac-shell.md), and the trial of a native screen was removed before 0.1.0. What remains is [the list to try on a real Mac](DESKTOP.md#to-try-on-a-real-mac). Two branches of one project side by side wait for Phase 10.
 

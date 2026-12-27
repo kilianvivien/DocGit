@@ -555,9 +555,8 @@ fn unpack(file: &Path, plan: &Plan) -> Done<()> {
     if cfg!(target_os = "macos") {
         let mut ditto = quiet("/usr/bin/ditto");
         run(ditto.args(["-x", "-k"]).arg(file).arg(&into), "storage")?;
-        // The app is there and signed. Its certificate is that of the owner, which no other Mac
-        // trusts, so `--verify` could refuse it. The package itself was checked before, against
-        // the signed description.
+        // The app is there and signed. An ad hoc signature names nobody, so it proves no more than
+        // that. The package itself was checked before, against the signed description.
         let mut check = quiet("/usr/bin/codesign");
         return run(check.arg("--display").arg(&plan.new), "invalid");
     }

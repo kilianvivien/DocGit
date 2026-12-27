@@ -49,7 +49,7 @@ A Linux release that needs a new package of the system must say so in its notes:
 
 ## What is not checked
 
-- An update on a Mac that does not know the self-signed certificate. The app looks only whether the new one is signed, because the signed description already vouches for the package.
-- The replacement on a Mac and on Windows. The Swift part has not been compiled. The checks replaced a script, and once the real Linux program, outside of a package.
+- An update on a Mac. The app is signed ad hoc, so it looks only whether the new one is signed. The signed description already vouches for the package.
+- The replacement on a Mac and on Windows. The Swift part was compiled on 27 December 2026, but no update was tried. The checks replaced a script, and once the real Linux program, outside of a package.
 - `pkexec` and the question for the password on Linux.
 - A download from GitHub itself, a proxy, and a disk that fills up in the middle.
