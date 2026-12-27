@@ -9,8 +9,13 @@ import {
   Chat,
   type Kept,
   outside,
+  type Talk,
 } from "./chat.js";
+import { Api } from "./api.js";
 import { Link } from "./link.js";
+import { native } from "../native.js";
+import { consent, lookForService, service, watchService } from "./service.js";
+import { setUpService } from "./setup.js";
 import { markdown } from "./markdown.js";
 import { type Desk, type Line, tools } from "./tools.js";
 import { acting, wish, words } from "./words.js";
@@ -22,8 +27,6 @@ export type Installed = Record<
 >;
 type Host = {
   desk: Desk;
-  /** In a browser there is nothing to start. */
-  native: boolean;
   french(): boolean;
   /** The open project, or nothing. */
   file(): string | undefined;
@@ -43,9 +46,11 @@ export function keep(key: string, value?: string) {
     return null;
   }
 }
+export const offered: Agent[] = native ? agentNames : ["api"];
 export const usualAgent = (): Agent => {
   const kept = keep("usual") as Agent;
-  return agentNames.includes(kept) ? kept : "vibe";
+  // A web page can start no program.
+  return offered.includes(kept) ? kept : native ? "vibe" : "api";
 };
 export const usualAccess = (): Access => {
   const kept = keep("access") as Access;
@@ -93,7 +98,7 @@ export function createAgentPane(host: Host) {
   let french = host.french();
   let t = words(french);
   let file: string | undefined;
-  let chat: Chat | undefined;
+  let chat: Talk | undefined;
   /** The tools are open to an agent that the person runs. Never beside a conversation. */
   let link: Link | undefined;
   let past: Kept[] | undefined;
@@ -181,15 +186,26 @@ export function createAgentPane(host: Host) {
       changed();
       return log.focus();
     }
-    chat = new Chat(agent, access, lent, earlier);
+    chat =
+      agent === "api"
+        ? new Api(access, lent, earlier)
+        : new Chat(agent, access, lent, earlier);
     void chat.start();
     changed();
     field.focus();
   }
-  const agreed = () => (keep("agreed") ?? "").split(",").includes(agent);
+  /** Another service is asked about again. */
+  const about = () => (agent === "api" ? consent() : agent);
+  const agreed = () => (keep("agreed") ?? "").split(",").includes(about());
   /** Nothing starts before the person knows where the words go. */
   function start(earlier?: Kept) {
     agent = earlier?.agent ?? agent;
+    if (agent === "api" && !service.url) {
+      changing = true;
+      end();
+      reading = undefined;
+      return draw();
+    }
     if (agreed()) return begin(earlier);
     asking = true;
     goOn = earlier;
@@ -198,14 +214,49 @@ export function createAgentPane(host: Host) {
   }
   let goOn: Kept | undefined;
   async function look(fresh = false) {
-    if (!host.native || (installed && !fresh)) return;
-    const reply = await host.call("agentList");
-    if (reply.agents) installed = reply.agents;
+    if (installed && !fresh) return;
+    await lookForService();
+    const reply = native ? await host.call("agentList") : { agents: {} };
+    if (reply.agents) installed = withService(reply.agents);
     // The usual agent may not be here, while another one is.
     if (installed && !used && !installed[agent].installed)
-      agent = agentNames.find((name) => installed![name].installed) ?? agent;
+      agent = offered.find((name) => installed![name].installed) ?? agent;
     draw();
   }
+
+  const withService = (agents: object) =>
+    ({
+      ...agents,
+      api: { installed: !!service.url, program: null, chosen: false },
+    }) as Installed;
+  /** The person is choosing a service, or another one. */
+  let changing = false;
+  let form: HTMLElement | undefined;
+  function serviceForm() {
+    // One form for all drawings, so that nothing typed is lost.
+    return (form ??= setUpService(
+      french,
+      () => {
+        changing = false;
+        form = undefined;
+        start(goOn);
+      },
+      native || service.url
+        ? () => {
+            changing = false;
+            form = undefined;
+            draw();
+          }
+        : undefined,
+    ));
+  }
+  watchService(() => {
+    if (installed) installed = withService(installed);
+    // The conversation belongs to the service that it began with.
+    if (chat?.agent === "api") chat.close();
+    if (!form?.isConnected) form = undefined;
+    draw();
+  });
 
   // ---- Sending ----
 
@@ -346,7 +397,9 @@ export function createAgentPane(host: Host) {
       case "note": {
         const said = node("p", "remark", t.notes[entry.what]);
         if (entry.text && entry.what === "ended")
-          said.append(node("small", "", " " + entry.text));
+          said.append(
+            node("small", "", " " + (t.errors[entry.text] ?? entry.text)),
+          );
         return said;
       }
     }
@@ -413,9 +466,11 @@ export function createAgentPane(host: Host) {
   }
   function page(...parts: HTMLElement[]) {
     const had = log.contains(document.activeElement);
+    const at = document.activeElement as HTMLElement | null;
     mode = "page";
     log.replaceChildren(...parts);
-    if (had) log.querySelector<HTMLElement>("button, select")?.focus();
+    if (had && at?.isConnected) at.focus();
+    else if (had) log.querySelector<HTMLElement>("button, select")?.focus();
   }
 
   function heading() {
@@ -444,7 +499,7 @@ export function createAgentPane(host: Host) {
       name.title = title;
       if (about) name.append(node("small", "", agents[now.agent].name));
     }
-    if (host.native) {
+    {
       if (view === "talk" && !reading)
         parts.push(iconButton("history", t.history, () => void showPast()));
       if (now)
@@ -537,33 +592,35 @@ export function createAgentPane(host: Host) {
 
   /** The first page: who the agent is, and how to get one. */
   function welcome() {
-    if (!host.native)
-      return page(
-        node(
-          "div",
-          "hello",
-          iconOf("agent"),
-          node("h3", "", t.browserTitle),
-          node("p", "", t.browser),
-        ),
-      );
     const { name, from, install, login } = agents[agent];
+    if (changing && agent === "api") {
+      const had = form?.contains(document.activeElement);
+      const own = serviceForm();
+      if (!had || !own.isConnected)
+        page(node("div", "consent", node("h3", "", t.serviceTitle), own));
+      return;
+    }
     if (asking)
       return page(
         node(
           "div",
           "consent",
           node("h3", "", t.consentTitle(name)),
-          ...(outside(agent) ? t.consentOutside : t.consent)(name, from).map(
-            (text) => node("p", "", text),
-          ),
+          ...(agent === "api"
+            ? t.consentService
+            : outside(agent)
+              ? t.consentOutside
+              : t.consent)(name, from).map((text) => node("p", "", text)),
           node(
             "div",
             "pointTools",
             button(
               t.agree,
               () => {
-                keep("agreed", [keep("agreed"), agent].filter(Boolean).join());
+                keep(
+                  "agreed",
+                  [keep("agreed"), about()].filter(Boolean).join(),
+                );
                 asking = false;
                 begin(goOn);
               },
@@ -576,13 +633,14 @@ export function createAgentPane(host: Host) {
           ),
         ),
       );
-    const cards = agentNames.map((one) => {
+    const cards = offered.map((one) => {
       const about = installed?.[one];
       const card = button(
         "",
         () => {
           used = true;
           agent = one;
+          if (service.url) form = undefined;
           keep("usual", one);
           draw();
           log.querySelector<HTMLElement>(`[data-agent="${one}"]`)?.focus();
@@ -593,11 +651,19 @@ export function createAgentPane(host: Host) {
       card.setAttribute("aria-pressed", String(one === agent));
       card.append(
         node("strong", "", agents[one].name),
-        node("small", "", agents[one].from),
+        node("small", "", one === "api" ? t.serviceFrom() : agents[one].from),
         node(
           "small",
           "state",
-          !about ? "…" : about.installed ? t.ready : t.missing,
+          !about
+            ? "…"
+            : one === "api"
+              ? about.installed
+                ? t.keyReady
+                : t.keyMissing
+              : about.installed
+                ? t.ready
+                : t.missing,
         ),
       );
       if (about?.installed) card.classList.add("there");
@@ -607,7 +673,42 @@ export function createAgentPane(host: Host) {
     group.setAttribute("role", "group");
     group.setAttribute("aria-label", t.choose);
     const next = node("div", "agentNext");
-    if (outside(agent) && installed)
+    if (agent === "api") {
+      // On a web page there is nothing else to choose. The form stays until a model is chosen.
+      if (!native && installed && (form || !service.url))
+        next.append(serviceForm());
+      else if (installed && !service.url)
+        next.append(
+          node("p", "", t.serviceAbout),
+          button(
+            t.setUpService,
+            () => {
+              changing = true;
+              form = undefined;
+              draw();
+              log.querySelector<HTMLElement>("input")?.focus();
+            },
+            "prime",
+          ),
+        );
+      else if (installed)
+        next.append(
+          ...(service.model
+            ? [node("p", "", t.serviceText(name, service.model))]
+            : []),
+          node(
+            "div",
+            "pointTools",
+            button(t.start, () => start(), "prime"),
+            button(t.change, () => {
+              changing = true;
+              form = undefined;
+              draw();
+              log.querySelector<HTMLElement>("input:checked")?.focus();
+            }),
+          ),
+        );
+    } else if (outside(agent) && installed)
       next.append(
         node("p", "", t.outsideText(name)),
         button(t.connect, () => start(), "prime"),
@@ -643,20 +744,21 @@ export function createAgentPane(host: Host) {
         node("h3", "", t.welcome),
         node("p", "", t.welcomeText),
       ),
-      group,
+      ...(native ? [group] : []),
       next,
+      ...(native ? [] : [node("p", "remark", t.browserMore)]),
       node("p", "remark", t.experimental),
     );
   }
   async function pickProgram(of: Agent, usual = false) {
     const reply = await host.call("agentProgram", { agent: of, usual });
-    if (reply.agents) installed = reply.agents;
+    if (reply.agents) installed = withService(reply.agents);
     draw();
     return reply.error as string | undefined;
   }
 
-  function signIn(): HTMLElement {
-    const { name, login } = agents[chat!.agent];
+  function signIn(chat: Chat): HTMLElement {
+    const { name, login } = agents[chat.agent];
     const part = node(
       "section",
       "wish open",
@@ -664,26 +766,26 @@ export function createAgentPane(host: Host) {
       node("p", "", t.signInText(name)),
     );
     const bar = node("div", "pointTools");
-    chat!.methods.forEach((method, i) =>
+    chat.methods.forEach((method, i) =>
       bar.append(
         button(
-          chat!.methods.length > 1 ? method.name : t.signIn,
-          () => void chat!.signIn(method.id),
+          chat.methods.length > 1 ? method.name : t.signIn,
+          () => void chat.signIn(method.id),
           i ? "plain" : "prime",
         ),
       ),
     );
-    if (chat!.methods.length) part.append(bar);
+    if (chat.methods.length) part.append(bar);
     part.append(
       node("small", "", t.signInTerminal),
       command(login, french),
       node(
         "div",
         "pointTools",
-        button(t.retry, () => void chat!.retry()),
+        button(t.retry, () => void chat.retry()),
       ),
     );
-    if (chat!.error) part.append(node("p", "why", t.errors[chat!.error] ?? ""));
+    if (chat.error) part.append(node("p", "why", t.errors[chat.error] ?? ""));
     return part;
   }
   /** How the agent finds DocGit, until it has come. */
@@ -749,18 +851,34 @@ export function createAgentPane(host: Host) {
     else end.push(node("p", "busy", t.waitsFor(name)), setUp(link));
     entriesOf(link.entries, end);
   }
-  const waiting = (work: Chat | Link) =>
+  const waiting = (work: Talk | Link) =>
     work.open && work.entries.some((e) => e.kind === "ask" && !e.answer);
-  function conversation(chat: Chat) {
+  /** Another service, key or model, and then this conversation again. */
+  function change(chat: Talk) {
+    goOn = chat.entries.length ? chat.keep() : undefined;
+    end();
+    changing = true;
+    form = undefined;
+    draw();
+  }
+  function conversation(chat: Talk) {
     const end: HTMLElement[] = [];
     const waits = waiting(chat);
     if (chat.state === "starting")
       end.push(node("p", "busy", t.starting(agents[chat.agent].name)));
     else if (chat.state === "busy")
       end.push(
-        node("p", waits ? "remark" : "busy", waits ? t.waiting : t.working),
+        node(
+          "p",
+          waits ? "remark" : "busy",
+          waits
+            ? t.waiting
+            : chat instanceof Api && chat.pause
+              ? t.pause(chat.pause)
+              : t.working,
+        ),
       );
-    else if (chat.state === "sign-in") end.push(signIn());
+    else if (chat.state === "sign-in") end.push(signIn(chat as Chat));
     else if (chat.state === "ended")
       end.push(
         node(
@@ -776,6 +894,9 @@ export function createAgentPane(host: Host) {
             () => start(chat.entries.length ? chat.keep() : undefined),
             "prime",
           ),
+          ...(chat.agent === "api"
+            ? [button(t.change, () => change(chat))]
+            : []),
         ),
       );
     else if (!chat.entries.length) end.push(ideas());
@@ -862,7 +983,7 @@ export function createAgentPane(host: Host) {
           for (const { value, name } of options)
             select.add(new Option(name, value, false, value === now));
           select.onchange = () => void chat?.choose(id, select.value);
-          return node("label", "", name, select);
+          return node("label", "", name || t.options, select);
         }),
       );
     }
@@ -933,6 +1054,7 @@ export function createAgentPane(host: Host) {
         drawn = [];
         mode = "";
         for (const part of [row, more, chip, head]) part.dataset.key = "";
+        form = undefined;
         texts();
         draw();
       }

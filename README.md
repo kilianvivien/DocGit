@@ -34,7 +34,7 @@ One line per branch, commits as stations, merges as interchanges. Open any versi
 
 ### Works with the agent you already have
 
-In the desktop apps, **Mistral Vibe, Codex or Antigravity** can work beside the text with your own account. Ask for a comparison, a compromise, a commit or a merge. It shows the words it wants to change and waits for you, unless you decide otherwise.
+In the desktop apps, **Mistral Vibe, Codex or Antigravity** can work beside the text with your own account. Ask for a comparison, a compromise, a commit or a merge. It shows the words it wants to change and waits for you, unless you decide otherwise. **Claude Code** connects from its own window. A service with an API key, such as **Albert API**, works in the same place, and other compatible services also work in the browser.
 
 <img src="docs/images/agent-en.png" width="860" alt="The Agent tab, where Mistral Vibe compares two branches and asks to edit one sentence, with the buttons Allow and Refuse">
 
@@ -48,7 +48,7 @@ In the desktop apps, **Mistral Vibe, Codex or Antigravity** can work beside the 
 | **Compare** | Tracked changes, a column for each source, a lens over the text, and whole pages |
 | **Discuss** | Comments, suggestions, and private notes that never leave your device |
 | **Meet** | One clause on the projector. The room sees only what you publish |
-| **Exchange** | Word and Writer with comments and tracked changes, Markdown, text, PDF, HTML reports, and a real Git repository |
+| **Exchange** | Word and Writer with comments and tracked changes, Markdown, text, PDF, HTML reports, and a real Git repository. Also starts from PDF, slides, sheets and older Word files |
 | **Settle in** | English and French, light and dark, from the keyboard |
 
 ## Get it
@@ -100,7 +100,7 @@ Une ligne par branche, les commits pour stations, les fusions pour correspondanc
 
 ### Il travaille avec l’agent que vous avez déjà
 
-Dans les applications de bureau, **Mistral Vibe, Codex ou Antigravity** peut travailler à côté du texte avec votre propre compte. Demandez une comparaison, un compromis, un commit ou une fusion. Il montre les mots qu’il veut changer et attend votre accord, sauf si vous en décidez autrement.
+Dans les applications de bureau, **Mistral Vibe, Codex ou Antigravity** peut travailler à côté du texte avec votre propre compte. Demandez une comparaison, un compromis, un commit ou une fusion. Il montre les mots qu’il veut changer et attend votre accord, sauf si vous en décidez autrement. **Claude Code** se connecte depuis sa propre fenêtre. Un service avec une clé d’API, comme **Albert API**, répond au même endroit, et d’autres services compatibles fonctionnent aussi dans le navigateur.
 
 <img src="docs/images/agent-fr.png" width="860" alt="L’onglet Agent, où Mistral Vibe compare deux branches et demande à modifier une phrase, avec les boutons pour autoriser ou refuser">
 
@@ -114,7 +114,7 @@ Dans les applications de bureau, **Mistral Vibe, Codex ou Antigravity** peut tra
 | **Comparer** | Suivi des modifications, une colonne par source, une loupe sur le texte et des pages entières |
 | **Discuter** | Commentaires, propositions, et notes privées qui ne quittent pas votre appareil |
 | **Se réunir** | Une seule clause au projecteur. La salle ne voit que ce que vous publiez |
-| **Échanger** | Word et Writer avec commentaires et suivi des modifications, Markdown, texte, PDF, rapports HTML et un vrai dépôt Git |
+| **Échanger** | Word et Writer avec commentaires et suivi des modifications, Markdown, texte, PDF, rapports HTML et un vrai dépôt Git. Part aussi d’un PDF, de diapos, d’un tableur ou d’un ancien fichier Word |
 | **S’installer** | Français et anglais, clair et sombre, au clavier |
 
 ### L’obtenir

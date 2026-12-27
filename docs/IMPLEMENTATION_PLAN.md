@@ -372,7 +372,9 @@ The owner moved this into V1 on 26 December 2026. The [agent mode](AGENT_MODE.md
 
 1. **Built:** a process host and a local tool server in the desktop crate, 33 tools and six skills, the conversation in the right pane, consent, three levels of permission, a card for each change, history on this computer, and settings.
 2. **Checked on Linux:** the stand-in agent in the browser tests, and the real programs of Vibe and Codex with a scripted model.
-3. **To do:** [step 1](#1-the-agent-with-real-accounts) and [step 2](#2-the-mac-app) above.
+3. **Added on 27 December 2026:** [Claude Code from outside](AGENT_MODE.md#claude-code-from-outside), and [a service with an API key](AGENT_MODE.md#a-service-with-an-api-key), also on the web. Both were checked with scripted models only.
+4. **Open for the owner:** whether the web demo gets a relay for Albert API, which refuses calls from web pages. The keys and texts of its users would pass through it.
+5. **To do:** [step 1](#1-the-agent-with-real-accounts) and [step 2](#2-the-mac-app) above.
 
 **Gate.** With each agent that is offered, a person with a real account compares two branches, writes a compromise and commits it, in both languages, on each system. No change appears without the permission that was given, no process is left behind, and nothing private leaves.
 
@@ -408,7 +410,7 @@ Use these milestones to divide the remaining work in [Phase 13](#phase-13-qualif
 
 ## Proposed feature milestones after V1
 
-**Implemented early at the owner’s request** — F1, F2, F3, F8 and F11. See [the review workflow](WEB_PROTOTYPE.md#review-a-history) and [the handover](HANDOVER.md#built-last) for the scope of the first versions. Qualification remains open. Search and minutes use commits, including commits before the current session. Reviewers choose between possible successors of a clause. Figure filters are reading aids and do not validate the figures.
+**Implemented early at the owner’s request** — F1 to F8 and F11. See [the review workflow](WEB_PROTOTYPE.md#review-a-history) and [the handover](HANDOVER.md#built-last) for the scope of the first versions. Qualification remains open. Search and minutes use commits, including commits before the current session. Reviewers choose between possible successors of a clause. Figure filters are reading aids and do not validate the figures.
 
 The remaining items are proposals for prioritization after the trials. The numbers give a suggested order within each group. Start with the failed task that affects the most reviewers. A proposal can be dropped if the existing workflow passes the same exercise. Each row gives the related PRD requirements and a test for a first usable version.
 
@@ -419,15 +421,15 @@ The remaining items are proposals for prioritization after the trials. The numbe
 | **F1.** Search across versions (R01, R06) | Search a branch or all reachable commits. Group identical wording, mark first and last occurrence and jump back to the original selection. | In a 500-commit project find a deleted amount, follow it across a rename and return without changing the working copy. After permanent removal, the result must disappear too. |
 | **F2.** Follow a clause (R06, R09) | Pin a passage in Tracks, show wording before and after each change and flag splits or uncertain matches. | Move a clause twice, duplicate it and edit one copy. Show both possible successors until the reviewer chooses. |
 | **F3.** Check figures (R07, R08) | Filter amounts, dates, percentages and units. Show surrounding words and the original spelling beside each match. | Compare French decimal commas, narrow spaces, a currency change and a deleted table row. Find every seeded value and distinguish formatting from changed quantities. |
-| F4. Resume a review (R05, R10) | Save a local review position, filters and reviewed changes against a version pair. Show what became stale after another commit. | Review half of 200 changes, reopen offline and edit one reviewed passage. Require review of that passage again without losing unrelated progress. |
+| **F4.** Resume a review (R05, R10) | Save a local review position, filters and reviewed changes against a version pair. Show what became stale after another commit. | Review half of 200 changes, reopen offline and edit one reviewed passage. Require review of that passage again without losing unrelated progress. |
 
 ### Run a negotiation
 
 | Milestone | Features | Acceptance exercise |
 |---|---|---|
-| F5. Prepare an agenda (R10, R11) | Group points by topic, order them for a meeting and carry parked items forward with reasons. | Reorder six points, close two and reopen the project. Preserve the remaining order and all six decisions or open states. |
-| F6. Compare six positions (R08, R13) | Pin a reference column, save a column order and collapse identical positions with a count and source names. | Start with three identical offers. Change one in a branch and verify it separates with correct attribution in every view. |
-| F7. Rehearse the room screen (R12) | Preview the exact public view locally, blank the projector with a shortcut and require explicit publication after reconnect. | Disconnect while editing a private compromise. Reconnect to a blank screen, publish once and verify only approved words appear. |
+| **F5.** Prepare an agenda (R10, R11) | Group points by topic, order them for a meeting and carry parked items forward with reasons. | Reorder six points, close two and reopen the project. Preserve the remaining order and all six decisions or open states. |
+| **F6.** Compare six positions (R08, R13) | Pin a reference column, save a column order and collapse identical positions with a count and source names. | Start with three identical offers. Change one in a branch and verify it separates with correct attribution in every view. |
+| **F7.** Rehearse the room screen (R12) | Preview the exact public view locally, blank the projector with a shortcut and require explicit publication after reconnect. | Disconnect while editing a private compromise. Reconnect to a blank screen, publish once and verify only approved words appear. |
 | **F8.** Prepare minutes (R03, R11, R20) | Select two session boundaries and preview decisions, conditions, reopened points and unresolved items by topic. | Agree, reopen and defer the same point. Show its sequence and final status, with private notes excluded from the exported minutes. |
 
 ### Exchange documents with confidence

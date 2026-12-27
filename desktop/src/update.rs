@@ -105,22 +105,26 @@ fn quiet(program: impl AsRef<std::ffi::OsStr>) -> Command {
     command
 }
 
-/// The curl of the system. It knows the proxy and the certificates of this computer. What it brings
-/// is trusted only for its signature.
-fn curl(address: &str, most: u64) -> Done<Command> {
+/// The curl of the system. It knows the proxy and the certificates of this computer.
+pub(crate) fn system_curl() -> Done<Command> {
     let program = if cfg!(windows) {
         let system = std::env::var_os("SystemRoot").ok_or("offline")?;
         Path::new(&system).join("System32").join("curl.exe")
     } else {
         tool(&["/usr/bin/curl", "/usr/local/bin/curl"]).ok_or("offline")?
     };
+    Ok(quiet(program))
+}
+
+/// What it brings is trusted only for its signature.
+fn curl(address: &str, most: u64) -> Done<Command> {
     // The addresses of the tests are on this computer.
     let kinds = if address.starts_with("https:") {
         "=https"
     } else {
         "=file"
     };
-    let mut command = quiet(program);
+    let mut command = system_curl()?;
     command
         // First: no settings of the person, such as a different output.
         .args(["-q", "--silent", "--fail", "--location", "--proto", kinds])

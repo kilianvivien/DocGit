@@ -43,7 +43,7 @@ const words = {
     thanks: "Thank you to everyone who writes and maintains this work.",
     made: "Made with",
     agents:
-      "Mistral Vibe, Codex and Antigravity are separate products of their makers, not affiliated with DocGit.",
+      "Mistral Vibe, Codex, Antigravity, Claude Code and Albert API are separate products of their makers, not affiliated with DocGit.",
     parts: "Open source components",
     all: "Each app uses some of them. Their source is on crates.io or npm.",
     other: "Other licences",
@@ -64,7 +64,7 @@ const words = {
       "Merci à toutes les personnes qui écrivent et entretiennent ce travail.",
     made: "Conçu avec",
     agents:
-      "Mistral Vibe, Codex et Antigravity sont des produits distincts de leurs éditeurs, sans lien avec DocGit.",
+      "Mistral Vibe, Codex, Antigravity, Claude Code et Albert API sont des produits distincts de leurs éditeurs, sans lien avec DocGit.",
     parts: "Composants open source",
     all: "Chaque application en utilise une partie. Le code source est sur crates.io ou npm.",
     other: "Autres licences",

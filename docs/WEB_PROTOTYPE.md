@@ -24,6 +24,12 @@ Choose **Session minutes** to preview a point’s starting state and subsequent 
 
 For Word, Writer, PDF, Markdown and plain text copies of commits, check the version, comments and pending suggestions in the export dialog. **Export with omissions** accepts the displayed losses for this copy. The filename setting is local to each format, and **Settings → Documents** shows them all, with the usual format of text copies. Choosing to include comments applies only to the current copy.
 
+**Prepare a meeting.** **Session** groups the points by topic. Move them with the arrows, and rename a topic by typing in its heading. Points that wait for something stand under **Carried forward** with their reason. The order stays on this device. In **Compare → Columns**, identical positions share a column with every name and a count, and **Keep in view** pins one.
+
+**Resume a review.** In **Tracks → Changes**, mark each change as reviewed. DocGit remembers on this device where you stopped and what you filtered. A passage that changes later has to be reviewed again.
+
+**An agent with your own API key.** The **Agent** tab works with a service that accepts calls from web pages and has the chat API of OpenAI. What the agent reads goes to that service. Albert API works only in the desktop apps. See [agent mode](AGENT_MODE.md#a-service-with-an-api-key).
+
 ## Supported files and limits
 
 | File                        | What works                                                                                                                | Limits                                                                                                                                   |
@@ -34,7 +40,9 @@ For Word, Writer, PDF, Markdown and plain text copies of commits, check the vers
 | Text `.txt`                 | The same as Markdown                                                                                                      | UTF-8, up to 2 MiB. Only the words and the paragraphs                                                                                    |
 | DocGit `.docgit`            | Download and reopen the project with history, originals and working edits                                                 | Limited by available memory and browser storage. Treat the whole file as private                                                         |
 
-One MiB is 1,048,576 bytes. Password-protected Word documents, legacy `.doc` and PDF import are unsupported. New Word copies keep the styles, numbers, fonts, spacing and page setup, and pictures, also in tables, headers and footers. Open comments go along when you choose so in the export dialog. The revision history never does. Review the visible text before sending. Returned Word files are compared as text, their new comments are added, and other pictures in them are pointed out, not taken in. For a returned column table keep the headings and row numbers intact and edit just one wording cell per row. The [format notes](DEVELOPMENT.md#word-documents) describe other simplifications.
+**Other kinds of files** can start a project or come back as a contribution: `.doc`, `.rtf`, `.pdf`, `.epub`, PowerPoint, Excel, `.ods`, `.odp`, `.csv` and `.tsv`. Their words, titles, lists, tables, bold and italics become editable. Pictures, page setup, headers and comments are left out, and tracked changes are not recognised: deleted and inserted words can stand side by side. The import says so first, and keeps the original file. Exports are written as Word, Writer, PDF, Markdown or text. The reader is downloaded from the same site the first time it is needed, about 4 MB. The file is read in your browser.
+
+One MiB is 1,048,576 bytes. Password-protected documents and scanned PDF are unsupported. New Word copies keep the styles, numbers, fonts, spacing and page setup, and pictures, also in tables, headers and footers. Open comments go along when you choose so in the export dialog. The revision history never does. Review the visible text before sending. Returned Word files are compared as text, their new comments are added, and other pictures in them are pointed out, not taken in. For a returned column table keep the headings and row numbers intact and edit just one wording cell per row. The [format notes](DEVELOPMENT.md#word-documents) describe other simplifications.
 
 ## Sharing and maintenance
 
@@ -78,6 +86,12 @@ Choisissez **Compte rendu de séance** pour relire l’état initial de chaque p
 
 Pour les copies de commits au format Word, Writer, PDF, Markdown ou texte, vérifiez la version, les commentaires et les suggestions ouvertes dans la fenêtre d’export. **Exporter avec omissions** accepte les pertes indiquées pour cette copie. Chaque format conserve localement son réglage de nom de fichier. L’inclusion des commentaires vaut pour la copie en cours uniquement.
 
+**Préparer une réunion.** **Séance** groupe les points par sujet. Déplacez-les avec les flèches et renommez un sujet dans son titre. Les points en attente figurent sous **Reporté à une prochaine séance** avec leur raison. L’ordre reste sur cet appareil. Dans **Comparer → Colonnes**, les positions identiques partagent une colonne avec tous les noms et leur nombre, et l’une d’elles peut rester en vue.
+
+**Reprendre une relecture.** Dans **Pistes → Modifications**, marquez chaque modification comme relue. DocGit retient sur cet appareil où vous vous êtes arrêté et vos filtres. Un passage modifié ensuite est à relire.
+
+**Un agent avec votre propre clé d’API.** L’onglet **Agent** fonctionne avec un service qui accepte les appels des pages web et suit l’API d’OpenAI. Ce que l’agent lit est transmis à ce service. Albert API ne fonctionne que dans les applications de bureau. Voir [le mode agent](AGENT_MODE.md#a-service-with-an-api-key) (en anglais).
+
 ## Formats et limites
 
 | Fichier                     | Fonctions                                                                                                                                                     | Limites                                                                                                                                                                 |
@@ -88,7 +102,9 @@ Pour les copies de commits au format Word, Writer, PDF, Markdown ou texte, véri
 | Texte `.txt`                | Comme Markdown                                                                                                                                                | UTF-8, jusqu’à 2 Mio. Seulement les mots et les paragraphes                                                                                                             |
 | DocGit `.docgit`            | Télécharger et rouvrir le projet avec l’historique, les originaux et les modifications en cours                                                               | Selon la mémoire et le stockage disponibles. Traitez le fichier entier comme confidentiel                                                                               |
 
-Un Mio vaut 1 048 576 octets. Les documents Word protégés par mot de passe, les anciens fichiers `.doc` et l’import de PDF ne sont pas pris en charge. Les nouvelles copies Word gardent les styles, les numéros, les polices, les espacements, le format, les marges, l’en-tête, le pied de page et les images, y compris dans les tableaux, les en-têtes et les pieds de page. Les commentaires ouverts sont joints si vous le choisissez à l’export. L’historique des révisions est toujours omis. Vérifiez le texte avant l’envoi. Le texte des copies renvoyées est comparé et leurs nouveaux commentaires sont ajoutés. Leurs autres images sont signalées, mais pas reprises. Dans un tableau de retour, conservez les en-têtes et les numéros de ligne. Modifiez une seule cellule de texte par ligne.
+**D’autres fichiers** peuvent créer un projet ou revenir comme contribution : `.doc`, `.rtf`, `.pdf`, `.epub`, PowerPoint, Excel, `.ods`, `.odp`, `.csv` et `.tsv`. Leurs mots, titres, listes, tableaux, gras et italiques deviennent modifiables. Les images, la mise en page, les en-têtes et les commentaires sont omis, et le suivi des modifications n’est pas reconnu : des mots supprimés et ajoutés peuvent se suivre. L’import le signale d’abord et conserve le fichier d’origine. L’export se fait en Word, Writer, PDF, Markdown ou texte. Le lecteur est téléchargé depuis le même site au premier besoin, environ 4 Mo. Le fichier est lu dans votre navigateur.
+
+Un Mio vaut 1 048 576 octets. Les documents protégés par mot de passe et les PDF numérisés ne sont pas pris en charge. Les nouvelles copies Word gardent les styles, les numéros, les polices, les espacements, le format, les marges, l’en-tête, le pied de page et les images, y compris dans les tableaux, les en-têtes et les pieds de page. Les commentaires ouverts sont joints si vous le choisissez à l’export. L’historique des révisions est toujours omis. Vérifiez le texte avant l’envoi. Le texte des copies renvoyées est comparé et leurs nouveaux commentaires sont ajoutés. Leurs autres images sont signalées, mais pas reprises. Dans un tableau de retour, conservez les en-têtes et les numéros de ligne. Modifiez une seule cellule de texte par ligne.
 
 ## Partage et entretien
 

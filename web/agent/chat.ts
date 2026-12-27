@@ -1,6 +1,7 @@
 // One conversation with an agent of the person's computer, over the Agent Client Protocol. The host
 // starts the process and moves the lines. Here they become a list of entries, and the calls of the
 // tools of DocGit are checked, allowed and run.
+import { service } from "./service.js";
 import { instructions, skills } from "./skills.js";
 import { descriptions, tools } from "./tools.js";
 import { type Access, type Entry, type Host, LONGEST, Work } from "./work.js";
@@ -35,6 +36,18 @@ export const agents = {
     login: "claude",
     page: "https://code.claude.com/docs/",
   },
+  /** No program, but a service that the person has a key for. See api.ts. */
+  api: {
+    get name(): string {
+      return service.name;
+    },
+    get from(): string {
+      return service.albert ? "DINUM" : service.name;
+    },
+    install: "",
+    login: "",
+    page: "https://guides.ia.numerique.gouv.fr/albert-api",
+  },
 } as const;
 export type Agent = keyof typeof agents;
 export const agentNames = Object.keys(agents) as Agent[];
@@ -56,7 +69,7 @@ export type Choice = {
 type Method = { id: string; name: string; description?: string; type?: string };
 
 const START = 60_000;
-class Failure extends Error {
+export class Failure extends Error {
   constructor(
     readonly what: string,
     readonly code = 0,
@@ -65,25 +78,16 @@ class Failure extends Error {
   }
 }
 
-export class Chat extends Work {
+/** What every conversation in the pane has, whoever answers. */
+export abstract class Talk extends Work {
   state: "starting" | "sign-in" | "ready" | "busy" | "ended" = "starting";
   /** Why it ended, as a short name. */
   error = "";
   /** Written while the agent was at work. Sent after that, in order. */
   queue: { text: string; about?: string; context?: string }[] = [];
-  methods: Method[] = [];
   choices: Choice[] = [];
   id: string = crypto.randomUUID();
   time = Date.now();
-
-  #cwd = "";
-  #server = "docgit_" + crypto.randomUUID().slice(0, 8);
-  #mcp: object[] = [];
-  #session = "";
-  #count = 0;
-  #open = new Map<number, (message: any) => void>();
-  /** What the agent said of its calls, by their IDs. */
-  #calls = new Map<string, any>();
   #before = "";
 
   constructor(
@@ -122,6 +126,97 @@ export class Chat extends Work {
     return { id, agent, title, time, entries };
   }
 
+  get open() {
+    return this.state === "busy";
+  }
+  abstract start(): Promise<void>;
+  /** Give the words to the agent, and wait for the end of its work. Answers why it ended. */
+  protected abstract turn(parts: string[]): Promise<string>;
+  /** Ask the agent to stop its work. */
+  protected abstract interrupt(): void;
+  /** The conversation is over: end the connection. */
+  protected abstract leave(): void;
+  abstract choose(id: string, value: string): Promise<void>;
+
+  send(text: string, about?: string, context?: string) {
+    this.deliver({ text, about, context });
+  }
+  protected deliver(message: Talk["queue"][number]) {
+    this.queue.push(message);
+    this.host.changed();
+    void this.next();
+  }
+  protected async next() {
+    if (this.state !== "ready" || !this.queue.length) return;
+    const { text, about, context } = this.queue.shift()!;
+    this.state = "busy";
+    this.time = Date.now();
+    if (text) this.entries.push({ kind: "you", text, ...(about && { about }) });
+    this.host.changed();
+    const parts = [
+      this.#before &&
+        `(DocGit: this goes on from an earlier conversation. It was:\n\n${this.#before})`,
+      context,
+      text,
+    ].filter((part): part is string => !!part);
+    this.#before = "";
+    try {
+      const stopReason = await this.turn(parts);
+      if (stopReason === "cancelled")
+        this.entries.push({ kind: "note", what: "stopped" });
+      else if (
+        stopReason === "max_tokens" ||
+        stopReason === "max_turn_requests"
+      )
+        this.entries.push({ kind: "note", what: "limit" });
+    } catch (error) {
+      if ((this.state as string) === "ended") return;
+      const text = error instanceof Failure ? error.what : "";
+      this.entries.push({ kind: "note", what: "ended", text });
+      if (error instanceof Failure && error.code === -32000)
+        this.state = "sign-in";
+    }
+    if ((this.state as string) === "ended") return;
+    if (this.state === "busy") this.state = "ready";
+    this.still();
+    this.host.changed();
+    this.host.rest();
+    void this.next();
+  }
+  /** End this turn. The conversation goes on. */
+  stop() {
+    this.queue = [];
+    if (this.state === "busy") {
+      this.decline();
+      this.interrupt();
+    }
+    this.host.changed();
+  }
+  protected end(error: string) {
+    if ((this.state as string) === "ended") return;
+    this.state = "ended";
+    this.error = error;
+    this.leave();
+    this.settle();
+    this.host.changed();
+    if (this.entries.length) this.host.rest();
+  }
+  close() {
+    this.end("");
+  }
+}
+
+export class Chat extends Talk {
+  methods: Method[] = [];
+  #cwd = "";
+  #server = "docgit_" + crypto.randomUUID().slice(0, 8);
+  #mcp: object[] = [];
+  #session = "";
+  #count = 0;
+  #open = new Map<number, (message: any) => void>();
+  /** What the agent said of its calls, by their IDs. */
+  #calls = new Map<string, any>();
+
   // ---- The connection ----
 
   async start() {
@@ -136,7 +231,7 @@ export class Chat extends Work {
       if (reply.chat) void this.host.call("agentStop", { chat: reply.chat });
       return;
     }
-    if (reply.error) return this.#end(reply.error);
+    if (reply.error) return this.end(reply.error);
     this.link = reply.chat;
     this.#cwd = reply.cwd;
     this.#mcp = [
@@ -162,15 +257,15 @@ export class Chat extends Work {
         },
         START,
       );
-      if (hello.protocolVersion !== 1) return this.#end("version");
+      if (hello.protocolVersion !== 1) return this.end("version");
       if (!hello.agentCapabilities?.mcpCapabilities?.http)
-        return this.#end("tools");
+        return this.end("tools");
       this.methods = (hello.authMethods ?? []).filter(
         (m: Method) => (m.type ?? "agent") === "agent" && !/key/i.test(m.id),
       );
       await this.#begin();
     } catch (error) {
-      this.#end(error instanceof Failure ? error.what : "closed");
+      this.end(error instanceof Failure ? error.what : "closed");
     }
   }
   async #begin() {
@@ -187,7 +282,7 @@ export class Chat extends Work {
         await this.#careful(modes, configOptions).catch(() => {});
       this.state = "ready";
       this.host.changed();
-      void this.#next();
+      void this.next();
     } catch (error) {
       if (!(error instanceof Failure) || error.code !== -32000) throw error;
       this.state = "sign-in";
@@ -224,7 +319,7 @@ export class Chat extends Work {
   async retry() {
     this.state = "starting";
     this.host.changed();
-    await this.#begin().catch(() => this.#end("closed"));
+    await this.#begin().catch(() => this.end("closed"));
   }
   /** The model and how long it thinks, where the agent offers a choice. */
   #options(all: any[] | undefined) {
@@ -286,9 +381,9 @@ export class Chat extends Work {
         chat: this.link,
       });
       if ((this.state as string) === "ended") return;
-      if (error) return this.#end("closed");
+      if (error) return this.end("closed");
       for (const event of events) {
-        if (event.closed) return this.#end("closed");
+        if (event.closed) return this.end("closed");
         if (event.call !== undefined) this.call(event);
         else if (event.message) this.#heard(event.message);
       }
@@ -424,93 +519,35 @@ export class Chat extends Work {
   }
   // ---- What the person says ----
 
-  get open() {
-    return this.state === "busy";
-  }
   /** The agent has stopped waiting, so it learns of the answer in a message. */
   protected told(news: string) {
-    this.#send({ text: "", context: `(DocGit: ${news} Go on from there.)` });
+    this.deliver({ text: "", context: `(DocGit: ${news} Go on from there.)` });
   }
   protected readonly unanswered =
     "The person has not answered yet, and nothing was changed. End your turn now with one short sentence. DocGit will tell you the answer in a message.";
 
-  send(text: string, about?: string, context?: string) {
-    this.#send({ text, about, context });
+  protected async turn(parts: string[]) {
+    const { stopReason } = await this.#ask("session/prompt", {
+      sessionId: this.#session,
+      prompt: parts.map((text) => ({ type: "text", text })),
+    });
+    return String(stopReason);
   }
-  #send(message: Chat["queue"][number]) {
-    this.queue.push(message);
-    this.host.changed();
-    void this.#next();
-  }
-  async #next() {
-    if (this.state !== "ready" || !this.queue.length) return;
-    const { text, about, context } = this.queue.shift()!;
-    this.state = "busy";
-    this.time = Date.now();
-    if (text) this.entries.push({ kind: "you", text, ...(about && { about }) });
-    this.host.changed();
-    const parts = [
-      this.#before &&
-        `(DocGit: this goes on from an earlier conversation. It was:\n\n${this.#before})`,
-      context,
-      text,
-    ].filter(Boolean);
-    this.#before = "";
-    try {
-      const { stopReason } = await this.#ask("session/prompt", {
-        sessionId: this.#session,
-        prompt: parts.map((text) => ({ type: "text", text })),
-      });
-      if (stopReason === "cancelled")
-        this.entries.push({ kind: "note", what: "stopped" });
-      else if (
-        stopReason === "max_tokens" ||
-        stopReason === "max_turn_requests"
-      )
-        this.entries.push({ kind: "note", what: "limit" });
-    } catch (error) {
-      if ((this.state as string) === "ended") return;
-      const text = error instanceof Failure ? error.what : "";
-      this.entries.push({ kind: "note", what: "ended", text });
-      if (error instanceof Failure && error.code === -32000)
-        this.state = "sign-in";
-    }
-    if ((this.state as string) === "ended") return;
-    if (this.state === "busy") this.state = "ready";
-    this.still();
-    this.host.changed();
-    this.host.rest();
-    void this.#next();
-  }
-  /** End this turn. The conversation goes on. */
-  stop() {
-    this.queue = [];
-    if (this.state !== "busy") return this.host.changed();
-    this.decline();
+  protected interrupt() {
     void this.#tell({
       method: "session/cancel",
       params: { sessionId: this.#session },
     });
-    this.host.changed();
     // An agent that does not hear it is ended.
     const turn = this.#count;
     setTimeout(() => {
       if (this.state === "busy" && this.#count === turn) this.close();
     }, 10_000);
   }
-  #end(error: string) {
-    if ((this.state as string) === "ended") return;
-    this.state = "ended";
-    this.error = error;
+  protected leave() {
     for (const open of [...this.#open.values()])
       open({ error: { message: "closed" } });
-    this.settle();
     if (this.link) void this.host.call("agentStop", { chat: this.link });
-    this.host.changed();
-    if (this.entries.length) this.host.rest();
-  }
-  close() {
-    this.#end("");
   }
 }
 

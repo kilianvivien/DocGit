@@ -1,5 +1,6 @@
 // What the agent's pane and its settings say, in both languages.
 import { styleLabel } from "../toolbar.js";
+import { service } from "./service.js";
 import type { Access } from "./work.js";
 
 const en = {
@@ -19,9 +20,6 @@ const en = {
   forget: "Delete this conversation",
   noHistory: "No earlier conversation about this project.",
   goOn: "Continue",
-  browserTitle: "The agent lives in the desktop app",
-  browser:
-    "It runs on your computer with your own account, which a web page cannot do. Everything else in DocGit works here.",
   welcome: "Work on this document with an agent",
   welcomeText:
     "It reads, edits, compares and commits with you. You see each step on the page, and you can undo it.",
@@ -50,6 +48,49 @@ const en = {
     `DocGit does not know what ${from} keeps, or whether it learns from it. See their terms and the settings of your account.`,
     `${name} also has its own settings and tools. When it wants to use one of those, DocGit asks you each time.`,
   ],
+  service: "Service",
+  serviceTitle: "Connect a service",
+  serviceAbout:
+    "Albert API, or any other service with the API of OpenAI, with a key of your own. There is nothing to install.",
+  setUpService: "Set up…",
+  serviceFrom: () =>
+    service.url
+      ? service.model || "API key"
+      : "Or another service, with an API key",
+  albertAbout: "French State staff",
+  otherService: "Another service",
+  otherAbout: "Any compatible address",
+  albertWho:
+    "Albert API is run by the DINUM, the digital department of the French State. You create a key in its own site.",
+  albertGuide: "Guide of Albert API",
+  address: "Address",
+  key: "API key",
+  keyKept: "Already kept",
+  keyOptional: "Not needed by some services",
+  keyStays: "Keep the key in this browser",
+  keyBrowser:
+    "Without this, the key is forgotten when you close the tab. Do not keep it on a computer that you share.",
+  keyPlace: (): string =>
+    window.docgitHost?.platform === "mac"
+      ? "The key is kept in the Keychain of this Mac, and is sent only to this address."
+      : "The key is kept in DocGit’s folder on this computer, not encrypted, and is sent only to this address.",
+  forgetKey: "Forget the key",
+  connecting: "Connecting…",
+  useModel: "Use this model",
+  change: "Change…",
+  keyReady: "Connected",
+  keyMissing: "Not set up",
+  serviceText: (name: string, model: string) =>
+    `${name} answers with ${model}. Smaller models can make more mistakes than the other agents.`,
+  consentService: (name: string) => [
+    `What you write, and the parts of this project that the agent reads, go to ${name} with your key. So do the words that you correct, rephrase or define from the right-click menu.`,
+    "It can read the text, the history, the comments and the points of this project. Never your private notes, the original files you imported or your other projects.",
+    `DocGit does not know what ${name} keeps, or whether it learns from it. Check its terms, and whether you may send it this document.`,
+  ],
+  pause: (seconds: number) =>
+    `The service asks for a break. Going on in ${seconds} s…`,
+  browserMore:
+    "In the desktop app, agents of your computer such as Mistral Vibe, Codex, Antigravity and Claude Code work here too.",
   connect: "Connect",
   disconnect: "Disconnect",
   outsideText: (name: string) =>
@@ -123,6 +164,28 @@ const en = {
     link: "The project could not be opened to it. Try again.",
     elsewhere:
       "Another window is connected now, or DocGit has started again. Only one project is open to it at a time.",
+    offline:
+      "The service cannot be reached. Check the address and the network.",
+    browser:
+      "This page cannot reach the service. It may be away, or it may not accept calls from web pages. The desktop app has no such limit.",
+    albertWeb:
+      "Albert API does not accept calls from web pages, to protect the keys. Use it in the desktop app, or choose another service here.",
+    address:
+      "There is no such service at this address. It begins with https:// and often ends with /v1.",
+    keyless: "Enter your key first.",
+    key: "The service does not accept this key.",
+    keychain: "The key could not be read from the Keychain. Enter it again.",
+    rate: "You have used up what the service allows for now. Try again later.",
+    credit: "Your account at the service has no credit left.",
+    long: "The conversation is too long for this model. Start a new one, or choose a model with more room.",
+    toolless:
+      "This model cannot use the tools of DocGit. Choose another one below.",
+    model: "The service does not offer this model. Choose another one.",
+    down: "The service has a problem of its own. Try again later.",
+    refused: "The service did not accept the request.",
+    broken: "The answer was cut off. Try again.",
+    busy: "Too many questions at once. Wait for the others.",
+    storage: "The settings could not be kept on this device.",
   } as Record<string, string>,
   again: "Start again",
   access: "What the agent may do",
@@ -177,11 +240,11 @@ const en = {
   use: "Show the agent beside the text",
   defaultAgent: "Agent of a new conversation",
   defaultAccess: "What a new conversation may do",
-  installed: "Agents on this computer",
+  installed: "Agents",
   settingsHint:
-    "The agent runs on your computer with your own account at its maker. DocGit has no account and no server of its own, and sends nothing by itself.",
+    "The agent runs on your computer with your own account at its maker. DocGit has no account and no server of its own, and sends nothing by itself. A service with an API key is reached straight from here.",
   settingsBrowser:
-    "The agent works in the desktop app, because a web page cannot start programs of your computer.",
+    "Here the agent is a model of a service that you have a key for. The page sends it your words and the parts of the project that it reads, and to nobody else.",
 };
 const fr: typeof en = {
   title: "Agent",
@@ -200,9 +263,6 @@ const fr: typeof en = {
   forget: "Supprimer cette conversation",
   noHistory: "Aucune conversation précédente sur ce projet.",
   goOn: "Reprendre",
-  browserTitle: "L’agent se trouve dans l’application de bureau",
-  browser:
-    "Il fonctionne sur votre ordinateur avec votre propre compte, ce qu’une page web ne peut pas faire. Tout le reste de DocGit marche ici.",
   welcome: "Travailler sur ce document avec un agent",
   welcomeText:
     "Il lit, rédige, compare et valide avec vous. Chaque étape se voit sur la page et peut être annulée.",
@@ -231,6 +291,49 @@ const fr: typeof en = {
     `DocGit ne sait pas ce que ${from} conserve ni si ces données servent à l’entraînement. Consultez ses conditions et les réglages de votre compte.`,
     `${name} a aussi ses propres réglages et outils. S’il veut utiliser l’un d’eux, DocGit vous le demande à chaque fois.`,
   ],
+  service: "Service",
+  serviceTitle: "Connecter un service",
+  serviceAbout:
+    "Albert API, ou tout autre service compatible avec l’API d’OpenAI, avec votre propre clé. Il n’y a rien à installer.",
+  setUpService: "Configurer…",
+  serviceFrom: () =>
+    service.url
+      ? service.model || "Clé d’API"
+      : "Ou un autre service, avec une clé d’API",
+  albertAbout: "Agents de l’État",
+  otherService: "Un autre service",
+  otherAbout: "Toute adresse compatible",
+  albertWho:
+    "Albert API est géré par la DINUM, la direction du numérique de l’État. La clé se crée sur son propre site.",
+  albertGuide: "Guide d’Albert API",
+  address: "Adresse",
+  key: "Clé d’API",
+  keyKept: "Déjà enregistrée",
+  keyOptional: "Inutile pour certains services",
+  keyStays: "Garder la clé dans ce navigateur",
+  keyBrowser:
+    "Sinon, la clé est oubliée à la fermeture de l’onglet. Ne la gardez pas sur un ordinateur partagé.",
+  keyPlace: () =>
+    window.docgitHost?.platform === "mac"
+      ? "La clé est gardée dans le trousseau de ce Mac et n’est envoyée qu’à cette adresse."
+      : "La clé est gardée dans le dossier de DocGit sur cet ordinateur, sans chiffrement, et n’est envoyée qu’à cette adresse.",
+  forgetKey: "Oublier la clé",
+  connecting: "Connexion…",
+  useModel: "Utiliser ce modèle",
+  change: "Changer…",
+  keyReady: "Connecté",
+  keyMissing: "Non configuré",
+  serviceText: (name, model) =>
+    `${name} répond avec ${model}. Les petits modèles peuvent se tromper plus souvent que les autres agents.`,
+  consentService: (name) => [
+    `Ce que vous écrivez et les parties du projet que lit l’agent sont transmis à ${name} avec votre clé. Il en va de même des mots que vous corrigez, reformulez ou définissez par un clic droit.`,
+    "L’agent peut lire le texte, l’historique, les commentaires et les points de ce projet. Jamais vos notes privées, les fichiers d’origine importés ni vos autres projets.",
+    `DocGit ne sait pas ce que ${name} conserve ni si ces données servent à l’entraînement. Vérifiez ses conditions, et si vous avez le droit de lui transmettre ce document.`,
+  ],
+  pause: (seconds) =>
+    `Le service demande une pause. Reprise dans ${seconds}\u00a0s…`,
+  browserMore:
+    "Dans l’application de bureau, des agents de votre ordinateur comme Mistral Vibe, Codex, Antigravity et Claude Code fonctionnent aussi ici.",
   connect: "Connecter",
   disconnect: "Déconnecter",
   outsideText: (name) =>
@@ -304,6 +407,29 @@ const fr: typeof en = {
     link: "Le projet n’a pas pu lui être ouvert. Réessayez.",
     elsewhere:
       "Une autre fenêtre est maintenant connectée, ou DocGit a redémarré. Un seul projet lui est ouvert à la fois.",
+    offline:
+      "Le service est injoignable. Vérifiez l’adresse et la connexion au réseau.",
+    browser:
+      "Cette page ne peut pas joindre le service. Il est peut-être indisponible, ou il refuse les appels des pages web. L’application de bureau n’a pas cette limite.",
+    albertWeb:
+      "Albert API refuse les appels des pages web, pour protéger les clés. Utilisez-le dans l’application de bureau, ou choisissez un autre service ici.",
+    address:
+      "Aucun service de ce type à cette adresse. Elle commence par https:// et finit souvent par /v1.",
+    keyless: "Saisissez d’abord votre clé.",
+    key: "Le service refuse cette clé.",
+    keychain:
+      "La clé n’a pas pu être lue dans le trousseau. Saisissez-la à nouveau.",
+    rate: "Vous avez atteint la limite du service pour le moment. Réessayez plus tard.",
+    credit: "Votre compte auprès du service n’a plus de crédit.",
+    long: "La conversation est trop longue pour ce modèle. Commencez-en une autre, ou choisissez un modèle plus grand.",
+    toolless:
+      "Ce modèle ne sait pas utiliser les outils de DocGit. Choisissez-en un autre ci-dessous.",
+    model: "Le service ne propose pas ce modèle. Choisissez-en un autre.",
+    down: "Le service rencontre un problème. Réessayez plus tard.",
+    refused: "Le service a refusé la demande.",
+    broken: "La réponse a été coupée. Réessayez.",
+    busy: "Trop de demandes à la fois. Attendez la fin des autres.",
+    storage: "Les réglages n’ont pas pu être gardés sur cet appareil.",
   },
   again: "Recommencer",
   access: "Ce que l’agent peut faire",
@@ -357,11 +483,11 @@ const fr: typeof en = {
   use: "Afficher l’agent à côté du texte",
   defaultAgent: "Agent d’une nouvelle conversation",
   defaultAccess: "Ce que peut faire une nouvelle conversation",
-  installed: "Agents sur cet ordinateur",
+  installed: "Agents",
   settingsHint:
-    "L’agent fonctionne sur votre ordinateur avec votre propre compte chez son éditeur. DocGit n’a ni compte ni serveur, et n’envoie rien de lui-même.",
+    "L’agent fonctionne sur votre ordinateur avec votre propre compte chez son éditeur. DocGit n’a ni compte ni serveur, et n’envoie rien de lui-même. Un service avec une clé d’API est appelé directement d’ici.",
   settingsBrowser:
-    "L’agent fonctionne dans l’application de bureau, car une page web ne peut pas lancer de programmes sur votre ordinateur.",
+    "Ici, l’agent est un modèle d’un service dont vous avez une clé. La page lui envoie vos mots et les parties du projet qu’il lit, et à personne d’autre.",
 };
 /** What is going to happen, for the question on a card: "Vibe wants to …". */
 const wishes: Record<string, [string, string]> = {

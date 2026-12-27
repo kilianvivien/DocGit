@@ -7,6 +7,7 @@ mod fonts;
 mod library;
 mod mcp;
 mod ordinary;
+mod service;
 pub mod update;
 mod watch;
 
@@ -54,6 +55,10 @@ pub struct Desk {
     chats: BTreeMap<u64, agent::Chat>,
     /// The window whose tools are open to an agent that the person started.
     link: Option<agent::Link>,
+    /// Questions to a service with a key of the person.
+    requests: Vec<service::Request>,
+    /// Keep keys in the Keychain of the Mac, and not in a file.
+    keychain: bool,
     updates: update::Updates,
 }
 
@@ -76,6 +81,8 @@ impl Desk {
             settling: HashMap::new(),
             chats: BTreeMap::new(),
             link: None,
+            requests: Vec::new(),
+            keychain: false,
             updates: update::Updates::new(folder, source),
         })
     }
@@ -311,6 +318,7 @@ impl Desk {
             "arrival" => self.arrival(id, message["name"].as_str().unwrap_or_default()),
             name if name.starts_with("update") => self.updates.act(name),
             name if name.starts_with("agent") => self.agent(window, message, chosen),
+            name if name.starts_with("service") => self.service(window, message),
             _ => Err("unknown"),
         }
     }
@@ -319,6 +327,7 @@ impl Desk {
     pub fn leave(&mut self, window: u64) {
         self.chats.remove(&window);
         self.link.take_if(|link| link.window == window);
+        self.requests.retain(|request| request.window != window);
         self.release(window);
     }
 
@@ -342,6 +351,7 @@ impl Desk {
         self.open.clear();
         self.chats.clear();
         self.link = None;
+        self.requests.clear();
     }
 
     /// The name of the file a window shows, for its title.

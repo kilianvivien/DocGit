@@ -768,3 +768,97 @@ fn another_kind_of_document_starts_a_project_and_keeps_its_original() {
     back["bytes"] = json!(STANDARD.encode(b"nothing"));
     assert_eq!(attempt(&mut desk, 1, back, None)["error"], "broken");
 }
+
+#[test]
+fn the_key_of_a_service_stays_with_its_address() {
+    let place = Place::new();
+    let mut desk = place.desk();
+    let ask = |more: Value| {
+        let mut out = json!({"id": 1});
+        let more = more.as_object().unwrap().clone();
+        out.as_object_mut().unwrap().extend(more);
+        out
+    };
+    let state = |desk: &mut Desk| {
+        let now = send(desk, 1, ask(json!({"action": "serviceState"})), None);
+        (now["url"].clone(), now["key"].clone())
+    };
+    assert_eq!(state(&mut desk), (json!(null), json!(false)));
+    // A small service that says which key it saw.
+    let service = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/v1", service.local_addr().unwrap());
+    std::thread::spawn(move || {
+        use std::io::{BufRead, BufReader, Write};
+        for line in service.incoming() {
+            let mut line = line.unwrap();
+            let head = BufReader::new(line.try_clone().unwrap()).lines();
+            let head: Vec<_> = head
+                .map(|l| l.unwrap())
+                .take_while(|l| !l.is_empty())
+                .collect();
+            let key = head.iter().find(|l| l.starts_with("Authorization"));
+            let key = key.map_or("none", |l| l);
+            let answer = format!(
+                "HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n{} {key}\n",
+                head[0]
+            );
+            line.write_all(answer.as_bytes()).unwrap();
+        }
+    });
+    let set = |url: &str, key: Value| ask(json!({"action": "serviceSet", "url": url, "key": key}));
+    let heard = |desk: &mut Desk| {
+        let new = ask(json!({"action": "serviceAsk", "path": "models"}));
+        let id = send(desk, 1, new, None)["request"].clone();
+        let next = ask(json!({"action": "serviceNext", "request": id}));
+        // Another window cannot listen.
+        assert_eq!(attempt(desk, 2, next.clone(), None)["error"], "closed");
+        let mut all = vec![];
+        while all.last().is_none_or(|event: &Value| event["done"] != true) {
+            let more = send(desk, 1, next.clone(), None);
+            all.extend(more["events"].as_array().unwrap().clone());
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert_eq!(all[0]["status"], 200, "{all:?}");
+        all[1]["line"].as_str().unwrap().to_owned()
+    };
+    send(&mut desk, 1, set(&url, json!("sk-one")), None);
+    assert_eq!(state(&mut desk), (json!(url), json!(true)));
+    assert_eq!(
+        heard(&mut desk),
+        "GET /v1/models HTTP/1.1 Authorization: Bearer sk-one"
+    );
+    // It is still there on the next day, and the page never gets it back.
+    drop(desk);
+    let mut desk = place.desk();
+    send(&mut desk, 1, set(&url, json!(null)), None);
+    assert!(heard(&mut desk).ends_with("Bearer sk-one"));
+    // Another address does not get it, and neither does a wrong one change anything.
+    for wrong in ["http://example.com/v1", "https://a@b\nurl"] {
+        assert_eq!(
+            attempt(&mut desk, 1, set(wrong, json!("x")), None)["error"],
+            "address"
+        );
+    }
+    assert_eq!(
+        attempt(&mut desk, 1, set(&url, json!("a\"\nurl")), None)["error"],
+        "key"
+    );
+    assert!(heard(&mut desk).ends_with("Bearer sk-one"));
+    send(
+        &mut desk,
+        1,
+        set(&(url.clone() + "/other"), json!(null)),
+        None,
+    );
+    assert_eq!(state(&mut desk).1, false);
+    assert!(heard(&mut desk).ends_with("none"));
+    send(&mut desk, 1, set(&url, json!("sk-two")), None);
+    let forget = send(&mut desk, 1, ask(json!({"action": "serviceForget"})), None);
+    assert_eq!(forget["key"], false);
+    assert_eq!(
+        fs::read_dir(place.0.join("app/service")).unwrap().count(),
+        0
+    );
+    let gone = ask(json!({"action": "serviceAsk", "path": "models"}));
+    assert_eq!(attempt(&mut desk, 1, gone, None)["error"], "missing");
+}

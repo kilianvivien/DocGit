@@ -36,13 +36,13 @@ impl Queue {
     pub fn push(&self, event: Value) {
         self.0.lock().unwrap().push_back(event);
     }
-    fn take(&self) -> Vec<Value> {
+    pub(crate) fn take(&self) -> Vec<Value> {
         self.0.lock().unwrap().drain(..).collect()
     }
 }
 
 /// A random word that nobody can guess.
-fn secret() -> Result<String, &'static str> {
+pub(crate) fn secret() -> Result<String, &'static str> {
     let mut bytes = [0; 32];
     getrandom::fill(&mut bytes).map_err(|_| "storage")?;
     Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
@@ -269,7 +269,7 @@ fn lines(from: impl Read, mut each: impl FnMut(Value)) {
 }
 
 /// A folder that only this person can open.
-fn private(path: &Path) -> std::io::Result<()> {
+pub(crate) fn private(path: &Path) -> std::io::Result<()> {
     let mut builder = fs::DirBuilder::new();
     builder.recursive(true);
     #[cfg(unix)]

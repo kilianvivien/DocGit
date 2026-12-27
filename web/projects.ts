@@ -16,6 +16,9 @@ import {
   startReview,
   unfinished,
 } from "./review.js";
+import { atHand, lookForService, service } from "./agent/service.js";
+import { words as agentWords } from "./agent/words.js";
+import { forgetChats, shelf } from "./agent/shelf.js";
 import { createAgentPane, turnedOn } from "./agent/pane.js";
 import type { Desk } from "./agent/tools.js";
 import { openCommands } from "./commands.js";
@@ -92,8 +95,12 @@ const en = {
     rephraseAll: "Rephrase the paragraph…",
     replace: "Replace",
     again: "Try again",
-    waits: "Apple’s model is at work on this Mac…",
-    source: "Written on this Mac by Apple’s model. It can be wrong.",
+    waits: (name?: string) =>
+      name ? `${name} is at work…` : "Apple’s model is at work on this Mac…",
+    source: (name?: string) =>
+      name
+        ? `Written by ${name}, which received these words. It can be wrong.`
+        : "Written on this Mac by Apple’s model. It can be wrong.",
     numbers: "Numbers are not the same. Check them before you replace.",
     nothing: "The model found nothing to correct.",
     off: "Turn on Apple Intelligence in System Settings to use this.",
@@ -167,7 +174,7 @@ const en = {
     "Projects stay in this browser. Clearing its data erases them, so download a copy of what matters.",
   startNew: "Write a new text",
   startDocument: "Start from a document",
-  startFormats: "Word, Writer, Markdown and text files.",
+  startFormats: "Word, Writer, PDF, slides, sheets, Markdown and more.",
   kindsShown: "Changes to list",
   kinds: {
     words: "Wording",
@@ -601,7 +608,7 @@ const en = {
     modelRefused: "Apple’s model declined to work on this passage.",
     modelLanguage: "Apple’s model does not support this language.",
     modelAway: "Apple’s model is not available now.",
-    modelFailed: "Apple’s model gave no answer. Try again.",
+    modelFailed: "The model gave no answer. Try again.",
     reader:
       "The reader for this kind of file could not be loaded. Check the connection and try again.",
     file: "This file is too large. The limit is 20 MB.",
@@ -627,8 +634,12 @@ const fr: typeof en = {
     rephraseAll: "Reformuler le paragraphe…",
     replace: "Remplacer",
     again: "Réessayer",
-    waits: "Le modèle d’Apple travaille sur ce Mac…",
-    source: "Écrit sur ce Mac par le modèle d’Apple. Il peut se tromper.",
+    waits: (name?: string) =>
+      name ? `${name} travaille…` : "Le modèle d’Apple travaille sur ce Mac…",
+    source: (name?: string) =>
+      name
+        ? `Écrit par ${name}, qui a reçu ces mots. Il peut se tromper.`
+        : "Écrit sur ce Mac par le modèle d’Apple. Il peut se tromper.",
     numbers:
       "Les nombres ne sont pas les mêmes. Vérifiez-les avant de remplacer.",
     nothing: "Le modèle n’a rien trouvé à corriger.",
@@ -706,7 +717,7 @@ const fr: typeof en = {
     "Les projets restent dans ce navigateur. Effacer ses données les supprime : téléchargez une copie de ce qui compte.",
   startNew: "Écrire un nouveau texte",
   startDocument: "Partir d’un document",
-  startFormats: "Fichiers Word, Writer, Markdown et texte.",
+  startFormats: "Word, Writer, PDF, diapos, tableurs, Markdown et plus.",
   kindsShown: "Modifications à lister",
   kinds: {
     words: "Rédaction",
@@ -1152,7 +1163,7 @@ const fr: typeof en = {
     modelRefused: "Le modèle d’Apple a refusé de traiter ce passage.",
     modelLanguage: "Le modèle d’Apple ne prend pas en charge cette langue.",
     modelAway: "Le modèle d’Apple n’est pas disponible pour le moment.",
-    modelFailed: "Le modèle d’Apple n’a pas répondu. Réessayez.",
+    modelFailed: "Le modèle n’a pas répondu. Réessayez.",
     reader:
       "Le lecteur de ce type de fichier n’a pas pu être chargé. Vérifiez la connexion et réessayez.",
     file: "Ce fichier est trop volumineux. La limite est de 20 Mo.",
@@ -2934,11 +2945,11 @@ const agentDesk: Desk = {
 };
 export const agentPane = createAgentPane({
   desk: agentDesk,
-  native,
   french: () => copy === fr,
   file: () => (shown && talkable() ? file : undefined),
   author: () => (sampleType() ? "" : remembered()),
-  call: (action, message = {}) => desktop.call(action, message),
+  call: (action, message = {}) =>
+    native ? desktop.call(action, message) : shelf(action, message),
   signal: () => {
     points?.badges();
     const waits = agentPane.waits();
@@ -4225,6 +4236,7 @@ async function removeProject(gone: string, action: "delete" | "unlist") {
     try {
       localStorage.removeItem("docgit-notes:" + gone);
       forgetLocal(gone);
+      if (!native) forgetChats(gone);
     } catch {}
   if (here) {
     clearTimeout(pause);
@@ -4621,6 +4633,7 @@ el("maintenance").onclick = () => {
       agentPane.reset();
       editor.forget(file);
       forgetLocal(file!);
+      if (!native) forgetChats(file!);
       forget();
       view = "write";
     }
@@ -5341,28 +5354,34 @@ function pageMenu(event: MouseEvent) {
   }
   void model.lookForModel();
   // Someone who has turned it off is not asked again and again.
-  const asked = model.modelState() === "ready" ? modelItems() : [];
+  const asked = ["ready", "service"].includes(model.modelState())
+    ? modelItems()
+    : [];
   if (asked.length) items.push("line", ...asked, "line");
   return { ...spot, items: [...items, ...toolbar.menu()] };
 }
 
-/** What Apple's model can do with the place of the caret or the selection. */
+/** What the model of the Mac or of the service can do with the place of the caret or the selection. */
 function modelItems() {
   const { selected } = editor.here;
   const [text, word] = [editor.part(false), editor.part(true)];
   const words = copy.model;
   const fits = text && text.words.length <= model.longest;
+  // Who gets the words is said before they go.
+  const to = model.modelState() === "service" ? service.name : undefined;
   return [
     ...(fits
       ? [
           {
             label: selected ? words.correct : words.correctAll,
             icon: "check",
+            keys: to,
             run: () => askModel("correct", text),
           },
           {
             label: selected ? words.rephrase : words.rephraseAll,
             icon: "write",
+            keys: to,
             run: () => askModel("rephrase", text),
           },
         ]
@@ -5372,6 +5391,7 @@ function modelItems() {
           {
             label: words.define,
             icon: "contents",
+            keys: to,
             run: () => askModel("define", word),
           },
         ]
@@ -5395,20 +5415,23 @@ function askModel(task: model.Task, passage: Passage) {
     p.className = kind;
     return p;
   };
-  const source = line(words.source, "dim");
+  const by = place === "service" ? service.name : undefined;
+  const source = line(words.source(by), "dim");
   const run = async (again: boolean) => {
     const [ok, more] = [el("askOk"), el("askExtra")] as HTMLButtonElement[];
     ok.disabled = more.disabled = true;
     el("askFeedback").textContent = "";
     answer.setAttribute("aria-busy", "true");
-    answer.replaceChildren(line(words.waits, "working"));
+    answer.replaceChildren(line(words.waits(by), "working"));
     const reply = await model.ask(task, passage, again);
     if (!answer.isConnected || reply.error === "cancelled") return;
     answer.removeAttribute("aria-busy");
     more.disabled = false;
     if (reply.error || !reply.text) {
       answer.replaceChildren();
-      el("askFeedback").textContent = errorText(reply.error ?? "modelFailed");
+      el("askFeedback").textContent =
+        (by && agentWords(copy === fr).errors[reply.error ?? ""]) ||
+        errorText(reply.error ?? "modelFailed");
       return more.focus();
     }
     if (task === "define") {
@@ -5619,7 +5642,10 @@ function allCommands() {
       ...(go && view === "write" && !reading && model.modelState()
         ? modelItems()
         : []
-      ).map((item) => ({ ...item, note: copy.model.note })),
+      ).map((item) => ({
+        ...item,
+        note: model.modelState() === "service" ? service.name : copy.model.note,
+      })),
       ...branches
         .filter((name) => name !== state!.branch)
         .map((name) => ({
@@ -6122,6 +6148,7 @@ function startDesktop() {
     render();
   };
   void model.lookForModel();
+  void lookForService();
   addEventListener("focus", () => void model.lookForModel());
   desktop.listen({
     agents: turnedOn,

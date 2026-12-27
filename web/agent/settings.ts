@@ -1,14 +1,16 @@
 // The part of the settings about the agent.
-import { type Agent, agentNames, agents, outside } from "./chat.js";
+import { type Agent, agents, outside } from "./chat.js";
 import {
   type AgentPane,
   command,
   keep,
+  offered,
   turnedOn,
   usualAccess,
   usualAgent,
 } from "./pane.js";
 import { native } from "../native.js";
+import { setUpService } from "./setup.js";
 import { words } from "./words.js";
 import { accesses } from "./work.js";
 
@@ -30,10 +32,6 @@ export function drawSettings(
     return element;
   };
   const title = make("h3", t.title);
-  if (!native) {
-    root.replaceChildren(title, make("p", t.settingsBrowser));
-    return;
-  }
   const use = make("input");
   use.type = "checkbox";
   use.id = "agentUse";
@@ -64,9 +62,7 @@ export function drawSettings(
   const draw = async (fresh = false) => {
     const installed = await pane.installed(fresh);
     if (now !== turn || !installed) return;
-    list.replaceChildren(
-      ...agentNames.map((name) => row(name, installed[name])),
-    );
+    list.replaceChildren(...offered.map((name) => row(name, installed[name])));
   };
   const button = (label: string, run: () => void) => {
     const b = make("button", label);
@@ -84,18 +80,31 @@ export function drawSettings(
     }: { installed: boolean; program: string | null; chosen: boolean },
   ) => {
     const { from, install, login } = agents[name];
-    const state = make("small", installed ? t.ready : t.missing);
+    const api = name === "api";
+    const said = installed
+      ? api
+        ? t.keyReady
+        : t.ready
+      : api
+        ? t.keyMissing
+        : t.missing;
+    const state = make("small", said);
     state.className = "state" + (installed ? " there" : "");
     const part = make(
       "details",
       make(
         "summary",
         make("strong", agents[name].name),
-        make("small", from),
+        make("small", api ? t.serviceFrom() : from),
         state,
       ),
     );
     part.dataset.agent = name;
+    if (api) {
+      part.append(setUpService(french, () => (part.open = false)));
+      part.open = !native;
+      return part;
+    }
     if (program) part.append(make("code", program));
     const error = make("p");
     error.className = "why";
@@ -123,15 +132,19 @@ export function drawSettings(
   };
   root.replaceChildren(
     title,
-    make("p", t.settingsHint),
+    make("p", native ? t.settingsHint : t.settingsBrowser),
     make("label", use, make("span", t.use)),
-    choice(
-      t.defaultAgent,
-      "agentUsual",
-      agentNames.map((name) => [name, agents[name].name]),
-      usualAgent(),
-      "usual",
-    ),
+    ...(native
+      ? [
+          choice(
+            t.defaultAgent,
+            "agentUsual",
+            offered.map((name) => [name, agents[name].name]),
+            usualAgent(),
+            "usual",
+          ),
+        ]
+      : []),
     choice(
       t.defaultAccess,
       "agentAccess",

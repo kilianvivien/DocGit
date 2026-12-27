@@ -22,6 +22,13 @@ The plan now separates [V1 qualification milestones](IMPLEMENTATION_PLAN.md#v1-q
 
 ## Built last
 
+- **A service with an API key** as an agent, such as Albert API: [`service.ts`](../web/agent/service.ts), [`api.ts`](../web/agent/api.ts), [`setup.ts`](../web/agent/setup.ts) and [`service.rs`](../desktop/src/service.rs). `Talk` in [`chat.ts`](../web/agent/chat.ts) holds what it shares with the other agents. **No real key was used.** The [stand-in](../tests/service.js) plays the service. See [agent mode](AGENT_MODE.md#a-service-with-an-api-key).
+- **Claude Code from outside**, over MCP, in [`link.ts`](../web/agent/link.ts). See [agent mode](AGENT_MODE.md#claude-code-from-outside).
+- **Import of other kinds of files** through [`anydoc`](https://github.com/firecrawl/anydoc) 0.2.5, in a crate of its own, [`reader/`](../reader). The browser loads it only for such a file. [`src/formats/other.rs`](../src/formats/other.rs) checks its answer like any other input. The version is fixed: the package is young, so compare the [samples](../fixtures/kinds) before updating it. **The choice of the package is not final.**
+- **Correct, rephrase and define** from the right-click menu: [`model.ts`](../web/model.ts) and [`Model.swift`](../mac/Sources/Model.swift). **The Swift side has not been compiled.**
+- **A menu in the menu bar of the Mac**, [`Tray.swift`](../mac/Sources/Tray.swift). **Not compiled.**
+- **F4 to F7**: progress of a review in [`review.ts`](../web/review.ts), agenda and identical positions in [`points.ts`](../web/points.ts), and a room that returns blank. What they remember is in [`local.ts`](../web/local.ts), on this device only.
+
 - **Settings → Storage** lists each project with its size. Sizes are read when the category opens, without closing the project on the page. See [storage.ts](../web/storage.ts) and `listStored` in [projects.ts](../web/projects.ts). In the desktop apps, moving a file to the Trash and removing it from the list are separate actions, and the second saves the last words first.
 - **Settings → Appearance** has zoom and **Reduce motion**, in [motion.ts](../web/motion.ts). The setting of the system always wins. **Settings → Documents** has the usual text format and a version ID in filenames for each format.
 - **Movement** is in [motion.ts](../web/motion.ts): the mark of a chosen button that travels (`::before` in the style sheet), what arrives, and the ring after a commit. Tracks draws its lines in `travel`, in [tracks.ts](../web/tracks.ts), and leaves the map alone when nothing in it changed. A new movement asks `still()` first, or belongs to the style sheet, where one rule stops everything. Folded parts animate only in browsers with `interpolate-size`. Elsewhere they open at once.

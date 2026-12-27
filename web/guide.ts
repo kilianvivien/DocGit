@@ -103,6 +103,10 @@ const en = {
       "Commit “30 days” on main. Make a Council branch, replace 30 with 45 and commit. Return to main and open Compare → Table. Take just the deadline or bring the positions into Points. Record the agreed wording and check the room preview before showing it.",
     ],
     [
+      "PDF, slides, sheets and older files",
+      "Also .doc, .rtf, .epub, .pptx, .ppt, .xlsx, .xls, .ods, .odp and .csv. Their words, titles, lists and tables become editable, and the original is kept. Pictures, page setup, headers and comments are left out, and the import says so. A scanned PDF holds only pictures of words and cannot be read.",
+    ],
+    [
       "Writer (.odt)",
       "The same as Word, with the same limits: styles, tables, footnotes, pictures, comments and tracked changes. A highlight colour that DocGit does not have becomes the nearest one.",
     ],
@@ -228,6 +232,10 @@ const fr: typeof en = {
     [
       "Un délai en deux versions",
       "Validez « 30 jours » sur main. Créez une branche Conseil, remplacez 30 par 45 et validez. Revenez sur main et ouvrez Comparer → Tableau. Reprenez le délai seul ou intégrez les positions aux points. Notez le texte convenu et vérifiez l’aperçu avant de le projeter.",
+    ],
+    [
+      "PDF, diapos, tableurs et anciens fichiers",
+      "Aussi .doc, .rtf, .epub, .pptx, .ppt, .xlsx, .xls, .ods, .odp et .csv. Leurs mots, titres, listes et tableaux deviennent modifiables, et l’original est conservé. Les images, la mise en page, les en-têtes et les commentaires sont omis, et l’import le signale. Un PDF numérisé ne contient que des images de mots et ne peut pas être lu.",
     ],
     [
       "Writer (.odt)",

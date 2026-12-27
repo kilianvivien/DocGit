@@ -32,7 +32,10 @@ pub unsafe extern "C" fn docgit_open(folder: *const u8, length: usize) -> *mut D
     let desk = std::str::from_utf8(folder)
         .ok()
         .and_then(|folder| Desk::new(Path::new(folder)).ok());
-    desk.map_or(ptr::null_mut(), |desk| Box::into_raw(Box::new(desk)))
+    desk.map_or(ptr::null_mut(), |mut desk| {
+        desk.keychain = true;
+        Box::into_raw(Box::new(desk))
+    })
 }
 
 /// Answer a message. `path` is what the person chose in a dialog, or null. Free the answer with

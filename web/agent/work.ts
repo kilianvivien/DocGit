@@ -54,6 +54,8 @@ export abstract class Work {
   entries: Entry[] = [];
   /** The name that the desktop host gave to this connection. */
   protected link = "";
+  /** How long a question waits. With 0 for as long as the person likes. */
+  protected patience = PATIENCE;
   #answers = new Map<string, (yes: boolean) => void>();
   #work: Promise<unknown> = Promise.resolve();
 
@@ -94,12 +96,14 @@ export abstract class Work {
     this.entries.push(entry);
     this.host.changed();
     return new Promise<"yes" | "no" | "late">((done) => {
-      const timer = setTimeout(() => {
-        this.#answers.delete(id);
-        entry.answer = own ? "late" : "gone";
-        this.host.changed();
-        done("late");
-      }, wait);
+      const timer =
+        wait &&
+        setTimeout(() => {
+          this.#answers.delete(id);
+          entry.answer = own ? "late" : "gone";
+          this.host.changed();
+          done("late");
+        }, wait);
       this.#answers.set(id, (yes) => {
         clearTimeout(timer);
         this.#answers.delete(id);
@@ -140,6 +144,14 @@ export abstract class Work {
     };
     // One after the other, in the order they came.
     this.#work = this.#work.then(() => this.#run(name, args, answer));
+  }
+  /** The same for an agent whose words arrive here. */
+  protected perform(name: string, args: any) {
+    return new Promise<{ result: unknown; failed: boolean }>((done) => {
+      void this.#run(name, args, (result, failed = false) =>
+        done({ result, failed }),
+      );
+    });
   }
   async #run(
     name: string,
@@ -191,7 +203,7 @@ export abstract class Work {
       }
       if (tool.always || this.access === "ask") {
         const id = crypto.randomUUID();
-        const said = await this.question(true, name, lines, PATIENCE, id);
+        const said = await this.question(true, name, lines, this.patience, id);
         if (said === "late") {
           this.#late.set(id, act);
           return answer(this.unanswered, true);

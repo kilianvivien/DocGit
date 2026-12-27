@@ -233,7 +233,7 @@ test("the settings hold the agent, in French and with the keyboard", async ({
   for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowDown");
   await expect(page.locator("#tab-agent")).toBeFocused();
   await expect(page.locator("#agentSettings")).toContainText(
-    "Agents sur cet ordinateur",
+    "Un service avec une clé d’API",
   );
   const vibe = page.locator('.agentList [data-agent="vibe"]');
   await expect(vibe).toContainText("Installé");

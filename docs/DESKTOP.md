@@ -24,9 +24,11 @@ Do this only with a file whose checksum matches the published one. [Apple’s ex
 - **A project is a file** that you name and place yourself. Samples go to the application’s own folder. **Delete project** moves the file to the Trash. **Remove from the list** leaves it where it is.
 - **Word, Markdown and text files open without a project.** They change only when you save. The first time, DocGit says what the new file leaves out, and keeps the file as it was beside it. **Keep its history in a project** turns the file into a project.
 - **Each project is open in one window.** Opening it again brings that window forward.
-- **An agent beside the text**, experimental. Mistral Vibe, Codex or Antigravity works in the open project with your own account, from the **Agent** tab. What it reads goes to its maker. [Agent mode](AGENT_MODE.md) says what it can do.
+- **An agent beside the text**, experimental. Mistral Vibe, Codex or Antigravity works in the open project with your own account, from the **Agent** tab. What it reads goes to its maker. [Agent mode](AGENT_MODE.md) says what it can do. **Claude Code** connects from its own window, and a service with an **API key**, such as Albert API, works in the same tab. The key is kept in the Keychain on a Mac, and in DocGit’s folder, not encrypted, on Linux and Windows.
+- **Correct, Rephrase and Define** are in the right-click menu. On a Mac with Apple Intelligence and macOS 26, Apple’s model does it on the Mac and nothing leaves it. Elsewhere the service with your API key does it, once you have set one up. You see the answer before it replaces anything.
+- **A menu in the menu bar of the Mac** shows whether the agent waits for you, lists the open projects, opens a new window, commits, and blanks the room. It can be hidden.
 - **Watch a folder.** Choose it from the menu of a project. DocGit offers to import the Word, Writer and Markdown files that arrive while it runs.
-- **The room screen** fills the second display. If that display is unplugged, the room disappears and never moves to your own screen. It returns with the same text. On a Mac, choose **Extend** and not **Mirror** in the display settings.
+- **The room screen** fills the second display. If that display is unplugged, the room disappears and never moves to your own screen. It returns blank, and you show the text again yourself. ⌥⌘B, or Ctrl+Alt+B, blanks it at any time. On a Mac, choose **Extend** and not **Mirror** in the display settings.
 - **Synced folders.** Close a project before opening it on another computer. If another version replaces the file while it is open, DocGit saves yours in a file beside it and tells you. To bring the two together, open one and choose **Join another copy…** in the project menu, then pick the other file. Its branches appear beside yours, with their uncommitted text. Nothing is merged, and the other file is only read.
 
 ## Limits
@@ -57,9 +59,11 @@ Faites-le uniquement si la somme de contrôle du fichier est celle qui a été p
 - **Un projet est un fichier** que vous nommez et placez vous-même. Les exemples vont dans le dossier de l’application. **Supprimer le projet** met le fichier à la corbeille. **Retirer de la liste** le laisse à sa place.
 - **Les fichiers Word, Markdown et texte s’ouvrent sans projet.** Ils ne changent que lorsque vous enregistrez. La première fois, DocGit indique ce que le nouveau fichier omet et garde le fichier d’origine à côté. **Garder l’historique dans un projet** le transforme en projet.
 - **Chaque projet est ouvert dans une seule fenêtre.** L’ouvrir de nouveau ramène cette fenêtre au premier plan.
-- **Un agent à côté du texte**, expérimental. Mistral Vibe, Codex ou Antigravity travaille dans le projet ouvert avec votre propre compte, depuis l’onglet **Agent**. Ce qu’il lit est transmis à son éditeur. [Le mode agent](AGENT_MODE.md) dit ce qu’il peut faire (en anglais).
+- **Un agent à côté du texte**, expérimental. Mistral Vibe, Codex ou Antigravity travaille dans le projet ouvert avec votre propre compte, depuis l’onglet **Agent**. Ce qu’il lit est transmis à son éditeur. [Le mode agent](AGENT_MODE.md) dit ce qu’il peut faire (en anglais). **Claude Code** se connecte depuis sa propre fenêtre, et un service avec une **clé d’API**, comme Albert API, répond dans le même onglet. La clé est gardée dans le trousseau sur Mac, et sans chiffrement dans le dossier de DocGit sous Linux et Windows.
+- **Corriger, Reformuler et Définir** sont dans le menu du clic droit. Sur un Mac avec Apple Intelligence et macOS 26, le modèle d’Apple s’en charge sur place et rien ne sort du Mac. Ailleurs, c’est le service dont vous avez configuré la clé. Vous voyez la réponse avant qu’elle ne remplace quoi que ce soit.
+- **Un menu dans la barre des menus du Mac** indique si l’agent vous attend, liste les projets ouverts, ouvre une nouvelle fenêtre, valide et vide l’écran de la salle. Il peut être masqué.
 - **Surveiller un dossier.** Choisissez-le dans le menu d’un projet. DocGit propose d’importer les fichiers Word, Writer et Markdown qui arrivent pendant qu’il fonctionne.
-- **L’écran de la salle** occupe le second écran. Si cet écran est débranché, la projection disparaît et ne passe jamais sur le vôtre. Elle revient avec le même texte. Sur Mac, choisissez d’étendre le bureau et non de le recopier dans les réglages des moniteurs.
+- **L’écran de la salle** occupe le second écran. Si cet écran est débranché, la projection disparaît et ne passe jamais sur le vôtre. Elle revient vide, et c’est vous qui affichez de nouveau le texte. ⌥⌘B, ou Ctrl+Alt+B, la vide à tout moment. Sur Mac, choisissez d’étendre le bureau et non de le recopier dans les réglages des moniteurs.
 - **Dossiers synchronisés.** Fermez un projet avant de l’ouvrir sur un autre ordinateur. Si une autre version remplace le fichier pendant qu’il est ouvert, DocGit enregistre la vôtre dans un fichier voisin et vous le dit. Pour réunir les deux, ouvrez l’un et choisissez **Réunir avec une autre copie…** dans le menu du projet, puis l’autre fichier. Ses branches apparaissent à côté des vôtres, avec leur texte non validé. Rien n’est fusionné et l’autre fichier est seulement lu.
 
 ### Limites
@@ -106,6 +110,10 @@ To publish, add the notes as `docs/releases/<version>.md`, with the commit on th
 - [ ] The pane on the right: its toolbar button, ⌥⌘I, dragging its edge, and the left sidebar folding in a small window
 - [ ] The agent: installed programs are found when DocGit is started from the Finder, one is chosen by hand, the sign-in opens the browser, and nothing is left running after the window closes and after quitting
 - [ ] **Agent** in the View menu, and ⌥⌘A: it opens the agent with the caret in the message, has a tick while it is open, closes it, and is grey when agents are off in the settings
+- [ ] The menu in the menu bar: with and without windows, while the agent waits, hidden and shown again
+- [ ] Correct, rephrase and define with Apple’s model, in English and French, and with Apple Intelligence turned off
+- [ ] A service with an API key: the key is in Keychain Access under “DocGit agent service”, is still there after a restart, and is gone after **Forget the key**
+- [ ] Claude Code connected with the command from the pane, and again after a restart
 - [ ] An [update](UPDATES.md) from one version to the next, one that fails to start, and one refused because a window could not save
 - [ ] **About** in the settings, and its sheet of licences
 - [ ] The settings, category by category, and the counts on the tabs of the pane
