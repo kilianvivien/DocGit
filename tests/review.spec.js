@@ -84,6 +84,7 @@ test("a review of 200 changes goes on after a restart, and asks again only for w
 
   await page.reload();
   await page.locator("#projectList button").first().click();
+  await expectText(page, clauses(200, "new"));
   await commit(
     page,
     () => clauses(200, "new").replace("Clause 3 is new", "Clause 3 is newer"),
@@ -139,6 +140,7 @@ test("a review keeps its filters, and a branch of the same start has its own", a
   await expect(ticks(page).nth(1)).toBeFocused();
   await page.locator("#write").click();
   await go(page, "main");
+  await expectText(page, "Fee 10 €\nDue 2026-03-10\nEnd");
   await commit(page, () => "Fee 15 €\nDue 2026-03-10\nEnd", "Main");
   await page.locator("#showTracks").click();
   // Tracks still shows the other branch, so choose the newest version of this one.

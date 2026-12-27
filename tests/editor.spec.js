@@ -1,6 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import {
+  keys,
   choose,
   expectText,
   paste,
@@ -156,14 +157,14 @@ test("a block keeps its identity when it is split, joined, copied or moved", asy
   await page.keyboard.press("Alt+ArrowDown");
   await expectText(page, "One\nThree\nTwo words");
   expect(await ids(page)).toEqual([one, three, two]);
-  await page.keyboard.press("Control+z");
+  await page.keyboard.press("ControlOrMeta+z");
   expect(await ids(page)).toEqual([one, two, three]);
   // A copy is a new block, even when the original was cut.
   await select(page, 0, 0, 1);
-  await page.keyboard.press("Control+c");
+  await page.keyboard.press("ControlOrMeta+c");
   await select(page, 2, undefined);
   await page.keyboard.press("Enter");
-  await page.keyboard.press("Control+v");
+  await page.keyboard.press("ControlOrMeta+v");
   await expectText(page, "One\nTwo words\nThree\nOne\nTwo words");
   now = await ids(page);
   expect(now.slice(0, 3)).toEqual([one, two, three]);
@@ -185,13 +186,13 @@ test("each branch keeps its own undo", async ({ page }) => {
   await write(page, "Only here");
   await page.locator("#branchList button", { hasText: "main" }).click();
   await expectText(page, "Shared on main");
-  await surface(page).press("Control+z");
+  await surface(page).press("ControlOrMeta+z");
   await expectText(page, "Shared");
   await page.locator("#branchList button", { hasText: "other" }).click();
   await expectText(page, "Only here");
-  await surface(page).press("Control+z");
+  await surface(page).press("ControlOrMeta+z");
   // Undo never reaches the text of the other branch.
-  for (let i = 0; i < 5; i++) await page.keyboard.press("Control+z");
+  for (let i = 0; i < 5; i++) await page.keyboard.press("ControlOrMeta+z");
   await expectText(page, "Shared on main");
 });
 
@@ -223,15 +224,15 @@ test("styles, marks, links and lists come from the toolbar and the keyboard", as
   await create(page, "Rules\nBring a coat\nSee the site");
   const text = surface(page);
   await select(page, 0, 0);
-  await page.keyboard.press("Control+Alt+1");
+  await page.keyboard.press("ControlOrMeta+Alt+1");
   await expect(text.locator("h2")).toHaveText("Rules");
   await expect(page.locator("#style")).toHaveValue("heading1");
   await select(page, 1, 0, 1, 5);
-  await page.keyboard.press("Control+b");
+  await page.keyboard.press("ControlOrMeta+b");
   await expect(text.locator("strong")).toHaveText("Bring");
   await expect(page.locator("#strong")).toHaveAttribute("aria-pressed", "true");
   await style(page, "bullet");
-  await page.keyboard.press("End");
+  await page.keyboard.press(keys.lineEnd);
   await page.keyboard.press("Enter");
   await page.keyboard.type("and a hat");
   await page.keyboard.press("Tab");
@@ -248,7 +249,7 @@ test("styles, marks, links and lists come from the toolbar and the keyboard", as
   await expect(text).not.toBeFocused();
 
   await select(page, 4, 8, 4, 12);
-  await page.keyboard.press("Control+k");
+  await page.keyboard.press("ControlOrMeta+k");
   const address = page.getByLabel("Address");
   await address.fill("javascript:alert(1)");
   await page.locator("#askOk").click();
@@ -307,7 +308,7 @@ test("tables and footnotes are made, edited and removed", async ({ page }) => {
   await page.keyboard.press("Backspace");
   await page.keyboard.press("Backspace");
   await expect(text.locator(".note")).toHaveCount(0);
-  await page.keyboard.press("Control+z");
+  await page.keyboard.press("ControlOrMeta+z");
   await expect(text.locator(".note")).toHaveText("Children pay half.");
   await saved(page);
   await page.reload();
@@ -349,7 +350,7 @@ test("find goes through the text and leaves the caret there", async ({
 }) => {
   await create(page, "Été doux\nun été\nhiver");
   await select(page, 0, 0);
-  await page.keyboard.press("Control+f");
+  await page.keyboard.press("ControlOrMeta+f");
   await expect(page.locator("#findWords")).toBeFocused();
   await page.keyboard.type("ÉTÉ");
   await expect(page.locator("#findCount")).toHaveText("1 of 2");
@@ -878,7 +879,7 @@ test("cells, headers and footers hold pictures", async ({ page }, info) => {
     await figures.boundingBox(),
   ];
   expect(picture.width).toBeLessThan(cell.width);
-  await page.keyboard.press("End");
+  await page.keyboard.press(keys.lineEnd);
   await page.keyboard.type(" of the ferry");
   await expect(cells.first().locator("p")).toHaveText("Emblem of the ferry");
   await expect(figures).toHaveCount(1);

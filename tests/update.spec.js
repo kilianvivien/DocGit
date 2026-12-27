@@ -63,6 +63,10 @@ test.describe("with a signed release", () => {
     page,
     desk,
   }) => {
+    test.skip(
+      process.platform !== "linux",
+      "The release here has a real package only for Linux",
+    );
     const root = join(desk.at(""), "..");
     const installed = () => desk.ask({ message: { action: "update" } });
     // Nobody asked, so nothing was looked for.
@@ -104,6 +108,10 @@ test.describe("with a signed release", () => {
     page,
     desk,
   }) => {
+    test.skip(
+      process.platform !== "linux",
+      "The release here has a real package only for Linux",
+    );
     desk.choices.push(desk.at("Notes.docgit"));
     await page.locator("#startNew").click();
     await page.getByLabel("Title", { exact: true }).fill("Notes");

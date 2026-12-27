@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { test, expect } from "@playwright/test";
-import { expectText, useFrench } from "./window.js";
+import { expectText, keys, useFrench } from "./window.js";
 
 const text =
   "Payment\nPay within 30 days. PAY the pay office.\nThe payee is paid.";
@@ -21,8 +21,8 @@ test("words are found and replaced as asked, in one step to undo", async ({
 }) => {
   await create(page);
   await page.locator("#writing .text").click();
-  await page.keyboard.press("Control+Home");
-  await page.keyboard.press("Control+f");
+  await page.keyboard.press(keys.textStart);
+  await page.keyboard.press("ControlOrMeta+f");
   await page.locator("#findWords").fill("pay");
   await expect(count(page)).toHaveText("1 of 5");
   await page.getByRole("button", { name: "Whole words" }).click();
@@ -47,15 +47,15 @@ test("words are found and replaced as asked, in one step to undo", async ({
   await expect(count(page)).toHaveText("3 replaced");
   await page.keyboard.press("Escape");
   await expect(page.locator("#findBar")).toBeHidden();
-  await page.locator("#writing .text").press("Control+z");
+  await page.locator("#writing .text").press("ControlOrMeta+z");
   await expectText(
     page,
     text.replace("Pay within", () => "$& pay within"),
   );
-  await page.locator("#writing .text").press("Control+z");
+  await page.locator("#writing .text").press("ControlOrMeta+z");
   await expectText(page, text);
   // Accents and symbols are looked for as they are.
-  await page.keyboard.press("Control+f");
+  await page.keyboard.press("ControlOrMeta+f");
   await page.locator("#findWords").fill("(");
   await expect(count(page)).toHaveText("None");
   await expect(page.locator("#replaceAll")).toBeDisabled();
@@ -96,7 +96,7 @@ test("focus mode leaves only the page, and the words are counted", async ({
   await page.locator("#focusMode").click();
   for (const id of ["#sidebar", "#format", "#commit", "#zoom"])
     await expect(page.locator(id)).toBeHidden();
-  await page.keyboard.press("Control+End");
+  await page.keyboard.press(keys.textEnd);
   await page.keyboard.insertText(" Now");
   await expect(page.locator("#writing .text")).toContainText("paid. Now");
   await page.keyboard.press("Escape");
@@ -107,8 +107,8 @@ test("focus mode leaves only the page, and the words are counted", async ({
 test("a text copy says what it leaves out", async ({ page }) => {
   await create(page);
   await page.locator("#writing .text p").first().click();
-  await page.keyboard.press("Control+a");
-  await page.keyboard.press("Control+b");
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.press("ControlOrMeta+b");
   await page.locator("#commit").click();
   await page.locator("#askOk").click();
   await expect(page.locator("#ask")).toBeHidden();
@@ -145,13 +145,13 @@ test("changes are listed by kind, and a branch starts from the chosen ones", asy
   await create(page);
   const lines = page.locator("#writing .text > *");
   await lines.nth(1).click();
-  await page.keyboard.press("End");
+  await page.keyboard.press(keys.lineEnd);
   await page.keyboard.type(" At once.");
   await lines.nth(2).click();
-  await page.keyboard.press("End");
+  await page.keyboard.press(keys.lineEnd);
   await page.keyboard.type(" In full.");
   await lines.nth(0).dblclick();
-  await page.keyboard.press("Control+b");
+  await page.keyboard.press("ControlOrMeta+b");
   await page.locator("#commit").click();
   await page.getByLabel("What changed?").fill("Edits");
   await page.locator("#askOk").click();
@@ -191,7 +191,7 @@ test("the list in Tracks is narrowed to a person, to comments and to spaces", as
   const lines = page.locator("#writing .text > *");
   const type = async (at, words) => {
     await lines.nth(at).click();
-    await page.keyboard.press("End");
+    await page.keyboard.press(keys.lineEnd);
     await page.keyboard.type(words);
   };
   const commit = async (who) => {
@@ -205,12 +205,12 @@ test("the list in Tracks is narrowed to a person, to comments and to spaces", as
   await type(2, " In full.");
   // Two spaces where there was one.
   await lines.nth(3).click();
-  await page.keyboard.press("Home");
+  await page.keyboard.press(keys.lineStart);
   for (let i = 0; i < 4; i++) await page.keyboard.press("ArrowRight");
   await page.keyboard.type(" ");
   await commit("Bo");
   await lines.nth(2).dblclick({ position: { x: 5, y: 8 } });
-  await page.keyboard.press("Control+Alt+m");
+  await page.keyboard.press("ControlOrMeta+Alt+m");
   await page
     .locator("#threads textarea, .thread textarea")
     .first()

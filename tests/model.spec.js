@@ -47,7 +47,7 @@ test("the model corrects from the menu, only after a look, and keeps the form of
 }) => {
   await mac(page, desk);
   await select(page, 0, 4, 0, 9);
-  await page.keyboard.press("Control+b");
+  await page.keyboard.press("ControlOrMeta+b");
   await select(page, 0, 0);
   await paragraph(page).click({ button: "right" });
   await next(page, { text: "“The boat leaves at 9 with two crew.”" });
@@ -61,7 +61,7 @@ test("the model corrects from the menu, only after a look, and keeps the form of
   await expect(sheet(page)).toBeHidden();
   await expectText(page, "The boat leaves at 9 with two crew.\nBring an oar.");
   await expect(paragraph(page).locator("strong")).toHaveText("boat");
-  await page.keyboard.press("Control+z");
+  await page.keyboard.press("ControlOrMeta+z");
   await expectText(page, "The boats leaves at 9 with two crew.\nBring an oar.");
   expect((await asked(page))[0]).toMatchObject({
     kind: "correct",

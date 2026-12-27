@@ -20,6 +20,15 @@ export async function choose(page, button, files) {
   await chooser.setFiles(files);
 }
 
+// A Mac moves the caret with other keys.
+const mac = process.platform === "darwin";
+export const keys = {
+  lineStart: mac ? "Meta+ArrowLeft" : "Home",
+  lineEnd: mac ? "Meta+ArrowRight" : "End",
+  textStart: mac ? "Meta+ArrowUp" : "Control+Home",
+  textEnd: mac ? "Meta+ArrowDown" : "Control+End",
+};
+
 const surface = (page) => page.locator("#writing .text");
 /** The lines of the page, without what the page adds around them. */
 export const read = (page) =>
@@ -41,6 +50,13 @@ export const expectText = (page, text) =>
 export async function select(page, from, start, to = undefined, end) {
   if (to === undefined) [to, end] = [from, start];
   await surface(page).focus();
+  // The first focus places the caret a moment later, over a selection made at once.
+  await page.evaluate(
+    () =>
+      new Promise((done) =>
+        requestAnimationFrame(() => requestAnimationFrame(done)),
+      ),
+  );
   await surface(page).evaluate(
     (text, [from, start, to, end]) => {
       const at = (i, offset) => {
