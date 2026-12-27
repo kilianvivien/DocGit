@@ -47,7 +47,7 @@ Ask for a comparison, a compromise, a commit or a merge. The agent works beside 
 
 <img src="docs/images/agent-en.png" width="860" alt="The Agent tab, where Mistral Vibe compares two branches and asks to edit one sentence, with the buttons Allow and Refuse">
 
-*The picture shows a scripted conversation. The agents are experimental, come with version 0.1.0 and have not been tried yet with real accounts. What an agent reads goes to its maker. [What it can do, and what is not checked](docs/AGENT_MODE.md).*
+*The picture shows a scripted conversation. The agents are experimental and come with version 0.1.0. Mistral Vibe and Albert API were tried with real accounts, the others not yet. What an agent reads goes to its maker. [What it can do, and what is not checked](docs/AGENT_MODE.md).*
 
 ### And the rest of the work
 
@@ -66,16 +66,17 @@ Ask for a comparison, a compromise, a commit or a merge. The agent works beside 
 | | |
 |---|---|
 | **Browser** | [docgit-demo.vercel.app](https://docgit-demo.vercel.app), in a recent Chromium browser. Start with the River Marel sample |
-| **Mac, Linux, Windows** | [Alpha 2](https://github.com/kilianvivien/DocGit/releases) and [how to install it](docs/DESKTOP.md). Version 0.1.0 is being prepared for Mac and Linux |
+| **Mac, Linux** | [Version 0.1.0](https://github.com/kilianvivien/DocGit/releases/tag/v0.1.0), with its limits, and [how to install it](docs/DESKTOP.md) |
+| **Windows** | [Alpha 2](https://github.com/kilianvivien/DocGit/releases/tag/v0.1.0-alpha.2) |
 | **From the source** | [Build the desktop app](docs/DESKTOP.md#building) on your own computer, or start with the [development guide](docs/DEVELOPMENT.md) |
 
 Documents stay in your browser or in a file on your computer. DocGit has no account and no server for them. Only an agent or a service that you connect yourself receives what it reads.
 
 ## How far it is
 
-The features planned for version 1 are written, apart from a [short list](docs/HANDOVER.md#left-out-of-v1-or-waiting). What remains is mostly trying them: Microsoft Word, real Macs and Windows computers, agents with real accounts, and people who draft for a living. The [plan](docs/IMPLEMENTATION_PLAN.md#next-steps) has the next steps.
+The features planned for version 1 are written, apart from a [short list](docs/HANDOVER.md#left-out-of-v1-or-waiting). What remains is mostly trying them: Microsoft Word, Windows computers, more Macs, the other agents with real accounts, and people who draft for a living. The [plan](docs/IMPLEMENTATION_PLAN.md#next-steps) has the next steps.
 
-**Built, turned on with 0.1.0:** [updates](docs/UPDATES.md) of the desktop apps from GitHub, if you want them. **Later:** working on one text at the same time.
+**Since 0.1.0:** [updates](docs/UPDATES.md) of the desktop apps from GitHub, if you want them. **Later:** working on one text at the same time.
 
 [Product requirements](docs/PRD.md) · [Architecture](docs/ARCHITECTURE.md) · [Plan](docs/IMPLEMENTATION_PLAN.md) · [Evidence so far](docs/QUALIFICATION.md)
 
@@ -123,7 +124,7 @@ Demandez une comparaison, un compromis, un commit ou une fusion. L’agent trava
 
 <img src="docs/images/agent-fr.png" width="860" alt="L’onglet Agent, où Mistral Vibe compare deux branches et demande à modifier une phrase, avec les boutons pour autoriser ou refuser">
 
-*L’image montre une conversation scénarisée. Les agents sont expérimentaux, arrivent avec la version 0.1.0 et n’ont pas encore été essayés avec de vrais comptes. Ce qu’un agent lit est transmis à son éditeur. [Ce qu’il peut faire et ce qui reste à vérifier](docs/AGENT_MODE.md) (en anglais).*
+*L’image montre une conversation scénarisée. Les agents sont expérimentaux et arrivent avec la version 0.1.0. Mistral Vibe et Albert API ont été essayés avec de vrais comptes, pas encore les autres. Ce qu’un agent lit est transmis à son éditeur. [Ce qu’il peut faire et ce qui reste à vérifier](docs/AGENT_MODE.md) (en anglais).*
 
 ### Et le reste du travail
 
@@ -142,16 +143,17 @@ Demandez une comparaison, un compromis, un commit ou une fusion. L’agent trava
 | | |
 |---|---|
 | **Navigateur** | [docgit-demo.vercel.app](https://docgit-demo.vercel.app), dans un navigateur Chromium récent. Commencez par l’exemple de la rivière Marel |
-| **Mac, Linux, Windows** | [Alpha 2](https://github.com/kilianvivien/DocGit/releases) et [son installation](docs/DESKTOP.md#docgit-sur-votre-ordinateur). La version 0.1.0 est en préparation pour Mac et Linux |
+| **Mac, Linux** | [Version 0.1.0](https://github.com/kilianvivien/DocGit/releases/tag/v0.1.0), avec ses limites, et [son installation](docs/DESKTOP.md#docgit-sur-votre-ordinateur) |
+| **Windows** | [Alpha 2](https://github.com/kilianvivien/DocGit/releases/tag/v0.1.0-alpha.2) |
 | **Depuis le code source** | [Construire l’application](docs/DESKTOP.md#building) sur votre ordinateur (en anglais), ou commencer par le [guide de développement](docs/DEVELOPMENT.md#essai-en-français) |
 
 Vos documents restent dans votre navigateur ou dans un fichier sur votre ordinateur. DocGit n’a ni compte ni serveur pour eux. Seul un agent ou un service que vous connectez vous-même reçoit ce qu’il lit.
 
 ### Où en est le projet
 
-Les fonctions prévues pour la version 1 sont écrites, sauf une [courte liste](docs/HANDOVER.md#left-out-of-v1-or-waiting). Il reste surtout à les essayer : Microsoft Word, de vrais Mac et PC sous Windows, des agents avec de vrais comptes, et des personnes dont le métier est de rédiger. Le [plan](docs/IMPLEMENTATION_PLAN.md#next-steps) décrit la suite.
+Les fonctions prévues pour la version 1 sont écrites, sauf une [courte liste](docs/HANDOVER.md#left-out-of-v1-or-waiting). Il reste surtout à les essayer : Microsoft Word, des PC sous Windows, d’autres Mac, les autres agents avec de vrais comptes, et des personnes dont le métier est de rédiger. Le [plan](docs/IMPLEMENTATION_PLAN.md#next-steps) décrit la suite.
 
-**Écrit, activé avec la 0.1.0 :** la [mise à jour](docs/UPDATES.md) des applications de bureau depuis GitHub, si vous la souhaitez (en anglais). **Plus tard :** écrire à plusieurs en même temps.
+**Depuis la 0.1.0 :** la [mise à jour](docs/UPDATES.md) des applications de bureau depuis GitHub, si vous la souhaitez (en anglais). **Plus tard :** écrire à plusieurs en même temps.
 
 ## License / Licence
 

@@ -66,8 +66,8 @@ In this order. A step names who can do it and how to see that it is done.
 *The owner keeps the key on their computer, as decided on 26 December 2026. The code and the **Updates** settings are built, and the public key is in the app since 27 December 2026. See [Desktop updates](UPDATES.md).*
 
 1. Owner: make the key with `npm run update:key`, keep a second copy offline, and add its public half to `desktop/src/update.rs`.
-2. Compile the Mac part, then try an update, a failed start and a refused restart on a Mac and on Windows. On Linux, try the question for the password.
-3. Publish alpha 3 with the key inside, then sign alpha 4 with `npm run update:sign`.
+2. An update and the question before a restart worked on a Mac on 27 December 2026. Still to try: a failed start on a Mac, and all of it on Windows. On Linux, try the question for the password.
+3. **Done** with 0.1.0, which has the key inside and is signed with `npm run update:sign`.
 
 **Done when** alpha 3 updates itself to alpha 4 on the three systems.
 
@@ -316,7 +316,7 @@ On 26 December 2026, in this order until the owner says otherwise. The first thr
 12. **An agent for V1** is **built**, with Mistral Vibe, Codex and Antigravity. See [Phase 14](#phase-14-the-agent).
 13. **The right pane** has an icon and a count on each tab, in one low row, with the name as a tooltip: **built**.
 14. **Undo and redo reach every action**: **built**. Comments, page setup and project actions share one order with the typing. Masking a text for good is the one exception. Undoing a commit or a merge returns its words to the working copy, as the [PRD](PRD.md#4-changes-and-saving-follow-git) says.
-15. **Desktop updates** are **built**, with the key of the owner. No update was tried yet, see [step 4](#4-desktop-updates).
+15. **Desktop updates** are **built**, with the key of the owner. An update from GitHub worked on a Mac on 27 December 2026. Windows and Linux were not tried, see [step 4](#4-desktop-updates).
 
 ## Phase 09: Comments, suggestions and full exchange
 

@@ -64,7 +64,7 @@ Any service with the chat API of OpenAI: Albert API, a provider, or a program on
 |---|---|---|
 | Who sends | The host, with the curl of the system | The page |
 | The key | In the Keychain on a Mac. On Linux and Windows in DocGit’s folder, not encrypted. The page never gets it back | Until the tab is closed, or in this browser if the person asks |
-| Albert API | Works by design, not tried with a real key | **Refused by Albert**, which [does not accept calls from web pages](https://guides.ia.numerique.gouv.fr/albert-api/ressources/faq) to protect the keys. The web app does not offer it, and names it among the agents of the desktop app |
+| Albert API | Tried with a real key by the owner on 27 December 2026 | **Refused by Albert**, which [does not accept calls from web pages](https://guides.ia.numerique.gouv.fr/albert-api/ressources/faq) to protect the keys. The web app does not offer it, and names it among the agents of the desktop app |
 
 - The key belongs to one address and is never sent to another. Redirections are not followed. Only this computer is reached without `https`.
 - The model is chosen from the list of the service. Albert API begins with its DeepSeek model, as the owner decided, and another choice is kept. Without that model it begins with `gpt-oss`. The [guide of Albert](https://guides.ia.numerique.gouv.fr/albert-api/modeles/available-models) recommends `gpt-oss-120b` for writing and tools, and DeepSeek for code only. It warns that DeepSeek may censor some answers, and that access to it will be limited to partner administrations. Models for search, speech or pictures are left out. It has to support tool calls.
@@ -129,7 +129,7 @@ They are kept on this computer beside the list of projects, never in the project
 4. The [terms of the three makers](https://antigravity.google/terms) for this use, and the wording of the consent.
 5. A long conversation, and a real model on a long document. With the stand-in, the tools read, styled, edited, compared and undid a text of 30,000 words. A tool gives at most about 30,000 characters at a time, and says where to go on.
 
-6. **A real service.** No real key was used, so neither Albert API nor any other was reached. Try a small and a large model: small ones may use the tools badly.
+6. **A real service.** The owner tried Albert API on 27 December 2026 and reported that it worked. No other service was reached. Try a small and a large model: small ones may use the tools badly.
 7. The Keychain. The code was checked for the Mac by the compiler, and never ran there.
 8. Claude Code with a real account.
 

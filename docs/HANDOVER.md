@@ -2,7 +2,7 @@
 
 ## Start here
 
-**Next: test the Mac app and release 0.1.0.** The [Mac release handover](MAC_RELEASE_HANDOVER.md) has every step. See the [session handover](SESSION_HANDOVER.md) for the latest changes and checks.
+**[Version 0.1.0](https://github.com/kilianvivien/DocGit/releases/tag/v0.1.0) is published for Mac and Linux since 27 December 2026.** Windows stays on alpha 2. The [Mac release handover](MAC_RELEASE_HANDOVER.md) has the steps for the next version and what was not tried. See the [session handover](SESSION_HANDOVER.md) for the latest changes and checks.
 
 Follow the [repository instructions](../AGENTS.md) to fetch and verify main before starting a new task. [Phase 13](IMPLEMENTATION_PLAN.md#phase-13-qualify-and-release-v1) qualification started on top of `d494583`, which combines the Phase 11 join and compatibility work with page comparison. Earlier gates remain open. The latest published desktop build at the start of this work was [alpha 2](https://github.com/kilianvivien/DocGit/releases/tag/v0.1.0-alpha.2).
 
@@ -36,7 +36,7 @@ The plan now separates [V1 qualification milestones](IMPLEMENTATION_PLAN.md#v1-q
 - **Check figures** (F3) filters Tracks comparisons in [figures.ts](../web/figures.ts). Parsing uses common English and French forms. Ambiguous numbers still need human review.
 - **Export checks** (F11) use [preflight.ts](../web/preflight.ts) for committed document copies. Only filename preferences and the last text format persist. See [the bilingual guide](WEB_PROTOTYPE.md#review-a-history).
 
-- **Desktop updates** are built, and the public key of the owner is in the app since 27 December 2026. The key itself stays on the owner’s computer. [Desktop updates](UPDATES.md) says how it works, how to make the key and what is not checked. **No update has been tried on a Mac or on Windows.**
+- **Desktop updates** are built, and the public key of the owner is in the app since 27 December 2026. The key itself stays on the owner’s computer. [Desktop updates](UPDATES.md) says how it works, how to make the key and what is not checked. **A real update from GitHub worked on a Mac. None was tried on Windows or Linux.**
 - **About**, an eighth category of the settings, with a short sheet of licences and acknowledgements. `LICENSES.txt` used to leave out the Rust packages. It now has everything that is inside. Run `npm run licences` after a dependency changes. A test fails otherwise.
 - **View → Agent** (⌥⌘A) in the Mac app opens and closes the agent. The page’s side is tested.
 - **Pictures** stand in table cells, headers and footers too, up to 20 in a cell and one in each place of a header or footer. They go to PDF, Word and Writer and come back. A picture that floated in a header goes to its side, and the import says so.

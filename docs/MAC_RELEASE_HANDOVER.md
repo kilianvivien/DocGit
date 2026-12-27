@@ -1,5 +1,7 @@
 # Handover: test the Mac app and release 0.1.0
 
+**[0.1.0](https://github.com/kilianvivien/DocGit/releases/tag/v0.1.0) was published on 27 December 2026, and [an update to it worked](#6-prove-that-updates-work).** Follow the steps again for the next version. The test list says what is still open.
+
 The Mac app is built and tested on your Mac. On 27 December 2026 it compiled there and passed its own checks. The Linux package is built in a cloud session with `sh desktop/packaging/linux.sh`. On 27 December 2026 it was installed on Ubuntu 24.04 in a cloud session and tried on a virtual screen: it starts, opens a sample, saves, commits and restarts. **A cloud session may not create releases**, so download the package from it, and publish both from your Mac. Windows stays on alpha 2, because the GitHub workflows are off and nothing else builds it.
 
 **Both packages need the same public update key inside.** So make the key first (step 3), then build both from one commit. A Linux package built before that can be tried, but must be replaced: it could never update itself.
@@ -152,6 +154,8 @@ Apps from alpha 2 have no update function, so nobody is offered 0.1.0. The first
 2. **Settings > Updates > Check now** offers 0.1.0 with its notes. Download it, then **Restart and update**.
 3. DocGit starts as 0.1.0, and **About** says so. The projects are there. Check what the Keychain asks.
 4. Do it again with unsaved words in a dialog, and once without a network.
+
+**Done on 27 December 2026.** Points 1 to 4 worked, with an unfinished comment as the unsaved words, and with the connections of the app sent nowhere instead of a network turned off. The Keychain was not checked, because no agent was used after the update. See [what was tried](UPDATES.md#what-was-tried-on-a-mac).
 
 If something is wrong, remove `DocGit-update.json` and its `.sig` from the release. The apps then stop offering it.
 

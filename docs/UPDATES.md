@@ -1,6 +1,6 @@
 # Desktop updates
 
-The desktop apps can check for a new version, download it and install it. The public key of the owner is in the app since 27 December 2026, so **versions from 0.1.0 on can update**. Alpha 1 and alpha 2 cannot. No update from GitHub has been tried yet.
+The desktop apps can check for a new version, download it and install it. The public key of the owner is in the app since 27 December 2026, so **versions from 0.1.0 on can update**. Alpha 1 and alpha 2 cannot. On 27 December 2026 a Mac went from a temporary 0.0.9 to the published 0.1.0 through the app, twice.
 
 The [Mac release handover](MAC_RELEASE_HANDOVER.md) goes through the first release step by step.
 
@@ -47,9 +47,18 @@ For a release without every system, the command ends with those it has, such as 
 
 A Linux release that needs a new package of the system must say so in its notes: `dpkg` does not fetch it.
 
+## What was tried on a Mac
+
+On 27 December 2026, on macOS 27 with Apple silicon, from a temporary build that called itself 0.0.9:
+
+- **Check now** found 0.1.0 on GitHub and showed its French notes. The download, the restart and the replacement worked. The installed app was identical to the published one, and the project and the settings were unchanged.
+- With an unfinished comment, the app said that it would be lost and asked before the restart.
+- With its connections sent to an address that does not answer, the check said that the version could not be fetched.
+
 ## What is not checked
 
-- An update on a Mac. The app is signed ad hoc, so it looks only whether the new one is signed. The signed description already vouches for the package.
-- The replacement on a Mac and on Windows. The Swift part was compiled on 27 December 2026, but no update was tried. The checks replaced a script, and once the real Linux program, outside of a package.
+- What the Keychain asks after an update on a Mac. The app is signed ad hoc, so macOS may ask again for permission to read a saved key. The updates tried did not use an agent.
+- The return to the version before on a Mac, when the new one does not start.
+- The replacement on Windows. The checks replaced a script, and once the real Linux program, outside of a package.
 - `pkexec` and the question for the password on Linux.
-- A download from GitHub itself, a proxy, and a disk that fills up in the middle.
+- A real proxy, and a disk that fills up in the middle.

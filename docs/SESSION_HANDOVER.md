@@ -9,7 +9,7 @@ Read [AGENTS.md](../AGENTS.md) first and sync main. This session started from `a
 - **Apple’s model** for the same three actions, on a Mac that has it.
 - **A menu in the menu bar of the Mac.**
 - **Import of other kinds of files**: PDF, older Word files, slides, sheets and e-books. See [the formats](WEB_PROTOTYPE.md#supported-files-and-limits).
-- **Preparation of 0.1.0 for the Mac**: signed ad hoc, not notarized, with updates that wait for the key of the owner.
+- **Preparation of 0.1.0 for the Mac**: signed ad hoc, not notarized, published on 27 December 2026, with updates turned on.
 - **F4 to F7 of the plan**: progress of a review, an agenda, identical positions together, and a room that returns blank after its display was away.
 - **Faults repaired.** The welcome page could start its clip behind an open guide. A commit right after typing failed while the Points pane was open, because reading the points discarded the prepared commit. The tool server did not wait for its port to be free, so a quick reconnection could change the address for no reason.
 
@@ -20,8 +20,8 @@ Read [AGENTS.md](../AGENTS.md) first and sync main. This session started from `a
 
 ## To do next
 
-1. Follow the [Mac release handover](MAC_RELEASE_HANDOVER.md): build, test, turn on updates and publish 0.1.0.
-2. Try a real key with Albert API, and Claude Code with a real account. Both are in its test list.
+1. Try what the [Mac release handover](MAC_RELEASE_HANDOVER.md) still lists as not tried. 0.1.0 is published.
+2. Try Claude Code with a real account. It is in its test list.
 3. On Windows the key is kept in a file, and a second file exists for the time of a request.
 
 ## Test record
