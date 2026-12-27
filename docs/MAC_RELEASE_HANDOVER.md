@@ -1,6 +1,6 @@
 # Handover: test the Mac app and release 0.1.0
 
-The Mac app is built and tested on your Mac. **It has not been compiled since 26 December 2026**, so expect a few errors on the first build. The Linux package is built in a cloud session with `sh desktop/packaging/linux.sh`. Windows stays on alpha 2, because the GitHub workflows are off and nothing else builds it.
+The Mac app is built and tested on your Mac. **It has not been compiled since 26 December 2026**, so expect a few errors on the first build. The Linux package is built in a cloud session with `sh desktop/packaging/linux.sh`. On 27 December 2026 it was installed on Ubuntu 24.04 in a cloud session and tried on a virtual screen: it starts, opens a sample, saves, commits and restarts. **A cloud session may not create releases**, so download the package from it, and publish both from your Mac. Windows stays on alpha 2, because the GitHub workflows are off and nothing else builds it.
 
 **Both packages need the same public update key inside.** So make the key first (step 3), then build both from one commit. A Linux package built before that can be tried, but must be replaced: it could never update itself.
 

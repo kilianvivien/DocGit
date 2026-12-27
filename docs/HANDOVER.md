@@ -100,7 +100,7 @@ The [web demo](WEB_PROTOTYPE.md) checks a same-origin build ID on startup, retur
 ## Not checked
 
 - **The agent** with a real account, on a Mac or on Windows, and Antigravity anywhere. See [what is not checked](AGENT_MODE.md#not-checked).
-- **The Linux app itself** since the agent. Its shell needs GTK, which this cloud machine does not have. The host behind it was tested.
+- **Parts of the Linux app.** The 0.1.0 package was installed on Ubuntu 24.04 in a cloud session on 27 December 2026 and tried on a virtual screen: it starts, opens a sample, saves what is typed, commits, shows it in Tracks and restarts. Its agents, its update window, its dialogs for files and a real desktop, Wayland included, were not tried.
 - **The Mac app.** Its Swift code changed since alpha 2 and has not been compiled. It also uses the shared core, which changed since.
 - **Microsoft Word.** Files were checked in DocGit and LibreOffice Writer only.
 - **Join another copy…** in a real synced folder, and through the system dialogs of the three apps. Tests play the dialogs.
