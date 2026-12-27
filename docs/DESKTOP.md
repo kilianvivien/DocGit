@@ -127,6 +127,5 @@ To publish, add the notes as `docs/releases/<version>.md`, with the commit on th
 - [ ] A notification from a watched folder, with DocGit in the background
 - [ ] A project downloaded from the web prototype
 - [ ] Budgets on the reference Mac
-- [ ] The [comparison for D6](decisions/0002-mac-shell.md#how-to-settle-it)
 
 On Linux and Windows: a screen reader, a real projector, several scalings of the display, and on Linux Wayland. On Windows also everything above that is not about the Mac.

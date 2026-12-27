@@ -25,8 +25,7 @@ The plan now separates [V1 qualification milestones](IMPLEMENTATION_PLAN.md#v1-q
 - **A service with an API key** as an agent, such as Albert API: [`service.ts`](../web/agent/service.ts), [`api.ts`](../web/agent/api.ts), [`setup.ts`](../web/agent/setup.ts) and [`service.rs`](../desktop/src/service.rs). `Talk` in [`chat.ts`](../web/agent/chat.ts) holds what it shares with the other agents. **No real key was used.** The [stand-in](../tests/service.js) plays the service. See [agent mode](AGENT_MODE.md#a-service-with-an-api-key).
 - **Claude Code from outside**, over MCP, in [`link.ts`](../web/agent/link.ts). See [agent mode](AGENT_MODE.md#claude-code-from-outside).
 - **Import of other kinds of files** through [`anydoc`](https://github.com/firecrawl/anydoc) 0.2.5, in a crate of its own, [`reader/`](../reader). The browser loads it only for such a file. [`src/formats/other.rs`](../src/formats/other.rs) checks its answer like any other input. The version is fixed: the package is young, so compare the [samples](../fixtures/kinds) before updating it. **The choice of the package is not final.**
-- **Correct, rephrase and define** from the right-click menu: [`model.ts`](../web/model.ts) and [`Model.swift`](../mac/Sources/Model.swift). **The Swift side has not been compiled.**
-- **A menu in the menu bar of the Mac**, [`Tray.swift`](../mac/Sources/Tray.swift). **Not compiled.**
+- **Correct, rephrase and define** from the right-click menu: [`model.ts`](../web/model.ts) and [`Model.swift`](../mac/Sources/Model.swift).- **A menu in the menu bar of the Mac**, [`Tray.swift`](../mac/Sources/Tray.swift).
 - **F4 to F7**: progress of a review in [`review.ts`](../web/review.ts), agenda and identical positions in [`points.ts`](../web/points.ts), and a room that returns blank. What they remember is in [`local.ts`](../web/local.ts), on this device only.
 
 - **Settings → Storage** lists each project with its size. Sizes are read when the category opens, without closing the project on the page. See [storage.ts](../web/storage.ts) and `listStored` in [projects.ts](../web/projects.ts). In the desktop apps, moving a file to the Trash and removing it from the list are separate actions, and the second saves the last words first.
@@ -39,7 +38,7 @@ The plan now separates [V1 qualification milestones](IMPLEMENTATION_PLAN.md#v1-q
 
 - **Desktop updates** are built and turned off until the public key of the owner is in the app. The key stays on the owner’s computer. [Desktop updates](UPDATES.md) says how it works, how to make the key and what is not checked. **Nothing of it has run on a Mac or on Windows.**
 - **About**, an eighth category of the settings, with a short sheet of licences and acknowledgements. `LICENSES.txt` used to leave out the Rust packages. It now has everything that is inside. Run `npm run licences` after a dependency changes. A test fails otherwise.
-- **View → Agent** (⌥⌘A) in the Mac app opens and closes the agent. The page’s side is tested. **The Swift side has not been compiled yet.**
+- **View → Agent** (⌥⌘A) in the Mac app opens and closes the agent. The page’s side is tested.
 - **Pictures** stand in table cells, headers and footers too, up to 20 in a cell and one in each place of a header or footer. They go to PDF, Word and Writer and come back. A picture that floated in a header goes to its side, and the import says so.
 - **Filters in Tracks** for spaces alone, for passages with comments and for the person who edited. The person comes from the commits between the two versions. In a merge, only what is in none of the joined versions counts for the one who merged. A change whose author is not known is never hidden by a name.
 - **The commit message** is composed from the changes, such as “Moved Article 2, edited 1 passage in Article 1”, in [`web/message.ts`](../web/message.ts). It is in the language of the text, or of the interface when the text is too short to tell.
@@ -101,7 +100,8 @@ The [web demo](WEB_PROTOTYPE.md) checks a same-origin build ID on startup, retur
 
 - **The agent** with a real account, on a Mac or on Windows, and Antigravity anywhere. See [what is not checked](AGENT_MODE.md#not-checked).
 - **Parts of the Linux app.** The 0.1.0 package was installed on Ubuntu 24.04 in a cloud session on 27 December 2026 and tried on a virtual screen: it starts, opens a sample, saves what is typed, commits, shows it in Tracks and restarts. Its agents, its update window, its dialogs for files and a real desktop, Wayland included, were not tried.
-- **The Mac app.** Its Swift code changed since alpha 2 and has not been compiled. It also uses the shared core, which changed since.
+- **The Mac app.** On 27 December 2026 it was compiled with Xcode 27.3 on macOS 27.3 and passed its own 56 checks, Apple’s model included. The [test list](MAC_RELEASE_HANDOVER.md#2-test) with a person is still to do.
+- **Browser tests on a Mac.** They ran there for the first time on 27 December 2026, with Chromium revision 1260 instead of the pinned 1194: 169 passed and two for the Linux package were skipped. Four agent tests waited too long for the test host with five workers, and passed with `--workers=1`.
 - **Microsoft Word.** Files were checked in DocGit and LibreOffice Writer only.
 - **Join another copy…** in a real synced folder, and through the system dialogs of the three apps. Tests play the dialogs.
 - Windows, Firefox and WebKit since alpha 2, and **Paste** from the right-click menu in the Mac and Linux windows.

@@ -34,7 +34,9 @@ fn bytes(id: ID) -> Option<File> {
 
 fn names() -> Vec<String> {
     let first = |face: &fontdb::FaceInfo| Some(face.families.first()?.0.clone());
-    let names: BTreeSet<_> = all().faces().filter_map(first).collect();
+    // This one of macOS has a box for every character, and would hide the font that has the letter.
+    let usable = |name: &String| name != ".LastResort";
+    let names: BTreeSet<_> = all().faces().filter_map(first).filter(usable).collect();
     names.into_iter().collect()
 }
 
@@ -102,5 +104,6 @@ mod tests {
         assert!(find("No such font", false, false).is_none());
         assert!(covering('a', false, false).is_some());
         assert!(covering('\u{10ffff}', true, false).is_none());
+        assert!(!names().contains(&".LastResort".to_string()));
     }
 }

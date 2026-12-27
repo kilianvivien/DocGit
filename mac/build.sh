@@ -12,6 +12,9 @@
 set -eu
 cd "$(dirname "$0")/.."
 export MACOSX_DEPLOYMENT_TARGET=15.0
+# macOS 27 refuses to load the macros of Rust 1.92 once they are stripped for this target. They only
+# run during the build, and are not in the app.
+export CARGO_PROFILE_RELEASE_BUILD_OVERRIDE_STRIP=none
 what=${1:-build}
 case $what in
 build | check | open | install | test | release) ;;
@@ -88,7 +91,7 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources/page" "$out/DocGit.icons
 swiftc -O -whole-module-optimization -swift-version 5 -target arm64-apple-macosx15.0 \
   -import-objc-header mac/docgit.h mac/Sources/*.swift \
   target/$target/release/libdocgit_desktop.a \
-  $model -framework Security -framework CoreFoundation -framework AppKit -framework WebKit -framework SwiftUI -framework UserNotifications \
+  $model -framework Security -framework CoreFoundation -framework AppKit -framework WebKit -framework UserNotifications \
   -o "$app/Contents/MacOS/DocGit"
 cp mac/Info.plist "$app/Contents/Info.plist"
 # The page without its WebAssembly: here the core is in the app.

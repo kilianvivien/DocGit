@@ -128,7 +128,6 @@ enum Menus {
             page(w.asPairs, "asPairs"),
             line(), page(w.zoomReset, "zoomReset", "0"), page(w.zoomIn, "zoomIn", "+"),
             page(w.zoomOut, "zoomOut", "-"),
-            line(), own(w.nativeColumns, #selector(App.openColumns)),
             line(),
             entry(w.fullScreen, #selector(NSWindow.toggleFullScreen), "f", [.command, .control]),
         ])

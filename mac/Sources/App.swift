@@ -8,7 +8,6 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenuItemVali
     let room = Room()
     private(set) lazy var tray = Tray(app: self)
     private(set) var windows: [ProjectWindow] = []
-    private var columns: [NSWindow] = []
     private var quitting = false
     private var updating = false
     private var timer: Timer?
@@ -189,7 +188,6 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenuItemVali
             item.state = tray.isShown && item.menu === NSApp.mainMenu?.item(at: 0)?.submenu
                 ? .on : .off
             return true
-        case #selector(openColumns): return front?.can("openPoints") == true
         default: return true
         }
     }
@@ -225,14 +223,6 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenuItemVali
         window.window?.makeKeyAndOrderFront(nil)
         focus(window.number)
         window.command(command)
-    }
-
-    @objc func openColumns(_ sender: Any?) {
-        guard let front else { return }
-        let window = ColumnsScreen.window(host: host, project: front)
-        columns.removeAll { !$0.isVisible }
-        columns.append(window)
-        window.makeKeyAndOrderFront(nil)
     }
 
     @objc private func displayOptions() { windows.forEach { $0.tellOpacity() } }

@@ -14,10 +14,10 @@ struct Words {
     var table, newTable, row, column, headerRow, dropRow, dropColumn, dropTable: String
     var branch, newBranch, renameBranch, deleteBranch, commit, undoStep, redoStep: String
     var session, changes, columns, record, closeRoom: String
-    var view, write, tracks, compare, pane, agent, sidebar, formatting, fullScreen, nativeColumns: String
+    var view, write, tracks, compare, pane, agent, sidebar, formatting, fullScreen: String
     var window, minimize, zoom, bringAll, help, guide, examples: String
     var room, views, arrived, arrivedText, closeAnyway, closeText, cancel: String
-    var cannotStart, cannotStartText, starting, noPoints, tryTyping, trialNote: String
+    var cannotStart, cannotStartText: String
     var blankRoom, showTray, hideTray, openProjects, agentAsks, agentHere, agentWaits: String
 
     static var french = false
@@ -57,7 +57,6 @@ struct Words {
         view: "View", write: "Write", tracks: "Tracks", compare: "Compare",
         pane: "Points and Lens", agent: "Agent", sidebar: "Sidebar",
         formatting: "Formatting Bar", fullScreen: "Enter Full Screen",
-        nativeColumns: "Columns in SwiftUI (Trial)",
         window: "Window", minimize: "Minimize", zoom: "Zoom", bringAll: "Bring All to Front",
         help: "Help", guide: "Guide", examples: "Samples",
         room: "Room", views: "Views", arrived: "New document",
@@ -67,9 +66,6 @@ struct Words {
         cancel: "Cancel",
         cannotStart: "DocGit cannot use its folder.",
         cannotStartText: "Check the free space and the access rights, then start DocGit again.",
-        starting: "Starting version", noPoints: "No points on this branch.",
-        tryTyping: "Try typing here. Nothing is saved.",
-        trialNote: "Trial of a native screen, for comparison with Points, Columns.",
         blankRoom: "Empty the Room Screen", showTray: "Show in Menu Bar",
         hideTray: "Hide from Menu Bar", openProjects: "Open",
         agentAsks: "The Agent Waits for Your Answer", agentHere: "Claude Code Is Connected",
@@ -113,7 +109,6 @@ struct Words {
         view: "Présentation", write: "Rédiger", tracks: "Pistes", compare: "Comparer",
         pane: "Points et loupe", agent: "Agent", sidebar: "Volet latéral",
         formatting: "Barre de mise en forme", fullScreen: "Activer le mode plein écran",
-        nativeColumns: "Colonnes en SwiftUI (essai)",
         window: "Fenêtre", minimize: "Placer dans le Dock", zoom: "Réduire/agrandir",
         bringAll: "Tout ramener au premier plan",
         help: "Aide", guide: "Guide", examples: "Exemples",
@@ -125,9 +120,6 @@ struct Words {
         cancel: "Annuler",
         cannotStart: "DocGit ne peut pas utiliser son dossier.",
         cannotStartText: "Vérifiez l’espace libre et les droits d’accès, puis relancez DocGit.",
-        starting: "Version de départ", noPoints: "Aucun point sur cette branche.",
-        tryTyping: "Essayez d’écrire ici. Rien n’est enregistré.",
-        trialNote: "Essai d’un écran natif, à comparer avec Points, Colonnes.",
         blankRoom: "Vider l’écran de la salle", showTray: "Afficher dans la barre des menus",
         hideTray: "Retirer de la barre des menus", openProjects: "Ouverts",
         agentAsks: "L’agent attend votre réponse", agentHere: "Claude Code est connecté",

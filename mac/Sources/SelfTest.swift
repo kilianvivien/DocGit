@@ -65,6 +65,8 @@ final class SelfTest {
         await picture("agent", window)
         window.command("points:agent")
         await wait("the agent hides") { !window.isPressed("openPoints") }
+        window.command("openPoints")
+        await wait("the pane opens again") { window.isPressed("openPoints") }
         check(
             "the state of Apple's model is known",
             ["ready", "off", "loading", ""].contains(Model.state))
@@ -129,13 +131,6 @@ final class SelfTest {
                 "document.querySelector('dialog[open]')?.close()")
             await wait("the page can be used again") { window.can("openPoints") }
         }
-
-        let native = ColumnsScreen.window(host: app.host, project: window)
-        native.makeKeyAndOrderFront(nil)
-        await pause(1.5)
-        await picture("columns-native", nil)
-        memory("columns in SwiftUI as well")
-        native.close()
 
         // The room shows a copy, and nothing in it runs.
         let html = "<section class=\"roomCopy\"><h2>Within 45 days</h2></section>"

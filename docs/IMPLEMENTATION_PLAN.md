@@ -16,7 +16,7 @@ Use the [qualification milestones](#v1-qualification-milestones) to track releas
 | 00 Risks | Measured on models and published texts | Files edited in Microsoft Word. Sessions with drafters |
 | 01 to 06 Window, history, editor, files, points, views | Built | Usability sessions in both languages |
 | 07 Web prototype | [Released](https://docgit-demo.vercel.app) | The mock session by someone who drafts for a living |
-| 08 Mac app | Built. The first alpha ran on a real Mac | The Swift code changed since and was not compiled. Projector, VoiceOver |
+| 08 Mac app | Built. The first alpha ran on a real Mac | Compiled and self-tested on macOS 27 on 27 December 2026. Projector, VoiceOver |
 | 09 Comments and full exchange | Built, with Writer files | Word itself, including pictures in cells and headers |
 | 10 Larger negotiations | Built | Performance budgets on reference hardware |
 | 11 Windows and Linux | Built. Alpha 2 is published | Nobody has used the Windows app. Signed updates are built, and off until the key exists |
@@ -269,7 +269,7 @@ This phase turns files into history. It is the center of the product, so it come
 5. Watch a folder chosen by the user and offer to import what arrives.
 6. Package for Apple silicon, self-signed and not notarized. Write first-launch instructions in both languages and try them on a clean Mac.
 
-**State.** Steps 1 to 6 are built. D6 has a [provisional answer](decisions/0002-mac-shell.md). What remains is [the list to try on a real Mac](DESKTOP.md#to-try-on-a-real-mac). Two branches of one project side by side wait for Phase 10.
+**State.** Steps 1 to 6 are built. D6 has an [answer](decisions/0002-mac-shell.md), and the trial of a native screen was removed before 0.1.0. What remains is [the list to try on a real Mac](DESKTOP.md#to-try-on-a-real-mac). Two branches of one project side by side wait for Phase 10.
 
 **Mac preview gate.** The phase 06 scenario runs offline, on a projector. A project from the web prototype opens with the same commits and hashes. The app meets the budgets measured in 00 or the budget is revised with a reason.
 

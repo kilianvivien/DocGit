@@ -1,6 +1,6 @@
 # 0002. Mac shell
 
-**Status:** provisional, 26 December 2026. It answers D6 in the [PRD](../PRD.md#13-decisions-needed-from-the-owner) for building. The owner confirms or reverses it after trying both screens on a Mac.
+**Status:** in use for 0.1.0, 27 December 2026. It answers D6 in the [PRD](../PRD.md#13-decisions-needed-from-the-owner). The trial of a native screen is over, and it was removed.
 
 ## Decision for now
 
@@ -15,22 +15,14 @@ The Mac app is written in Swift. It owns the window, the toolbar, the menus, the
 | Results | The browser tests cover it | Needs its own tests |
 | Memory | Pays for the helper processes of the web view | Lower. To be measured |
 
-These are reasons from building. How the two feel is still open.
+These are reasons from building.
 
 ## First trial, 26 December 2026
 
 The owner opened both screens on a Mac and has not chosen yet. The native columns are easier to read, mostly through their layout: thin lines instead of a grid, a serif face for the text, and one group per article. The page has taken over the lines and the face. The groups can come with the [inspector](0003-inspector.md). The trial also shows a defect of the native screen: deleted and added words touch.
 
-## How to settle it
+## Trial removed, 27 December 2026
 
-Open the River Marel sample. Compare **Session > Columns** with **View > Columns in SwiftUI (Trial)**. The native screen reads the same answer from the same host and saves nothing.
+The owner had the native screen removed before 0.1.0. The page stays, as decided above. The checks of typing, VoiceOver and memory between the two screens were not done. The code of the trial is in the history, up to commit `aa34652`.
 
-| Check | Page | SwiftUI |
-|---|---|---|
-| Look, light and dark | To do | To do |
-| Typing, accents, dictation, spelling | To do | To do |
-| VoiceOver and full keyboard access | To do | To do |
-| Memory | To do on the reference Mac | On a test machine, 4 MB more with this screen open as well |
-| Size of the code for this screen | Shared with the web | About 200 lines, read-only |
-
-If the native screen is clearly better, the shell and the host stay, and screens can move to SwiftUI one at a time. After the decision, remove [the trial](../../mac/Sources/Columns.swift).
+The shell and the host would also serve native screens, so one can be tried again later, one at a time.
