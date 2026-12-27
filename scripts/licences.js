@@ -52,6 +52,7 @@ const holders = {
     "Copyright (C) 2019 Ahmed Masud <ahmed.masud@saf.ai>",
     "Copyright (C) 2022 OpenByte <development.openbyte@gmail.com>",
   ],
+  include_dir: ["Copyright (c) Michael Bryan"],
   "webview2-com": ["Copyright (c) 2021 Bill Avery"],
   "webview2-com-sys": ["Copyright (c) 2021 Bill Avery"],
 };
@@ -139,6 +140,11 @@ function collect() {
     );
     const licence = about.license.replaceAll("/", " OR ");
     const found = texts(dirname(about.manifest_path), licence);
+    // It comes from the same repository as the package that has the text.
+    if (name === "alloc-stdlib") {
+      const whole = packages.find((p) => p.name === "alloc-no-stdlib");
+      found.push(...texts(dirname(whole.manifest_path), licence));
+    }
     if (!found.length && holders[name]) found.push(mit(holders[name]));
     add(name, version, licence, found);
   }

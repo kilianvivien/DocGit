@@ -105,8 +105,22 @@ impl Desk {
     }
 
     fn act(&mut self, window: u64, id: &str, message: &Value, chosen: Option<&Path>) -> Outcome {
-        let request = &message["request"];
         let bytes = || files::decode(&message["bytes"]);
+        // Other kinds of documents are read here first, and the core checks the result.
+        let mut converted;
+        let mut request = &message["request"];
+        let name = request["file"].as_str().unwrap_or_default();
+        let arrives = matches!(message["action"].as_str(), Some("inspect" | "create"))
+            || message["action"] == "run" && request["do"] == "receive";
+        if arrives && docgit_reader::reads(name) {
+            let mut answer = docgit_reader::read(name, &bytes()?);
+            if answer["error"].is_string() {
+                return Ok(answer);
+            }
+            converted = request.clone();
+            converted["read"] = answer["read"].take();
+            request = &converted;
+        }
         match message["action"].as_str().unwrap_or_default() {
             "storage" => {
                 let sizes: Vec<_> = self

@@ -559,6 +559,16 @@ impl Block {
         self
     }
 
+    /// Without the IDs, as a block comes from a file.
+    pub(crate) fn unnamed(mut self) -> Self {
+        self.id.clear();
+        self.notes = self.notes.into_iter().map(Self::unnamed).collect();
+        for row in &mut self.rows {
+            *row = std::mem::take(row).into_iter().map(Self::unnamed).collect();
+        }
+        self
+    }
+
     /// The text without the places of its footnotes.
     pub fn bare(&self) -> String {
         self.text.replace(NOTE, "")

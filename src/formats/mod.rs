@@ -4,6 +4,7 @@ pub mod docx;
 pub mod export;
 pub mod markdown;
 pub mod odt;
+pub mod other;
 pub mod pdf;
 mod tags;
 pub mod text;

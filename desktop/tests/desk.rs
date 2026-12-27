@@ -638,3 +638,133 @@ fn an_ordinary_text_file_keeps_its_line_ends() {
         "Terms\r\n\r\nPay in 30 days.\r\n"
     );
 }
+
+/// One request to the server of the tools, and the code of its answer.
+fn knock(url: &str, token: &str) -> String {
+    use std::io::{Read, Write};
+    let port = url.split([':', '/']).nth(4).unwrap();
+    let Ok(mut line) = std::net::TcpStream::connect(format!("127.0.0.1:{port}")) else {
+        return "closed".into();
+    };
+    let body = r#"{"jsonrpc":"2.0","id":1,"method":"ping"}"#;
+    let request = format!(
+        "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nAuthorization: Bearer {token}\r\n\
+         Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    );
+    if line.write_all(request.as_bytes()).is_err() {
+        return "closed".into();
+    }
+    line.set_read_timeout(Some(std::time::Duration::from_secs(5)))
+        .unwrap();
+    let mut answer = [0; 12];
+    if line.read_exact(&mut answer).is_err() {
+        return "closed".into();
+    }
+    String::from_utf8_lossy(&answer[9..]).into_owned()
+}
+
+#[test]
+fn an_agent_from_outside_keeps_its_address_until_there_is_a_new_key() {
+    let place = Place::new();
+    let mut desk = place.desk();
+    let ask = |more: Value| {
+        let mut out = json!({"id": 1, "action": "agentLink", "tools": [], "instructions": ""});
+        let more = more.as_object().unwrap().clone();
+        out.as_object_mut().unwrap().extend(more);
+        out
+    };
+    let first = send(&mut desk, 1, ask(json!({})), None);
+    let part = |answer: &Value, key: &str| answer[key].as_str().unwrap().to_owned();
+    let (url, token) = (part(&first, "url"), part(&first, "token"));
+    assert_eq!(first["new"], true);
+    assert_eq!(knock(&url, &token), "200");
+    assert_ne!(knock(&url, "another"), "200");
+    // The key of the person is not for others on the same computer.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = fs::metadata(place.0.join("app/link")).unwrap();
+        assert_eq!(mode.permissions().mode() & 0o777, 0o700);
+    }
+    // The next start has the same address, so the agent is added only once.
+    desk.leave(1);
+    assert_ne!(knock(&url, &token), "200");
+    drop(desk);
+    let mut desk = place.desk();
+    let again = send(&mut desk, 1, ask(json!({})), None);
+    assert_eq!(
+        (&again["url"], &again["token"], &again["new"]),
+        (&first["url"], &first["token"], &json!(false))
+    );
+    // Another window takes over. The first one no longer answers for the agent.
+    let other = send(&mut desk, 2, ask(json!({})), None);
+    assert_eq!(other["url"], first["url"]);
+    let old = json!({"id": 1, "action": "agentNext", "chat": again["chat"]});
+    assert_eq!(attempt(&mut desk, 1, old, None)["error"], "closed");
+    // A new key shuts out the old one.
+    let fresh = send(&mut desk, 2, ask(json!({"fresh": true})), None);
+    assert_eq!(fresh["new"], true);
+    assert_ne!(fresh["token"], first["token"]);
+    assert_ne!(knock(&part(&fresh, "url"), &token), "200");
+    assert_eq!(knock(&part(&fresh, "url"), &part(&fresh, "token")), "200");
+    // When another program has the port, both change, because it may have seen the key.
+    desk.leave(2);
+    let port = part(&fresh, "url")
+        .split([':', '/'])
+        .nth(4)
+        .unwrap()
+        .to_owned();
+    // The system may need a moment to free it.
+    let taken = (0..100).find_map(|_| {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        std::net::TcpListener::bind(format!("127.0.0.1:{port}")).ok()
+    });
+    assert!(taken.is_some());
+    let moved = send(&mut desk, 2, ask(json!({})), None);
+    assert_eq!(moved["new"], true);
+    assert_ne!(moved["url"], fresh["url"]);
+    assert_ne!(moved["token"], fresh["token"]);
+    drop(taken);
+}
+
+#[test]
+fn another_kind_of_document_starts_a_project_and_keeps_its_original() {
+    let place = Place::new();
+    let mut desk = place.desk();
+    let file = |name: &str| {
+        let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../fixtures/kinds/");
+        fs::read(folder.to_owned() + name).unwrap()
+    };
+    let bytes = file("orchard.doc");
+    let request = stamp(json!({"file": "Orchard.DOC", "title": "Orchard", "message": "First"}));
+    let new =
+        json!({"id": 1, "action": "create", "request": request, "bytes": STANDARD.encode(&bytes)});
+    let path = place.at("Orchard.docgit");
+    let state = send(&mut desk, 1, new, Some(&path));
+    assert!(state["doc"].to_string().contains("deux paniers"));
+    let commit = state["history"][0]["id"].clone();
+    let original = send(
+        &mut desk,
+        1,
+        run(&state["file"], json!({"do": "original", "commit": commit})),
+        None,
+    );
+    assert_eq!(
+        STANDARD
+            .decode(original["bytes"].as_str().unwrap())
+            .unwrap(),
+        bytes
+    );
+    // The next version comes back in the same way, with its warning.
+    let mut back = run(
+        &state["file"],
+        json!({"do": "receive", "branch": "main", "file": "tracked.doc"}),
+    );
+    back["bytes"] = json!(STANDARD.encode(file("tracked.doc")));
+    let found = send(&mut desk, 1, back.clone(), None);
+    assert_eq!(found["found"], json!(["converted", "revisions"]));
+    // A damaged one changes nothing.
+    back["bytes"] = json!(STANDARD.encode(b"nothing"));
+    assert_eq!(attempt(&mut desk, 1, back, None)["error"], "broken");
+}

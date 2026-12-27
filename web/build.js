@@ -69,6 +69,7 @@ for (const path of [
   "web/style.css",
   "package-lock.json",
   "target/wasm32-unknown-unknown/release/docgit_core.wasm",
+  "target/wasm32-unknown-unknown/release/docgit_reader.wasm",
 ])
   hash.update(readFileSync(path));
 const version = hash.digest("hex");

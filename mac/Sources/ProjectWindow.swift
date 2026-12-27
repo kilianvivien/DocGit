@@ -150,6 +150,9 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSToolbarDelega
     }
     required init?(coder: NSCoder) { fatalError("not used") }
 
+    /// What Apple's model is writing for this window.
+    private var thinking: Task<Void, Never>?
+
     // MARK: Messages
 
     func userContentController(
@@ -173,6 +176,20 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSToolbarDelega
             operation.showsPrintPanel = true
             operation.run()
             send(["id": id, "reply": Message()])
+            return
+        }
+        // The model belongs to the system, so the shared host knows nothing of it.
+        if message["action"] as? String == "model", let id = message["id"] as? NSNumber {
+            let kind = message["kind"] as? String
+            if kind == "state" {
+                return send(["id": id, "reply": ["state": Model.state]])
+            }
+            thinking?.cancel()
+            if kind == "stop" { return send(["id": id, "reply": Message()]) }
+            thinking = Task { @MainActor [weak self] in
+                let reply = await Model.answer(message)
+                self?.send(["id": id, "reply": reply])
+            }
             return
         }
         if message["id"] is NSNumber { return answer(message, path: nil) }

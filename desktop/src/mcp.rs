@@ -38,6 +38,7 @@ struct Shared {
 pub struct Server {
     pub port: u16,
     shared: Arc<Shared>,
+    listener: Mutex<Option<thread::JoinHandle<()>>>,
 }
 
 impl Server {
@@ -62,7 +63,7 @@ impl Server {
             waiting: Mutex::default(),
         });
         let server = shared.clone();
-        thread::spawn(move || {
+        let listener = thread::spawn(move || {
             for stream in listener.incoming() {
                 if server.closed.load(Ordering::SeqCst) {
                     return;
@@ -79,7 +80,11 @@ impl Server {
                 });
             }
         });
-        Ok(Self { port, shared })
+        Ok(Self {
+            port,
+            shared,
+            listener: Mutex::new(Some(listener)),
+        })
     }
 
     pub fn answer(&self, call: u64, result: &Value, failed: bool) {
@@ -100,7 +105,11 @@ impl Server {
         self.shared.waiting.lock().unwrap().clear();
         // Wake the listener, so that it sees this and gives the port back.
         let here = SocketAddr::from((Ipv4Addr::LOCALHOST, self.port));
-        let _ = TcpStream::connect_timeout(&here, Duration::from_millis(200));
+        let woken = TcpStream::connect_timeout(&here, Duration::from_millis(200));
+        // The next connection wants the same port at once.
+        if let (Ok(_), Some(listener)) = (woken, self.listener.lock().unwrap().take()) {
+            let _ = listener.join();
+        }
     }
 }
 

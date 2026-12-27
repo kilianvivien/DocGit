@@ -2,6 +2,8 @@ import { explore } from "./explore.js";
 import { preflight, textFormat } from "./preflight.js";
 import { drawStored } from "./storage.js";
 import { figureNames, figureKinds, type Figure } from "./figures.js";
+import { accepted, other } from "./files.js";
+import * as model from "./model.js";
 import { forgetLocal, renameLocal } from "./local.js";
 import {
   type Filters,
@@ -43,6 +45,7 @@ import {
   type Change,
   Editor,
   headingsOf,
+  type Passage,
   readable,
   show as showDocument,
   undoing,
@@ -81,6 +84,22 @@ const en = {
   openComment: "Show the comment",
   addComment: "Comment…",
   addWording: "Suggest new wording…",
+  model: {
+    correct: "Correct…",
+    rephrase: "Rephrase…",
+    define: "Define…",
+    correctAll: "Correct the paragraph…",
+    rephraseAll: "Rephrase the paragraph…",
+    replace: "Replace",
+    again: "Try again",
+    waits: "Apple’s model is at work on this Mac…",
+    source: "Written on this Mac by Apple’s model. It can be wrong.",
+    numbers: "Numbers are not the same. Check them before you replace.",
+    nothing: "The model found nothing to correct.",
+    off: "Turn on Apple Intelligence in System Settings to use this.",
+    loading: "macOS is still downloading Apple’s model. Try again later.",
+    note: "Apple’s model",
+  },
   pictureOptions: "Image options…",
   openFile: "Open a file…",
   newWindow: "New window",
@@ -281,6 +300,17 @@ const en = {
     "The text is kept with its styles, numbers, tables, footnotes, links, fonts, colours, spacing and page setup.",
   accepted: "The project starts with its tracked changes accepted.",
   found: {
+    converted:
+      "This kind of file is converted: its words, titles, lists, tables, bold and italics become editable. Its page setup, headers, comments and other formatting are not taken. DocGit writes the text as Word, Writer, PDF, Markdown or plain text.",
+    pdf: "A PDF does not say where paragraphs and tables start, so they are guessed. Check them against the file, above all the rows of tables.",
+    revisions:
+      "Tracked changes are not recognised in this kind of file: deleted and inserted words can both be in the text, side by side. If it has some, save it as .docx in Word first.",
+    formulas:
+      "Cells hold the last value that was computed, without the formula. One that was never computed is empty.",
+    formula: "Equations are written as LaTeX code.",
+    pictures: "Pictures are not taken from this kind of file.",
+    skipped:
+      "Some parts of the file could not be read and are missing. Compare the text with the file.",
     metadata: "Front matter stays in the original Markdown file.",
     unsafeLink:
       "Some links were kept as text. Only web and email links are active.",
@@ -559,11 +589,21 @@ const en = {
       "A plain text file cannot hold formatting, tables or footnotes. Nothing was written. Save it as a .docx file, or keep it in a project.",
     exportFailed: "DocGit could not verify this copy. No file was downloaded.",
     document:
-      "This file is not a Word document (.docx) or a Writer document (.odt).",
+      "DocGit cannot read this kind of file, or its content does not match its name.",
     protected:
-      "This document is protected by a password or uses the old .doc format. In Word, save it as .docx without a password.",
+      "This document is protected by a password, or is an old .doc file with another name. Save a copy without a password, as .docx if it is a text.",
     broken:
-      "This document is damaged or cannot be read safely. Open it in Word and save it again.",
+      "This document is damaged or cannot be read safely. Open it in its own application and save it again.",
+    scanned:
+      "Some pages of this PDF are only pictures, so their words cannot be read. Recognise the text (OCR) in another application first.",
+    empty: "There is no text in this file.",
+    modelLong: "This passage is too long for Apple’s model. Select less.",
+    modelRefused: "Apple’s model declined to work on this passage.",
+    modelLanguage: "Apple’s model does not support this language.",
+    modelAway: "Apple’s model is not available now.",
+    modelFailed: "Apple’s model gave no answer. Try again.",
+    reader:
+      "The reader for this kind of file could not be loaded. Check the connection and try again.",
     file: "This file is too large. The limit is 20 MB.",
     storage:
       "The browser could not store or read the project. It may be out of space. Copy your text before leaving.",
@@ -579,6 +619,23 @@ const fr: typeof en = {
   openComment: "Voir le commentaire",
   addComment: "Commenter…",
   addWording: "Proposer une rédaction…",
+  model: {
+    correct: "Corriger…",
+    rephrase: "Reformuler…",
+    define: "Définir…",
+    correctAll: "Corriger le paragraphe…",
+    rephraseAll: "Reformuler le paragraphe…",
+    replace: "Remplacer",
+    again: "Réessayer",
+    waits: "Le modèle d’Apple travaille sur ce Mac…",
+    source: "Écrit sur ce Mac par le modèle d’Apple. Il peut se tromper.",
+    numbers:
+      "Les nombres ne sont pas les mêmes. Vérifiez-les avant de remplacer.",
+    nothing: "Le modèle n’a rien trouvé à corriger.",
+    off: "Activez Apple Intelligence dans Réglages Système pour utiliser cette fonction.",
+    loading: "macOS télécharge encore le modèle d’Apple. Réessayez plus tard.",
+    note: "Modèle d’Apple",
+  },
   pictureOptions: "Options de l’image…",
   openFile: "Ouvrir un fichier…",
   newWindow: "Nouvelle fenêtre",
@@ -785,6 +842,17 @@ const fr: typeof en = {
     "Le texte est conservé avec ses styles, numéros, tableaux, notes, liens, polices, couleurs, espacements et sa mise en page.",
   accepted: "Le projet commence avec ses modifications suivies acceptées.",
   found: {
+    converted:
+      "Ce type de fichier est converti\u00a0: ses mots, titres, listes, tableaux, gras et italiques deviennent modifiables. Sa mise en page, ses en-têtes, ses commentaires et le reste de sa mise en forme ne sont pas repris. DocGit écrit le texte en Word, Writer, PDF, Markdown ou texte brut.",
+    pdf: "Un PDF ne dit pas où commencent les paragraphes et les tableaux\u00a0: ils sont devinés. Comparez-les avec le fichier, surtout les lignes des tableaux.",
+    revisions:
+      "Les modifications suivies ne sont pas reconnues dans ce type de fichier\u00a0: des mots supprimés et insérés peuvent se trouver ensemble dans le texte. S’il en a, enregistrez-le d’abord en .docx dans Word.",
+    formulas:
+      "Les cellules contiennent la dernière valeur calculée, sans la formule. Une cellule jamais calculée est vide.",
+    formula: "Les équations sont écrites en code LaTeX.",
+    pictures: "Les images de ce type de fichier ne sont pas reprises.",
+    skipped:
+      "Des parties du fichier n’ont pas pu être lues et manquent. Comparez le texte avec le fichier.",
     metadata: "Les métadonnées restent dans le fichier Markdown d’origine.",
     unsafeLink:
       "Certains liens restent en texte simple. Seuls les liens web et les adresses électroniques sont actifs.",
@@ -1070,11 +1138,23 @@ const fr: typeof en = {
       "Un fichier de texte brut ne peut contenir ni mise en forme, ni tableaux, ni notes. Rien n’a été écrit. Enregistrez-le en .docx ou gardez-le dans un projet.",
     exportFailed:
       "DocGit n’a pas pu vérifier cette copie. Aucun fichier n’a été téléchargé.",
-    document: "Ce fichier n’est pas un document Word (.docx) ou Writer (.odt).",
+    document:
+      "DocGit ne peut pas lire ce type de fichier, ou son contenu ne correspond pas à son nom.",
     protected:
-      "Ce document est protégé par un mot de passe ou utilise l’ancien format .doc. Dans Word, enregistrez-le en .docx sans mot de passe.",
+      "Ce document est protégé par un mot de passe, ou c’est un ancien fichier .doc sous un autre nom. Enregistrez-en une copie sans mot de passe, en .docx si c’est un texte.",
     broken:
-      "Ce document est endommagé ou ne peut pas être lu sans risque. Ouvrez-le dans Word et enregistrez-le de nouveau.",
+      "Ce document est endommagé ou ne peut pas être lu sans risque. Ouvrez-le dans son application et enregistrez-le de nouveau.",
+    scanned:
+      "Des pages de ce PDF ne sont que des images\u00a0: leurs mots ne peuvent pas être lus. Reconnaissez d’abord le texte (OCR) dans une autre application.",
+    empty: "Il n’y a pas de texte dans ce fichier.",
+    modelLong:
+      "Ce passage est trop long pour le modèle d’Apple. Sélectionnez-en moins.",
+    modelRefused: "Le modèle d’Apple a refusé de traiter ce passage.",
+    modelLanguage: "Le modèle d’Apple ne prend pas en charge cette langue.",
+    modelAway: "Le modèle d’Apple n’est pas disponible pour le moment.",
+    modelFailed: "Le modèle d’Apple n’a pas répondu. Réessayez.",
+    reader:
+      "Le lecteur de ce type de fichier n’a pas pu être chargé. Vérifiez la connexion et réessayez.",
     file: "Ce fichier est trop volumineux. La limite est de 20 Mo.",
     storage:
       "Le navigateur n’a pas pu enregistrer ou lire le projet. L’espace est peut-être insuffisant. Copiez votre texte avant de quitter la page.",
@@ -1192,6 +1272,7 @@ const el = <T extends HTMLElement = HTMLElement>(id: string) =>
 const ask = el<HTMLDialogElement>("ask");
 const picker = el<HTMLInputElement>("picker");
 const documentPicker = el<HTMLInputElement>("documentPicker");
+documentPicker.accept = accepted;
 const sheet = el<HTMLDialogElement>("incoming");
 const buttons = [
   "commit",
@@ -3168,15 +3249,18 @@ async function bytesOf(chosen: File) {
   return chosen.arrayBuffer().catch(() => "storage");
 }
 const bare = (name: string) => name.replace(/\.[^.]*$/, "") || name;
+/** The words themselves may not be those of the file. That is said before anything else. */
+const risky = (kind: string) => ["skipped", "revisions", "pdf"].includes(kind);
 const about = (document: Described | Omit<Described, "doc">, name = "") => [
   "doc" in document
-    ? name.toLowerCase().endsWith(".odt") || plain(name)
+    ? name.toLowerCase().endsWith(".odt") || plain(name) || other(name)
       ? ""
       : markdown(name)
         ? copy.markdownStructure
         : copy.structure
     : copy.onlyText,
-  ...document.found
+  ...[...document.found]
+    .sort((a, b) => Number(risky(b)) - Number(risky(a)))
     // These have nothing to do with a comparison of texts.
     .filter((kind) => "doc" in document || !["notes", "merged"].includes(kind))
     .map((kind) => copy.found[kind] ?? kind),
@@ -3206,12 +3290,23 @@ async function startFrom(chosen: File) {
   dialog(
     {
       title: copy.newProject,
-      preview: [preview],
+      preview: [
+        ...described.found.filter(risky).map((kind) => {
+          const line = document.createElement("p");
+          line.className = "careful";
+          line.textContent = copy.found[kind];
+          return line;
+        }),
+        preview,
+      ],
       hint: [
         guide(copy === fr).warning,
         copy.asItIs,
         ...(described.tracked ? [`${copy.isTracked} ${copy.accepted}`] : []),
-        ...about(described, chosen.name),
+        ...about(
+          { ...described, found: described.found.filter((k) => !risky(k)) },
+          chosen.name,
+        ),
       ].join("\n"),
       ok: copy.create,
       fields: [
@@ -5244,7 +5339,121 @@ function pageMenu(event: MouseEvent) {
         run: () => writeComment(true),
       });
   }
+  void model.lookForModel();
+  // Someone who has turned it off is not asked again and again.
+  const asked = model.modelState() === "ready" ? modelItems() : [];
+  if (asked.length) items.push("line", ...asked, "line");
   return { ...spot, items: [...items, ...toolbar.menu()] };
+}
+
+/** What Apple's model can do with the place of the caret or the selection. */
+function modelItems() {
+  const { selected } = editor.here;
+  const [text, word] = [editor.part(false), editor.part(true)];
+  const words = copy.model;
+  const fits = text && text.words.length <= model.longest;
+  return [
+    ...(fits
+      ? [
+          {
+            label: selected ? words.correct : words.correctAll,
+            icon: "check",
+            run: () => askModel("correct", text),
+          },
+          {
+            label: selected ? words.rephrase : words.rephraseAll,
+            icon: "write",
+            run: () => askModel("rephrase", text),
+          },
+        ]
+      : []),
+    ...(word && word.words.trim().length <= 80
+      ? [
+          {
+            label: words.define,
+            icon: "contents",
+            run: () => askModel("define", word),
+          },
+        ]
+      : []),
+  ];
+}
+function askModel(task: model.Task, passage: Passage) {
+  const words = copy.model;
+  const place = model.modelState();
+  if (place === "off" || place === "loading") {
+    notice = () => copy.model[place];
+    return render();
+  }
+  let pieces: model.Piece[] = [];
+  const answer = document.createElement("div");
+  answer.className = "modelAnswer";
+  answer.setAttribute("aria-live", "polite");
+  const line = (text: string, kind = "") => {
+    const p = document.createElement("p");
+    p.textContent = text;
+    p.className = kind;
+    return p;
+  };
+  const source = line(words.source, "dim");
+  const run = async (again: boolean) => {
+    const [ok, more] = [el("askOk"), el("askExtra")] as HTMLButtonElement[];
+    ok.disabled = more.disabled = true;
+    el("askFeedback").textContent = "";
+    answer.setAttribute("aria-busy", "true");
+    answer.replaceChildren(line(words.waits, "working"));
+    const reply = await model.ask(task, passage, again);
+    if (!answer.isConnected || reply.error === "cancelled") return;
+    answer.removeAttribute("aria-busy");
+    more.disabled = false;
+    if (reply.error || !reply.text) {
+      answer.replaceChildren();
+      el("askFeedback").textContent = errorText(reply.error ?? "modelFailed");
+      return more.focus();
+    }
+    if (task === "define") {
+      answer.replaceChildren(line(reply.text), source);
+      return void arrive(answer);
+    }
+    pieces = model.difference(passage.words, reply.text);
+    if (!pieces.some(({ kind }) => kind !== "same")) {
+      answer.replaceChildren(line(words.nothing));
+      return more.focus();
+    }
+    const shown = document.createElement("p");
+    shown.className = "reviewWords";
+    for (const { kind, words } of pieces) {
+      const part = document.createElement(kind === "same" ? "span" : kind);
+      part.textContent = words;
+      shown.append(part);
+    }
+    answer.replaceChildren(
+      shown,
+      ...(model.numbersMoved(passage.words, reply.text)
+        ? [line(words.numbers, "careful")]
+        : []),
+      source,
+    );
+    arrive(answer);
+    ok.disabled = false;
+    ok.focus();
+  };
+  dialog(
+    {
+      title: task === "define" ? "“" + passage.words.trim() + "”" : words[task],
+      preview: [answer],
+      ok: words.replace,
+      extra: { label: words.again, run: () => void run(true) },
+    },
+    task === "define"
+      ? undefined
+      : async () => (editor.rewrite(passage, pieces) ? undefined : "moved"),
+  );
+  if (task === "define" && copy === fr)
+    el("askTitle").textContent = `«\u00a0${passage.words.trim()}\u00a0»`;
+  // A closed dialog needs no answer any more.
+  ask.addEventListener("close", model.stop, { once: true });
+  void run(false);
 }
 el("askCancel").onclick = () => ask.close();
 ask.onclose = () => {
@@ -5406,6 +5615,11 @@ function allCommands() {
           note: copy.openPoints,
           run: () => (name === "agent" ? showAgent() : openPane(name)),
         })),
+      // Here also while it is turned off, with the way to turn it on.
+      ...(go && view === "write" && !reading && model.modelState()
+        ? modelItems()
+        : []
+      ).map((item) => ({ ...item, note: copy.model.note })),
       ...branches
         .filter((name) => name !== state!.branch)
         .map((name) => ({
@@ -5907,6 +6121,8 @@ function startDesktop() {
     arrivals = arrivals.filter((arrival) => arrival.file !== file);
     render();
   };
+  void model.lookForModel();
+  addEventListener("focus", () => void model.lookForModel());
   desktop.listen({
     agents: turnedOn,
     async command(name) {

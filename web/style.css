@@ -3679,6 +3679,31 @@ div.step,
 .reviewWords {
   font: 17px/1.6 var(--serif);
 }
+.modelAnswer {
+  padding: 12px 0;
+}
+.modelAnswer p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.modelAnswer p + p {
+  margin-top: 10px;
+  font-size: 13px;
+  color: var(--dim);
+}
+.modelAnswer p.careful,
+#askPreview > p.careful {
+  color: light-dark(#87510c, #eecc88);
+}
+.modelAnswer .working {
+  color: var(--dim);
+  animation: working 1.4s ease-in-out infinite alternate;
+}
+@keyframes working {
+  to {
+    opacity: 0.45;
+  }
+}
 .reviewWords ins {
   color: light-dark(#116744, #70e1ae);
 }

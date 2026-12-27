@@ -1987,6 +1987,14 @@ const commands: Record<string, Command> = {
     ),
   ),
 };
+export type Passage = {
+  words: string;
+  /** The whole paragraph. */
+  around: string;
+  /** Where each character is in the document. */
+  places: number[];
+  doc: Node;
+};
 export type CommandName =
   | "undo"
   | "redo"
@@ -2674,6 +2682,81 @@ export class Editor {
       return false;
     });
     return { passages, words: readable(words.join("\n")) };
+  }
+
+  /**
+   * Words of one paragraph, item or cell for a tool that rewrites or explains them: what is
+   * selected, or else the word or the whole paragraph with the caret. Nothing when several are
+   * selected. Footnotes and line breaks are spaces or left out, and `places` knows where each
+   * character is.
+   */
+  part(word: boolean): Passage | undefined {
+    const { $from, $to, empty } = this.#view.state.selection;
+    const { parent } = $from;
+    if (!parent.isTextblock || !$from.sameParent($to)) return;
+    const start = $from.start();
+    let words = "";
+    const all: number[] = [];
+    parent.forEach((node, at) => {
+      const text = node.isText
+        ? node.text!
+        : node.type === type.break
+          ? "\n"
+          : "";
+      for (let i = 0; i < text.length; i++) all.push(start + at + i);
+      words += text;
+    });
+    let [from, to] = [0, words.length];
+    if (!empty) {
+      from = all.filter((pos) => pos < $from.pos).length;
+      to = all.filter((pos) => pos < $to.pos).length;
+    } else if (word) {
+      const caret = all.filter((pos) => pos < $from.pos).length;
+      const letter = /[\p{L}\p{M}\p{N}-]/u;
+      for (from = caret; from > 0 && letter.test(words[from - 1]); ) from--;
+      for (to = caret; to < words.length && letter.test(words[to]); ) to++;
+    }
+    const around = words;
+    words = words.slice(from, to);
+    return words.trim()
+      ? { words, around, places: all.slice(from, to), doc: this.doc }
+      : undefined;
+  }
+  /**
+   * Put new words in the place of these, only where they differ, so that marks, links and
+   * footnotes stay. It is undone in one step. False when the text has changed since.
+   */
+  rewrite(
+    { places, doc }: Passage,
+    pieces: { kind: "same" | "del" | "ins"; words: string }[],
+  ) {
+    const { state } = this.#view;
+    if (!this.editable || state.doc !== doc) return false;
+    const { tr } = state;
+    let at = 0;
+    // New words take the form of those they replace, or of those before them.
+    let like = 0;
+    for (const { kind, words } of pieces) {
+      if (kind === "same") {
+        at += words.length;
+        like = at - 1;
+      } else if (kind === "ins") {
+        const place = at ? places[at - 1] + 1 : places[0];
+        const marks = doc.nodeAt(places[like])?.marks;
+        tr.insert(
+          tr.mapping.map(place, at ? 1 : -1),
+          schema.text(words, marks),
+        );
+      } else if ((like = at) >= 0)
+        for (const end = at + words.length; at < end; at++) {
+          const from = tr.mapping.map(places[at], 1);
+          // A line break stays. The tool does not see that it is one.
+          if (doc.nodeAt(places[at])?.isText) tr.delete(from, from + 1);
+        }
+    }
+    this.#view.dispatch(closeHistory(tr).scrollIntoView());
+    this.#view.focus();
+    return true;
   }
 
   /** What the toolbar shows of the place where the caret is. */

@@ -1,5 +1,5 @@
 [workspace]
-members = ["desktop"]
+members = ["desktop", "reader"]
 
 [package]
 name = "docgit-core"

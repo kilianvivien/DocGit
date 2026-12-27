@@ -674,7 +674,9 @@ fn a_refused_file_changes_nothing() {
     let long = "x".repeat((2 << 20) + 1);
     for (name, file, error) in [
         ("a.docx", b"Hello".to_vec(), "document"),
-        ("a.doc", b"\xd0\xcf\x11\xe0".to_vec(), "protected"),
+        ("a.docx", b"\xd0\xcf\x11\xe0".to_vec(), "protected"),
+        // Its reader has to see it first.
+        ("a.doc", b"\xd0\xcf\x11\xe0".to_vec(), "document"),
         ("a.docx", document("<a"), "broken"),
         ("a.docx", vec![0; (20 << 20) + 1], "file"),
         ("a.docx", word(&long), "limit"),

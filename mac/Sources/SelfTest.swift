@@ -65,6 +65,13 @@ final class SelfTest {
         await picture("agent", window)
         window.command("points:agent")
         await wait("the agent hides") { !window.isPressed("openPoints") }
+        check(
+            "the state of Apple's model is known",
+            ["ready", "off", "loading", ""].contains(Model.state))
+        if Model.state == "ready" {
+            let fixed = await Model.answer(["kind": "correct", "text": "The boats leaves at noon."])
+            check("Apple's model corrects a sentence", (fixed["text"] as? String)?.isEmpty == false)
+        }
         let tray = NSMenu()
         app.tray.menuNeedsUpdate(tray)
         check("the menu bar has the menu", app.tray.isShown)

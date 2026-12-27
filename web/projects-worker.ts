@@ -1,3 +1,4 @@
+import { other } from "./files.js";
 import { buildSample } from "./samples.js";
 
 // Projects live in the browser's private file storage, one SQLite file each. This worker holds
@@ -110,6 +111,51 @@ function close() {
   core = new WebAssembly.Instance(module, imports).exports as Core;
 }
 
+type Reader = {
+  memory: WebAssembly.Memory;
+  reader_input(length: number): number;
+  reader_run(): number;
+  reader_answer(): number;
+};
+let reader: Promise<WebAssembly.Module> | undefined;
+/** Other kinds of documents have a reader of their own. It is large, so it waits until a file
+ * needs it. The core checks what it found. */
+async function converted(request: any, bytes?: ArrayBuffer): Promise<Answer> {
+  if (!bytes || !other(request.file ?? "")) return request;
+  let compiled;
+  try {
+    compiled = await (reader ??= WebAssembly.compileStreaming(
+      fetch("docgit_reader.wasm"),
+    ));
+  } catch {
+    // Without a connection. The next file tries again.
+    reader = undefined;
+    return { error: "reader" };
+  }
+  // It has functions for random numbers and for the page that reading a file never calls.
+  const none: WebAssembly.Imports = {};
+  for (const { module, name } of WebAssembly.Module.imports(compiled))
+    ((none[module] ??= {}) as Record<string, unknown>)[name] = () => {
+      throw new Error("unexpected call");
+    };
+  try {
+    // A new one for each file, so that nothing of it stays in memory.
+    const run = new WebAssembly.Instance(compiled, none).exports as Reader;
+    const name = encode.encode(request.file);
+    const length = name.length + 1 + bytes.byteLength;
+    const into = run.reader_input(length);
+    const input = new Uint8Array(run.memory.buffer, into, length);
+    input.set(name);
+    input.set(new Uint8Array(bytes), name.length + 1);
+    const out = run.reader_run();
+    const found = new Uint8Array(run.memory.buffer, out, run.reader_answer());
+    const answer = JSON.parse(decode.decode(found));
+    return answer.error ? answer : { ...request, ...answer };
+  } catch {
+    return { error: "broken" };
+  }
+}
+
 /** A file goes after its request, and comes after its answer, behind a zero byte. */
 function call(request: object, file?: ArrayBuffer): Answer {
   const input = encode.encode(JSON.stringify(request));
@@ -208,7 +254,9 @@ const actions: Record<string, (message: any) => Answer | Promise<Answer>> = {
     }
     return { projects };
   },
-  inspect({ request, bytes }) {
+  async inspect({ request, bytes }) {
+    request = await converted(request, bytes);
+    if (request.error) return request;
     return call({ ...request, do: "inspect" }, bytes);
   },
   async sample({ kind, fr, titles }) {
@@ -229,6 +277,8 @@ const actions: Record<string, (message: any) => Answer | Promise<Answer>> = {
     }
   },
   async create({ request, bytes }) {
+    request = await converted(request, bytes);
+    if (request.error) return request;
     const file = await newFile();
     try {
       connect(file, "c");
@@ -298,7 +348,9 @@ const actions: Record<string, (message: any) => Answer | Promise<Answer>> = {
     // Between two requests no transaction is open, so the file is complete.
     return { bytes: pool.exportFile(file) };
   },
-  run({ file, request, bytes }) {
+  async run({ file, request, bytes }) {
+    if (request.do === "receive") request = await converted(request, bytes);
+    if (request.error) return request;
     const found = use(file);
     return found.error ? found : call(request, bytes);
   },

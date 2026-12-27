@@ -69,7 +69,10 @@ fn received(request: &Value, file: &[u8]) -> Result<Received> {
     if name.is_empty() || name.len() > 400 || name.contains(char::is_control) {
         return Err(Error::InvalidName(name.to_owned()));
     }
-    let word = if markdown(name) {
+    let word = if formats::other::ending(name).is_some() {
+        // Its reader has seen the file first.
+        formats::other::read(&request["read"])
+    } else if markdown(name) {
         formats::markdown::read(file)
     } else if plain(name) {
         formats::text::read(file)
@@ -104,7 +107,9 @@ impl Received {
         record["found"] = json!(self.word.found);
         record["tracked"] = json!(self.word.rejected.is_some());
         record["reader"] = json!(2);
-        let ext = if markdown(&self.name) {
+        let ext = if let Some(ext) = formats::other::ending(&self.name) {
+            ext
+        } else if markdown(&self.name) {
             "md"
         } else if plain(&self.name) {
             "txt"
@@ -285,7 +290,8 @@ impl<B: Backend> Project<B> {
             return self.store.bundle();
         }
         let id = commit(&request["commit"])?;
-        for ext in ["docx", "md", "odt", "txt"] {
+        let usual = ["docx", "md", "odt", "txt"].into_iter();
+        for ext in usual.chain(formats::other::ENDINGS) {
             if let Some(bytes) = self.store.file(id, &format!("{ONCE}/original.{ext}"))? {
                 return Ok(bytes);
             }
@@ -588,6 +594,8 @@ impl<B: Backend> Project<B> {
             });
             let word = match odt(&new.name) {
                 true => formats::odt::read_after(&new.file, ours),
+                // Such a file is not one that DocGit wrote.
+                false if formats::other::ending(&new.name).is_some() => return Ok(None),
                 false => docx::read_after(&new.file, ours),
             }
             .map_err(Error::Document)?;

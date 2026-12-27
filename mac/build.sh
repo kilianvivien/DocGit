@@ -61,12 +61,16 @@ rustup target add wasm32-unknown-unknown $target
 npm run build
 cargo build --locked --release -p docgit-desktop --lib --target $target
 
+# Apple's language model came with macOS 26. The app also starts without it.
+model=
+[ "${sdk%%.*}" -lt 26 ] || model="-Xlinker -weak_framework -Xlinker FoundationModels"
+
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources/page" "$out/DocGit.iconset"
 swiftc -O -whole-module-optimization -swift-version 5 -target arm64-apple-macosx15.0 \
   -import-objc-header mac/docgit.h mac/Sources/*.swift \
   target/$target/release/libdocgit_desktop.a \
-  -framework AppKit -framework WebKit -framework SwiftUI -framework UserNotifications \
+  $model -framework AppKit -framework WebKit -framework SwiftUI -framework UserNotifications \
   -o "$app/Contents/MacOS/DocGit"
 cp mac/Info.plist "$app/Contents/Info.plist"
 # The page without its WebAssembly: here the core is in the app.
