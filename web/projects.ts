@@ -5,7 +5,8 @@ import { figureNames, figureKinds, type Figure } from "./figures.js";
 import { createAgentPane, turnedOn } from "./agent/pane.js";
 import type { Desk } from "./agent/tools.js";
 import { openCommands } from "./commands.js";
-import { showTour, startTour } from "./welcome.js";
+import { arrive, done } from "./motion.js";
+import { showTour } from "./welcome.js";
 import {
   hasCommentDrafts,
   createTalk,
@@ -13,7 +14,7 @@ import {
   type Thread,
 } from "./comments.js";
 import { add as addPicture, bring, connect } from "./pictures.js";
-import { guide, guideContent } from "./guide.js";
+import { guide, openGuide } from "./guide.js";
 import * as desktop from "./native.js";
 import { native } from "./native.js";
 import { buildSample } from "./samples.js";
@@ -54,7 +55,7 @@ import {
   usualPage,
 } from "./pages.js";
 import { inFrench, propose, quoted, type Place } from "./message.js";
-import { Toolbar, emptied, notesOf, worthListing } from "./toolbar.js";
+import { Toolbar, emptied, key, notesOf, worthListing } from "./toolbar.js";
 
 const en = {
   cut: "Cut",
@@ -126,6 +127,9 @@ const en = {
   branch: "Branch",
   workingBranches: "Branches",
   welcome: "Keep every version of your text",
+  welcomeLead:
+    "Draft a text, take in what others send back and settle every wording. DocGit remembers how each clause changed.",
+  seeGuide: "Open the guide",
   welcomeText:
     "Projects stay in this browser. Clearing its data erases them, so download a copy of what matters.",
   startNew: "Write a new text",
@@ -624,6 +628,9 @@ const fr: typeof en = {
   branch: "Branche",
   workingBranches: "Branches",
   welcome: "Gardez chaque version de votre texte",
+  welcomeLead:
+    "Rédigez, recevez les versions de chacun et fixez chaque formulation. DocGit retient l’évolution de chaque clause.",
+  seeGuide: "Ouvrir le guide",
   welcomeText:
     "Les projets restent dans ce navigateur. Effacer ses données les supprime : téléchargez une copie de ce qui compte.",
   startNew: "Écrire un nouveau texte",
@@ -1201,6 +1208,8 @@ let shown = false;
 let working = false;
 let saveError = "";
 let notice: (() => string) | undefined;
+/** Good news that needs no answer. It leaves by itself. */
+let passing: typeof notice;
 let incoming: Incoming | undefined;
 let reviews = 0;
 let view: "write" | "tracks" | "compare" = "write";
@@ -1565,6 +1574,8 @@ const stops = () => [
 ];
 
 function select(key: string) {
+  if (selected !== key)
+    [...el("details").children].forEach((part) => arrive(part));
   selected = key;
   const line = map!.lines.find((line) => "=" + line.name === key && line.live);
   const at = map!.stations.find((station) => station.id === key);
@@ -1943,6 +1954,8 @@ function dialog(
     preview?: Node[];
     fields?: Field[];
     ok?: string;
+    /** It cannot be undone. */
+    danger?: boolean;
     extra?: { label: string; run: () => void };
   },
   submit?: (values: Record<string, string>) => Promise<string | void>,
@@ -1964,6 +1977,7 @@ function dialog(
   ok.hidden = !submit;
   ok.disabled = false;
   ok.textContent = options.ok ?? "";
+  ok.classList.toggle("danger", !!options.danger);
   const inputs = new Map<
     string,
     HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
@@ -2036,30 +2050,7 @@ el("dismissGuide").onclick = () => {
 el("tourGuide").onclick =
   el("quickGuide").onclick =
   el("guide").onclick =
-    () => {
-      const g = guide(copy === fr);
-      dialog({
-        title: g.help,
-        hint: g.warning + " " + g.storage,
-        preview: [guideContent(copy === fr)],
-      });
-      const tour = el("tour");
-      const home = tour.parentElement!;
-      el("askPreview").prepend(tour);
-      showTour(true, copy === fr);
-      el("askPreview").scrollTop = 0;
-      ask.addEventListener(
-        "close",
-        () => {
-          home.insertBefore(tour, el("publicOnly"));
-          showTour(
-            !shown && status === "ready" && !entries.length,
-            copy === fr,
-          );
-        },
-        { once: true },
-      );
-    };
+    () => openGuide(copy === fr);
 async function sample(kind: string, french = copy === fr) {
   return act(async () => {
     const reply = await send("sample", {
@@ -2105,7 +2096,6 @@ function renderGuide(ready: boolean) {
     publicOnly: g.warning,
     sampleTitle: g.samples,
     guide: g.help,
-    tourGuide: g.help + "…",
     examples: g.samples,
     resetSample: g.reset,
     dismissGuide: g.dismiss,
@@ -2715,7 +2705,9 @@ function pointsHost(): Parameters<typeof createPoints>[1] {
     edits: () =>
       state!.changes.filter(worthListing).map((change) => {
         const row = line(change);
+        row.classList.add("editRow");
         const button = document.createElement("button");
+        button.className = "plain";
         button.textContent =
           copy === fr ? "Commenter le changement" : "Comment on change";
         button.onclick = () =>
@@ -3656,7 +3648,13 @@ el("commit").onclick = async () => {
         );
         if (error) return error;
         remember(who);
-        notice = () => copy.committed;
+        const said = (notice = passing = () => copy.committed);
+        setTimeout(() => {
+          if (notice !== said) return;
+          notice = undefined;
+          render();
+        }, 5000);
+        done(el("commit"));
       }),
   );
   const message = el("askFields").querySelector("input")!;
@@ -3987,6 +3985,7 @@ function askRemoval(
       title: copy.deleteThis(title),
       hint: copy.deleteHint,
       ok: copy.remove,
+      danger: true,
       extra: native
         ? {
             label: copy.unlist,
@@ -4431,6 +4430,7 @@ el("maintenance").onclick = () => {
           "Cette action est irréversible. Des carrés noirs remplacent le texte, et chaque version listée reçoit un nouvel identifiant. Les copies déjà téléchargées, les fichiers exportés et les notes privées le gardent. Une citation partielle ou une paraphrase aussi.",
         ),
         ok: say("Mask for good", "Masquer définitivement"),
+        danger: true,
       },
       () => act(async () => (await update(goal, reply.token)).error),
     );
@@ -4896,6 +4896,13 @@ function row(list: HTMLElement, i: number, icon: string) {
 }
 
 // ---- Menus of the right mouse button ----
+const pressIcons: Record<string, string> = {
+  read: "page",
+  today: "compare",
+  branchHere: "branch",
+  tag: "tag",
+  restore: "back",
+};
 /** The same action as the button of the page, with its words. Nothing when it is not offered. */
 const press = (id: string, first?: () => Promise<boolean>): Item[] => {
   const button = el<HTMLButtonElement>(id);
@@ -4905,7 +4912,9 @@ const press = (id: string, first?: () => Promise<boolean>): Item[] => {
     if (!button.disabled) button.click();
   };
   const label = button.getAttribute("aria-label") ?? button.textContent!.trim();
-  return [{ label, run, off: button.disabled }];
+  const icon = button.querySelector("svg") ?? pressIcons[id];
+  const danger = id.startsWith("delete");
+  return [{ label, run, icon, danger, off: button.disabled }];
 };
 contextMenus((button) => {
   if (status !== "ready" || working) return;
@@ -4924,7 +4933,12 @@ contextMenus((button) => {
         item === "line" || current ? item : { ...item, off: false },
       );
     return [
-      { label: copy.open, run: () => void first(), off: current },
+      {
+        label: copy.open,
+        icon: "page",
+        run: () => void first(),
+        off: current,
+      },
       "line",
       ...here("exportWord"),
       ...here("exportWriter"),
@@ -4946,6 +4960,7 @@ contextMenus((button) => {
     return [
       {
         label: copy.open,
+        icon: "right",
         run: () => void first(),
         off: state!.branch === name,
       },
@@ -4972,6 +4987,8 @@ function pageMenu(event: MouseEvent) {
   const { here } = editor;
   const cut = (what: "cut" | "copy" | "paste", off = false) => ({
     label: copy[what],
+    icon: what,
+    keys: key({ cut: "X", copy: "C", paste: "V" }[what]),
     off,
     run: async () => {
       if (!(await editor.clipboard(what))) {
@@ -4990,9 +5007,17 @@ function pageMenu(event: MouseEvent) {
   const thread = (event.target as Element).closest<HTMLElement>("[data-thread]")
     ?.dataset.thread;
   if (thread)
-    items.push({ label: copy.openComment, run: () => showThread(thread) });
+    items.push({
+      label: copy.openComment,
+      icon: "comment",
+      run: () => showThread(thread),
+    });
   if (editor.picture)
-    items.push({ label: copy.pictureOptions, run: () => editPicture() });
+    items.push({
+      label: copy.pictureOptions,
+      icon: "image",
+      run: () => editPicture(),
+    });
   for (const [at, { alt }] of editor.cellPictures.entries())
     items.push({
       label: [copy.pictureOptions.replace("…", ""), alt || (at ? at + 1 : "")]
@@ -5000,12 +5025,22 @@ function pageMenu(event: MouseEvent) {
         .join(" · ")
         .slice(0, 60)
         .concat("…"),
+      icon: "image",
       run: () => editPicture(at),
     });
   if (talkable()) {
-    items.push({ label: copy.addComment, run: () => writeComment() });
+    items.push({
+      label: copy.addComment,
+      icon: "comment",
+      keys: key("⌥M"),
+      run: () => writeComment(),
+    });
     if (!editor.picture)
-      items.push({ label: copy.addWording, run: () => writeComment(true) });
+      items.push({
+        label: copy.addWording,
+        icon: "write",
+        run: () => writeComment(true),
+      });
   }
   return { ...spot, items: [...items, ...toolbar.menu()] };
 }
@@ -5161,6 +5196,7 @@ function allCommands() {
         .filter(([name]) => name !== "agent" || turnedOn())
         .map(([name, label]) => ({
           label,
+          icon: name === "agent" ? "agent" : "comment",
           note: copy.openPoints,
           run: () => (name === "agent" ? showAgent() : openPane(name)),
         })),
@@ -5168,6 +5204,7 @@ function allCommands() {
         .filter((name) => name !== state!.branch)
         .map((name) => ({
           label: name,
+          icon: "branch",
           note: copy.toBranch,
           run: () => void act(() => change({ do: "state", branch: name })),
         })),
@@ -5176,6 +5213,7 @@ function allCommands() {
         : []
       ).map(({ id, label, text }) => ({
         label: [label, text].filter(Boolean).join(" · "),
+        icon: "flow",
         note: copy.toHeading,
         run: () => editor.goTo(id),
       })),
@@ -5234,6 +5272,7 @@ function render() {
     "workingBranches",
     "welcome",
     "welcomeText",
+    "welcomeLead",
     "startNew",
     "startDocument",
     "startFormats",
@@ -5283,6 +5322,7 @@ function render() {
   // The buttons stay enabled while working, because disabling one drops the focus.
   const ready = status === "ready";
   renderGuide(ready);
+  set(el("tourGuide"), copy.seeGuide);
   el<HTMLButtonElement>("newProject").disabled = !ready;
   el<HTMLButtonElement>("openProject").disabled = !ready;
   el<HTMLButtonElement>("startNew").disabled = !ready;
@@ -5458,6 +5498,10 @@ function render() {
   const problem = saveError ? errorText(saveError) : message || kept || locked;
   set(el("notice"), shown ? problem : "");
   el("notice").hidden = !shown || !problem;
+  el("notice").classList.toggle(
+    "toast",
+    !!notice && notice === passing && problem === message,
+  );
 
   el("projectViews").hidden = !shown || !state;
   el("write").setAttribute("aria-pressed", String(view === "write"));
@@ -5468,6 +5512,8 @@ function render() {
   renderPoints();
   renderPages();
   if (shown && state && map && view === "tracks") renderTracks(editable);
+  // The lines draw themselves each time the map is opened.
+  else el("rail").querySelector("svg")?.remove();
 }
 
 // ---- Only in the desktop app ----
@@ -5958,7 +6004,10 @@ export async function describeStorage() {
       unit: "megabyte",
       maximumFractionDigits: 1,
     }).format(usage / 1e6);
-    set(node, `${copy.used}: ${size}. ${kept ? copy.kept : copy.clearable}`);
+    set(
+      node,
+      `${copy.used}${copy === fr ? "\u00a0" : ""}: ${size}. ${kept ? copy.kept : copy.clearable}`,
+    );
   } catch {
     set(node, "");
   }
@@ -6065,7 +6114,6 @@ export function setLanguage(french: boolean) {
 }
 
 export function startProjects() {
-  startTour();
   if (native) {
     startDesktop();
     return render();

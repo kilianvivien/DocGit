@@ -1,9 +1,11 @@
 import { test, expect } from "@playwright/test";
 import { choose, useFrench } from "./window.js";
 
-const steps = (page) => page.locator("#tourSteps button");
+const clip = (page) => page.locator("#tour .clip");
+const steps = (page) => clip(page).locator("li button");
+const part = (page, name) => clip(page).locator(`[data-part="${name}"]`);
 
-test("the introduction plays once, stops and can be read at any step", async ({
+test("the introduction plays once, and each chapter can be played again", async ({
   page,
 }) => {
   await page.goto("/");
@@ -13,21 +15,27 @@ test("the introduction plays once, stops and can be read at any step", async ({
     "Compare",
     "Settle",
   ]);
-  await expect(page.locator("#tour")).toHaveClass("playing");
+  await expect(clip(page)).toHaveClass(/playing/);
+  await expect(clip(page).locator("p")).toContainText("Payment is due");
   await expect(steps(page).nth(1)).toHaveAttribute("aria-current", "step", {
-    timeout: 8000,
+    timeout: 9000,
   });
-  // Choosing a step stops the scene there.
+  // A chapter plays and stops at its end.
   await steps(page).nth(2).press("Enter");
-  await expect(page.locator("#tour")).not.toHaveClass("playing");
-  await expect(page.locator("#tourText")).toContainText("Every difference");
-  await expect(page.locator(".choices .transport")).toHaveCSS("opacity", "1");
-  await steps(page).nth(3).click();
-  await expect(page.locator("#tourAgreed")).toHaveCSS("opacity", "1");
-  await expect(page.locator(".choices .own")).toHaveCSS("opacity", "0");
+  await expect(clip(page).locator(".caption")).toContainText(
+    "Every difference",
+  );
+  await expect(clip(page)).not.toHaveClass(/playing/, { timeout: 9000 });
+  await expect(part(page, "card2")).toHaveCSS("opacity", "1");
+  // From there the next one follows, and the clip stops for good.
   await page
     .getByRole("button", { name: "Play the introduction" })
     .press("Enter");
+  await expect(steps(page).nth(3)).toHaveAttribute("aria-current", "step");
+  await expect(clip(page)).not.toHaveClass(/playing/, { timeout: 9000 });
+  await expect(part(page, "chip")).toHaveCSS("opacity", "1");
+  await expect(part(page, "own")).toHaveCSS("opacity", "0");
+  await page.getByRole("button", { name: "Play the introduction" }).click();
   await expect(steps(page).first()).toHaveAttribute("aria-current", "step");
   await page.getByRole("button", { name: "Pause the introduction" }).click();
   await useFrench(page);
@@ -40,8 +48,36 @@ test("the introduction does not move for people who asked for that", async ({
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
   await expect(steps(page).last()).toHaveAttribute("aria-current", "step");
-  await expect(page.locator("#tourPlay")).toBeHidden();
-  await expect(page.locator("#tour")).not.toHaveClass("playing");
+  await expect(clip(page).locator(".clipPlay")).toBeHidden();
+  await expect(clip(page)).not.toHaveClass(/playing/);
+  // The chapters still show what they say.
+  await steps(page).nth(2).click();
+  await expect(clip(page)).not.toHaveClass(/playing/);
+  await expect(part(page, "card1")).toHaveCSS("opacity", "1");
+});
+
+test("the guide has a clip of its own, and a glossary to search", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.locator("#tourGuide").click();
+  const sheet = page.locator("#handbook");
+  await expect(sheet.locator(".clip")).toHaveClass(/playing/);
+  await expect(clip(page)).not.toHaveClass(/playing/);
+  await expect(page.locator("#guide-tour")).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(sheet.locator(".clip")).not.toHaveClass(/playing/);
+  await expect(sheet.locator(".lessons li")).toHaveCount(6);
+  await page.keyboard.press("ArrowRight");
+  await sheet.getByRole("searchbox").fill("KEYBOARDLESS");
+  await expect(sheet.getByRole("status")).toBeVisible();
+  await sheet.getByRole("searchbox").fill("merge");
+  await expect(sheet.locator("dt:visible").first()).toBeVisible();
+  await expect(sheet.locator("dt", { hasText: "Tag" })).toBeHidden();
+  await page.locator("#guide-words").focus();
+  await page.keyboard.press("Escape");
+  await expect(sheet).toBeHidden();
+  await expect(page.locator("#tourGuide")).toBeFocused();
 });
 
 test("the first screen fits a phone and leaves with the first project", async ({
@@ -53,11 +89,16 @@ test("the first screen fits a phone and leaves with the first project", async ({
   await expect(page.locator("#quickSettings")).toBeHidden();
   await useFrench(page);
   await expect(page.locator("#tour")).toBeVisible();
-  expect(
-    await page
-      .locator("#start")
-      .evaluate((node) => node.scrollWidth - node.clientWidth),
-  ).toBe(0);
+  const over = (id) =>
+    page.locator(id).evaluate((node) => node.scrollWidth - node.clientWidth);
+  expect(await over("#start")).toBe(0);
+  await page.locator("#tourGuide").click();
+  for (const name of ["tour", "steps", "words"]) {
+    await page.locator("#guide-" + name).click();
+    expect(await over(".handbookBody")).toBe(0);
+    expect(await over("#handbook")).toBe(0);
+  }
+  await page.keyboard.press("Escape");
   await page.locator("#river").click();
   await expect(page.locator("#start")).toBeHidden();
   await page.reload();

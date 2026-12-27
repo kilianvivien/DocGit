@@ -2,7 +2,30 @@
  * Every command in one list, found by typing. It presses the buttons of the page, so a command is
  * here only when it can be used, and does the same thing from both places.
  */
-export type Command = { label: string; note?: string; run(): void };
+import { iconOf } from "./points.js";
+
+export type Command = {
+  label: string;
+  note?: string;
+  /** An icon of the page, or a drawing or letter taken from a button. */
+  icon?: string | Element;
+  keys?: string;
+  run(): void;
+};
+
+/** The place of an icon, kept when there is none so that the words stay in line. */
+export function signOf(icon?: string | Element) {
+  const sign = document.createElement("i");
+  sign.className = "sign";
+  sign.setAttribute("aria-hidden", "true");
+  if (typeof icon === "string") sign.append(iconOf(icon));
+  else if (icon) {
+    const drawing = icon.cloneNode(true) as Element;
+    drawing.removeAttribute("id");
+    sign.append(drawing);
+  }
+  return sign;
+}
 
 const el = <T extends HTMLElement>(id: string) =>
   document.getElementById(id) as T;
@@ -44,7 +67,17 @@ function pressable(): Command[] {
       if (hidden && hidden.id !== "format" && hidden.id !== "sidebar") continue;
       if (seen.has(label)) continue;
       seen.add(label);
-      out.push({ label, run: () => button.click() });
+      // The tooltip of a tool ends with its shortcut.
+      const keys = button.title.startsWith(label + " (")
+        ? button.title.slice(label.length + 2, -1)
+        : undefined;
+      const icon =
+        button.querySelector("svg") ??
+        (button.textContent!.trim().length < 3
+          ? button.firstElementChild
+          : undefined) ??
+        undefined;
+      out.push({ label, keys, icon, run: () => button.click() });
     }
   return out;
 }
@@ -63,15 +96,23 @@ function draw(none: string) {
   );
   at = 0;
   el("commandList").replaceChildren(
-    ...shown.map(({ label, note }, i) => {
+    ...shown.map(({ label, note, icon, keys }, i) => {
       const row = document.createElement("li");
       row.id = "command" + i;
       row.setAttribute("role", "option");
-      row.append(label);
+      const sign = signOf(icon);
+      const name = document.createElement("span");
+      name.textContent = label;
+      row.append(sign, name);
       if (note) {
         const small = document.createElement("small");
         small.textContent = note;
         row.append(small);
+      }
+      if (keys) {
+        const press = document.createElement("kbd");
+        press.textContent = keys;
+        row.append(press);
       }
       row.onclick = () => choose(i);
       return row;

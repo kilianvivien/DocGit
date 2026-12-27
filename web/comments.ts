@@ -1,6 +1,6 @@
 // The discussions about the text, in the pane beside it. The core says where each one belongs now.
 import { readable } from "./editor.js";
-import { iconButton } from "./points.js";
+import { iconButton, iconOf } from "./points.js";
 
 /** Characters `from..to` of a block, or all of it. */
 export type Spot = { block: string; from: number; to: number; whole?: boolean };
@@ -60,7 +60,7 @@ export const hasCommentDrafts = () => drafts.size > 0;
 function node<K extends keyof HTMLElementTagNameMap>(
   tag: K,
   className = "",
-  ...inside: (string | HTMLElement)[]
+  ...inside: (string | Element)[]
 ) {
   const element = document.createElement(tag);
   element.className = className;
@@ -507,7 +507,8 @@ export function createTalk(host: Host) {
       parts.push(
         node(
           "div",
-          "startCompare",
+          "hello",
+          iconOf("comment"),
           node(
             "p",
             "",

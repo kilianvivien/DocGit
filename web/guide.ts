@@ -1,3 +1,5 @@
+import { Clip } from "./clip.js";
+import { still } from "./motion.js";
 import { guideWords, native } from "./native.js";
 
 const en = {
@@ -298,39 +300,130 @@ const drawings: Record<string, string> = {
     '<path class="now" d="M80 22H118M111 16l7 6-7 6M120 38H82M89 32l-7 6 7 6"/>',
 };
 
-export function guideContent(french: boolean) {
+type Tab = "tour" | "steps" | "words";
+let clip: Clip | undefined;
+let last: Tab = "tour";
+
+/** The guide has three parts: the clip, the first steps and the glossary. One shows at a time. */
+export function openGuide(french: boolean) {
   const g = guide(french);
-  const all = document.createElement("div");
-  const lessons = document.createElement("ol");
-  lessons.className = "lessons";
+  const t = (en: string, fr: string) => (french ? fr : en);
+  const sheet = document.getElementById("handbook") as HTMLDialogElement;
+  const make = <K extends keyof HTMLElementTagNameMap>(
+    tag: K,
+    className = "",
+    text = "",
+  ) => {
+    const node = document.createElement(tag);
+    node.className = className;
+    node.textContent = text;
+    return node;
+  };
+  clip ??= new Clip();
+  clip.language(french);
+
+  const steps = make("ol", "lessons");
   for (const [drawing, title, text] of g.lessons) {
-    const item = document.createElement("li");
-    item.innerHTML = `<svg viewBox="0 0 200 58" aria-hidden="true">${drawings[drawing]}</svg><strong></strong><p></p>`;
-    item.querySelector("strong")!.textContent = title;
-    item.querySelector("p")!.textContent = text;
-    lessons.append(item);
+    const item = make("li");
+    item.innerHTML = `<svg viewBox="0 0 200 58" aria-hidden="true">${drawings[drawing]}</svg>`;
+    item.append(make("strong", "", title), make("p", "", text));
+    steps.append(item);
   }
-  const list = document.createElement("dl");
-  list.className = "guide";
+
+  const words = make("div", "words");
+  const find = make("input");
+  find.type = "search";
+  find.placeholder = t("Find a word", "Chercher un mot");
+  find.setAttribute("aria-label", find.placeholder);
+  const list = make("dl", "guide");
+  const none = make(
+    "p",
+    "",
+    t("No entry has this word.", "Aucune entrée ne contient ce mot."),
+  );
+  none.setAttribute("role", "status");
+  none.hidden = true;
+  // Accents and capitals do not matter.
+  const plain = (text: string) =>
+    text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
   for (const [name, meaning] of g.glossary) {
-    const term = document.createElement("dt"),
-      text = document.createElement("dd");
-    term.textContent = name;
-    text.textContent = meaning;
-    list.append(term, text);
+    const entry = make("div");
+    entry.append(make("dt", "", name), make("dd", "", meaning));
+    list.append(entry);
   }
-  const words = document.createElement("details");
-  words.className = "words";
-  const name = document.createElement("summary");
-  name.textContent = g.words;
-  words.append(name, list);
-  const practice = document.createElement("details");
-  practice.className = "practice";
-  const label = document.createElement("summary");
-  label.textContent = french
-    ? "Six gestes pour commencer"
-    : "Six ways to get started";
-  practice.append(label, lessons);
-  all.append(practice, words);
-  return all;
+  find.oninput = () => {
+    const wanted = plain(find.value.trim());
+    for (const entry of list.children as Iterable<HTMLElement>)
+      entry.hidden = !plain(entry.textContent!).includes(wanted);
+    none.hidden = !!list.querySelector(":scope > div:not([hidden])");
+  };
+  words.append(find, list, none);
+
+  const parts: [Tab, string, HTMLElement][] = [
+    ["tour", t("Introduction", "Présentation"), clip.root],
+    ["steps", t("First steps", "Premiers pas"), steps],
+    ["words", g.words, words],
+  ];
+  const tabs = make("div", "seg");
+  tabs.setAttribute("role", "tablist");
+  tabs.setAttribute("aria-label", g.help);
+  const body = make("div", "handbookBody");
+  const shown = parts.map(([name, label, inside]) => {
+    const tab = make("button", "", label);
+    const panel = make("div", "handbookPart " + name);
+    tab.type = "button";
+    tab.id = "guide-" + name;
+    panel.id = "guidePart-" + name;
+    tab.setAttribute("role", "tab");
+    tab.setAttribute("aria-controls", panel.id);
+    panel.setAttribute("role", "tabpanel");
+    panel.setAttribute("aria-labelledby", tab.id);
+    panel.append(inside);
+    tab.onclick = () => choose(name);
+    tabs.append(tab);
+    body.append(panel);
+    return { name, tab, panel };
+  });
+  const choose = (name: Tab) => {
+    last = name;
+    for (const { name: each, tab, panel } of shown) {
+      panel.hidden = each !== name;
+      tab.setAttribute("aria-selected", String(each === name));
+      tab.tabIndex = each === name ? 0 : -1;
+    }
+    body.scrollTop = 0;
+    if (name !== "tour") clip!.stop();
+    else if (still()) clip!.rest(0);
+    else clip!.play();
+  };
+  tabs.onkeydown = (event) => {
+    const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+    if (!step) return;
+    event.preventDefault();
+    const now = shown.findIndex(({ name }) => name === last);
+    const next = shown.at((now + step) % shown.length)!;
+    choose(next.name);
+    next.tab.focus();
+  };
+
+  const title = make("h2", "", g.help);
+  title.id = "handbookTitle";
+  const head = make("header");
+  const close = make("button", "round");
+  close.type = "button";
+  close.title = t("Close", "Fermer");
+  close.setAttribute("aria-label", close.title);
+  close.innerHTML =
+    '<svg class="ic" viewBox="0 0 18 18" aria-hidden="true"><use href="#i-close"/></svg>';
+  close.onclick = () => sheet.close();
+  head.append(title, tabs, close);
+  sheet.replaceChildren(
+    head,
+    body,
+    make("footer", "", g.warning + " " + g.storage),
+  );
+  sheet.onclose = () => clip!.stop();
+  sheet.showModal();
+  choose(last);
+  shown.find(({ name }) => name === last)!.tab.focus();
 }

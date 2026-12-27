@@ -294,7 +294,7 @@ test("on a Mac, no dialog goes under the toolbar", async ({ page, desk }) => {
     await desk.give({ top });
     for (const [command, dialog] of [
       ["exportWord", "#ask"],
-      ["guide", "#ask"],
+      ["guide", "#handbook"],
     ]) {
       await desk.command(command);
       const sheet = page.locator(dialog + "[open]");

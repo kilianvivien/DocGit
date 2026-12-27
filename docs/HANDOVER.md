@@ -2,7 +2,7 @@
 
 ## Start here
 
-See the [session handover](SESSION_HANDOVER.md) for the latest changes, checks and unfinished Settings work.
+See the [session handover](SESSION_HANDOVER.md) for the latest changes and checks.
 
 Follow the [repository instructions](../AGENTS.md) to fetch and verify main before starting a new task. [Phase 13](IMPLEMENTATION_PLAN.md#phase-13-qualify-and-release-v1) qualification started on top of `d494583`, which combines the Phase 11 join and compatibility work with page comparison. Earlier gates remain open. The latest published desktop build at the start of this work was [alpha 2](https://github.com/kilianvivien/DocGit/releases/tag/v0.1.0-alpha.2).
 
@@ -22,6 +22,10 @@ The plan now separates [V1 qualification milestones](IMPLEMENTATION_PLAN.md#v1-q
 
 ## Built last
 
+- **Settings → Storage** lists each project with its size. Sizes are read when the category opens, without closing the project on the page. See [storage.ts](../web/storage.ts) and `listStored` in [projects.ts](../web/projects.ts). In the desktop apps, moving a file to the Trash and removing it from the list are separate actions, and the second saves the last words first.
+- **Settings → Appearance** has zoom and **Reduce motion**, in [motion.ts](../web/motion.ts). The setting of the system always wins. **Settings → Documents** has the usual text format and a version ID in filenames for each format.
+- **Movement** is in [motion.ts](../web/motion.ts): the mark of a chosen button that travels (`::before` in the style sheet), what arrives, and the ring after a commit. Tracks draws its lines in `travel`, in [tracks.ts](../web/tracks.ts), and leaves the map alone when nothing in it changed. A new movement asks `still()` first, or belongs to the style sheet, where one rule stops everything. Folded parts animate only in browsers with `interpolate-size`. Elsewhere they open at once.
+- **The introduction is a clip** of 16 seconds, in [clip.ts](../web/clip.ts). Every frame follows from the time alone, so it can stop anywhere, and it shows still frames without motion. The first screen and the guide each have their own. The guide has its own window with three parts.
 - **Tracks → Explore…** now covers F1, F2 and F8 in [explore.ts](../web/explore.ts). The shared `snapshot` request reads one commit at a time. Search follows all parents. Clause history and minutes use the first parent, with explicit choices for ambiguous successors. Minutes are plain text. Review conditions before sharing.
 - **Check figures** (F3) filters Tracks comparisons in [figures.ts](../web/figures.ts). Parsing uses common English and French forms. Ambiguous numbers still need human review.
 - **Export checks** (F11) use [preflight.ts](../web/preflight.ts) for committed document copies. Only filename preferences and the last text format persist. See [the bilingual guide](WEB_PROTOTYPE.md#review-a-history).
@@ -39,7 +43,7 @@ The plan now separates [V1 qualification milestones](IMPLEMENTATION_PLAN.md#v1-q
 - **Settings** are in eight categories.
 - **Undo and redo** reach comments, the page setup and the actions of the project, in the order they were done, from the keyboard and from the arrows. The keyboard stays in this session and on this branch. The arrows go further.
 
-- **The first screen** shows a short animated introduction to people who have no project, in [`web/welcome.ts`](../web/welcome.ts). It stays still for those who asked their system for less motion. From there people start from a document, write, open a project or **compare two files**: the earlier one starts a project and the later one opens in the import review.
+- **The first screen** plays the introduction to people who have no project. From there people start from a document, write, open a project or **compare two files**: the earlier one starts a project and the later one opens in the import review.
 - **Tools.** Find and replace, a word count, a focus mode, and a list of every command (Ctrl or ⌘ + Shift + P, or F1) in [`web/commands.ts`](../web/commands.ts). A note appears when something takes more than 0.4 s.
 - **Files.** Writer files keep what Word files keep. Plain text and Markdown can be exported, and the dialog lists what they leave out. A text whose words were all given one size or font used to be refused by both exports. It is not any more.
 - **Reviews in Tracks.** The changes between two versions can be listed by kind, with the number hidden and one button to show all. **New branch from this review** starts a branch at the first version with the chosen changes, in one step to undo. Moves, new passages and tables are kept or left out together.

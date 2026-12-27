@@ -1,6 +1,7 @@
 // The pane beside the text, and the full-width views that compare. Only a reviewed tree can be saved.
 import type { Talk } from "./comments.js";
 import { show, type Block, type Change } from "./editor.js";
+import { arrive } from "./motion.js";
 import { native, tell } from "./native.js";
 
 const english = {
@@ -390,7 +391,8 @@ export function createPoints(root: HTMLElement, host: Host) {
       const facet = point.key.split(".")[1] as keyof typeof t.facets;
       const d = point.decision;
       const state = d?.state ?? "open";
-      const card = node("details");
+      const card = node("details", "", "pointCard");
+      card.dataset.state = state;
       // One open point at a time keeps the pane short.
       if (interactive) card.name = "point";
       const summary = node("summary");
@@ -1122,9 +1124,11 @@ export function createPoints(root: HTMLElement, host: Host) {
       nav.replaceChildren(
         ...names.map((name) => {
           const b = button("", () => {
+            const other = view !== name;
             view = name;
             paint();
             host.moved(name);
+            if (other) arrive(desk.offsetParent ? desk : host.agent.element);
           });
           b.className = "tab";
           b.dataset.view = name;
@@ -1265,9 +1269,14 @@ export function createPoints(root: HTMLElement, host: Host) {
         const count = panel.points.filter(
           (p) => (p.decision?.state ?? "open") === state,
         ).length;
-        return count ? [node("span", name + " · " + count)] : [];
+        if (!count) return [];
+        const part = node("span", name + " · " + count, "pointState");
+        part.dataset.state = state;
+        return [part];
       });
-      desk.append(tools(...stats));
+      const standing = node("div", "", "standing");
+      standing.append(...stats);
+      desk.append(standing);
       const edits = host.edits();
       if (edits.length)
         desk.append(
@@ -1346,31 +1355,29 @@ export function createPoints(root: HTMLElement, host: Host) {
       }
       wrap.append(table);
       review();
-      if (points.length)
-        desk.append(
-          tools(
-            send,
-            ...(["docx", "pdf"] as const).map((format) => {
-              const action = button(format === "pdf" ? "PDF" : "Word", () =>
-                run(() =>
-                  host.columns(
-                    names,
-                    points.map((p) => p.key),
-                    panel.head,
-                    format,
-                  ),
-                ),
-              );
-              action.title = tr(
-                `Export visible columns (.${format})`,
-                `Exporter les colonnes visibles (.${format})`,
-              );
-              action.setAttribute("aria-label", action.title);
-              return action;
-            }),
-          ),
-          wrap,
-        );
+      if (points.length) desk.append(tools(send), wrap);
+      // Beside the arrows, so that the table starts higher.
+      desk.querySelector(".placeBar strong")?.after(
+        ...(["docx", "pdf"] as const).map((format) => {
+          const action = button("", () =>
+            run(() =>
+              host.columns(
+                names,
+                points.map((p) => p.key),
+                panel.head,
+                format,
+              ),
+            ),
+          );
+          action.append(iconOf("out"), format === "pdf" ? "PDF" : "Word");
+          action.title = tr(
+            `Export visible columns (.${format})`,
+            `Exporter les colonnes visibles (.${format})`,
+          );
+          action.setAttribute("aria-label", action.title);
+          return action;
+        }),
+      );
     } else {
       const list = node("div", "", "pointList");
       for (const p of points) {

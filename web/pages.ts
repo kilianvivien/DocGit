@@ -644,9 +644,13 @@ export async function comparePages(
   );
   const close = document.createElement("button");
   close.textContent = french ? "Fermer" : "Close";
+  close.className = "plain";
   close.onclick = () => dialog.close();
+  const title = document.createElement("h2");
+  title.textContent = french ? "Comparer les pages" : "Compare pages";
   const mode = document.createElement("button");
   mode.textContent = french ? "Superposer" : "Overlay";
+  mode.className = "plain";
   mode.setAttribute("aria-pressed", "false");
   const slider = document.createElement("input");
   slider.type = "range";
@@ -657,7 +661,7 @@ export async function comparePages(
   );
   const caption = document.createElement("p");
   caption.textContent = labels.join(" → ");
-  const info = document.createElement("p");
+  const info = document.createElement("small");
   info.textContent = [
     layoutOnly
       ? french
@@ -673,7 +677,12 @@ export async function comparePages(
   const stage = document.createElement("div");
   stage.className = "proof";
   const status = document.createElement("output");
-  dialog.append(close, mode, slider, status, caption, info, rail, stage);
+  const head = document.createElement("header");
+  head.append(title, slider, mode, close);
+  const about = document.createElement("div");
+  about.className = "about";
+  about.append(caption, status, info);
+  dialog.append(head, about, rail, stage);
   const w = Math.max(...pair.map((s) => s.width)),
     h = Math.max(...pair.map((s) => s.height));
   const count = Math.max(...pair.map((s) => s.pages.length));

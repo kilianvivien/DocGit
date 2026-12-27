@@ -276,7 +276,8 @@ let copy = en;
 const el = <T extends HTMLElement = HTMLElement>(id: string) =>
   document.getElementById(id) as T;
 const mac = /Mac|iPhone|iPad/.test(navigator.platform);
-const key = (name: string) =>
+/** A shortcut as this computer writes it. */
+export const key = (name: string) =>
   mac ? "⌘" + name : `Ctrl+${name}`.replace("⌥", "Alt+").replace("⇧", "Shift+");
 
 /** The core counts in half points, as Word does. */
@@ -671,11 +672,24 @@ export class Toolbar {
     const editor = this.#editor;
     const { here } = editor;
     const own = (label: string, name: CommandName): Item[] =>
-      editor.can(name) ? [{ label, run: () => this.run(name) }] : [];
+      editor.can(name)
+        ? [
+            {
+              label,
+              icon:
+                document.getElementById(name)?.querySelector("svg") ??
+                undefined,
+              danger: name.startsWith("drop"),
+              run: () => this.run(name),
+            },
+          ]
+        : [];
     const items: Item[] = [];
     if (editor.can("plain"))
       items.push({
         label: here.link ? copy.editLink : copy.addLink,
+        icon: "link",
+        keys: key("K"),
         run: this.#link,
       });
     items.push(...own(copy.note, "note"));
@@ -991,7 +1005,8 @@ export class Toolbar {
     label("downwards", copy.down);
     say("newTable", copy.newTable);
     label("moreTools", copy.others);
-    for (const name of inTable) el(name).textContent = copy[name];
+    for (const name of inTable)
+      el(name).querySelector("span")!.textContent = copy[name];
     el("outlineTitle").textContent = copy.outline;
     this.render(true);
   }

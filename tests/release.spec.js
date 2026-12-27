@@ -254,9 +254,10 @@ test("keyboard help lists both language editions and preserves a sample across a
 }) => {
   await start(page);
   await page.locator("#quickGuide").press("Enter");
+  await page.locator("#guide-steps").press("Enter");
   await expect(page.locator(".lessons li")).toHaveCount(6);
   await expect(page.locator(".lessons")).toContainText("Exchange with Word");
-  await page.locator(".words summary").press("Enter");
+  await page.locator("#guide-words").press("Enter");
   await expect(page.locator(".guide")).toBeVisible();
   await expect(page.locator(".guide")).toContainText("32 MiB");
   await expect(page.locator(".guide")).toContainText("Working copy");

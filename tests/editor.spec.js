@@ -404,7 +404,9 @@ test("nothing moves for a person who asked for less motion", async ({
   await page.keyboard.press("Alt+ArrowDown");
   await page.locator("#toggle").click();
   await page.locator("#more").click();
-  const running = () => document.getAnimations().length;
+  // The clip of the guide waits, paused, until someone plays it.
+  const running = () =>
+    document.getAnimations().filter((one) => one.playState !== "paused").length;
   expect(await page.evaluate(running)).toBe(0);
 });
 

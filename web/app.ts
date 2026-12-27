@@ -266,6 +266,7 @@ categorize("general");
 
 function render() {
   document.documentElement.lang = copy === en ? "en" : "fr";
+  // A button with an icon keeps its words in a span.
   for (const key of [
     "settings",
     "heading",
@@ -292,7 +293,7 @@ function render() {
     "storageTitle",
     "done",
   ] as const)
-    el(key).textContent = copy[key];
+    (el(key).querySelector(":scope > span") ?? el(key)).textContent = copy[key];
   for (const [name, tab] of tabs)
     tab.lastElementChild!.textContent = copy.categories[name];
   el("categories").setAttribute("aria-label", copy.heading);

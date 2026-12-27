@@ -1111,7 +1111,9 @@ test("the right button acts on the row or station under it", async ({
     menu.getByRole("menuitem", { name: "Delete branch" }),
   ).toBeDisabled();
 
-  // Keyboard: the first action has the focus, and Escape goes back to the row.
+  // Nothing is marked under the mouse yet. The keys start at the first action that can be used,
+  // and Escape goes back to the row.
+  await page.keyboard.press("ArrowDown");
   await expect(
     menu.getByRole("menuitem", { name: "New branch" }),
   ).toBeFocused();

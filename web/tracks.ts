@@ -1,4 +1,6 @@
 // Draws the history as a railway map. The core has already decided what is on which line.
+import { still } from "./motion.js";
+
 export type Line = {
   name: string;
   live: boolean;
@@ -41,6 +43,45 @@ export function workingCopies(history: History, current: string) {
         (line.uncommitted || line.name === current || !used.has(line.row)),
     )
     .sort((a, b) => Number(a.name === current) - Number(b.name === current));
+}
+
+/** What each map showed last: its drawing and its stops. */
+const drawn = new WeakMap<Element, { drawing: string; keys: Set<string> }>();
+
+/** The lines run to the new stops, and each stop appears as they reach it. */
+function travel(
+  parts: { rail: HTMLElement; list: HTMLElement },
+  svg: Element,
+  X: number[],
+  added: number[],
+  whole: boolean,
+) {
+  const map = parts.rail.parentElement!;
+  const width = parts.rail.offsetWidth;
+  if (!width || !svg.isConnected) return;
+  const start = whole ? map.scrollLeft : Math.min(...added.map((i) => X[i]));
+  const from = whole ? start : Math.max(0, start - WIDTH);
+  const to = Math.min(width, Math.max(start, map.scrollLeft) + map.clientWidth);
+  const duration = whole ? 700 : 520;
+  // Room above and below, for the bridges between lines.
+  const cut = (x: number) => `inset(-20px ${width - x}px -20px 0)`;
+  svg.animate(
+    { clipPath: [cut(from), cut(to)] },
+    { duration, easing: "cubic-bezier(0.4, 0, 0.3, 1)" },
+  );
+  for (const i of added) {
+    if (X[i] < from - WIDTH || X[i] > to) continue;
+    const delay = duration * 0.75 * ((X[i] - from) / (to - from || 1));
+    parts.list.children[i]?.firstElementChild?.animate(
+      { opacity: [0, 1], translate: ["0 6px", "0 0"] },
+      {
+        duration: 260,
+        delay: Math.max(0, delay),
+        easing: "ease-out",
+        fill: "backwards",
+      },
+    );
+  }
 }
 
 export function drawTracks(
@@ -168,8 +209,24 @@ export function drawTracks(
       });
     }),
   );
-  parts.rail.querySelector("svg")?.remove();
-  parts.rail.prepend(svg);
+  // The page is drawn again for many reasons. The same map stays, and keeps moving if it was.
+  const old = parts.rail.querySelector("svg");
+  const shown = old ? drawn.get(parts.rail) : undefined;
+  const drawing = svg.outerHTML;
+  if (shown?.drawing !== drawing) {
+    old?.remove();
+    parts.rail.prepend(svg);
+    const added = shown
+      ? stops.flatMap(({ key }, i) => (shown.keys.has(key) ? [] : [i]))
+      : stops.map((_, i) => i);
+    // Before the next picture, and after the caller has scrolled to the chosen station.
+    if (added.length && !still())
+      requestAnimationFrame(() => travel(parts, svg, X, added, !shown));
+  }
+  drawn.set(parts.rail, {
+    drawing,
+    keys: new Set(stops.map((stop) => stop.key)),
+  });
   parts.rail.style.width = width + "px";
   parts.rail.style.height = parts.names.style.height = height + "px";
 

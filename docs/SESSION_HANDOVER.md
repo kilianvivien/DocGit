@@ -1,25 +1,32 @@
 # Session handover
 
-Read [AGENTS.md](../AGENTS.md) first and sync main. This session started from `439c48e`. See the [roadmap](IMPLEMENTATION_PLAN.md) and [build instructions](HANDOVER.md#build-and-check).
+Read [AGENTS.md](../AGENTS.md) first and sync main. This session started from `a9f63e2`. See the [roadmap](IMPLEMENTATION_PLAN.md) and [build instructions](HANDOVER.md#build-and-check).
 
-## Where work stopped
+## Done
 
-- Tracks now has one Explore action for history search (F1), following a clause (F2) and preparing minutes (F8). See `web/explore.ts`, the snapshot request in `src/project.rs` and `src/points.rs`. Search includes reachable merge parents. Clause history and minutes follow the first parent. Ambiguous successors require a choice.
-- Figure filters (F3) are in `web/figures.ts`. Check before sending (F11) is in `web/preflight.ts`. Remember filename choices by format. Always ask again about omissions and comments.
-- Guide and onboarding share the tour. The glossary uses “Glossary” and “Glossaire”. The demo build copies the desktop SVG and ICO into dist.
-- In the positions table, Word and PDF export the visible columns in landscape. The DOCX has a coloured header, alternating rows, a distinct compromise column and a narrow reference column. Preserve reference IDs for returned edits. See `web/points.ts`, `web/projects.ts`, `src/project.rs` and `src/formats/export.rs`.
+- **Settings.** Storage lists each project with its size and actions. Appearance has zoom and reduced motion. Documents has the text format and a version ID in filenames for each format. The single version ID setting is gone. Its old value still counts for a format that has no choice of its own. See [what was built last](HANDOVER.md#built-last).
+- **Copying another project** in the desktop apps no longer closes the one on the page. See `export` in `desktop/src/lib.rs`.
+- **Introduction, first screen and guide** are new. The owner found the shared guide and tour broken. The clip is now a component, `Clip` in `web/clip.ts`, and is no longer moved between the page and a dialog. To change a scene, edit the times in `movesOf` and the chapter starts.
+- **A sweep** of 25 screens at 1,280, 820 and 390 pixels, over light, dark, English and French. It fixed overlapping settings categories on phones, an empty line and a misplaced summary in the export dialogs, and deletion buttons that looked like any other.
+- **The working screens.** The choice slides between views and tabs. The lines of Tracks run in when it opens and when a commit is added. Folded parts, menus and dialogs open and close softly. Points show their state in colour, with a full or an empty dot. Menus, right-click menus and the list of commands have icons and shortcuts, and deletions are red. **Changes committed** passes over the page and leaves after five seconds, so the text no longer moves. The window that compares pages, the empty comments and the session have the look of the rest.
+- **A right-click menu opened with the mouse** marks nothing until the mouse or an arrow key chooses. From the keyboard, the first action still has the focus.
+- **A test was repaired.** `three_sessions_with_word_and_writer_mandates_and_a_late_return` changed the words of a coloured cell without its colours, and failed since the coloured tables.
 
-## Resume with Settings
+## To do next
 
-The user wants calm, intuitive screens and control of local storage. The new storage action in `web/projects-worker.ts` and `desktop/src/lib.rs` returns project IDs and sizes. The settings UI is unfinished. No placeholder controls are shown.
-
-1. In `web/app.ts`, load sizes only when the Storage category opens. Keep the existing usage and persistence message. In `web/projects.ts`, match entries by file ID. Show unknown sizes gracefully and test reading inactive projects without disturbing the current connection.
-2. Use collapsed project rows. Reuse open, backup, maintenance and confirmed deletion flows. Distinguish desktop file removal from removing a recent entry. Test cancellation, unsaved edits, storage denial and damaged projects. Never clear unrelated site data.
-3. Consider zoom and reduced motion in Appearance, then text format and per-format filename defaults in Documents. Reuse magnify and the existing export preferences. The tour already listens for motion changes. Keep both languages and keyboard navigation in sync.
-4. Verify the guide on small screens, favicon delivery, and long multipage tables in Word and a PDF reader. Check French labels, wide tables and importing an edited Word copy. Native desktop UI and installed Office applications were not exercised here.
+1. Ask the owner to look at the clip, the first screen, the guide and the new movements in a browser and in the Mac app. Only Chromium was used here, not Safari, Firefox or the desktop windows. The headline uses the serif font of the system, which this cloud machine does not have.
+2. Check long multipage tables in Word and in a PDF reader, French labels, wide tables and the import of an edited Word copy. No installed Office application was used here.
+3. Try the storage settings in the real desktop windows. Tests played the dialogs of the system.
+4. `only_the_agent_of_the_conversation_reaches_the_tools` in `desktop/src/mcp.rs` failed once under load, when the server closed a refused connection before the test had read the answer. It passed three times alone.
 
 ## Test record
 
-Earlier in the session the focused Rust suites for points, comments, map and removal passed, as did a separate 500-commit search and removal test. The first Chromium run passed 142 of 143 tests before the final guide and export edits. The agent comparison at `tests/agent.spec.js:43` showed “No change to the text” under parallel load. Recheck under load even if a serial rerun passes. Run the full suite and workspace Clippy again after Settings work.
+On Linux, with the finished code:
 
-At wrap-up the web build, Rust formatting, relative documentation links and diff checks passed. The agent test passed alone. Both focused Chromium checks passed for bilingual keyboard help and the table workflow including Word and PDF downloads. The focused Rust landscape receipt test passed before the final wide-table width adjustment.
+- All 156 browser tests passed in Chromium, including five new ones for movement and menus.
+- The whole Rust workspace passed, with one test ignored as before. Clippy, formatting and the TypeScript check passed.
+- The script tests, the fixture check and the two document experiments passed.
+- `reference.spec.js` "pages of fonts" failed in one earlier run, with a difference of 7.66 for a limit of 3, and passed in the two later ones. The cause was not looked for.
+- Screens were looked at in 1,280, 820 and 390 pixels, in part of the combinations of light, dark, English and French.
+
+Not run: Firefox, WebKit, macOS, Windows, and any installed Office application.

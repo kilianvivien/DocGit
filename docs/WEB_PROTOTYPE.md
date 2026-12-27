@@ -22,7 +22,7 @@ Choose **Session minutes** to preview a point’s starting state and subsequent 
 
 **Check figures** appears beside the comparison filters when a number changes. It recognizes common amounts, dates, percentages and units. Check the original spelling in context, particularly where a comma could separate thousands or decimals.
 
-For Word, Writer, PDF, Markdown and plain text copies of commits, check the version, comments and pending suggestions in the export dialog. **Export with omissions** accepts the displayed losses for this copy. The filename setting is local to each format. Choosing to include comments applies only to the current copy.
+For Word, Writer, PDF, Markdown and plain text copies of commits, check the version, comments and pending suggestions in the export dialog. **Export with omissions** accepts the displayed losses for this copy. The filename setting is local to each format, and **Settings → Documents** shows them all, with the usual format of text copies. Choosing to include comments applies only to the current copy.
 
 ## Supported files and limits
 
@@ -50,7 +50,7 @@ Use a recent Chromium browser in a regular window. WebAssembly, Web Locks and or
 
 The web app checks the same site for a new build on startup, every five minutes while visible and when you return to the tab. Choose **Reload** or **Later**. Turn checks off under **Settings → Updates**. The check sends no project information. Finish any drafts in the side pane before reloading. Private notes live in this browser profile and stay out of project backups.
 
-DocGit requests persistent storage. Check **Settings**, at the bottom of the sidebar, for the browser’s response. Clearing site data or losing a profile can remove all local projects. A commit records a version inside the project. **Download backup**, beside it, saves a separate file. Keep a copy elsewhere and test **Open project** before clearing storage. DocGit does not encrypt these files. Use disk encryption and protect downloaded copies. Word exports cannot restore project history.
+DocGit requests persistent storage. Check **Settings → Storage** for the browser’s response. It also lists each project with its size. Unfold one to open it, download it, clean it up or delete it. Downloading or deleting another project leaves the open one as it is. Clearing site data or losing a profile can remove all local projects. A commit records a version inside the project. **Download backup**, beside it, saves a separate file. Keep a copy elsewhere and test **Open project** before clearing storage. DocGit does not encrypt these files. Use disk encryption and protect downloaded copies. Word exports cannot restore project history.
 
 # DocGit sur le web
 
