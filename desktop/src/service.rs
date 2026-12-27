@@ -84,7 +84,10 @@ fn answer(from: impl Read, events: &Queue) {
             }
         } else if let Some((name, value)) = text.split_once(':') {
             let name = name.to_ascii_lowercase();
-            if name == "retry-after" || name.starts_with("x-ratelimit-reset") {
+            if name == "retry-after"
+                || name.starts_with("x-ratelimit-reset")
+                || name.starts_with("x-ratelimit-remaining")
+            {
                 wait.insert(name, json!(value.trim()));
             }
         }

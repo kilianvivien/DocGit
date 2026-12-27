@@ -202,7 +202,13 @@ desktop(
     // It waits when it is asked to, and goes on by itself.
     at.plan.push({
       status: 429,
-      heads: { "x-ratelimit-reset-requests": "1s" },
+      // As Albert answers: a minute is used up, while the day has hours to go.
+      heads: {
+        "x-ratelimit-remaining-requests": "0",
+        "x-ratelimit-reset-requests": "1s",
+        "x-ratelimit-remaining-tokens": "12000",
+        "x-ratelimit-reset-tokens": "5h12m30s",
+      },
     });
     await ask(page, "One");
     await expect(log(page)).toContainText("The service asks for a break");
@@ -309,9 +315,16 @@ desktop(
     await page.addInitScript(() => {
       const { post } = window.docgitHost;
       const url = "https://albert.api.etalab.gouv.fr/v1";
-      const data = ["mistral-small", "deepseek-v9-flash", "gpt-oss"].map(
-        (id) => ({ id, type: "text-generation", max_context_length: 131072 }),
-      );
+      const data = [
+        "lightonocr-3",
+        "mistral-small",
+        "deepseek-v9-flash",
+        "gpt-oss",
+      ].map((id) => ({
+        id,
+        type: "text-generation",
+        max_context_length: 131072,
+      }));
       const replies = {
         serviceState: { url, key: true },
         serviceAsk: { request: "one" },
@@ -340,6 +353,7 @@ desktop(
     await button(page, "Connect").click();
     const model = pane(page).getByLabel("Model");
     await expect(model).toHaveValue("deepseek-v9-flash");
+    await expect(model.locator("option")).toHaveCount(3);
     await model.selectOption("gpt-oss");
     await button(page, "Use this model").click();
     await expect(log(page)).toContainText("Before you use Albert API");

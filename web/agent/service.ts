@@ -201,14 +201,26 @@ async function throughHost(
 }
 /** How many seconds the service asks to wait: "7", "1.5s" or "6m0s". */
 export function waiting(heads: Record<string, string> = {}) {
-  const seconds = Object.entries(heads)
-    .filter(([name]) => /^(retry-after|x-ratelimit-reset)/i.test(name))
+  const all = Object.entries(heads);
+  const named = (start: string) =>
+    all.filter(([name]) => name.startsWith(start));
+  // Requests and tokens have limits of their own. Only the one that is used up counts. When both
+  // have something left, the question was larger than the tokens that remain.
+  const resets = named("x-ratelimit-reset");
+  const spent = resets.filter(([name]) =>
+    /^0+$/.test(heads[name.replace("reset", "remaining")] ?? ""),
+  );
+  const tokens = resets.filter(([name]) => name.includes("token"));
+  const counted = [named("retry-after"), spent, tokens, resets].find(
+    (some) => some.length,
+  );
+  const seconds = (counted ?? [])
     .map(([, text]) => {
       if (/^[\d.]+$/.test(text)) return Number(text);
-      let all = 0;
+      let sum = 0;
       for (const [, n, unit] of text.matchAll(/([\d.]+)(ms|h|m|s)/g))
-        all += Number(n) * { ms: 0.001, s: 1, m: 60, h: 3600 }[unit]!;
-      return all;
+        sum += Number(n) * { ms: 0.001, s: 1, m: 60, h: 3600 }[unit]!;
+      return sum;
     })
     // Some give the time of day instead.
     .filter((n) => n > 0 && n < 86_400);
@@ -258,8 +270,9 @@ export async function models(signal?: AbortSignal): Promise<Model[]> {
     .filter((m) =>
       // Albert says what each is for. Of others the name has to tell.
       typeof m.type === "string" && /^[a-z]+(-[a-z]+)+$/.test(m.type)
-        ? ["text-generation", "image-text-to-text"].includes(m.type)
-        : !/embed|rerank|whisper|tts|transcri|speech|moderation|dall-e|image|bge-/i.test(
+        ? ["text-generation", "image-text-to-text"].includes(m.type) &&
+          !/ocr/i.test(m.id)
+        : !/embed|rerank|ocr|whisper|tts|transcri|speech|moderation|dall-e|image|bge-/i.test(
             m.id,
           ),
     )
@@ -271,10 +284,15 @@ export async function models(signal?: AbortSignal): Promise<Model[]> {
     });
 }
 
-/** What the person chose stays while it is offered. Albert begins with its DeepSeek model. */
+/** What the person chose stays while it is offered. Albert begins with its DeepSeek model, and
+ * without it with the one that Albert recommends for writing and tools. */
 export function settleModel(all: Model[]) {
   if (all.some(({ id }) => id === service.model)) return;
-  const usual = service.albert && all.find(({ id }) => /deepseek/i.test(id));
+  const usual =
+    service.albert &&
+    [/deepseek/i, /openweight-large|gpt-oss/i]
+      .map((name) => all.find(({ id }) => name.test(id)))
+      .find(Boolean);
   service.model = (usual || all[0]).id;
 }
 
