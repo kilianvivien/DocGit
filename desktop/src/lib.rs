@@ -119,7 +119,7 @@ impl Desk {
         let name = request["file"].as_str().unwrap_or_default();
         let arrives = matches!(message["action"].as_str(), Some("inspect" | "create"))
             || message["action"] == "run"
-                && matches!(request["do"].as_str(), Some("receive" | "add"));
+                && matches!(request["do"].as_str(), Some("receive" | "add" | "attach"));
         if arrives && docgit_reader::reads(name) {
             let mut answer = docgit_reader::read(name, &bytes()?);
             if answer["error"].is_string() {

@@ -36,13 +36,19 @@ pub(crate) struct Plan {
     pub known: Vec<String>,
     /// Records of exported files, which help to recognize them when they come back.
     pub exports: usize,
+    /// Names of the context documents that are not here, and what they add.
+    pub context: Vec<String>,
+    documents: Edits,
     /// What has to be stored, each object once.
     objects: BTreeSet<Id>,
 }
 
 impl Plan {
     pub fn is_empty(&self) -> bool {
-        self.branches.is_empty() && self.tags.is_empty() && self.exports == 0
+        self.branches.is_empty()
+            && self.tags.is_empty()
+            && self.exports == 0
+            && self.context.is_empty()
     }
 }
 
@@ -173,8 +179,11 @@ impl<B: Backend> Store<B> {
         }
         let mut out = START.to_vec();
         let mut references = b.references()?;
-        references
-            .retain(|name, _| name.starts_with(HEADS) || name.starts_with(TAGS) || name == EXPORTS);
+        references.retain(|name, _| {
+            name.starts_with(HEADS)
+                || name.starts_with(TAGS)
+                || [EXPORTS, CONTEXT].contains(&name.as_str())
+        });
         for (name, id) in &references {
             out.push(b'r');
             field(&mut out, name.as_bytes());
@@ -318,6 +327,8 @@ impl<B: Backend> Store<B> {
             tags: Vec::new(),
             known: Vec::new(),
             exports: 0,
+            context: Vec::new(),
+            documents: Edits::new(),
             objects: BTreeSet::new(),
         };
         let draft = Draft {
@@ -389,6 +400,17 @@ impl<B: Backend> Store<B> {
                     .count();
             }
         }
+        if let Some(tip) = copy.references.get(CONTEXT) {
+            // Read through the bytes that arrived: every object is checked on the way.
+            let draft = Draft {
+                stored: &self.backend,
+                new: copy.objects.clone(),
+            };
+            let tree = Commit::read(*tip, &draft.get(*tip, Kind::Commit)?)?.tree;
+            let mut theirs = Files::new();
+            draft.files(tree, "", &mut theirs)?;
+            (plan.context, plan.documents) = crate::context::arriving(&self.context()?, &theirs)?;
+        }
         plan.objects = new.into_keys().collect();
         Ok(plan)
     }
@@ -443,9 +465,12 @@ impl<B: Backend> Store<B> {
                 after: Some(new.head),
             };
             let branches = seen.branches.iter().map(|new| step(HEADS, new));
-            let moves: Vec<_> = (branches)
+            let mut moves: Vec<_> = (branches)
                 .chain(seen.tags.iter().map(|new| step(TAGS, new)))
                 .collect();
+            if !seen.documents.is_empty() {
+                moves.extend(super::context(b, &seen.documents, who)?);
+            }
             if !moves.is_empty() {
                 record(b, "join", who, &moves)?;
             }

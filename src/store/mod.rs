@@ -549,6 +549,44 @@ fn follow(b: &mut impl Backend, branch: &str, from: Id, to: Id, keep: bool) -> R
 }
 
 const EXPORTS: &str = "refs/docgit/exports";
+/// The documents beside the text. Older versions of the app leave this reference alone.
+const CONTEXT: &str = "refs/docgit/context";
+
+/// The commit that holds the context after some edits, or nothing if no document is left.
+/// It has no parents: the log of actions remembers the one before, for as long as it can undo.
+fn context(b: &mut impl Backend, edits: &Edits, who: &Signature) -> Result<Option<Move>> {
+    who.check()?;
+    for path in edits.keys() {
+        check_path(path)?;
+    }
+    let before = b.references()?.get(CONTEXT).copied();
+    let tree = before.map(|id| read_commit(b, id)).transpose()?;
+    let tree = tree.map(|commit| commit.tree);
+    let mut draft = Draft::new(&*b);
+    let list: Vec<_> = edits.iter().map(|(p, e)| (p.as_str(), e)).collect();
+    let next = draft.edit(tree, &list)?;
+    if next == tree {
+        return Ok(None);
+    }
+    let after = next.map(|tree| {
+        let commit = Commit {
+            tree,
+            parents: Vec::new(),
+            author: who.clone(),
+            committer: who.clone(),
+            message: "Context".into(),
+        };
+        draft.put(Kind::Commit, &commit.write())
+    });
+    for (id, object) in draft.new {
+        b.add_object(id, &object)?;
+    }
+    Ok(Some(Move {
+        name: CONTEXT.into(),
+        before,
+        after,
+    }))
+}
 
 impl<B: Backend> Store<B> {
     /// Start a project with a first commit on `main`.
@@ -652,6 +690,35 @@ impl<B: Backend> Store<B> {
             .history(tip.as_slice())?
             .into_iter()
             .map(|(id, _)| self.file(id, "receipt.json")))
+    }
+
+    /// The files of the context. They are not part of any branch, version or export.
+    pub(crate) fn context(&self) -> Result<Files> {
+        match self.backend.references()?.get(CONTEXT) {
+            Some(tip) => self.files(*tip),
+            None => Ok(Files::new()),
+        }
+    }
+
+    /// How many documents the context has, without reading them.
+    pub(crate) fn context_size(&self) -> Result<usize> {
+        let Some(tip) = self.backend.references()?.get(CONTEXT).copied() else {
+            return Ok(0);
+        };
+        let draft = Draft::new(&self.backend);
+        let entries = draft.tree(self.commit_at(tip)?.tree)?;
+        match entries.iter().find(|e| e.folder && e.name == "documents") {
+            Some(folder) => Ok(draft.tree(folder.id)?.len()),
+            None => Ok(0),
+        }
+    }
+
+    /// Change the context, as one action that can be undone.
+    pub(crate) fn set_context(&mut self, edits: &Edits, who: &Signature) -> Result<()> {
+        self.change(|b| match context(b, edits, who)? {
+            Some(step) => record(b, "context", who, &[step]).map(drop),
+            None => Err(Error::NothingToCommit),
+        })
     }
 
     // ---- reading ----

@@ -40,6 +40,8 @@ export type Now = {
   comments?: Thread[];
   uncommitted: boolean;
   hasPoints?: boolean;
+  /** How many documents are beside the text, for reference. */
+  context?: number;
   page: Page;
   undo?: { kind: string; name: string } | null;
   redo?: { kind: string; name: string } | null;
@@ -100,6 +102,7 @@ const reasons: Record<string, string> = {
   last: "A project needs at least one branch.",
   undo: "There is nothing to undo or redo here.",
   readonly: "This project can only be read.",
+  context: "This context document does not exist (any more).",
   unsupported: "DocGit cannot do this here.",
   limit: "The text is too long.",
   busy: "A dialog is open, or DocGit is at work. The person has to finish that first.",
@@ -274,6 +277,58 @@ function done(desk: Desk, more: object = {}) {
   return { done: true, branch, uncommitted, last: history[0]?.id, ...more };
 }
 
+// ---- The documents beside the text ----
+
+/** A document of the context, as the core describes it. */
+export type Source = {
+  id: string;
+  name: string;
+  /** Names the exact text, so that nobody describes another one. */
+  of: string;
+  time: number;
+  characters: number;
+  lines: number;
+  headings: { line: number; level: number; text: string }[];
+  found: string[];
+  tracked: boolean;
+  comments: number;
+  index?: { summary: string; keywords: string[]; by: string; stale: boolean };
+};
+async function sourcesOf(desk: Desk) {
+  const reply = await asked(desk, { do: "context" });
+  return reply.documents as Source[];
+}
+const sourceIn = (all: Source[], id: string) =>
+  all.find((s) => s.id === id) ??
+  all.find((s) => s.name === id) ??
+  refuse(
+    `There is no context document ${JSON.stringify(id)}. docgit_context lists them.`,
+  );
+/** Whole lines from one on, as many as fit. A line that is too long comes in pieces. */
+export function linesFrom(markdown: string, line: number, column = 0) {
+  const all = markdown.split("\n");
+  const out: string[] = [];
+  let size = 0;
+  let at = Math.max(line, 1) - 1;
+  for (; at < all.length; at++) {
+    const words = all[at].slice(column);
+    if (size + words.length > MOST) {
+      if (out.length) break;
+      return {
+        text: words.slice(0, MOST),
+        next: { line: at + 1, column: column + MOST },
+      };
+    }
+    out.push(words);
+    size += words.length + 1;
+    column = 0;
+  }
+  return {
+    text: out.join("\n"),
+    next: at < all.length ? { line: at + 1 } : null,
+  };
+}
+
 // ---- Editing the open text ----
 
 /** Each call is one step to undo. The passages that changed light up. */
@@ -376,6 +431,7 @@ export const tools: Tool[] = [
         },
         open_comments: open.length,
         has_points: !!now.hasPoints,
+        context_documents: now.context ?? 0,
         passages: passages.length,
         words: desk.editor.wordCount.all,
         on_screen: desk.screen(),
@@ -574,6 +630,159 @@ export const tools: Tool[] = [
   },
 
   // ---- Edits ----
+  {
+    name: "docgit_context",
+    kind: "read",
+    label: ["Looked at the context", "Lecture du contexte"],
+    description:
+      "The documents that the person put beside the text for reference, with what the index says of each one and its headings. They are not part of the document, and cannot be edited.",
+    inputSchema: object({ from: whole("Where to go on, from `next`.") }),
+    async run({ from = 0 }, desk) {
+      const all = await sourcesOf(desk);
+      const rows = all.map((s) => ({
+        document: s.id,
+        name: s.name,
+        characters: s.characters,
+        lines: s.lines,
+        ...(s.index
+          ? {
+              summary: s.index.summary,
+              keywords: s.index.keywords,
+              ...(s.index.stale && { summary_is_out_of_date: true }),
+            }
+          : { not_in_the_index: true }),
+        headings: s.headings.map((h) => `${h.line}: ${cut(h.text, 100)}`),
+        ...((s.found.length || s.tracked || s.comments) && {
+          note: "The conversion to Markdown left something out, such as pictures, comments or layout.",
+        }),
+      }));
+      const { part, next } = fitting(rows, from);
+      return { total: all.length, documents: part, next };
+    },
+  },
+  {
+    name: "docgit_context_find",
+    kind: "read",
+    label: ["Searched the context", "Recherche dans le contexte"],
+    description:
+      "Search the context documents. Answers with the passages that fit best, and the documents whose summary fits. It matches words, not meanings: try synonyms, and the other language if the documents have it.",
+    inputSchema: object(
+      {
+        words: text("A few words that the passage should have."),
+        documents: list(
+          text("ID of a document, from docgit_context."),
+          "Only in these documents.",
+        ),
+        limit: whole("How many passages. Without it, 12."),
+      },
+      "words",
+    ),
+    async run({ words, documents, limit = 12 }, desk) {
+      if (!/[\p{L}\p{N}]/u.test(words)) refuse("Say which words to find.");
+      let ids: string[] | undefined;
+      if (documents?.length) {
+        const all = await sourcesOf(desk);
+        ids = documents.map((id: string) => sourceIn(all, id).id);
+      }
+      const request = { do: "context", act: "find", query: words, ids };
+      const found = await asked(desk, { ...request, most: limit });
+      return {
+        found: found.total,
+        passages: found.passages.map((p: any) => ({
+          document: p.id,
+          name: p.name,
+          line: p.line,
+          ...(p.heading && { under: p.heading }),
+          text: p.text,
+        })),
+        documents: found.documents.map((d: any) => ({
+          document: d.id,
+          name: d.name,
+          ...(d.summary && { summary: d.summary }),
+        })),
+      };
+    },
+  },
+  {
+    name: "docgit_context_read",
+    kind: "read",
+    label: ["Read a context document", "Lecture d’un document du contexte"],
+    description:
+      "Read a context document as Markdown, from the start or from a line that docgit_context or docgit_context_find gave. A long one comes in parts: call again with the `line` and `column` of `next`.",
+    inputSchema: object(
+      {
+        document: text("ID of a document, from docgit_context."),
+        line: whole("The first line to read. Without it, 1."),
+        column: whole("Only to go on inside a very long line."),
+      },
+      "document",
+    ),
+    async run({ document: id, line = 1, column = 0 }, desk) {
+      const found = sourceIn(await sourcesOf(desk), id);
+      const request = { do: "context", act: "read", id: found.id };
+      const whole = await asked(desk, request);
+      const { text, next } = linesFrom(whole.markdown, line, column);
+      return {
+        document: whole.id,
+        name: whole.name,
+        version: whole.of,
+        lines: whole.lines,
+        from: line,
+        text,
+        next,
+      };
+    },
+  },
+  {
+    name: "docgit_context_index",
+    kind: "project",
+    label: ["Indexed the context", "Index du contexte"],
+    description:
+      "Write what the index says of context documents, after reading them: a summary and the words that somebody would search for. It replaces what was there. Use the `version` that docgit_context_read gave.",
+    inputSchema: object(
+      {
+        entries: list(
+          object(
+            {
+              document: text("ID of the document."),
+              version: text("Its `version`, from docgit_context_read."),
+              summary: text(
+                "What it is, who wrote it, when, and what it settles, in two to four sentences and under 2000 characters.",
+              ),
+              keywords: list(
+                text("A word or a short name."),
+                "Up to 20 names, subjects and synonyms, also in the other language of the project.",
+              ),
+            },
+            "document",
+            "version",
+            "summary",
+          ),
+          "One for each document.",
+        ),
+      },
+      "entries",
+    ),
+    preview: ({ entries }) =>
+      (entries ?? []).map((e: any) => ({ text: cut(e?.summary ?? "") })),
+    async run({ entries }, desk, who) {
+      const all = await sourcesOf(desk);
+      const rows = entries.map((e: any) => ({
+        id: sourceIn(all, e.document).id,
+        of: e.version,
+        summary: e.summary,
+        keywords: e.keywords ?? [],
+      }));
+      need(await desk.change({ do: "index", by: who, entries: rows }, who));
+      const left = (await sourcesOf(desk)).filter(
+        (s) => !s.index || s.index.stale,
+      );
+      return {
+        done: true,
+        still_to_index: left.map((s) => ({ document: s.id, name: s.name })),
+      };
+    },
+  },
   {
     name: "docgit_replace_text",
     kind: "edit",

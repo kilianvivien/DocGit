@@ -1,5 +1,6 @@
 //! The core of DocGit: the same results in the browser and on the desktop.
 mod comments;
+mod context;
 mod contribution;
 pub mod document;
 pub mod fonts;

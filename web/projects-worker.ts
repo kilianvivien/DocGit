@@ -349,7 +349,7 @@ const actions: Record<string, (message: any) => Answer | Promise<Answer>> = {
     return { bytes: pool.exportFile(file) };
   },
   async run({ file, request, bytes }) {
-    if (request.do === "receive" || request.do === "add")
+    if (["receive", "add", "attach"].includes(request.do))
       request = await converted(request, bytes);
     if (request.error) return request;
     const found = use(file);

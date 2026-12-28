@@ -1170,6 +1170,8 @@ export function createPoints(root: HTMLElement, host: Host) {
   function switcher() {
     const wide = wideViews.includes(view);
     root.classList.toggle("full", wide);
+    // Beside the text the tabs float over what scrolls.
+    nav.classList.toggle("glass", !wide);
     root.dataset.view = view;
     const names = (wide ? wideViews : paneViews).filter(
       (name) => name !== "agent" || host.agent.shown(),

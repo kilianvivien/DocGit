@@ -5,7 +5,7 @@ struct Words {
     var about, settings, services, hide, hideOthers, showAll, quit: String
     var file, newWindow, newTab, newProject, openProject, openFile, save, saveAs, keepHistory: String
     var pageSetup, exportPdf, printPages, asText, asPages, asPairs: String
-    var importDocument, watchFolder, exportWord, copyProject, deleteProject, close: String
+    var importDocument, watchFolder, projectContext, exportWord, copyProject, deleteProject, close: String
     var edit, undo, redo, cut, copy, paste, selectAll, find: String
     var raised, lowered, plain, alignLeft, alignCenter, alignRight, justify, newPage: String
     var zoomIn, zoomOut, zoomReset: String
@@ -32,6 +32,7 @@ struct Words {
         pageSetup: "Page Setup…", exportPdf: "Export to PDF…", printPages: "Print…", asText: "Continuous Text", asPages: "Pages",
         asPairs: "Two Pages",
         importDocument: "Import Documents…", watchFolder: "Watch a Folder…",
+        projectContext: "Project Context…",
         exportWord: "Export to Word…", copyProject: "Save a Copy of the Project…",
         deleteProject: "Delete Project…", close: "Close",
         edit: "Edit", undo: "Undo", redo: "Redo", cut: "Cut", copy: "Copy", paste: "Paste",
@@ -82,6 +83,7 @@ struct Words {
         pageSetup: "Mise en page…", exportPdf: "Exporter en PDF…", printPages: "Imprimer…", asText: "Texte continu",
         asPages: "Pages", asPairs: "Deux pages",
         importDocument: "Importer des documents…", watchFolder: "Surveiller un dossier…",
+        projectContext: "Contexte du projet…",
         exportWord: "Exporter vers Word…", copyProject: "Enregistrer une copie du projet…",
         deleteProject: "Supprimer le projet…", close: "Fermer",
         edit: "Édition", undo: "Annuler", redo: "Rétablir", cut: "Couper", copy: "Copier",

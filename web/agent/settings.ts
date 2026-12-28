@@ -7,7 +7,7 @@ import {
   offered,
   turnedOn,
   usualAccess,
-  usualAgent,
+  chosenAgent,
 } from "./pane.js";
 import { native } from "../native.js";
 import { service } from "./service.js";
@@ -143,8 +143,14 @@ export function drawSettings(
           choice(
             t.defaultAgent,
             "agentUsual",
-            offered.map((name) => [name, agents[name].name]),
-            usualAgent(),
+            [
+              ...(chosenAgent() ? [] : [["", t.noDefault] as [string, string]]),
+              ...offered.map((name): [string, string] => [
+                name,
+                agents[name].name,
+              ]),
+            ],
+            chosenAgent() ?? "",
             "usual",
           ),
         ]

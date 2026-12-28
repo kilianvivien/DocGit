@@ -552,3 +552,110 @@ test("a late answer reaches Claude Code with its next call, and a new key shuts 
   expect((await third.post("tools/list", {}, first.key)).status).toBe(401);
   expect((await third.post("tools/list", {})).status).toBe(200);
 });
+
+test("the agent that was chosen starts by itself, and a menu leads to the others", async ({
+  desk,
+  page,
+}) => {
+  await start(page, desk);
+  const tab = page.getByRole("button", { name: "Agent", exact: true });
+  await page.reload();
+  await page.locator("#projectList button").first().click();
+  await expectText(page, "Aim\nShips wait.");
+  // The pane is open as it was left. Nothing starts behind another tab.
+  await expect(tab).toBeVisible();
+  await expect(field(page)).toBeHidden();
+  await tab.click();
+  await expect(field(page)).toBeVisible();
+  await ask(page, "say Ready");
+  await expect(log(page)).toContainText("Ready");
+
+  // With the keyboard, to one that is not here. The default does not change for that.
+  const pick = page.locator(".agentPick");
+  await expect(pick).toHaveText("Mistral Vibe");
+  await pick.focus();
+  await page.keyboard.press("Enter");
+  const menu = page.getByRole("menu", { name: "Your agent" });
+  await expect(
+    menu.getByRole("menuitemradio", { name: /Mistral Vibe/ }),
+  ).toBeFocused();
+  await expect(menu.getByRole("menuitemradio", { checked: true })).toHaveCount(
+    1,
+  );
+  await expect(menu).toContainText("Not installed");
+  await page.keyboard.press("Escape");
+  await expect(pick).toBeFocused();
+  await pick.click();
+  await menu.getByRole("menuitemradio", { name: /Antigravity/ }).click();
+  await expect(log(page)).toContainText("Two commands in a terminal");
+  await expect(field(page)).toBeHidden();
+  const usual = () =>
+    page.evaluate(() => localStorage.getItem("docgit-agent-usual"));
+  expect(await usual()).toBe("vibe");
+  // Opened again, the default is back.
+  await page.locator("#openPoints").click();
+  await page.locator("#openPoints").click();
+  await expect(field(page)).toBeVisible();
+  await page.getByRole("button", { name: "Earlier conversations" }).click();
+  await expect(page.locator(".pastRow")).toContainText("say Ready");
+});
+
+test("a new choice becomes the default, once its owner agreed", async ({
+  desk,
+  page,
+}) => {
+  await start(page, desk);
+  await page.locator("#quickSettings").click();
+  await page.locator("#tab-agent").click();
+  const codex = page.locator('.agentList [data-agent="codex"]');
+  await codex.locator("summary").click();
+  desk.choices.push(new URL("agent/vibe-acp", import.meta.url).pathname);
+  await codex.getByRole("button", { name: "Choose the program…" }).click();
+  await expect(codex).toContainText("Installed");
+  await page.keyboard.press("Escape");
+  const usual = () =>
+    page.evaluate(() => localStorage.getItem("docgit-agent-usual"));
+  const turn = async () => {
+    await page.locator(".agentPick").click();
+    await page.getByRole("menuitemradio", { name: /Codex/ }).click();
+    await expect(log(page)).toContainText("Before you use Codex");
+  };
+  await turn();
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  expect(await usual()).toBe("vibe");
+  await turn();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(field(page)).toBeVisible();
+  await expect(page.locator(".agentPick")).toHaveText("Codex");
+  expect(await usual()).toBe("codex");
+  // One that ended does not start again by itself.
+  await ask(page, "end");
+  await expect(log(page)).toContainText("The agent has stopped");
+  await page.locator("#openPoints").click();
+  await page.locator("#openPoints").click();
+  await expect(log(page)).toContainText("The agent has stopped");
+  await page.getByRole("button", { name: "New conversation" }).click();
+  await expect(field(page)).toBeVisible();
+});
+
+test("a default agent that is gone is said, and none takes its place", async ({
+  desk,
+  page,
+}) => {
+  await page.evaluate(() => {
+    localStorage.setItem("docgit-agent-usual", "agy");
+    localStorage.setItem("docgit-agent-agreed", "agy,vibe");
+  });
+  desk.choices.push(desk.at("Plan.docgit"));
+  await page.locator("#startNew").click();
+  await page.getByLabel("Title", { exact: true }).fill("Plan");
+  await page.getByLabel("Your name").fill("Ana");
+  await page.locator("#askOk").click();
+  await page.locator("#openPoints").click();
+  await page.getByRole("button", { name: "Agent", exact: true }).click();
+  await expect(log(page)).toContainText("Antigravity is your default agent");
+  await expect(field(page)).toBeHidden();
+  await page.locator('.agentCard[data-agent="vibe"]').click();
+  await page.getByRole("button", { name: "Start", exact: true }).click();
+  await expect(field(page)).toBeVisible();
+});

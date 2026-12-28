@@ -153,6 +153,9 @@ pub fn code(error: &Error) -> &'static str {
         Error::Unknown(key) if key == "anchor" => "anchor",
         Error::Unknown(key) if key == "unrelated" => "unrelated",
         Error::Unknown(key) if key == "removed" => "removed",
+        Error::Unknown(key) if key == "context" => "context",
+        Error::Unknown(key) if key == "contextFull" => "contextFull",
+        Error::Unknown(key) if key == "contextEmpty" => "contextEmpty",
         Error::Unknown(_) => "unknown",
         Error::Exists(_) => "exists",
         Error::InvalidName(_) => "name",
@@ -700,8 +703,10 @@ impl<B: Backend> Project<B> {
     fn answer(&mut self, request: &Value, file: &[u8]) -> Result<Value> {
         // A preview is valid for one step only. These read, and the pane beside the text can ask
         // for them while the person looks at the preview.
-        let reads = ["points", "differ", "origin", "table", "words", "arrange"]
-            .contains(&text(request, "do")?);
+        let reads = [
+            "points", "differ", "origin", "table", "words", "arrange", "context",
+        ]
+        .contains(&text(request, "do")?);
         let candidate = if reads { None } else { self.candidate.take() };
         let mut branch = request["branch"].as_str().unwrap_or("main").to_owned();
         match text(request, "do")? {
@@ -721,6 +726,28 @@ impl<B: Backend> Project<B> {
                 return Ok(answer);
             }
             "words" => return crate::table::runs(request),
+            "context" => return self.context(request),
+            // A document becomes Markdown as it arrives. The file itself is not kept.
+            "attach" => {
+                let answer = self.attach(request, file)?;
+                let mut state = self.state(&branch)?;
+                state["attached"] = answer;
+                return Ok(state);
+            }
+            "detach" => {
+                let edits = crate::context::without(&self.store.context()?, &request["ids"])?;
+                self.store.set_context(&edits, &who(request)?)?;
+            }
+            "index" => {
+                let who = who(request)?;
+                let by = text(request, "by")?.trim();
+                if by.is_empty() || by.len() > 200 || by.contains(char::is_control) {
+                    return Err(Error::InvalidName("by".into()));
+                }
+                let files = self.store.context()?;
+                let edits = crate::context::index(&files, request, by, who.time)?;
+                self.store.set_context(&edits, &who)?;
+            }
             // How the table is arranged and what is chosen in it, until it is committed.
             "arrange" => {
                 if let Some(table) = request.get("table") {
@@ -1170,6 +1197,7 @@ impl<B: Backend> Project<B> {
                     "tags": tags.map(|t| json!({"from": t.from, "name": t.name})).collect::<Vec<_>>(),
                     "known": plan.known,
                     "exports": plan.exports,
+                    "context": plan.context,
                 });
                 self.joining = (!plan.is_empty()).then_some((copy, suffix, plan));
                 return Ok(answer);
@@ -1242,6 +1270,80 @@ impl<B: Backend> Project<B> {
             other => return Err(Error::Unknown(other.to_owned())),
         }
         self.state(&branch)
+    }
+
+    /// The documents beside the text: all of them, one, or the passages that answer a question.
+    fn context(&self, request: &Value) -> Result<Value> {
+        let files = self.store.context()?;
+        match request["act"].as_str().unwrap_or("list") {
+            "list" => crate::context::list(&files),
+            "read" => crate::context::whole(&files, text(request, "id")?),
+            "find" => {
+                let most = request["most"].as_u64().unwrap_or(12) as usize;
+                crate::context::find(&files, text(request, "query")?, &request["ids"], most)
+            }
+            _ => Err(Error::Unsupported),
+        }
+    }
+
+    fn attach(&mut self, request: &Value, file: &[u8]) -> Result<Value> {
+        let who = who(request)?;
+        let new = received(request, file)?;
+        let mut found = new.word.found.clone();
+        // Markdown and plain text stay as they are, so nothing of them can be lost.
+        let markdown = if markdown(&new.name) || plain(&new.name) {
+            found.clear();
+            let text = String::from_utf8(file.to_vec())
+                .map_err(|_| Error::Document(formats::Error::Unreadable))?;
+            let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
+            text.replace("\r\n", "\n").replace('\r', "\n")
+        } else {
+            let copy = formats::text::copy(&new.word.blocks, &new.word.page, true);
+            let (data, lost) = copy.map_err(Error::Document)?;
+            found.extend(lost);
+            String::from_utf8(data).map_err(|_| Error::Unsupported)?
+        };
+        if markdown.trim().is_empty() {
+            return Err(Error::Unknown("contextEmpty".into()));
+        }
+        if markdown.len() > LIMIT {
+            return Err(Error::TooLarge);
+        }
+        let files = self.store.context()?;
+        let replaced = request["replace"].as_str();
+        crate::context::admit(&crate::context::read(&files)?, replaced, &markdown)?;
+        let id = match replaced {
+            Some(id) => id.to_owned(),
+            None => {
+                let mut ids = Ids::new(text(request, "seed")?)?;
+                let mut id = ids.fresh();
+                while files.contains_key(&crate::context::path(&id)) {
+                    id = ids.fresh();
+                }
+                id
+            }
+        };
+        let about = json!({
+            "name": new.name,
+            "who": who.name,
+            "time": who.time,
+            "found": found,
+            "tracked": new.word.rejected.is_some(),
+            "comments": new.word.remarks.len(),
+        });
+        let whole = crate::context::document(about, markdown);
+        let edits = Edits::from([(
+            crate::context::path(&id),
+            Some(format!("{whole}\n").into_bytes()),
+        )]);
+        self.store.set_context(&edits, &who)?;
+        // Only the new one is described. The others did not change.
+        let files = edits
+            .into_iter()
+            .filter_map(|(path, data)| Some((path, data?)));
+        let mut answer = crate::context::whole(&files.collect(), &id)?;
+        answer["markdown"].take();
+        Ok(answer)
     }
 
     /// The versions of a table, as they are asked for, and the commit of each one.
@@ -1711,6 +1813,10 @@ impl<B: Backend> Project<B> {
         let comments = crate::comments::list(&current, &now)?;
         if !comments.is_empty() {
             state["comments"] = json!(comments);
+        }
+        let context = self.store.context_size()?;
+        if context > 0 {
+            state["context"] = json!(context);
         }
         if let Some(redo) = redo {
             state["redo"] = describe(redo);

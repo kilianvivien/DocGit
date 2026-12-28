@@ -325,6 +325,12 @@ small {
   width: 16px;
   height: 16px;
 }
+.context button > small {
+  margin-left: 18px;
+}
+.context button:focus > small {
+  color: inherit;
+}
 .context kbd {
   margin-left: 18px;
   color: var(--dim);
@@ -2412,6 +2418,466 @@ dialog textarea,
   justify-content: center;
 }
 
+/* The documents beside the text */
+#sources {
+  width: min(740px, calc(100% - 24px));
+  padding: 20px;
+}
+#sources[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+#sources > * {
+  flex: none;
+  margin: 0;
+}
+#sources.over {
+  outline: 3px solid var(--blue);
+  outline-offset: -3px;
+}
+.sourcesHead {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.sourcesHead > div {
+  flex: 1;
+  display: grid;
+  gap: 1px;
+}
+.sourcesHead h2 {
+  margin: 0;
+}
+.sourcesHead small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sourcesHead > .round {
+  align-self: start;
+}
+.sourcesMark {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  color: var(--blue);
+  background: color-mix(in srgb, var(--blue) 13%, transparent);
+}
+.sourcesMark .ic {
+  width: 21px;
+  height: 21px;
+}
+.sourcesTop {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+#sources .sourcesFind {
+  position: relative;
+  flex: 1;
+  margin: 0;
+}
+.sourcesFind .ic {
+  position: absolute;
+  top: 50%;
+  left: 13px;
+  translate: 0 -50%;
+  color: var(--dim);
+  pointer-events: none;
+}
+#sources .sourcesFind input {
+  width: 100%;
+  height: 36px;
+  margin: 0;
+  padding: 0 14px 0 38px;
+  border-color: transparent;
+  border-radius: 99px;
+  background: var(--fill);
+}
+#sources .prime {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+}
+#sources .prime .ic {
+  width: 15px;
+  height: 15px;
+}
+.sourcesSaid:empty {
+  display: none;
+}
+.sourcesSaid {
+  display: grid;
+  gap: 5px;
+  max-height: 22vh;
+  padding-inline: 4px;
+  overflow: auto;
+}
+.sourcesSaid p {
+  margin: 0;
+}
+.sourcesSaid .why {
+  color: light-dark(#a3260f, #ff9c87);
+}
+.sourcesSaid button {
+  min-height: 0;
+  padding: 1px 9px;
+}
+#sources > .sourcesBody {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow: auto;
+  /* Room for the mark of the focus. */
+  margin: -4px;
+  padding: 4px;
+  scrollbar-color: var(--dim) transparent;
+}
+.sourcesCard {
+  overflow: hidden;
+  border-radius: 16px;
+  background: var(--paper);
+  box-shadow: 0 0 0 1px var(--line);
+}
+
+/* The first look */
+.sourcesEmpty {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 34px 28px 30px;
+  border: 1.5px dashed light-dark(#0000002e, #ffffff33);
+  border-radius: 18px;
+  text-align: center;
+  transition: background-color var(--quick);
+}
+.over .sourcesEmpty {
+  background: color-mix(in srgb, var(--blue) 9%, transparent);
+}
+.sourcesEmpty > strong {
+  margin-top: 10px;
+  font-size: 17px;
+}
+.sourcesEmpty > p {
+  max-width: 50ch;
+  margin: 0;
+  color: var(--dim);
+}
+.sourcesEmpty > .prime {
+  margin: 10px 0 4px;
+}
+.sourcesFan {
+  display: flex;
+}
+.sourcesFan .sourceKind {
+  width: 46px;
+  height: 58px;
+  border-radius: 10px;
+  background-color: var(--paper);
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 5px 16px light-dark(#0000001f, #0006);
+}
+.sourcesFan :first-child {
+  rotate: -9deg;
+  translate: 9px 4px;
+}
+.sourcesFan :nth-child(2) {
+  z-index: 1;
+}
+.sourcesFan :last-child {
+  rotate: 9deg;
+  translate: -9px 4px;
+}
+
+/* A document */
+.sourceKind {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 40px;
+  border-radius: 8px;
+  color: var(--hue, var(--dim));
+  background-image: linear-gradient(
+    color-mix(in srgb, var(--hue, var(--dim)) 14%, transparent) 0 0
+  );
+  font: 700 9.5px/1 var(--ui);
+  text-transform: uppercase;
+}
+.sourceKind[data-hue="red"] {
+  --hue: light-dark(#b3261e, #ff8a80);
+}
+.sourceKind[data-hue="blue"] {
+  --hue: light-dark(#0a5fd0, #6cb2ff);
+}
+.sourceKind[data-hue="green"] {
+  --hue: light-dark(#1b6b3a, #74d39a);
+}
+.sourceKind[data-hue="orange"] {
+  --hue: light-dark(#a04a00, #ffb074);
+}
+.source + .source,
+.sourceFound + .sourceFound {
+  border-top: 1px solid var(--line);
+}
+.source > summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  cursor: pointer;
+  list-style: none;
+}
+.source > summary::-webkit-details-marker {
+  display: none;
+}
+.source > summary:hover,
+.sourceFound:hover {
+  background: var(--fill);
+}
+:is(.source > summary, .sourceFound):focus-visible {
+  outline-offset: -3px;
+  border-radius: 16px;
+}
+.source > summary > .ic {
+  width: 14px;
+  height: 14px;
+  color: var(--dim);
+  transition: rotate var(--quick);
+}
+.source[open] > summary > .ic {
+  rotate: 90deg;
+}
+.sourceName {
+  flex: 1;
+  display: grid;
+  overflow-wrap: anywhere;
+}
+.sourceName strong,
+.sourceFound strong {
+  font-weight: 600;
+}
+.sourceChips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: end;
+  gap: 5px;
+}
+.sourceChips span,
+.sourceWords span {
+  padding: 2px 9px;
+  border-radius: 99px;
+  color: var(--dim);
+  background: var(--fill);
+  font-size: 12px;
+}
+.sourceChips .good {
+  color: light-dark(#1b6b3a, #74d39a);
+  background: light-dark(#1b6b3a1a, #74d39a21);
+}
+.sourceChips .warn {
+  color: light-dark(#7d4b00, #f3c272);
+  background: light-dark(#e8960026, #f3c27224);
+}
+.source > :not(summary) {
+  margin: 0 16px 12px 60px;
+}
+.source > small {
+  display: block;
+}
+.sourceSummary {
+  max-width: 64ch;
+}
+.sourceWords {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.sourceLost {
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: light-dark(#e8960017, #f3c27217);
+}
+.sourceLost strong {
+  font-weight: 600;
+}
+.sourceLost ul {
+  margin: 3px 0 0;
+  padding-left: 18px;
+}
+.sourceActs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.sourceActs button,
+.sourceHead button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 30px;
+}
+.sourceActs .danger {
+  margin-left: auto;
+  background: none;
+  color: light-dark(#b3261e, #ff8a80);
+}
+
+/* What the search finds */
+.sourceCount {
+  display: block;
+  margin: 0 4px 8px;
+}
+.sourceFound {
+  display: flex;
+  align-items: start;
+  gap: 12px;
+  width: 100%;
+  padding: 11px 14px;
+}
+.sourceFound > span {
+  flex: 1;
+  display: grid;
+  gap: 1px;
+  overflow-wrap: anywhere;
+}
+.sourceFound .sourceQuote {
+  display: -webkit-box;
+  margin-top: 3px;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+.hit {
+  border-radius: 3px;
+  background: light-dark(#ffd95a80, #ffd95a3d);
+  font-weight: 600;
+}
+
+/* A document to read */
+.sourceHead {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+  overflow-wrap: anywhere;
+}
+.sourceText {
+  height: 60vh;
+  margin: 0;
+  padding: 24px 28px;
+  overflow: auto;
+  border-radius: 16px;
+  background: var(--paper);
+  box-shadow: 0 0 0 1px var(--line);
+  font: 14px/1.65 var(--ui);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.sourceText b {
+  font-size: 15.5px;
+}
+.sourceText code {
+  font:
+    12.5px/1.65 ui-monospace,
+    "SF Mono",
+    Menlo,
+    Consolas,
+    monospace;
+}
+.sourceText mark {
+  border-radius: 4px;
+  color: inherit;
+  background: light-dark(#ffd95a80, #ffd95a3d);
+}
+
+/* The index, in one line, with what is done of it */
+.sourcesIndex {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px 14px;
+  overflow: hidden;
+  border-radius: 16px;
+  background: var(--fill);
+}
+.sourcesIndex > .ic {
+  flex: none;
+  align-self: start;
+  margin: 2px 6px 0;
+  color: var(--blue);
+}
+.sourcesIndex > div:not(.sourceActs) {
+  flex: 1;
+}
+.sourcesIndex p {
+  margin: 0;
+}
+.sourcesIndex .sourceActs {
+  flex: none;
+}
+.sourcesIndex progress {
+  position: absolute;
+  inset: auto 0 0;
+  appearance: none;
+  width: 100%;
+  height: 3px;
+  border: 0;
+  background: none;
+}
+.sourcesIndex progress::-webkit-progress-bar {
+  background: none;
+}
+.sourcesIndex progress::-webkit-progress-value {
+  background: var(--blue);
+  transition: inline-size var(--calm);
+}
+.sourcesIndex progress::-moz-progress-bar {
+  background: var(--blue);
+}
+.sourcesFoot {
+  padding-inline: 4px;
+}
+/* With little room, the whole sheet scrolls instead of its list. */
+@media (max-width: 640px), (max-height: 560px) {
+  #sources[open] {
+    overflow: auto;
+  }
+  #sources > .sourcesBody {
+    flex: none;
+    overflow: visible;
+  }
+  .sourcesTop,
+  .sourcesIndex,
+  .source > summary {
+    flex-wrap: wrap;
+  }
+  #sources .sourcesFind {
+    flex: 1 1 100%;
+  }
+  .sourceName {
+    flex: 1 1 60%;
+  }
+  .sourceChips {
+    order: 1;
+    flex: 1 1 100%;
+    justify-content: start;
+    padding-left: 46px;
+  }
+  .source > :not(summary) {
+    margin-left: 14px;
+  }
+  .sourceText {
+    padding: 16px;
+  }
+}
+
 /* The pane beside the text. When it compares whole texts it takes the place of the page. */
 main {
   --pane: 380px;
@@ -2423,8 +2889,9 @@ main {
   width: var(--pane);
   overflow: auto;
   padding: 4px 18px 24px;
-  border-left: 1px solid var(--line);
-  background: var(--win);
+  /* The line itself is drawn by #paneEdge, where it can fade. */
+  border-left: 1px solid transparent;
+  background: var(--win) padding-box;
   overflow-wrap: anywhere;
   scrollbar-color: var(--dim) transparent;
   transition:
@@ -2475,11 +2942,14 @@ main.over #points:not(.full) {
   width: 9px;
   cursor: col-resize;
   touch-action: none;
+  /* The line melts away towards the toolbar. */
+  mask: linear-gradient(transparent, #000 150px);
 }
 #paneEdge::after {
   content: "";
   position: absolute;
   inset: 0 4px;
+  background: var(--line);
   transition: background-color var(--quick);
 }
 #paneEdge:is(:hover, :focus-visible)::after,
@@ -2641,6 +3111,47 @@ main.tight .seg button {
   border-bottom: 1px solid var(--line);
   background: var(--win);
 }
+#points:not(.full) .reviewNav {
+  top: 8px;
+  margin: 6px -4px 18px;
+  padding: 4px;
+  border: 0;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--tint) 62%, transparent);
+  box-shadow:
+    inset 0 0 0 0.5px light-dark(#ffffffb3, #ffffff24),
+    inset 0 1px 0 light-dark(#fff, #ffffff2e),
+    0 0 0 0.5px light-dark(#0000001f, #00000080),
+    0 4px 16px light-dark(#0000001a, #00000059);
+}
+/* What scrolls fades before it reaches the edge above the tabs. */
+main:not(.over) #points:not(.full) {
+  mask: linear-gradient(transparent, #000 10px);
+}
+#points:not(.full) .tab {
+  height: 34px;
+  border-radius: 99px;
+}
+#points:not(.full) .tab[aria-pressed="true"] {
+  --mark: light-dark(#ffffffe6, #ffffff24);
+  --lift:
+    inset 0 1px 0 light-dark(#fff, #ffffff3d),
+    inset 0 0 0 0.5px light-dark(#00000014, #ffffff1f),
+    0 1px 5px light-dark(#0000002b, #00000066);
+}
+#points[data-view="agent"]:not(.full) .reviewNav {
+  margin-bottom: 6px;
+}
+[data-opaque] #points:not(.full) .reviewNav {
+  background: var(--tint);
+  box-shadow: 0 0 0 1px var(--dim);
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  #points:not(.full) .reviewNav {
+    background: var(--tint);
+    box-shadow: 0 0 0 1px var(--dim);
+  }
+}
 .tab {
   position: relative;
   flex: 1 1 0;
@@ -2761,6 +3272,27 @@ main.tight .seg button {
 .agentHead strong small {
   font-weight: 400;
   font-size: 12px;
+}
+/* The agent, and the way to the others. */
+#points .agentPick {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 3px;
+  max-width: 100%;
+  margin-left: -9px;
+  padding: 3px 6px 3px 9px;
+  border-radius: 99px;
+  font-weight: 600;
+}
+.agentPick:hover,
+.agentPick[aria-expanded="true"] {
+  background: var(--fill);
+}
+.agentPick .ic {
+  width: 13px;
+  height: 13px;
+  color: var(--dim);
 }
 .agentLog {
   flex: 1;

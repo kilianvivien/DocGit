@@ -14,6 +14,7 @@ import {
 import { Api } from "./api.js";
 import { Link } from "./link.js";
 import { native } from "../native.js";
+import { menuUnder } from "../context.js";
 import { consent, lookForService, service, watchService } from "./service.js";
 import { setUpService } from "./setup.js";
 import { markdown } from "./markdown.js";
@@ -47,11 +48,14 @@ export function keep(key: string, value?: string) {
   }
 }
 export const offered: Agent[] = native ? agentNames : ["api"];
-export const usualAgent = (): Agent => {
+/** The agent that the person chose, which starts by itself. Nothing before the first time. */
+export const chosenAgent = (): Agent | undefined => {
   const kept = keep("usual") as Agent;
   // A web page can start no program.
-  return offered.includes(kept) ? kept : native ? "vibe" : "api";
+  return offered.includes(kept) ? kept : undefined;
 };
+export const usualAgent = (): Agent =>
+  chosenAgent() ?? (native ? "vibe" : "api");
 export const usualAccess = (): Access => {
   const kept = keep("access") as Access;
   return accesses.includes(kept) ? kept : "ask";
@@ -111,7 +115,14 @@ export function createAgentPane(host: Host) {
   let asking = false;
   let draft = "";
   let dropped = "";
-  let used = false;
+  /** The agent that was just chosen here. It becomes the usual one when it starts. */
+  let picked: Agent | undefined;
+  /** The person stopped or left something here, so nothing starts by itself. */
+  let held = false;
+  /** The message field is wanted as soon as there is one. */
+  let eager = false;
+  /** What to ask once the agent is there. */
+  let pending = "";
 
   // The parts that stay while everything else is drawn again, so that nothing is lost while typing.
   const head = node("header", "agentHead");
@@ -167,6 +178,12 @@ export function createAgentPane(host: Host) {
     reading = undefined;
     view = "talk";
     agent = earlier?.agent ?? agent;
+    if (picked === agent || !chosenAgent()) keep("usual", agent);
+    picked = undefined;
+    held = false;
+    // One that starts by itself does not take the keys away from the text.
+    const near = eager || root.contains(document.activeElement);
+    eager = false;
     const own = file;
     const lent = {
       desk: host.desk,
@@ -184,15 +201,50 @@ export function createAgentPane(host: Host) {
       link = new Link(agent, access, lent);
       void link.start();
       changed();
-      return log.focus();
+      if (near) log.focus();
+      return;
     }
     chat =
       agent === "api"
         ? new Api(access, lent, earlier)
         : new Chat(agent, access, lent, earlier);
     void chat.start();
+    const words = pending;
+    pending = "";
+    if (words) send(words);
     changed();
-    field.focus();
+    foot.hidden = false;
+    if (near) field.focus();
+  }
+  /** On screen, and nothing lies over it. */
+  const seen = () =>
+    !root.hidden &&
+    !!root.offsetParent &&
+    !document.querySelector("dialog[open]");
+  /** The usual agent starts as soon as its pane is opened. */
+  function arrive() {
+    const one = chosenAgent();
+    if (!one || !file || !installed || !seen()) return;
+    if (held || chat || link || reading || asking || changing) return;
+    if (view !== "talk") return;
+    agent = one;
+    // DocGit does not start an agent outside, and may not know where it is.
+    if (installed[one].installed || keep("met-" + one) === "yes") start();
+    else draw();
+  }
+  /** Another agent from now on. Its conversation takes the place of this one, which is kept. */
+  function turnTo(one: Agent) {
+    if ((chat ?? link)?.agent === one && (chat ?? link)?.state !== "ended")
+      return field.focus();
+    end();
+    reading = undefined;
+    asking = changing = false;
+    goOn = undefined;
+    view = "talk";
+    agent = picked = one;
+    eager = held = true;
+    if (installed?.[one].installed || keep("met-" + one) === "yes") start();
+    else changed();
   }
   /** Another service is asked about again. */
   const about = () => (agent === "api" ? consent() : agent);
@@ -209,8 +261,11 @@ export function createAgentPane(host: Host) {
     if (agreed()) return begin(earlier);
     asking = true;
     goOn = earlier;
+    const near = eager || root.contains(document.activeElement);
     draw();
-    log.querySelector<HTMLElement>(".prime")?.focus();
+    // It is drawn in a moment.
+    if (near)
+      queueMicrotask(() => log.querySelector<HTMLElement>(".prime")?.focus());
   }
   let goOn: Kept | undefined;
   async function look(fresh = false) {
@@ -218,10 +273,11 @@ export function createAgentPane(host: Host) {
     await lookForService();
     const reply = native ? await host.call("agentList") : { agents: {} };
     if (reply.agents) installed = withService(reply.agents);
-    // The usual agent may not be here, while another one is.
-    if (installed && !used && !installed[agent].installed)
+    // Before the first choice, one that is here comes first. A choice is never changed.
+    if (installed && !picked && !chosenAgent() && !installed[agent].installed)
       agent = offered.find((name) => installed![name].installed) ?? agent;
     draw();
+    arrive();
   }
 
   const withService = (agents: object) =>
@@ -269,13 +325,14 @@ export function createAgentPane(host: Host) {
   function send(text = draft) {
     if (!text.trim() || !chat || chat.state === "ended") return;
     const { desk } = host;
-    const { branch, uncommitted } = desk.now();
+    const { branch, uncommitted, context } = desk.now();
     const chosen = selection();
     const taken = chosen && chosen.words !== dropped ? chosen : undefined;
     const { reading } = desk.screen();
     const facts = [
       `branch: ${JSON.stringify(branch)}`,
       `uncommitted changes: ${uncommitted ? "yes" : "no"}`,
+      context && `context documents: ${context}`,
       `the person sees: ${desk.screen().view}`,
       reading && `an old version is on screen: ${reading}`,
       taken
@@ -494,23 +551,42 @@ export function createAgentPane(host: Host) {
         }),
       );
     const name = node("strong", "", node("span", "", title));
+    const many = offered.length > 1 && !!chosenAgent();
+    if (view === "talk" && !reading && many) {
+      // The agent, and the way to another one.
+      const pick = node(
+        "button",
+        "agentPick",
+        agents[now?.agent ?? agent].name,
+      );
+      pick.type = "button";
+      pick.append(iconOf("down"));
+      pick.title = t.switchAgent;
+      pick.setAttribute(
+        "aria-label",
+        `${agents[now?.agent ?? agent].name} · ${t.switchAgent}`,
+      );
+      pick.setAttribute("aria-haspopup", "menu");
+      pick.onclick = () => choices(pick);
+      name.replaceChildren(pick);
+      if (about) name.append(node("small", "", about));
+    } else if (now && view === "talk" && about)
+      name.append(node("small", "", agents[now.agent].name));
+    if (now && view === "talk") name.title = title;
     parts.push(name);
-    if (now && view === "talk") {
-      name.title = title;
-      if (about) name.append(node("small", "", agents[now.agent].name));
-    }
     {
       if (view === "talk" && !reading)
         parts.push(iconButton("history", t.history, () => void showPast()));
       if (now)
         parts.push(
           iconButton("plus", t.fresh, () => {
+            const one = reading ? usualAgent() : now.agent;
             end();
-            reading = undefined;
+            reading = goOn = undefined;
             view = "talk";
-            installed = undefined;
-            void look();
-            changed();
+            agent = one;
+            eager = true;
+            start();
           }),
         );
     }
@@ -533,6 +609,32 @@ export function createAgentPane(host: Host) {
           (b) => b.ariaLabel === label,
         ) ?? head.querySelector("button")
       )?.focus();
+  }
+
+  /** The agents, the one in use marked. Those that are not here lead to how to get them. */
+  function choices(from: HTMLElement) {
+    const now = (chat ?? link)?.agent ?? agent;
+    menuUnder(from, t.choose, [
+      ...offered.map((one) => ({
+        label: agents[one].name,
+        icon: one === now ? "check" : undefined,
+        on: one === now,
+        note: installed?.[one].installed
+          ? one === chosenAgent()
+            ? t.isUsual
+            : undefined
+          : one === "api"
+            ? t.keyMissing
+            : t.missing,
+        run: () => turnTo(one),
+      })),
+      "line",
+      {
+        label: t.settings + "…",
+        icon: "sliders",
+        run: () => void dispatchEvent(new Event("agentsettings")),
+      },
+    ]);
   }
 
   async function showPast() {
@@ -628,6 +730,8 @@ export function createAgentPane(host: Host) {
             ),
             button(t.cancel, () => {
               asking = false;
+              held = true;
+              pending = "";
               draw();
             }),
           ),
@@ -638,10 +742,9 @@ export function createAgentPane(host: Host) {
       const card = button(
         "",
         () => {
-          used = true;
-          agent = one;
+          agent = picked = one;
+          held = true;
           if (service.url) form = undefined;
-          keep("usual", one);
           draw();
           log.querySelector<HTMLElement>(`[data-agent="${one}"]`)?.focus();
         },
@@ -673,6 +776,14 @@ export function createAgentPane(host: Host) {
     group.setAttribute("role", "group");
     group.setAttribute("aria-label", t.choose);
     const next = node("div", "agentNext");
+    // The usual one is gone. Another one never takes its place by itself.
+    const lost =
+      native &&
+      agent === chosenAgent() &&
+      installed?.[agent].installed === false &&
+      agent !== "api" &&
+      !outside(agent);
+    if (lost) next.append(node("p", "why", t.lostAgent(name)));
     if (agent === "api") {
       // On a web page there is nothing else to choose. The form stays until a model is chosen.
       if (!native && installed && (form || !service.url))
@@ -746,7 +857,11 @@ export function createAgentPane(host: Host) {
       ),
       ...(native ? [group] : []),
       next,
-      ...(native ? [] : [node("p", "remark", t.browserMore)]),
+      ...(native
+        ? chosenAgent()
+          ? []
+          : [node("p", "remark", t.staysUsual)]
+        : [node("p", "remark", t.browserMore)]),
       node("p", "remark", t.experimental),
     );
   }
@@ -849,6 +964,9 @@ export function createAgentPane(host: Host) {
         node("p", "remark", waiting(link) ? t.waiting : t.connected(name)),
       );
     else end.push(node("p", "busy", t.waitsFor(name)), setUp(link));
+    // DocGit cannot write to it, so the person does.
+    if (pending && link.open)
+      end.push(node("small", "", t.askThere(name)), command(pending, french));
     entriesOf(link.entries, end);
   }
   const waiting = (work: Talk | Link) =>
@@ -914,7 +1032,11 @@ export function createAgentPane(host: Host) {
   }
   function ideas() {
     const list = node("div", "ideas");
-    for (const [title, prompt, icon] of t.prompts) {
+    const { context } = host.desk.now();
+    for (const [title, prompt, icon] of [
+      ...t.prompts,
+      ...(context ? t.contextPrompts : []),
+    ]) {
       const idea = button("", () => send(prompt), "idea");
       idea.append(iconOf(icon), title);
       list.append(idea);
@@ -1064,29 +1186,62 @@ export function createAgentPane(host: Host) {
         view = "talk";
         asking = false;
         file = now;
+        held = eager = false;
+        picked = undefined;
+        pending = "";
+        agent = usualAgent();
         access = usualAccess();
         field.value = draft = "";
         draw();
         host.signal();
       }
       if (!root.hidden && root.isConnected && !installed) void look();
+      else arrive();
       selected();
+    },
+    /** The person opened the pane, which is a new chance for the usual agent. */
+    enter() {
+      if (chat || link || asking || changing || !chosenAgent()) return;
+      picked = undefined;
+      held = false;
+      agent = usualAgent();
+    },
+    /** Ask the usual agent something, now or as soon as it is there. */
+    say(text: string) {
+      if (chat && chat.state !== "ended") return send(text);
+      pending = text;
+      if (link?.open) return draw();
+      end();
+      held = false;
+      eager = true;
+      arrive();
+      draw();
     },
     /** Open the message field with these words in it, or with an empty one. */
     focus() {
-      if (!foot.hidden && chat) field.focus();
-      else log.querySelector<HTMLElement>("button")?.focus();
+      if (!foot.hidden && chat) return field.focus();
+      eager = !!chosenAgent() && !held;
+      log.querySelector<HTMLElement>("button")?.focus();
     },
     /** The settings have changed. */
     settle() {
       if (!chat && !link) {
         agent = usualAgent();
+        picked = undefined;
+        held = false;
         access = usualAccess();
       }
       installed = undefined;
       void look();
     },
     pickProgram,
+    /** The name of the agent that would do a new task, if one can. */
+    usual() {
+      const one = (chat ?? link)?.agent ?? chosenAgent();
+      if (!one) return;
+      if (installed && !installed[one].installed && !outside(one)) return;
+      return one === "api" && !service.url ? undefined : agents[one].name;
+    },
     /** Which agents are on this computer. Nothing in a browser. */
     async installed(fresh = false) {
       await look(fresh);
