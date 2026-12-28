@@ -21,9 +21,12 @@ import {
   BREAK,
   count,
   fresh,
+  holds,
   NOTE,
   numbersOf,
+  offsetIn,
   partAt,
+  put,
   safe,
   said,
   schema,
@@ -127,7 +130,7 @@ export function passagesOf(doc: Node, format = false): Passage[] {
 function textAt(doc: Node, id: string) {
   let found: { node: Node; pos: number } | undefined;
   doc.descendants((node, pos) => {
-    if (node.isTextblock && node.attrs.id === id) found = { node, pos };
+    if (holds(node) && node.attrs.id === id) found = { node, pos };
     return !found;
   });
   return (
@@ -215,12 +218,12 @@ export function replaceWords(tr: Transaction, edits: Edit[]) {
     from += same;
     to -= end;
     now = now.slice(same, now.length - end);
-    const [start, stop] = [pos + 1 + from, pos + 1 + to];
+    const [start, stop] = [from, to].map((n) => pos + 1 + offsetIn(node, n));
     const marks =
       start < stop
         ? (tr.doc.resolve(start).marksAcross(tr.doc.resolve(stop)) ?? [])
         : tr.doc.resolve(start).marks();
-    if (start < stop || now) tr.replaceWith(start, stop, pieces(now, marks));
+    if (start < stop || now) put(tr, start, stop, now, marks);
   }
   return edits.map(({ passage }) => passage);
 }
@@ -244,7 +247,12 @@ function made({ style = "paragraph", text = "", level, rows }: NewPassage) {
       return refuse(
         "A table needs `rows`: a list of rows, each a list of texts.",
       );
-    const { table, table_row, table_header, table_cell, cell } = schema.nodes;
+    const { table, table_row, table_header, table_cell, cell, line } =
+      schema.nodes;
+    const lines = (text: string) =>
+      clean(text)
+        .split(/[\n\u2028]/)
+        .map((text) => line.create(null, pieces(text)));
     return table.create(
       { id: fresh() },
       rows.map((row, i) =>
@@ -253,7 +261,7 @@ function made({ style = "paragraph", text = "", level, rows }: NewPassage) {
           Array.from({ length: width }, (_, c) =>
             (i ? table_cell : table_header).create(
               null,
-              cell.create({ id: fresh() }, pieces(String(row[c] ?? ""))),
+              cell.create({ id: fresh() }, lines(String(row[c] ?? ""))),
             ),
           ),
         ),
@@ -348,7 +356,7 @@ export function formatPassage(tr: Transaction, format: Format) {
         `There is no mark ${mark}. The marks are: ${markNames.join(", ")}.`,
       );
     const [from, to] = words ? wordsAt(node, words) : [0, node.content.size];
-    const [start, end] = [pos + 1 + from, pos + 1 + to];
+    const [start, end] = [from, to].map((n) => pos + 1 + offsetIn(node, n));
     if (remove) tr.removeMark(start, end, kind);
     else {
       const needs = "to" in (kind.spec.attrs ?? {});
@@ -366,8 +374,11 @@ export function formatPassage(tr: Transaction, format: Format) {
     if (!["left", "center", "right", "justify"].includes(align))
       refuse("The alignment is left, center, right or justify.");
     const to = { left: null, right: "end" }[align as "left"];
-    if (!("align" in node.attrs)) refuse("This passage cannot be aligned.");
-    tr.setNodeAttribute(pos, "align", to === undefined ? align : to);
+    const way = to === undefined ? align : to;
+    if (node.type.name === "cell")
+      node.forEach((_, at) => tr.setNodeAttribute(pos + 1 + at, "align", way));
+    else if ("align" in node.attrs) tr.setNodeAttribute(pos, "align", way);
+    else refuse("This passage cannot be aligned.");
   }
   if (new_page !== undefined) {
     if (!("page" in node.attrs)) refuse("A page cannot start here.");
@@ -413,7 +424,7 @@ export function editTable(
   const { node, pos } = textAt(state.doc, cell);
   if (node.type.name !== "cell") refuse("Give the ID of a cell of the table.");
   const there = state.apply(
-    state.tr.setSelection(TextSelection.create(state.doc, pos + 1)),
+    state.tr.setSelection(TextSelection.create(state.doc, pos + 2)),
   );
   let done = false;
   run(there, (made) => {
@@ -433,7 +444,8 @@ export function spotOf(editor: Editor, id: string, words?: string) {
   if (words === undefined)
     return { block: id, from: 0, to: 0, whole: true as const };
   const [from, to] = wordsAt(node, words);
-  const chars = (end: number) => [...said(node, 0, end)].length;
+  const text = said(node, 0, node.content.size);
+  const chars = (end: number) => [...text.slice(0, end)].length;
   return { block: id, from: chars(from), to: chars(to) };
 }
 

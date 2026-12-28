@@ -94,14 +94,90 @@ test("focus mode leaves only the page, and the words are counted", async ({
   await expect(page.locator("#wordCount")).toHaveText("13 words");
   await page.locator("#more").click();
   await page.locator("#focusMode").click();
-  for (const id of ["#sidebar", "#format", "#commit", "#zoom"])
+  for (const id of ["#sidebar", "#toggle", "#commit", "#zoom"])
     await expect(page.locator(id)).toBeHidden();
+  // The page is in the middle of the window.
+  const paper = await page.locator("#project .paper").boundingBox();
+  const { width } = page.viewportSize();
+  expect(Math.abs(paper.x + paper.width / 2 - width / 2)).toBeLessThan(9);
+  // The tools are there, and leave while somebody types.
+  const tools = page.locator("#format");
+  await expect(tools).toHaveCSS("opacity", "1");
   await page.keyboard.press(keys.textEnd);
   await page.keyboard.insertText(" Now");
   await expect(page.locator("#writing .text")).toContainText("paid. Now");
+  await expect(tools).toHaveCSS("opacity", "0");
+  await page.mouse.move(300, 300);
+  await page.mouse.move(340, 340);
+  await expect(tools).toHaveCSS("opacity", "1");
+  await expect(page.locator("#focusCount")).toHaveText("14 words");
+  // A comment has its pane here too, and Escape closes that first.
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.press("ControlOrMeta+Alt+m");
+  await expect(page.locator('[data-key="new"]')).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#points")).toBeHidden();
+  await expect(page.locator("#sidebar")).toBeHidden();
   await page.keyboard.press("Escape");
   await expect(page.locator("#sidebar")).toBeVisible();
-  await expect(page.locator("#wordCount")).toHaveText("14 words");
+  await expect(page.locator("#wordCount")).toContainText("14 words");
+});
+
+test("shortcuts change the view, the style and the panes", async ({ page }) => {
+  await create(page);
+  const mac = process.platform === "darwin";
+  const view = (n) => page.keyboard.press(`${mac ? "Control" : "Alt"}+${n}`);
+  await view(2);
+  await expect(page.locator("#tracks")).toBeVisible();
+  await view(1);
+  await expect(page.locator("#writing")).toBeVisible();
+  await view(5);
+  await expect(page.locator('.tab[data-view="comments"]')).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await view(5);
+  await expect(page.locator("#points")).toBeHidden();
+  await view(0);
+  await expect(page.locator("#sidebar")).toBeHidden();
+  await view(0);
+  await page.locator("#writing .text p").first().click();
+  await page.keyboard.press("ControlOrMeta+Shift+Digit8");
+  await expect(page.locator("#style")).toHaveValue("bullet");
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.press("ControlOrMeta+Shift+x");
+  await expect(page.locator("#writing .text s").first()).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+Shift+f");
+  await expect(page.locator("#window")).toHaveClass(/focus/);
+  await page.keyboard.press("ControlOrMeta+Shift+f");
+  await expect(page.locator("#window")).not.toHaveClass(/focus/);
+  await page.keyboard.press("ControlOrMeta+Shift+Enter");
+  await expect(page.locator("#ask")).toBeVisible();
+  // A sheet is answered first.
+  await page.keyboard.press("ControlOrMeta+/");
+  await expect(page.locator("#handbook")).toBeHidden();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("ControlOrMeta+/");
+  await expect(page.locator("#guidePart-keys")).toBeVisible();
+  await expect(page.locator("#guidePart-keys")).toContainText("Focus mode");
+});
+
+test("one empty version is only invited to compare", async ({ page }) => {
+  await page.goto("/");
+  await page.locator("#startNew").click();
+  await page.getByLabel("Title").fill("Empty");
+  await page.getByLabel("Your name").fill("Ana");
+  await page.locator("#askOk").click();
+  await page.locator("#showCompare").click();
+  const invite = page.locator(".boardInvite");
+  await expect(invite).toBeVisible();
+  await expect(page.locator(".boardNone")).toHaveCount(0);
+  const [box, add] = [
+    await invite.boundingBox(),
+    await invite.getByRole("button").boundingBox(),
+  ];
+  expect(add.x).toBeGreaterThan(box.x + 8);
+  expect(add.x + add.width).toBeLessThan(box.x + box.width - 8);
 });
 
 test("a text copy says what it leaves out", async ({ page }) => {
@@ -253,4 +329,24 @@ test("the list in Tracks is narrowed to a person, to comments and to spaces", as
     .click();
   await expect(listed).toHaveCount(3);
   await expect(page.getByLabel("Modifié par")).toBeVisible();
+});
+
+test("the tabs of the pane keep their width when the agent is left", async ({
+  page,
+}) => {
+  await create(page);
+  if (await page.locator("#points").isHidden())
+    await page.locator("#openPoints").click();
+  await page.locator('.tab[data-view="agent"]').click();
+  const widths = await page.locator(".reviewNav").evaluate(async (nav) => {
+    const all = [nav.offsetWidth];
+    nav.querySelector('[data-view="points"]').click();
+    const end = performance.now() + 300;
+    while (performance.now() < end) {
+      await new Promise(requestAnimationFrame);
+      all.push(nav.offsetWidth);
+    }
+    return all;
+  });
+  expect(new Set(widths).size).toBe(1);
 });

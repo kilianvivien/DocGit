@@ -4,7 +4,10 @@ use super::zip::Archive;
 use super::{Error, Remark, docx};
 use crate::{
     compare,
-    document::{Align, BREAK, Block, Document, Form, Join, Mark, NOTE, Page, Style, leaves},
+    document::{
+        Align, BREAK, Block, Document, Form, Join, Mark, NOTE, Page, Para, Paragraph, SIDES, Stand,
+        Style, leaves,
+    },
     numbers::{Number, Numbers},
     pages,
     picture::Picture,
@@ -199,6 +202,70 @@ pub(super) fn both<'a>(old: &'a Block, new: &'a Block, edits: &mut Revisions) ->
         }
     }
     out
+}
+
+impl Piece<'_> {
+    /// The paragraph of a cell that starts after this character.
+    pub(super) fn para(&self) -> Option<Para> {
+        self.marks.iter().find_map(|m| match m {
+            Mark::Para(para) => Some(*para),
+            _ => None,
+        })
+    }
+}
+
+/// A paragraph of a cell in a copy: what it is, and whether its end is new or gone.
+struct Part {
+    paragraph: Paragraph,
+    end: Kind,
+    author: Option<Arc<Stamp>>,
+}
+
+/// The paragraphs of a cell with its changes. Of those that are joined, the last one says what
+/// they are, so one whose end is gone can stay what it was.
+fn parts(cell: &Block, pieces: &[Piece]) -> Vec<Part> {
+    let first = Para {
+        item: cell.layout.item,
+        align: None,
+    };
+    let (mut was, mut now) = (first, first);
+    let mut out = Vec::new();
+    let mut add = |para: Para, end, author| {
+        out.push(Part {
+            paragraph: Paragraph {
+                from: 0,
+                to: 0,
+                item: para.item,
+                align: para.align.unwrap_or(cell.layout.align),
+            },
+            end,
+            author,
+        });
+    };
+    for piece in pieces {
+        let Some(next) = piece.para() else { continue };
+        let own = if piece.kind == Kind::Del { was } else { now };
+        add(own, piece.kind, piece.author.clone());
+        if piece.kind != Kind::Ins {
+            was = next;
+        }
+        if piece.kind != Kind::Del {
+            now = next;
+        }
+    }
+    // A cell that goes as a whole.
+    let gone = !cell.text.is_empty() && pieces.iter().all(|p| p.kind == Kind::Del);
+    add(if gone { was } else { now }, Kind::Same, None);
+    out
+}
+
+fn aligned(align: Align) -> &'static str {
+    match align {
+        Align::Start => "",
+        Align::Center => r#"<w:jc w:val="center"/>"#,
+        Align::End => r#"<w:jc w:val="right"/>"#,
+        Align::Justify => r#"<w:jc w:val="both"/>"#,
+    }
 }
 
 /// A place in the text of a block, whether a comment ends, starts or stands there, and which one.
@@ -435,8 +502,36 @@ impl Parts {
         self.written(block, whole(block, Kind::Same), Kind::Same)
     }
 
+    /// The start of a paragraph in a cell.
+    fn part(&mut self, part: Part, numbers: &mut Numbers) -> String {
+        let mut xml = String::from("<w:p><w:pPr>");
+        let number = numbers.next(&part.paragraph.block());
+        if let Some(item) = part.paragraph.item {
+            let level = item.level.into();
+            let (id, at) = match number {
+                Some(number) => self.place(&number, level),
+                None => (1, level as usize - 1),
+            };
+            xml += &format!(
+                r#"<w:pStyle w:val="Item"/><w:numPr><w:ilvl w:val="{at}"/><w:numId w:val="{id}"/></w:numPr>"#
+            );
+        }
+        xml += aligned(part.paragraph.align);
+        if part.end != Kind::Same {
+            let change = self.attributed(part.end, part.author.as_deref());
+            xml += &format!("<w:rPr>{change}/></w:rPr>");
+        }
+        xml + "</w:pPr>"
+    }
+
     /// `end` says whether the end of the paragraph itself was added or removed.
     fn written(&mut self, block: &Block, pieces: Vec<Piece>, end: Kind) -> Result<String, Error> {
+        let cell = matches!(block.style, Style::Cell { .. });
+        let mut inner = match cell {
+            true => parts(block, &pieces).into_iter(),
+            false => Vec::new().into_iter(),
+        };
+        let mut counts = Numbers::default();
         let mut xml = String::from("<w:p><w:pPr>");
         let page = if block.layout.page {
             "<w:pageBreakBefore/>"
@@ -494,16 +589,14 @@ impl Parts {
             _ => xml += page,
         }
         xml += &tail;
-        xml += match block.layout.align {
-            Align::Start => "",
-            Align::Center => r#"<w:jc w:val="center"/>"#,
-            Align::End => r#"<w:jc w:val="right"/>"#,
-            Align::Justify => r#"<w:jc w:val="both"/>"#,
-        };
+        xml += aligned(block.layout.align);
         if end != Kind::Same {
             xml += &format!("<w:rPr>{}/></w:rPr>", self.change(end));
         }
         xml += "</w:pPr>";
+        if let Some(first) = inner.next() {
+            xml = self.part(first, &mut counts);
+        }
         if let Some(i) = self.headings.iter().position(|h| h.0 == block.id) {
             xml += &format!(
                 r#"<w:bookmarkStart w:id="{i}" w:name="_Toc{i}"/><w:bookmarkEnd w:id="{i}"/>"#
@@ -524,6 +617,13 @@ impl Parts {
             at += step;
             if xml.len() + self.links.len() + self.notes.len() > docx::LIMIT {
                 return Err(Error::TooLarge);
+            }
+            if piece.para().is_some()
+                && let Some(next) = inner.next()
+            {
+                xml += "</w:p>";
+                xml += &self.part(next, &mut counts);
+                continue;
             }
             let (open, close) = match piece.kind {
                 Kind::Same => (String::new(), ""),
@@ -567,6 +667,8 @@ impl Parts {
                     ),
                     Mark::Strong => (2, "<w:b/>".into()),
                     Mark::Em => (3, "<w:i/>".into()),
+                    Mark::Caps => (4, "<w:caps/>".into()),
+                    Mark::SmallCaps => (4, "<w:smallCaps/>".into()),
                     Mark::Strike => (4, "<w:strike/>".into()),
                     Mark::Color(color) => (5, format!(r#"<w:color w:val="{}"/>"#, &color[1..])),
                     Mark::Size(size) => (
@@ -578,7 +680,7 @@ impl Parts {
                     Mark::Super => (9, r#"<w:vertAlign w:val="superscript"/>"#.into()),
                     Mark::Sub => (9, r#"<w:vertAlign w:val="subscript"/>"#.into()),
                     // Only while a file is read.
-                    Mark::Remark(_) => continue,
+                    Mark::Remark(_) | Mark::Para(_) => continue,
                     Mark::Link(url) => {
                         if Mark::parse(&mark.name()).is_none() || block.style == Style::Note {
                             return Err(Error::Unreadable);
@@ -703,10 +805,38 @@ impl Parts {
                 (_, 2..) => r#"<w:vMerge w:val="restart"/>"#,
                 _ => "",
             };
+            let look = cell.layout;
+            if let Some(edges) = look.edges.filter(|_| position_row.is_none()) {
+                let side = |bit, name| match edges & bit {
+                    0 => format!(r#"<w:{name} w:val="nil"/>"#),
+                    _ => format!(r#"<w:{name} w:val="single" w:sz="4" w:color="9A9A9F"/>"#),
+                };
+                // Word wants them in this order.
+                let [top, right, bottom, left] = SIDES.map(|side| side.0);
+                xml += "<w:tcBorders>";
+                for (bit, name) in [
+                    (top, "top"),
+                    (left, "left"),
+                    (bottom, "bottom"),
+                    (right, "right"),
+                ] {
+                    xml += &side(bit, name);
+                }
+                xml += "</w:tcBorders>";
+            }
+            if let Some(fill) = look.fill.filter(|_| position_row.is_none()) {
+                xml += &format!(r#"<w:shd w:val="clear" w:color="auto" w:fill="{fill:06X}"/>"#);
+            }
+            xml += match look.stand {
+                Stand::Top => "",
+                Stand::Middle => r#"<w:vAlign w:val="center"/>"#,
+                Stand::Bottom => r#"<w:vAlign w:val="bottom"/>"#,
+            };
             xml += "</w:tcPr>";
             xml += &self.pictured(cell, kind)?;
             // Without words, the last paragraph is that of the picture.
-            if cell.vacant() || !pieces.is_empty() || self.edges.contains_key(&cell.id) {
+            let list = look.item.is_some();
+            if list || cell.vacant() || !pieces.is_empty() || self.edges.contains_key(&cell.id) {
                 xml += &self.written(cell, pieces, Kind::Same)?;
             }
             xml += "</w:tc>";
@@ -813,6 +943,9 @@ pub(super) fn steps<'a, T, K: Ord>(
 /// A block as the pages show it: joined cells fit together, and a picture fits the page.
 pub(super) fn ready(block: &Block, page: &Page) -> Block {
     let mut block = block.tidy();
+    if block.style == Style::Table {
+        block.trim();
+    }
     let (w, h) = page.size();
     let [top, right, bottom, left] = page.margins;
     block.fit(w - left - right, h - top - bottom);
@@ -1007,9 +1140,19 @@ fn write_copy(
     }
     let file = package(&body, parts, page)?;
     let check = docx::read(&file)?;
-    let (blocks, page) = &settled(blocks, page);
+    let (mut blocks, page) = settled(blocks, page);
+    let mut read = check.blocks;
+    if wide {
+        // This table has colours and lines of its own.
+        for block in blocks.iter_mut().chain(&mut read) {
+            block.layout.bare = false;
+            for cell in block.rows.iter_mut().flatten() {
+                (cell.layout.fill, cell.layout.edges) = (None, None);
+            }
+        }
+    }
     let kept = heard(remarks, &check.remarks) && check.rejected.is_none();
-    match kept && same(blocks, &check.blocks) && check.page == *page {
+    match kept && same(&blocks, &read) && check.page == page {
         true => Ok(file),
         false => Err(Error::Unreadable),
     }
@@ -1323,6 +1466,7 @@ pub(super) fn same(a: &[Block], b: &[Block]) -> bool {
             x.text == y.text
                 && x.style == y.style
                 && x.layout == y.layout
+                && x.paragraphs() == y.paragraphs()
                 && same(&x.notes, &y.notes)
                 && x.rows.len() == y.rows.len()
                 && x.rows.iter().zip(&y.rows).all(|(l, r)| same(l, r))

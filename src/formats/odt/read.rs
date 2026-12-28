@@ -2,7 +2,7 @@
 use super::{
     super::{Error, Remark, docx, zip::Package},
     MIME, attr, length,
-    styles::{Own, Styles},
+    styles::{Own, Styles, columns},
     tag,
 };
 use crate::{
@@ -160,6 +160,10 @@ impl<'a> Walk<'a> {
                 ("text", "p" | "h") => self.paragraph(node, None),
                 ("text", "list") => self.list(node, None),
                 ("text", "section") => {
+                    let own = self.from.styles.get("section", attr(node, "style-name")).0;
+                    if own.columns {
+                        self.find("columns");
+                    }
                     if attr(node, "display") == Some("none") {
                         self.find("hidden");
                     }
@@ -322,6 +326,16 @@ impl<'a> Walk<'a> {
             let align = own.align.or(named.align).unwrap_or_default();
             self.to.layout = space.layout(align, own.before, form);
             self.to.style = style;
+            for (lost, kind) in [
+                (own.framed || named.framed, "frames"),
+                (named.custom, "styles"),
+                (own.flow && heading.is_none(), "flow"),
+                (own.odd || named.odd, "effects"),
+            ] {
+                if lost {
+                    self.find(kind);
+                }
+            }
         }
         // A style of titles in a table says nothing of its words.
         let below = match named.called.as_str() {
@@ -330,6 +344,9 @@ impl<'a> Walk<'a> {
         };
         self.spaced = true;
         self.inline(node, &own.look.over(below));
+        if (own.stops || named.stops) && self.to.text.contains('\t') {
+            self.find("tabs");
+        }
         match self.hides() {
             true => self.to.joined = true,
             false => {
@@ -377,12 +394,16 @@ impl<'a> Walk<'a> {
                     self.spaced = false;
                 }
                 ("text", "span") => {
-                    let (own, hidden, shade) = self.from.styles.words(attr(node, "style-name"));
+                    let (own, hidden, shade, odd) =
+                        self.from.styles.words(attr(node, "style-name"));
                     if hidden {
                         self.find("hidden");
                     }
                     if shade {
                         self.find("shades");
+                    }
+                    if odd {
+                        self.find("effects");
                     }
                     self.inline(node, &own.over(look.clone()));
                 }
@@ -414,6 +435,12 @@ impl<'a> Walk<'a> {
                 }
                 ("office", "annotation" | "annotation-end") => self.remark(node),
                 ("draw", _) => self.drawing(node, false),
+                (
+                    "text",
+                    "bookmark" | "bookmark-start" | "reference-mark" | "reference-mark-start",
+                ) => {
+                    self.to.bookmark(node);
+                }
                 ("text", name)
                     if name.starts_with("bookmark") && !name.ends_with("ref")
                         || name.starts_with("reference-mark")
@@ -578,10 +605,14 @@ impl<'a> Walk<'a> {
         let mut table = Block::found(Style::Table, String::new(), &Marks::new(), Vec::new());
         // The cells that go on over others: the first row and column, and the ends.
         let mut spans: Vec<[usize; 4]> = Vec::new();
-        let mut lines = false;
+        let mut lines: Vec<Vec<u8>> = Vec::new();
+        if own.fancy {
+            self.find("cells");
+        }
         for (r, (row, header)) in rows.into_iter().enumerate() {
             let style = Style::cell(header);
             let mut cells = Vec::new();
+            let mut sides = Vec::new();
             for cell in row.children().filter(|n| tag(*n).0 == "table") {
                 let covered = tag(cell).1 == "covered-table-cell";
                 if !covered && tag(cell).1 != "table-cell" {
@@ -592,15 +623,23 @@ impl<'a> Walk<'a> {
                     .styles
                     .get("table-cell", attr(cell, "style-name"))
                     .0;
-                lines |= own.lines == Some(true);
+                sides.push(own.lines.unwrap_or_default());
+                if own.fancy {
+                    self.find("cells");
+                }
                 let c = cells.len();
                 let above = std::mem::take(&mut self.to.blocks);
+                let numbers = std::mem::take(&mut self.to.numbers);
                 let deep = std::mem::replace(&mut self.to.deep, true);
                 self.blocks(cell);
                 self.to.close();
                 self.to.deep = deep;
+                // A list starts again in each cell.
+                self.to.recount();
+                self.to.numbers = numbers;
                 let inner = std::mem::replace(&mut self.to.blocks, above);
                 let mut found = self.to.cell(style.clone(), &inner);
+                (found.layout.fill, found.layout.stand) = (own.fill, own.stand);
                 if covered {
                     let over = { spans.iter() }
                         .find(|s| (s[0]..s[1]).contains(&r) && c >= s[2] && c < s[3]);
@@ -624,6 +663,9 @@ impl<'a> Walk<'a> {
             }
             // A row that was added or removed keeps its cells, and the style of the row says so.
             let own = self.from.styles.get("table-row", attr(row, "style-name")).0;
+            if own.fancy {
+                self.find("cells");
+            }
             if own.row && cells.iter().all(|c| c.text.is_empty()) {
                 let marks = row.descendants().filter(|n| tag(*n).0 == "text");
                 let gone = { marks }.any(|n| {
@@ -644,13 +686,13 @@ impl<'a> Walk<'a> {
             }
             if !cells.is_empty() {
                 table.rows.push(cells);
+                lines.push(sides);
             }
         }
         // What was added as a whole is not in this reading.
         if whole && self.hides() {
             return;
         }
-        table.layout.bare = !lines;
         let wide = table.rows.iter().map(Vec::len).max().unwrap_or_default();
         let blanks: usize = table.rows.iter().map(|row| wide - row.len()).sum();
         if !self.to.room(blanks.saturating_mul(64)) {
@@ -674,7 +716,16 @@ impl<'a> Walk<'a> {
             }
         }
         if !table.rows.is_empty() {
-            self.to.blocks.push(table.tidy());
+            let mut table = table.tidy();
+            // A cell that goes over others says what is around all of them.
+            let own = |(r, c): &(usize, usize)| lines[*r].get(*c).copied().unwrap_or_default();
+            let all = table
+                .owners()
+                .iter()
+                .map(|row| row.iter().map(own).collect())
+                .collect();
+            table.outlined(all);
+            self.to.blocks.push(table);
         }
     }
 }
@@ -977,6 +1028,9 @@ fn setup(
         found.insert("paper");
     }
     // A picture that is higher than its margin is made smaller.
+    if columns(own) {
+        found.insert("columns");
+    }
     if page.fitted() != page {
         found.insert("headers");
     }

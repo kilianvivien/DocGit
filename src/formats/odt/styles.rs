@@ -3,7 +3,7 @@ use super::{
     super::{Error, docx},
     attr, length, tag,
 };
-use crate::document::{Align, HIGHLIGHTS, Mark};
+use crate::document::{Align, HIGHLIGHTS, Mark, SIDES, Stand};
 use docx::{Level, Levels, Look, Space};
 use roxmltree::Node;
 use std::{collections::BTreeMap, rc::Rc};
@@ -48,8 +48,21 @@ pub struct Own {
     pub after: bool,
     pub master: Option<String>,
     pub hidden: bool,
-    /// Whether a cell has lines around it.
-    pub lines: Option<bool>,
+    /// The sides of a cell that have a line, the colour behind it, and where its words stand.
+    pub lines: Option<u8>,
+    pub fill: Option<u32>,
+    pub stand: Stand,
+    /// Lines, colours or directions of a table that DocGit does not have.
+    pub fancy: bool,
+    /// Words set apart, shadows and the like.
+    pub odd: bool,
+    /// Lines or colours around a paragraph, places for its tabs, and that it stays with another.
+    pub framed: bool,
+    pub stops: bool,
+    pub flow: bool,
+    /// Somebody made it for this file.
+    pub custom: bool,
+    pub columns: bool,
     pub width: Option<u16>,
     /// A row that was added or removed as a whole.
     pub row: bool,
@@ -68,23 +81,35 @@ impl Own {
                 .map(str::to_owned),
             ..Self::default()
         };
+        // Writer says of its own styles what they are for.
+        out.custom = attr(node, "class").is_none() && !usual(&out.called);
         for part in node.children().filter(Node::is_element) {
             match tag(part).1 {
                 "text-properties" => out.text(part, fonts),
                 "paragraph-properties" => out.paragraph(part),
                 "table-cell-properties" => {
-                    let border = |a: &roxmltree::Attribute| {
-                        a.name() == "border"
-                            || matches!(
-                                a.name(),
-                                "border-left" | "border-right" | "border-top" | "border-bottom"
-                            )
-                    };
-                    let mut all = part.attributes().filter(border).peekable();
-                    out.lines = all.peek().is_some().then_some(false);
-                    if all.any(|a| !a.value().contains("none") && !a.value().contains("hidden")) {
-                        out.lines = Some(true);
+                    let get = |key: &str| attr(part, key);
+                    let around = get("border");
+                    let sides = ["top", "right", "bottom", "left"];
+                    let all = sides.map(|side| get(&format!("border-{side}")).or(around));
+                    if all.iter().any(Option::is_some) {
+                        let lines = SIDES
+                            .iter()
+                            .zip(all)
+                            .filter(|(_, line)| line.is_some_and(drawn));
+                        out.lines = Some(lines.map(|(side, _)| side.0).sum());
                     }
+                    let crossed = ["diagonal-tl-br", "diagonal-bl-tr"].map(get);
+                    out.fancy = all.into_iter().flatten().any(thick)
+                        || crossed.into_iter().flatten().any(drawn)
+                        || get("writing-mode").is_some_and(|m| m.starts_with("tb") || m == "bt-lr")
+                        || get("rotation-angle").is_some_and(|n| n != "0");
+                    out.fill = get("background-color").and_then(color);
+                    out.stand = match get("vertical-align") {
+                        Some("middle") => Stand::Middle,
+                        Some("bottom") => Stand::Bottom,
+                        _ => Stand::Top,
+                    };
                 }
                 "table-column-properties" => {
                     out.width = attr(part, "column-width")
@@ -94,15 +119,17 @@ impl Own {
                 }
                 "table-row-properties" => {
                     out.row = attr(part, "text-changes-only") == Some("false");
+                    out.fancy = attr(part, "background-color").and_then(color).is_some();
                 }
                 "table-properties" => {
                     out.before = attr(part, "break-before") == Some("page");
+                    out.fancy = attr(part, "background-color").and_then(color).is_some();
                 }
                 "graphic-properties" => {
                     let clip = attr(part, "clip").unwrap_or("auto");
                     out.cut = clip.chars().any(|c| ('1'..='9').contains(&c));
                 }
-                "section-properties" => {}
+                "section-properties" => out.columns = columns(part),
                 _ => {}
             }
         }
@@ -119,7 +146,21 @@ impl Own {
         self.hidden = get("display") == Some("none");
         let font = get("font-name").map(|n| fonts.get(n).map_or(n, String::as_str));
         let font = font.or(get("font-family")).map(plain);
-        let color = |text: &str| u32::from_str_radix(text.strip_prefix('#')?, 16).ok();
+        let not = |key: &str, usual: &[&str]| get(key).is_some_and(|v| !usual.contains(&v));
+        self.odd = not("letter-spacing", &["normal", "0", "0pt", "0cm", "0in"])
+            || not("text-scale", &["100%"])
+            || not("text-outline", &["false"])
+            || not("text-shadow", &["none"])
+            || not("font-relief", &["none"])
+            || not("text-emphasize", &["none"])
+            || not("text-blinking", &["false"])
+            || not("text-underline-style", &["none", "solid"])
+            || not("text-underline-type", &["none", "single"])
+            || not("text-underline-width", &["auto", "normal"])
+            || not("text-underline-color", &["font-color"])
+            || not("text-overline-style", &["none"])
+            || not("text-line-through-type", &["none", "single"])
+            || not("text-transform", &["none", "uppercase"]);
         let shade = get("background-color").map(|to| color(to).map(highlight));
         self.shade = shade.flatten().is_some_and(|(_, exact)| !exact);
         self.look = Look {
@@ -147,6 +188,12 @@ impl Own {
                 },
                 None => None,
             }),
+            caps: match (get("text-transform"), get("font-variant")) {
+                (None, None) => None,
+                (Some("uppercase"), _) => Some(Some(false)),
+                (_, Some("small-caps")) => Some(Some(true)),
+                _ => Some(None),
+            },
             size: get("font-size")
                 .and_then(length)
                 .map(|n| (n / 10.0).round() as u16)
@@ -165,6 +212,18 @@ impl Own {
             "justify" => Align::Justify,
             _ => Align::Start,
         });
+        let sides = [
+            "border",
+            "border-top",
+            "border-right",
+            "border-bottom",
+            "border-left",
+        ];
+        self.framed = sides.iter().filter_map(|side| get(side)).any(drawn)
+            || get("background-color").and_then(color).is_some();
+        self.stops = node.descendants().any(|n| tag(n).1 == "tab-stop");
+        self.flow =
+            get("keep-with-next") == Some("always") || get("keep-together") == Some("always");
         self.before = get("break-before") == Some("page");
         self.after = get("break-after") == Some("page");
         let above = |key: &str| twips(key).map(|n| n.round().clamp(0.0, 2400.0) as u16);
@@ -200,11 +259,79 @@ impl Own {
             master: self.master.or(below.master),
             hidden: self.hidden || below.hidden,
             lines: self.lines.or(below.lines),
+            fill: self.fill.or(below.fill),
+            stand: self.stand,
+            fancy: self.fancy || below.fancy,
+            odd: self.odd || below.odd,
+            framed: self.framed || below.framed,
+            stops: self.stops || below.stops,
+            flow: self.flow || below.flow,
+            custom: self.custom,
+            columns: self.columns || below.columns,
             width: self.width.or(below.width),
             row: self.row || below.row,
             cut: self.cut || below.cut,
         }
     }
+}
+
+fn color(text: &str) -> Option<u32> {
+    u32::from_str_radix(text.strip_prefix('#')?, 16).ok()
+}
+
+fn drawn(line: &str) -> bool {
+    !line.contains("none") && !line.contains("hidden")
+}
+
+/// Whether a line is not like those of DocGit, which are thin and gray.
+fn thick(line: &str) -> bool {
+    const PLAIN: [&str; 2] = ["#000000", "#9a9a9f"];
+    let mut parts = line.split_whitespace();
+    let wide = parts.next().and_then(length).unwrap_or_default();
+    let color = line.split_whitespace().find(|part| part.starts_with('#'));
+    drawn(line)
+        && (wide > 20.5 || !line.contains("solid") || color.is_some_and(|c| !PLAIN.contains(&c)))
+}
+
+/// Whether the text stands in more than one column.
+pub fn columns(properties: Node) -> bool {
+    let all = properties.children().filter(|n| tag(*n).1 == "columns");
+    { all }.any(|n| attr(n, "column-count").is_some_and(|n| !matches!(n, "0" | "1")))
+}
+
+/// Styles that programs have without anyone making them.
+fn usual(called: &str) -> bool {
+    let first = called.split([' ', '_']).next().unwrap_or_default();
+    matches!(
+        first,
+        "" | "standard"
+            | "default"
+            | "normal"
+            | "text"
+            | "body"
+            | "heading"
+            | "title"
+            | "subtitle"
+            | "contents"
+            | "toc"
+            | "list"
+            | "index"
+            | "caption"
+            | "quote"
+            | "quotation"
+            | "quotations"
+            | "intense"
+            | "footnote"
+            | "endnote"
+            | "table"
+            | "page"
+            | "header"
+            | "footer"
+            | "no"
+            | "preformatted"
+            | "signature"
+            | "salutation"
+    )
 }
 
 /// `'Liberation Serif', serif` names one font and what stands for it.
@@ -367,10 +494,11 @@ impl Styles {
         (own, self.named(family, below))
     }
 
-    /// The look of words with this style.
-    pub fn words(&self, name: Option<&str>) -> (Look, bool, bool) {
+    /// The look of words with this style, whether they are hidden, whether their highlight has
+    /// another colour, and whether they look like nothing here.
+    pub fn words(&self, name: Option<&str>) -> (Look, bool, bool, bool) {
         let Some(name) = name else {
-            return (Look::default(), false, false);
+            return (Look::default(), false, false, false);
         };
         let (own, mut below) = self.get("text", Some(name));
         match below.called.as_str() {
@@ -388,6 +516,6 @@ impl Styles {
             _ => {}
         }
         let all = own.over(below);
-        (all.look, all.hidden, all.shade)
+        (all.look, all.hidden, all.shade, all.odd)
     }
 }

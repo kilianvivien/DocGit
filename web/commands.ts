@@ -70,7 +70,7 @@ function pressable(): Command[] {
       // The tooltip of a tool ends with its shortcut.
       const keys = button.title.startsWith(label + " (")
         ? button.title.slice(label.length + 2, -1)
-        : undefined;
+        : button.dataset.keys;
       const icon =
         button.querySelector("svg") ??
         (button.textContent!.trim().length < 3

@@ -38,6 +38,8 @@ const en = {
     size: "Size",
     font: "Font",
     code: "Code",
+    caps: "All capitals",
+    smallcaps: "Small capitals",
     color: "Text colour",
     highlight: "Highlight",
     link: "Link",
@@ -67,6 +69,20 @@ const en = {
   split: "Split the cell",
   tableLines: "Lines around the cells",
   joined: "Merged cells",
+  fills: "Cell colour",
+  noFill: "None",
+  cellLines: "Lines of the cell",
+  lineAll: "All lines",
+  lineNone: "No line",
+  lineTop: "Line above",
+  lineRight: "Line on the right",
+  lineBottom: "Line below",
+  lineLeft: "Line on the left",
+  stand: "Place in the cell",
+  standTop: "At the top",
+  standMiddle: "In the middle",
+  standBottom: "At the bottom",
+  inCell: "Paragraph in the cell",
   comment: "Comment",
   image: "Image…",
   imageSettings: "Image options",
@@ -83,6 +99,13 @@ const en = {
     "#255da0": "Blue",
     "#6b3fa0": "Purple",
     "#5f6368": "Grey",
+    "#1d1d1f": "Black",
+    "#f0f0f2": "Pale grey",
+    "#dbe8f8": "Pale blue",
+    "#dcefe0": "Pale green",
+    "#fdf0c4": "Pale yellow",
+    "#fbe0cf": "Pale orange",
+    "#f7d9dc": "Pale red",
     yellow: "Yellow",
     green: "Green",
     cyan: "Turquoise",
@@ -172,6 +195,8 @@ const fr: typeof en = {
     size: "Taille",
     font: "Police",
     code: "Code",
+    caps: "Tout en majuscules",
+    smallcaps: "Petites majuscules",
     color: "Couleur du texte",
     highlight: "Surlignage",
     link: "Lien",
@@ -201,6 +226,20 @@ const fr: typeof en = {
   split: "Diviser la cellule",
   tableLines: "Traits autour des cellules",
   joined: "Cellules fusionnées",
+  fills: "Couleur de la cellule",
+  noFill: "Aucune",
+  cellLines: "Traits de la cellule",
+  lineAll: "Tous les traits",
+  lineNone: "Aucun trait",
+  lineTop: "Trait au-dessus",
+  lineRight: "Trait à droite",
+  lineBottom: "Trait en dessous",
+  lineLeft: "Trait à gauche",
+  stand: "Place dans la cellule",
+  standTop: "En haut",
+  standMiddle: "Au milieu",
+  standBottom: "En bas",
+  inCell: "Paragraphe dans la cellule",
   comment: "Commenter",
   image: "Image…",
   imageSettings: "Options de l’image",
@@ -217,6 +256,13 @@ const fr: typeof en = {
     "#255da0": "Bleu",
     "#6b3fa0": "Violet",
     "#5f6368": "Gris",
+    "#1d1d1f": "Noir",
+    "#f0f0f2": "Gris pâle",
+    "#dbe8f8": "Bleu pâle",
+    "#dcefe0": "Vert pâle",
+    "#fdf0c4": "Jaune pâle",
+    "#fbe0cf": "Orange pâle",
+    "#f7d9dc": "Rouge pâle",
     yellow: "Jaune",
     green: "Vert",
     cyan: "Turquoise",
@@ -288,6 +334,25 @@ const sizes = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 36, 48].map((n) =>
 );
 const inks = "#b3261e #a14a00 #176b3a #255da0 #6b3fa0 #5f6368".split(" ");
 const markers = "yellow green cyan magenta red lightGray".split(" ");
+/** Behind the words of a cell: pale colours first, then those that make the words white. */
+const paints =
+  "#f0f0f2 #dbe8f8 #dcefe0 #fdf0c4 #fbe0cf #f7d9dc #5f6368 #255da0 #176b3a #a14a00 #b3261e #6b3fa0 #1d1d1f".split(
+    " ",
+  );
+/** The button of each side of a cell, and of each place of its words. */
+const edges = {
+  t: "lineTop",
+  r: "lineRight",
+  b: "lineBottom",
+  l: "lineLeft",
+  trbl: "lineAll",
+  "": "lineNone",
+} as const;
+const stands = {
+  "": "standTop",
+  middle: "standMiddle",
+  bottom: "standBottom",
+} as const;
 /** The button of each alignment. */
 const ways: Record<string, "left" | "center" | "right" | "justify"> = {
   "": "left",
@@ -315,6 +380,13 @@ function styleName(style: Omit<Block, "id"> = { kind: "paragraph" }) {
 /** Whether the pictures of a cell are not the same ones, or not of the same size. */
 const repictured = ({ was, style }: Change) =>
   JSON.stringify(was?.pictures) !== JSON.stringify(style?.pictures);
+/** The style of a line in a cell, from its name in the core. */
+const lineName = (item = "text") => {
+  const name = copy.styles[item.slice(0, -1)];
+  const level = Number(item.slice(-1));
+  if (!name) return copy.styles.paragraph;
+  return level > 1 ? `${name}, ${copy.level} ${level}` : name;
+};
 /** What a change is, beyond its words. */
 export function notesOf(change: Change): string[] {
   const { style, was, marks = [], size, moved, count } = change;
@@ -332,6 +404,17 @@ export function notesOf(change: Change): string[] {
     if (spaced.some((name) => was[name] !== style?.[name]))
       notes.push(copy.spaced);
     if (was.join !== style?.join) notes.push(copy.joined);
+    if (was.item !== style?.item)
+      notes.push(`${lineName(was.item)} → ${lineName(style?.item)}`);
+    if (was.fill !== style?.fill) {
+      const fill = style?.fill;
+      notes.push(
+        `${copy.fills}: ${fill ? (copy.colors[fill] ?? fill) : copy.noFill}`,
+      );
+    }
+    if (was.stand !== style?.stand)
+      notes.push(copy[stands[style?.stand ?? ""]]);
+    if (was.edges !== style?.edges) notes.push(copy.cellLines);
     if (repictured(change)) {
       const count = (all?: unknown[]) => all?.length ?? 0;
       notes.push(
@@ -362,6 +445,12 @@ export function notesOf(change: Change): string[] {
   for (const [what, name, words] of marks) {
     const [mark] = name.split(":", 1);
     const value = name.slice(mark.length + 1);
+    if (mark === "para") {
+      // A paragraph that is another kind now is listed once, as what it is.
+      const note = `${copy.inCell}: ${lineName(value.split(":")[0])}`;
+      if (what === "add" && !notes.includes(note)) notes.push(note);
+      continue;
+    }
     const shown =
       mark === "size" ? points(value) : (copy.colors[value] ?? value);
     const to = value ? ` (${shown})` : "";
@@ -394,6 +483,8 @@ const icons: [string, string, string][] = [
   ["super", "super", ""],
   ["sub", "sub", ""],
   ["code", "code", ""],
+  ["caps", "caps", ""],
+  ["smallcaps", "smallcaps", ""],
 ];
 /** What each kind of space can be, in twentieths of a point, and how it is written. */
 const spaces: Record<"line" | "before" | "after" | "first", number[]> = {
@@ -478,6 +569,7 @@ export class Toolbar {
     });
     this.#overflow.addEventListener("click", (event) => {
       const button = (event.target as Element).closest("button");
+      if (button?.closest(".choices")) return;
       if (button?.closest(".menu") || (button && !repeated.includes(button.id)))
         this.#overflow.open = false;
     });
@@ -534,6 +626,21 @@ export class Toolbar {
           return button;
         }),
       );
+    el("fills").replaceChildren(
+      ...["", ...paints].map((to) => {
+        const button = document.createElement("button");
+        button.className = "swatch";
+        button.dataset.to = to;
+        button.style.setProperty("--dot", to);
+        button.onclick = () => {
+          editor.fill(to);
+          this.#changed();
+        };
+        return button;
+      }),
+    );
+    for (const name of [...Object.values(edges), ...Object.values(stands)])
+      el(name).onclick = () => this.run(name);
     el("link").onclick = link;
     el("note").onclick = () => this.run("note");
     el("newTable").onclick = () => this.run("table");
@@ -827,6 +934,18 @@ export class Toolbar {
       "aria-pressed",
       String(here.table && !here.bare),
     );
+    const { cell } = here;
+    for (const button of el("fills").children as Iterable<HTMLElement>)
+      button.setAttribute(
+        "aria-pressed",
+        String(button.dataset.to === (cell?.fill ?? "")),
+      );
+    for (const [side, name] of Object.entries(edges)) {
+      const on = side.length === 1 ? cell?.lines.includes(side) : false;
+      el(name).setAttribute("aria-pressed", String(on || cell?.lines === side));
+    }
+    for (const [place, name] of Object.entries(stands))
+      el(name).setAttribute("aria-pressed", String(cell?.stand === place));
     el("tracked").setAttribute("aria-pressed", String(this.#words));
     if (track) editor.track(undefined, this.#words, copy.moved);
     this.#drawOutline();
@@ -891,7 +1010,7 @@ export class Toolbar {
       : `${show(all)} ${all < 2 && copy === fr ? copy.word : all === 1 ? copy.word : copy.words}`;
     el("wordCount").hidden = false;
     if (el("wordCount").textContent !== text)
-      el("wordCount").textContent = text;
+      el("wordCount").textContent = el("focusCount").textContent = text;
   }
 
   #drawOutline() {
@@ -940,7 +1059,7 @@ export class Toolbar {
     label("strong", copy.marks.strong, "B");
     label("em", copy.marks.em, "I");
     label("underline", copy.marks.underline, "U");
-    label("strike", copy.marks.strike);
+    label("strike", copy.marks.strike, "⇧X");
     const size = el<HTMLSelectElement>("size");
     size.replaceChildren(
       new Option(copy.usual, ""),
@@ -974,7 +1093,18 @@ export class Toolbar {
     }
     const say = (id: string, text: string) =>
       (el(id).querySelector("span")!.textContent = text);
-    for (const name of ["super", "sub", "code"]) say(name, copy.marks[name]);
+    for (const name of ["super", "sub", "code", "caps", "smallcaps"])
+      say(name, copy.marks[name]);
+    el("fillsTitle").textContent = copy.fills;
+    el("cellLinesTitle").textContent = copy.cellLines;
+    el("standTitle").textContent = copy.stand;
+    for (const button of el("fills").children as Iterable<HTMLElement>) {
+      const name = copy.colors[button.dataset.to!] ?? copy.noFill;
+      button.setAttribute("aria-label", `${copy.fills}: ${name}`);
+      button.title = name;
+    }
+    for (const name of [...Object.values(edges), ...Object.values(stands)])
+      label(name, copy[name]);
     say("indent", copy.indent);
     say("outdent", copy.outdent);
     say("contents", copy.styles.contents);

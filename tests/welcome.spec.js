@@ -67,7 +67,11 @@ test("the guide has a clip of its own, and a glossary to search", async ({
   await expect(page.locator("#guide-tour")).toBeFocused();
   await page.keyboard.press("ArrowRight");
   await expect(sheet.locator(".clip")).not.toHaveClass(/playing/);
-  await expect(sheet.locator(".lessons li")).toHaveCount(6);
+  const lessons = sheet.locator(".school nav button");
+  await expect(lessons).toHaveCount(11);
+  await expect(sheet.locator("footer")).toHaveCount(0);
+  await page.keyboard.press("ArrowRight");
+  await expect(sheet.locator(".keySheet kbd").first()).toBeVisible();
   await page.keyboard.press("ArrowRight");
   await sheet.getByRole("searchbox").fill("KEYBOARDLESS");
   await expect(sheet.getByRole("status")).toBeVisible();
@@ -78,6 +82,46 @@ test("the guide has a clip of its own, and a glossary to search", async ({
   await page.keyboard.press("Escape");
   await expect(sheet).toBeHidden();
   await expect(page.locator("#tourGuide")).toBeFocused();
+});
+
+test("the tutorial plays a scene for each lesson and ends in a sample", async ({
+  page,
+}) => {
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.goto("/");
+  await expect(page.locator("#river")).toBeEnabled();
+  await page.locator("#tourGuide").click();
+  await page.locator("#guide-steps").click();
+  const school = page.locator(".school");
+  const moving = () =>
+    page
+      .locator(".scene")
+      .evaluate((node) =>
+        node
+          .getAnimations({ subtree: true })
+          .some((move) => move.playState === "running"),
+      );
+  expect(await moving()).toBe(true);
+  for (let i = 1; i < 11; i++) {
+    await school.getByRole("button", { name: "Next" }).click();
+    await expect(school.locator("nav button").nth(i)).toHaveAttribute(
+      "aria-current",
+      "true",
+    );
+    await expect(school.locator("article h3")).toBeFocused();
+    await expect(school.locator("article ol li")).toHaveCount(3);
+  }
+  await expect(school.locator(".seen")).toHaveCount(11);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await school.locator("nav button").first().click();
+  expect(await moving()).toBe(false);
+  await expect(school.locator(".replay")).toBeHidden();
+  await school.locator("nav button").last().click();
+  await school.getByRole("button", { name: "Practise on a sample" }).click();
+  await expect(page.locator("#handbook")).toBeHidden();
+  await expect(page.locator("#projectTitle")).toContainText("River Marel");
+  expect(errors).toEqual([]);
 });
 
 test("the first screen fits a phone and leaves with the first project", async ({
@@ -93,7 +137,7 @@ test("the first screen fits a phone and leaves with the first project", async ({
     page.locator(id).evaluate((node) => node.scrollWidth - node.clientWidth);
   expect(await over("#start")).toBe(0);
   await page.locator("#tourGuide").click();
-  for (const name of ["tour", "steps", "words"]) {
+  for (const name of ["tour", "steps", "keys", "words"]) {
     await page.locator("#guide-" + name).click();
     expect(await over(".handbookBody")).toBe(0);
     expect(await over("#handbook")).toBe(0);

@@ -1,3 +1,4 @@
+import { markShortcuts, shortcutList } from "./shortcuts.js";
 import { keepStill, still, system } from "./motion.js";
 import { native, tell } from "./native.js";
 import { textFormat, versioned } from "./preflight.js";
@@ -47,17 +48,6 @@ const en = {
   heading: "Settings",
   nameTitle: "Sign commits and comments as",
   keysTitle: "Keyboard shortcuts",
-  keys: [
-    ["Comment on the selection", "mod alt M"],
-    ["Footnote", "mod alt F"],
-    ["Link", "mod K"],
-    ["Find and replace", "mod F"],
-    ["All commands", "mod shift P"],
-    ["Start on a new page", "mod Enter"],
-    ["Empty the room screen", "mod alt B"],
-    ["Menu of the system, with its spelling", "shift click"],
-  ],
-  click: "right click",
   languageTitle: "Language",
   lookTitle: "Appearance",
   auto: "Automatic",
@@ -106,17 +96,6 @@ const fr: typeof en = {
   heading: "Réglages",
   nameTitle: "Signer les commits et les commentaires",
   keysTitle: "Raccourcis clavier",
-  keys: [
-    ["Commenter la sélection", "mod alt M"],
-    ["Note de bas de page", "mod alt F"],
-    ["Lien", "mod K"],
-    ["Rechercher et remplacer", "mod F"],
-    ["Toutes les commandes", "mod shift P"],
-    ["Commencer sur une nouvelle page", "mod Enter"],
-    ["Vider l’écran de la salle", "mod alt B"],
-    ["Menu du système, avec son orthographe", "shift click"],
-  ],
-  click: "clic droit",
   languageTitle: "Langue",
   lookTitle: "Apparence",
   auto: "Automatique",
@@ -338,25 +317,8 @@ function render() {
   drawUpdates(copy === fr);
   drawAbout(el("about"), copy === fr);
   drawExports();
-  const mac = /Mac/.test(navigator.platform);
-  const names: Record<string, string> = {
-    mod: mac ? "⌘" : "Ctrl",
-    alt: mac ? "⌥" : "Alt",
-    shift: mac ? "⇧" : copy === fr ? "Maj" : "Shift",
-    Enter: mac ? "↩" : copy === fr ? "Entrée" : "Enter",
-    click: copy.click,
-  };
-  el("keys").replaceChildren(
-    ...copy.keys.flatMap(([what, keys]) => {
-      const [term, press] = ["dt", "dd"].map((kind) =>
-        document.createElement(kind),
-      );
-      term.textContent = what;
-      const all = keys.split(" ").map((key) => names[key] ?? key);
-      press.textContent = all.join(mac && !keys.includes("click") ? "" : " + ");
-      return [term, press];
-    }),
-  );
+  el("keys").replaceChildren(...shortcutList(copy === fr));
+  markShortcuts(copy === fr);
   el("more").setAttribute("aria-label", copy.more);
   el("toggle").setAttribute("aria-label", copy.sidebar);
   const settings = copy.settings.replace("…", "");
@@ -459,7 +421,9 @@ for (const menu of menus) {
   const button = menu.querySelector("summary")!;
   // Before the action: a sheet it opens then gives the focus back to this button.
   const chosen = (event: Event) => {
-    if (!(event.target as HTMLElement).closest("button")) return;
+    const pressed = (event.target as HTMLElement).closest("button");
+    // The sides of a cell are chosen one after the other.
+    if (!pressed || pressed.closest(".choices")) return;
     button.focus();
     menu.open = false;
   };

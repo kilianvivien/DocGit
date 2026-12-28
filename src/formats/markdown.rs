@@ -358,6 +358,9 @@ fn inline(block: &Block, new_line: &str) -> String {
         | Mark::Font(_)
         | Mark::Super
         | Mark::Sub
+        | Mark::Caps
+        | Mark::SmallCaps
+        | Mark::Para(_)
         | Mark::Highlight(_)
         | Mark::Color(_)
         | Mark::Size(_)

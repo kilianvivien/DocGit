@@ -22,6 +22,9 @@ pub enum Mark {
     Strike,
     Super,
     Sub,
+    /// Shown in capitals. The letters stay as they were typed.
+    Caps,
+    SmallCaps,
     /// In a font whose letters are all as wide.
     Code,
     /// One of the names that Word has for them.
@@ -33,6 +36,8 @@ pub enum Mark {
     /// The name of a font, which this computer may not have.
     Font(String),
     Link(String),
+    /// Only on a [`BREAK`] in a cell: a paragraph starts after it, and not only a line.
+    Para(Para),
     /// Words that a comment of a file is about. Only while it is read, never in a document.
     Remark(usize),
 }
@@ -72,6 +77,8 @@ impl Mark {
             "strike" => Self::Strike,
             "super" => Self::Super,
             "sub" => Self::Sub,
+            "caps" => Self::Caps,
+            "smallcaps" => Self::SmallCaps,
             "code" => Self::Code,
             _ => {
                 if let Some(name) = name.strip_prefix("highlight:") {
@@ -90,6 +97,9 @@ impl Mark {
                 }
                 if let Some(name) = name.strip_prefix("font:") {
                     return font(name).map(Self::Font);
+                }
+                if let Some(name) = name.strip_prefix("para:") {
+                    return Para::parse(name).map(Self::Para);
                 }
                 let to = name.strip_prefix("link:")?;
                 // A link never runs anything and never reads a file.
@@ -113,12 +123,15 @@ impl Mark {
             Self::Strike => "strike".into(),
             Self::Super => "super".into(),
             Self::Sub => "sub".into(),
+            Self::Caps => "caps".into(),
+            Self::SmallCaps => "smallcaps".into(),
             Self::Code => "code".into(),
             Self::Highlight(name) => format!("highlight:{name}"),
             Self::Color(color) => format!("color:{color}"),
             Self::Size(size) => format!("size:{size}"),
             Self::Font(name) => format!("font:{name}"),
             Self::Link(to) => format!("link:{to}"),
+            Self::Para(para) => format!("para:{}", para.name()),
             Self::Remark(number) => format!("remark:{number}"),
         }
     }
@@ -132,9 +145,143 @@ impl Mark {
             Self::Size(_) => 4,
             Self::Link(_) => 5,
             Self::Font(_) => 6,
+            Self::Caps | Self::SmallCaps => 7,
+            Self::Para(_) => 8,
             _ => 0,
         }
     }
+}
+
+/// A paragraph of a list in a cell.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Item {
+    pub ordered: bool,
+    /// Never [`Form::Decimal`].
+    pub form: Form,
+    /// From 1 to 4.
+    pub level: u8,
+}
+
+impl Item {
+    fn parse(name: &str) -> Option<Self> {
+        let (kind, level) = name.split_at_checked(name.len().checked_sub(1)?)?;
+        let level = level.parse().ok().filter(|n| (1..=4).contains(n))?;
+        let (ordered, form) = match kind {
+            "bullet" => (false, Form::Usual),
+            "number" => (true, Form::Usual),
+            "letter" => (true, Form::Letter),
+            "roman" => (true, Form::Roman),
+            _ => return None,
+        };
+        Some(Self {
+            ordered,
+            form,
+            level,
+        })
+    }
+
+    fn name(self) -> String {
+        let kind = match (self.ordered, self.form) {
+            (false, _) => "bullet",
+            (true, Form::Letter) => "letter",
+            (true, Form::Roman) => "roman",
+            (true, _) => "number",
+        };
+        format!("{kind}{}", self.level)
+    }
+}
+
+/// What a paragraph in a cell is, from the second one on. The cell says it of the first one.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Para {
+    pub item: Option<Item>,
+    /// Where it is not that of the cell.
+    pub align: Option<Align>,
+}
+
+impl Para {
+    fn parse(name: &str) -> Option<Self> {
+        let (item, align) = match name.split_once(':') {
+            Some((item, align)) => (item, Some(align)),
+            None => (name, None),
+        };
+        Some(Self {
+            item: match item {
+                "text" => None,
+                item => Some(Item::parse(item)?),
+            },
+            align: match align {
+                None => None,
+                Some("start") => Some(Align::Start),
+                Some("center") => Some(Align::Center),
+                Some("end") => Some(Align::End),
+                Some("justify") => Some(Align::Justify),
+                Some(_) => return None,
+            },
+        })
+    }
+
+    fn name(self) -> String {
+        let item = self.item.map_or("text".into(), Item::name);
+        let align = match self.align {
+            None => "",
+            Some(Align::Start) => ":start",
+            Some(Align::Center) => ":center",
+            Some(Align::End) => ":end",
+            Some(Align::Justify) => ":justify",
+        };
+        item + align
+    }
+}
+
+/// One paragraph of a cell: its characters, and what it is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Paragraph {
+    pub from: usize,
+    pub to: usize,
+    pub item: Option<Item>,
+    pub align: Align,
+}
+
+impl Paragraph {
+    /// The block that it would be outside a cell, to number it.
+    pub fn block(&self) -> Block {
+        let style = self.item.map_or(Style::Paragraph, |item| Style::Item {
+            level: item.level.into(),
+            ordered: item.ordered,
+        });
+        let mut block = Block::new(String::new(), style, "");
+        block.layout.form = self.item.map_or(Form::Usual, |item| item.form);
+        block
+    }
+}
+
+/// Where the words of a cell stand.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Stand {
+    #[default]
+    Top,
+    Middle,
+    Bottom,
+}
+
+/// The sides of a cell, as they are written.
+pub const SIDES: [(u8, char); 4] = [(TOP, 't'), (RIGHT, 'r'), (DOWN, 'b'), (LEFT, 'l')];
+pub const TOP: u8 = 1;
+pub const RIGHT: u8 = 2;
+pub const DOWN: u8 = 4;
+pub const LEFT: u8 = 8;
+pub const AROUND: u8 = 15;
+
+/// The colour behind the titles of a table with lines.
+pub const TITLES: u32 = 0xf0f0f2;
+
+const WHITE: u32 = 0xffffff;
+
+/// Whether white letters are easier to read on this colour than black ones.
+pub fn dark(color: u32) -> bool {
+    let part = |at: u32| color >> at & 0xff;
+    299 * part(16) + 587 * part(8) + 114 * part(0) < 128_000
 }
 
 /// More pictures than these in one cell are not read.
@@ -270,7 +417,7 @@ impl Style {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Align {
     #[default]
     Start,
@@ -280,7 +427,7 @@ pub enum Align {
 }
 
 /// How a numbered heading or item counts.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Form {
     /// `Article 1` for a heading, `1.` for an item.
     #[default]
@@ -322,6 +469,13 @@ pub struct Layout {
     pub join: Join,
     /// Preferred column width in twentieths of a point.
     pub column: Option<u16>,
+    /// The colour behind a cell.
+    pub fill: Option<u32>,
+    pub stand: Stand,
+    /// The sides of a cell that have a line, where they are not those of its table.
+    pub edges: Option<u8>,
+    /// The first paragraph of a cell is in a list.
+    pub item: Option<Item>,
 }
 
 impl Layout {
@@ -375,6 +529,38 @@ impl Layout {
                 "up" => Join::Up,
                 _ => return None,
             },
+            fill: match name("fill")? {
+                "" => None,
+                color => match Mark::parse(&format!("color:{color}"))? {
+                    Mark::Color(hex) => u32::from_str_radix(&hex[1..], 16).ok(),
+                    _ => return None,
+                },
+            },
+            stand: match name("stand")? {
+                "" => Stand::Top,
+                "middle" => Stand::Middle,
+                "bottom" => Stand::Bottom,
+                _ => return None,
+            },
+            edges: match &from["edges"] {
+                Value::Null => None,
+                value => {
+                    let mut all = 0;
+                    for c in value.as_str()?.chars() {
+                        let side = SIDES.iter().find(|s| s.1 == c)?.0;
+                        // Each side once.
+                        if all & side > 0 {
+                            return None;
+                        }
+                        all |= side;
+                    }
+                    Some(all)
+                }
+            },
+            item: match name("item")? {
+                "" => None,
+                name => Some(Item::parse(name)?),
+            },
         };
         Some(out)
     }
@@ -387,6 +573,10 @@ impl Layout {
             bare: false,
             join: Join::Alone,
             column: None,
+            fill: None,
+            stand: Stand::Top,
+            edges: None,
+            item: None,
             ..self
         };
         // A list and a quotation have an indentation of their own.
@@ -405,6 +595,10 @@ impl Layout {
                 align: self.align,
                 join: self.join,
                 column: self.column,
+                fill: self.fill,
+                stand: self.stand,
+                edges: self.edges,
+                item: self.item,
                 ..none
             },
             Style::Contents => Self {
@@ -472,6 +666,19 @@ fn head(style: &Style, layout: Layout) -> Map<String, Value> {
         Join::Up => Some("up"),
     };
     put("join", join.map(Value::from));
+    put("fill", layout.fill.map(|n| format!("#{n:06x}").into()));
+    let stand = match layout.stand {
+        Stand::Top => None,
+        Stand::Middle => Some("middle"),
+        Stand::Bottom => Some("bottom"),
+    };
+    put("stand", stand.map(Value::from));
+    let sides = |all: u8| -> String {
+        let shown = SIDES.iter().filter(|side| all & side.0 > 0);
+        shown.map(|side| side.1).collect()
+    };
+    put("edges", layout.edges.map(|all| sides(all).into()));
+    put("item", layout.item.map(|item| item.name().into()));
     out
 }
 
@@ -521,6 +728,31 @@ fn spans(marks: &Marks) -> Vec<Span> {
     }
     out.sort();
     out
+}
+
+/// A line that one of two cells asks for is there for both, and none is inside a joined cell.
+fn shared(owners: &[Vec<(usize, usize)>], mut lines: Vec<Vec<u8>>) -> Vec<Vec<u8>> {
+    for r in 0..lines.len() {
+        for c in 0..lines[r].len() {
+            for (i, j, end, start) in [(r, c + 1, RIGHT, LEFT), (r + 1, c, DOWN, TOP)] {
+                let Some(other) = owners.get(i).and_then(|row| row.get(j)) else {
+                    continue;
+                };
+                let line =
+                    *other != owners[r][c] && (lines[r][c] & end > 0 || lines[i][j] & start > 0);
+                lines[r][c] = lines[r][c] & !end | if line { end } else { 0 };
+                lines[i][j] = lines[i][j] & !start | if line { start } else { 0 };
+            }
+        }
+    }
+    lines
+}
+
+/// Only a break of a cell starts a paragraph.
+fn settle(cell: bool, text: &str, marks: &mut Marks) {
+    for (_, marks) in (text.chars().zip(marks)).filter(|(c, _)| !cell || *c != BREAK) {
+        marks.retain(|m| !matches!(m, Mark::Para(_)));
+    }
 }
 
 fn wrong<T>() -> Result<T> {
@@ -694,11 +926,114 @@ impl Block {
                             (_, 0) => Join::Up,
                             _ => Join::Left,
                         };
+                        if (i, j) != (0, 0) {
+                            // Nothing of a covered cell shows.
+                            let layout = &mut out.rows[r + i][c + j].layout;
+                            (layout.fill, layout.stand) = (None, Stand::Top);
+                            (layout.edges, layout.item) = (None, None);
+                        }
                     }
                 }
             }
         }
         out
+    }
+
+    /// The paragraphs of a cell, in order. There is always one.
+    pub fn paragraphs(&self) -> Vec<Paragraph> {
+        let first = Paragraph {
+            from: 0,
+            to: 0,
+            item: self.layout.item,
+            align: self.layout.align,
+        };
+        let mut out = vec![first];
+        let mut breaks: Vec<_> = (self.spans.iter())
+            .filter_map(|span| match span.mark {
+                Mark::Para(para) => Some((span.from, span.to, para)),
+                _ => None,
+            })
+            .collect();
+        breaks.sort_by_key(|b| b.0);
+        for (at, para) in
+            (breaks.into_iter()).flat_map(|(a, b, para)| (a..b).map(move |i| (i, para)))
+        {
+            out.last_mut().expect("one is there").to = at;
+            out.push(Paragraph {
+                from: at + 1,
+                to: at + 1,
+                item: para.item,
+                align: para.align.unwrap_or(self.layout.align),
+            });
+        }
+        out.last_mut().expect("one is there").to = self.text.chars().count();
+        out
+    }
+
+    /// The cell that shows at each place of a table: its row and its column.
+    pub fn owners(&self) -> Vec<Vec<(usize, usize)>> {
+        let mut out: Vec<Vec<_>> = (self.rows.iter().enumerate())
+            .map(|(r, row)| (0..row.len()).map(|c| (r, c)).collect())
+            .collect();
+        for (r, row) in self.grid().into_iter().enumerate() {
+            for (c, cell) in row.into_iter().enumerate() {
+                let Some((w, h)) = cell else { continue };
+                for line in &mut out[r..r + h] {
+                    line[c..c + w].fill((r, c));
+                }
+            }
+        }
+        out
+    }
+
+    /// The sides that have a line at each place of a table. Two cells that touch share one.
+    pub fn lines(&self) -> Vec<Vec<u8>> {
+        let owners = self.owners();
+        let usual = if self.layout.bare { 0 } else { AROUND };
+        let own = |(r, c): &(usize, usize)| self.rows[*r][*c].layout.edges.unwrap_or(usual);
+        let all = owners.iter().map(|row| row.iter().map(own).collect());
+        shared(&owners, all.collect())
+    }
+
+    /// Say as little as possible of these lines: a table with or without them, and the cells that
+    /// are not like it.
+    pub fn outlined(&mut self, lines: Vec<Vec<u8>>) {
+        let owners = self.owners();
+        let lines = shared(&owners, lines);
+        let mut cells: BTreeMap<(usize, usize), u8> = BTreeMap::new();
+        for (owners, lines) in owners.iter().zip(&lines) {
+            for (owner, sides) in owners.iter().zip(lines) {
+                *cells.entry(*owner).or_default() |= sides;
+            }
+        }
+        let count: u32 = cells.values().map(|sides| sides.count_ones()).sum();
+        self.layout.bare = count as usize * 2 < cells.len() * 4;
+        let usual = if self.layout.bare { 0 } else { AROUND };
+        for (r, row) in self.rows.iter_mut().enumerate() {
+            for (c, cell) in row.iter_mut().enumerate() {
+                let sides = cells.get(&(r, c)).copied();
+                cell.layout.edges = sides.filter(|sides| *sides != usual);
+                // Titles have this colour in a table with lines, without saying it. Elsewhere,
+                // white says nothing.
+                let gray = !self.layout.bare && cell.style.titled();
+                let usual = if gray { TITLES } else { WHITE };
+                cell.layout.fill = cell.layout.fill.filter(|fill| *fill != usual);
+            }
+        }
+    }
+
+    /// The same table, with its lines and colours said in the shortest way.
+    pub fn trim(&mut self) {
+        let was = self.layout.bare;
+        let lines = self.lines();
+        // The titles look the same when the table is no longer one with lines, or becomes one.
+        let shown = if was { WHITE } else { TITLES };
+        for cell in self.rows.iter_mut().flatten() {
+            if cell.style.titled() && cell.layout.join == Join::Alone {
+                cell.layout.fill.get_or_insert(shown);
+            }
+        }
+        self.outlined(lines);
     }
 
     fn inner(&self) -> impl Iterator<Item = &Block> {
@@ -804,6 +1139,11 @@ impl Block {
             block.text.push_str(text);
             marks.extend(text.chars().map(|_| with.clone()));
         }
+        settle(
+            matches!(block.style, Style::Cell { .. }),
+            &block.text,
+            &mut marks,
+        );
         block.spans = spans(&marks);
         if matches!(block.style, Style::Contents | Style::Image(_)) && !block.text.is_empty() {
             return None;
@@ -866,8 +1206,10 @@ impl Block {
         let mut text = String::new();
         let mut marks = Marks::new();
         let mut left: Option<BTreeSet<Mark>> = None;
+        let mut fresh = BTreeSet::new();
         for (kind, run) in compare(&bare, line) {
             if kind == "ins" {
+                fresh.extend(marks.len()..marks.len() + run.chars().count());
                 let right = old.peek().map(|(_, marks)| marks);
                 let with: BTreeSet<_> = match (&left, right) {
                     (Some(left), Some(right)) => left & right,
@@ -898,6 +1240,25 @@ impl Block {
             text.push(NOTE);
             marks.push(with);
         }
+        // Among paragraphs, one that is new here goes on with the list above it.
+        let para = |marks: &BTreeSet<Mark>| {
+            (marks.iter()).find_map(|m| match m {
+                Mark::Para(para) => Some(*para),
+                _ => None,
+            })
+        };
+        let some = self.layout.item.is_some() || self.marks().iter().any(|m| para(m).is_some());
+        let mut item = self.layout.item;
+        for (i, (c, with)) in text.chars().zip(&mut marks).enumerate() {
+            if fresh.contains(&i) {
+                with.retain(|m| !matches!(m, Mark::Para(_)));
+                if some && c == BREAK {
+                    with.insert(Mark::Para(Para { item, align: None }));
+                }
+            }
+            item = para(with).map_or(item, |para| para.item);
+        }
+        settle(matches!(self.style, Style::Cell { .. }), &text, &mut marks);
         Self {
             text,
             spans: spans(&marks),

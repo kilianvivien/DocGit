@@ -1,11 +1,12 @@
 import { Clip } from "./clip.js";
 import { still } from "./motion.js";
+import { lessons } from "./lessons.js";
 import { guideWords, native } from "./native.js";
+import { Stage } from "./scenes.js";
+import { shortcutList } from "./shortcuts.js";
 
 const en = {
   warning: "Web prototype · Use only fictional or public texts.",
-  storage:
-    "Projects stay in this browser. Clearing site data removes them. Download a copy before leaving.",
   samples: "Try a sample",
   river: "River Marel agreement",
   riverTask: "Compare two mandates and settle the reporting deadline.",
@@ -20,39 +21,6 @@ const en = {
     "Open Compare → Table: each version has a column, and the last one is the final text.",
   dismiss: "Got it",
   backup: "Download backup",
-  words: "Glossary",
-  lessons: [
-    [
-      "versions",
-      "Write, then commit",
-      "What you type is saved as you go. Commit gives it a name and keeps it for good. Tracks shows every version.",
-    ],
-    [
-      "branch",
-      "Try another wording on a branch",
-      "A branch is a separate line of work. The other one stays as it was.",
-    ],
-    [
-      "compare",
-      "Put versions side by side",
-      "In Compare → Table, each version has a column. Add a branch, an earlier commit or a file, and drag the columns into place.",
-    ],
-    [
-      "settle",
-      "Make the final text",
-      "The last column is the final text. Take a passage from any version or write your own, then commit it.",
-    ],
-    [
-      "comment",
-      "Comment or propose",
-      "Select words, then use Comment. A proposal changes nothing until it is accepted.",
-    ],
-    [
-      "word",
-      "Exchange with Word or Writer",
-      "Export a copy, then import what comes back. DocGit finds what changed in it.",
-    ],
-  ],
   glossary: [
     [
       "Working copy",
@@ -119,6 +87,10 @@ const en = {
       "Commit “30 days” on main. Make a Council branch, replace 30 with 45 and commit. Open Compare → Table: the two stand side by side. Take the 45 days into the final text, then commit it on a new branch or on main. To record who agreed, and to show a wording to the room, take the positions into Points.",
     ],
     [
+      "Table cells",
+      "A cell holds paragraphs and lists: Enter starts a paragraph, Shift + Enter a line, and the style list makes a list. The Table menu gives the cells you selected a colour, the lines of each side, and a place for the words: top, middle or bottom. Word, Writer and PDF copies keep all of it.",
+    ],
+    [
       "PDF, slides, sheets and older files",
       "Also .doc, .rtf, .epub, .pptx, .ppt, .xlsx, .xls, .ods, .odp and .csv. Their words, titles, lists and tables become editable, and the original is kept. Pictures, page setup, headers and comments are left out, and the import says so. A scanned PDF holds only pictures of words and cannot be read.",
     ],
@@ -128,7 +100,7 @@ const en = {
     ],
     [
       "Word (.docx)",
-      "Up to 20 MiB per file, 32 MiB per unpacked part and 2 MiB of text. Returned copies are compared as text, and their new comments are added. Export asks whether open comments go along. Drawings are omitted.",
+      "Up to 20 MiB per file, 32 MiB per unpacked part and 2 MiB of text. Returned copies are compared as text, and their new comments are added. Export asks whether open comments go along. Drawings are omitted. The import names each thing that DocGit cannot keep, such as tab stops, columns or lines around paragraphs.",
     ],
     [
       "Markdown and text (.md, .txt)",
@@ -150,8 +122,6 @@ const en = {
 };
 const fr: typeof en = {
   warning: "Prototype web · Utilisez uniquement des textes fictifs ou publics.",
-  storage:
-    "Les projets restent dans ce navigateur. Effacer les données du site les supprime. Téléchargez une copie avant de quitter.",
   samples: "Essayer un exemple",
   river: "Accord sur la rivière Marel",
   riverTask: "Comparez deux mandats et fixez le délai de publication.",
@@ -167,39 +137,6 @@ const fr: typeof en = {
     "Ouvrez Comparer → Tableau : chaque version a sa colonne, et la dernière est le texte final.",
   dismiss: "Compris",
   backup: "Télécharger une copie",
-  words: "Glossaire",
-  lessons: [
-    [
-      "versions",
-      "Rédigez, puis validez",
-      "Votre texte est enregistré au fil de la saisie. Valider lui donne un nom et le garde. Pistes montre toutes les versions.",
-    ],
-    [
-      "branch",
-      "Essayez une autre rédaction sur une branche",
-      "Une branche est une piste de travail à part. L’autre reste comme elle était.",
-    ],
-    [
-      "compare",
-      "Mettez les versions côte à côte",
-      "Dans Comparer → Tableau, chaque version a sa colonne. Ajoutez une branche, un commit antérieur ou un fichier, et glissez les colonnes à leur place.",
-    ],
-    [
-      "settle",
-      "Composez le texte final",
-      "La dernière colonne est le texte final. Reprenez un passage de n’importe quelle version ou rédigez le vôtre, puis validez.",
-    ],
-    [
-      "comment",
-      "Commentez ou proposez",
-      "Sélectionnez des mots, puis Commenter. Une proposition ne change rien tant qu’elle n’est pas acceptée.",
-    ],
-    [
-      "word",
-      "Échangez avec Word ou Writer",
-      "Exportez une copie, puis importez celle qui revient. DocGit trouve ce qui a changé.",
-    ],
-  ],
   glossary: [
     [
       "Copie de travail",
@@ -266,6 +203,10 @@ const fr: typeof en = {
       "Validez « 30 jours » sur main. Créez une branche Conseil, remplacez 30 par 45 et validez. Ouvrez Comparer → Tableau : les deux sont côte à côte. Reprenez les 45 jours dans le texte final, puis validez-le sur une nouvelle branche ou sur main. Pour consigner les accords et projeter une formulation en salle, intégrez les positions aux points.",
     ],
     [
+      "Cellules de tableau",
+      "Une cellule contient des paragraphes et des listes : Entrée commence un paragraphe, Maj + Entrée une ligne, et la liste des styles crée une liste. Le menu Tableau donne aux cellules sélectionnées une couleur, les traits de chaque côté et la place des mots : en haut, au milieu ou en bas. Les copies Word, Writer et PDF gardent tout cela.",
+    ],
+    [
       "PDF, diapos, tableurs et anciens fichiers",
       "Aussi .doc, .rtf, .epub, .pptx, .ppt, .xlsx, .xls, .ods, .odp et .csv. Leurs mots, titres, listes et tableaux deviennent modifiables, et l’original est conservé. Les images, la mise en page, les en-têtes et les commentaires sont omis, et l’import le signale. Un PDF numérisé ne contient que des images de mots et ne peut pas être lu.",
     ],
@@ -275,7 +216,7 @@ const fr: typeof en = {
     ],
     [
       "Word (.docx)",
-      "20 Mio par fichier, 32 Mio par partie décompressée et 2 Mio de texte. Le texte des copies renvoyées est comparé et leurs nouveaux commentaires sont ajoutés. L’export demande s’il faut joindre les commentaires ouverts. Les dessins sont omis.",
+      "20 Mio par fichier, 32 Mio par partie décompressée et 2 Mio de texte. Le texte des copies renvoyées est comparé et leurs nouveaux commentaires sont ajoutés. L’export demande s’il faut joindre les commentaires ouverts. Les dessins sont omis. L’import nomme ce que DocGit ne peut pas garder, comme les taquets de tabulation, les colonnes ou les traits autour des paragraphes.",
     ],
     [
       "Markdown et texte (.md, .txt)",
@@ -312,50 +253,45 @@ if (native)
   }
 export const guide = (french: boolean) => (french ? fr : en);
 
-/** A drawing for each idea. The words beside it say the same. */
-const lines = (x: number, y: number, ...widths: number[]) =>
-  widths.map((w, i) => `<path d="M${x} ${y + i * 9}h${w}"/>`).join("");
-const drawings: Record<string, string> = {
-  versions:
-    '<path d="M30 29H170"/><circle class="soft" cx="100" cy="29" r="9"/><circle cx="40" cy="29" r="6"/><circle cx="100" cy="29" r="6"/><circle class="on" cx="160" cy="29" r="7"/>',
-  branch:
-    '<path d="M30 42H170"/><path class="now" d="M66 42C86 42 82 16 104 16H160"/><circle cx="66" cy="42" r="5"/><circle cx="150" cy="42" r="5"/><circle class="on" cx="160" cy="16" r="6"/>',
-  // Three columns, and the last one takes its words from the second.
-  compare:
-    lines(28, 20, 36, 28, 36, 20) +
-    lines(84, 20, 36) +
-    '<path class="now" d="M84 29h22"/>' +
-    lines(84, 38, 36, 20) +
-    lines(140, 20, 36, 28) +
-    '<path class="now" d="M140 38h30"/>' +
-    lines(140, 47, 20) +
-    '<path d="M74 8v44M130 8v44"/><circle cx="32" cy="9" r="3"/><circle cx="88" cy="9" r="3"/><circle cx="144" cy="9" r="3"/>',
-  settle:
-    lines(28, 16, 40, 30) +
-    '<path class="now" d="M28 34h34"/>' +
-    lines(28, 43, 24) +
-    '<path class="now" d="M76 34H112M105 28l7 6-7 6"/><rect class="soft" x="124" y="7" width="52" height="45" rx="5"/>' +
-    lines(132, 16, 36, 26) +
-    '<path class="now" d="M132 34h32"/>' +
-    lines(132, 43, 20),
-  comment:
-    lines(30, 16, 30) +
-    '<rect class="soft" x="66" y="10" width="38" height="12" rx="3"/><path class="now" d="M70 16h30"/>' +
-    lines(30, 28, 74, 60) +
-    '<path class="now" d="M126 12h40a5 5 0 0 1 5 5v14a5 5 0 0 1-5 5h-26l-9 8v-8h-5a5 5 0 0 1-5-5V17a5 5 0 0 1 5-5z"/>',
-  word:
-    '<rect x="34" y="8" width="34" height="42" rx="4"/><rect x="132" y="8" width="34" height="42" rx="4"/>' +
-    lines(41, 20, 20, 14, 20) +
-    lines(139, 20, 20, 14, 20) +
-    '<path class="now" d="M80 22H118M111 16l7 6-7 6M120 38H82M89 32l-7 6 7 6"/>',
-};
+/** Where each part of the help begins, by the start of its first entry. */
+const chapters: [en: string, fr: string, from: string[]][] = [
+  [
+    "Your text and its versions",
+    "Votre texte et ses versions",
+    ["Working copy", "Copie de travail"],
+  ],
+  [
+    "Compare and decide",
+    "Comparer et décider",
+    ["Source and position", "Source et position"],
+  ],
+  ["Undo", "Annuler", ["Restore, undo", "Restaurer, annuler"]],
+  [
+    "Help while you write",
+    "De l’aide pour écrire",
+    ["Project context", "Contexte du projet"],
+  ],
+  [
+    "Files and sharing",
+    "Fichiers et diffusion",
+    ["PDF, slides", "PDF, diapos"],
+  ],
+];
 
-type Tab = "tour" | "steps" | "words";
+type Tab = "tour" | "steps" | "keys" | "words";
 let clip: Clip | undefined;
 let last: Tab = "tour";
+let stage: Stage | undefined;
+let lesson = 0;
+/** The lessons that were opened, so that the list shows what is left. */
+const seen = new Set<string>();
+try {
+  for (const id of JSON.parse(localStorage.getItem("docgit-lessons") ?? "[]"))
+    seen.add(String(id));
+} catch {}
 
-/** The guide has three parts: the clip, the first steps and the glossary. One shows at a time. */
-export function openGuide(french: boolean) {
+/** The guide has four parts: the clip, the tutorial, the shortcuts and the help. One shows at a time. */
+export function openGuide(french: boolean, first?: Tab) {
   const g = guide(french);
   const t = (en: string, fr: string) => (french ? fr : en);
   const sheet = document.getElementById("handbook") as HTMLDialogElement;
@@ -372,20 +308,106 @@ export function openGuide(french: boolean) {
   clip ??= new Clip();
   clip.language(french);
 
-  const steps = make("ol", "lessons");
-  for (const [drawing, title, text] of g.lessons) {
-    const item = make("li");
-    item.innerHTML = `<svg viewBox="0 0 200 58" aria-hidden="true">${drawings[drawing]}</svg>`;
-    item.append(make("strong", "", title), make("p", "", text));
-    steps.append(item);
-  }
+  // ---- The tutorial ----
 
+  stage ??= new Stage();
+  const all = lessons(french);
+  const school = make("div", "school");
+  const nav = make("nav");
+  nav.setAttribute("aria-label", t("Lessons", "Leçons"));
+  const page = make("article");
+  const rows = all.map(({ id, title }, i) => {
+    const row = make("button");
+    row.type = "button";
+    row.append(make("i", "", String(i + 1)), make("span", "", title));
+    row.classList.toggle("seen", seen.has(id));
+    row.onclick = () => learn(i);
+    nav.append(row);
+    return row;
+  });
+  const rich = (node: HTMLElement, text: string) => {
+    text
+      .split("**")
+      .forEach((part, i) => node.append(i % 2 ? make("b", "", part) : part));
+    return node;
+  };
+  const replay = make("button", "round replay");
+  replay.type = "button";
+  replay.title = t("Play again", "Revoir");
+  replay.setAttribute("aria-label", replay.title);
+  replay.innerHTML =
+    '<svg class="ic" viewBox="0 0 18 18" aria-hidden="true"><path d="M4 9a5.500 5.500 0 1 0 1.700-4M5.500 2v3.200h3.200"/></svg>';
+  replay.onclick = () => stage!.replay();
+  const learn = (i: number, focus = false) => {
+    lesson = i;
+    const { id, title, about, steps, tip } = all[i];
+    seen.add(id);
+    try {
+      localStorage.setItem("docgit-lessons", JSON.stringify([...seen]));
+    } catch {}
+    rows.forEach((row, at) => {
+      row.setAttribute("aria-current", String(at === i));
+      if (at === i) row.classList.add("seen");
+    });
+    const heading = make("h3", "", title);
+    heading.tabIndex = -1;
+    const list = make("ol");
+    list.append(...steps.map((step) => rich(make("li"), step)));
+    const foot = make("div", "schoolFoot");
+    const move = (to: number, name: string, kind: string) => {
+      const button = make("button", kind, name);
+      button.type = "button";
+      button.onclick = () => learn(to, true);
+      return button;
+    };
+    if (i) foot.append(move(i - 1, t("Previous", "Précédent"), "plain"));
+    if (i < all.length - 1)
+      foot.append(move(i + 1, t("Next", "Suivant"), "prime"));
+    else {
+      // The sample is a project of its own, so nothing here can be spoiled.
+      const river = document.getElementById("river") as HTMLButtonElement;
+      const practise = make(
+        "button",
+        "prime",
+        t("Practise on a sample", "S’exercer sur un exemple"),
+      );
+      practise.type = "button";
+      practise.disabled = river.disabled;
+      practise.onclick = () => {
+        sheet.close();
+        river.click();
+      };
+      foot.append(practise);
+    }
+    const picture = make("div", "picture");
+    replay.hidden = still();
+    picture.append(stage!.root, replay);
+    page.replaceChildren(
+      picture,
+      heading,
+      make("p", "about", about),
+      list,
+      ...(tip ? [rich(make("p", "tip"), tip)] : []),
+      foot,
+    );
+    stage!.show(id, french);
+    page.parentElement?.parentElement?.parentElement?.scrollTo(0, 0);
+    // The list may be a row that goes on beyond the window.
+    const { offsetLeft, offsetWidth } = rows[i];
+    nav.scrollTo(offsetLeft - (nav.clientWidth - offsetWidth) / 2, 0);
+    if (focus) heading.focus({ preventScroll: true });
+  };
+  school.append(nav, page);
+
+  // ---- The shortcuts, and the help ----
+
+  const keys = make("div", "keys keySheet");
+  keys.append(...shortcutList(french));
   const words = make("div", "words");
   const find = make("input");
   find.type = "search";
-  find.placeholder = t("Find a word", "Chercher un mot");
+  find.placeholder = t("Search the help", "Chercher dans l’aide");
   find.setAttribute("aria-label", find.placeholder);
-  const list = make("dl", "guide");
   const none = make(
     "p",
     "",
@@ -396,23 +418,39 @@ export function openGuide(french: boolean) {
   // Accents and capitals do not matter.
   const plain = (text: string) =>
     text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+  const topics: HTMLElement[] = [];
+  let list = make("dl", "guide");
   for (const [name, meaning] of g.glossary) {
+    const chapter = chapters.find(([, , from]) =>
+      from.some((start) => name.startsWith(start)),
+    );
+    if (chapter) {
+      const topic = make("section");
+      list = make("dl", "guide");
+      topic.append(make("h3", "", t(chapter[0], chapter[1])), list);
+      topics.push(topic);
+    }
     const entry = make("div");
     entry.append(make("dt", "", name), make("dd", "", meaning));
     list.append(entry);
   }
   find.oninput = () => {
     const wanted = plain(find.value.trim());
-    for (const entry of list.children as Iterable<HTMLElement>)
-      entry.hidden = !plain(entry.textContent!).includes(wanted);
-    none.hidden = !!list.querySelector(":scope > div:not([hidden])");
+    for (const topic of topics) {
+      const entries = [...topic.querySelectorAll<HTMLElement>("dl > div")];
+      for (const entry of entries)
+        entry.hidden = !plain(entry.textContent!).includes(wanted);
+      topic.hidden = entries.every((entry) => entry.hidden);
+    }
+    none.hidden = topics.some((topic) => !topic.hidden);
   };
-  words.append(find, list, none);
+  words.append(find, ...topics, none);
 
   const parts: [Tab, string, HTMLElement][] = [
     ["tour", t("Introduction", "Présentation"), clip.root],
-    ["steps", t("First steps", "Premiers pas"), steps],
-    ["words", g.words, words],
+    ["steps", t("Tutorial", "Tutoriel"), school],
+    ["keys", t("Shortcuts", "Raccourcis"), keys],
+    ["words", t("Help", "Aide"), words],
   ];
   const tabs = make("div", "seg");
   tabs.setAttribute("role", "tablist");
@@ -442,6 +480,8 @@ export function openGuide(french: boolean) {
       tab.tabIndex = each === name ? 0 : -1;
     }
     body.scrollTop = 0;
+    if (name === "steps") learn(lesson);
+    else stage!.stop();
     if (name !== "tour") clip!.stop();
     else if (still()) clip!.rest(0);
     else clip!.play();
@@ -467,13 +507,12 @@ export function openGuide(french: boolean) {
     '<svg class="ic" viewBox="0 0 18 18" aria-hidden="true"><use href="#i-close"/></svg>';
   close.onclick = () => sheet.close();
   head.append(title, tabs, close);
-  sheet.replaceChildren(
-    head,
-    body,
-    make("footer", "", g.warning + " " + g.storage),
-  );
-  sheet.onclose = () => clip!.stop();
+  sheet.replaceChildren(head, body);
+  sheet.onclose = () => {
+    clip!.stop();
+    stage!.stop();
+  };
   sheet.showModal();
-  choose(last);
+  choose(first ?? last);
   shown.find(({ name }) => name === last)!.tab.focus();
 }

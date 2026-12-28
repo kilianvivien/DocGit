@@ -12,13 +12,22 @@ use super::{
     styles::paint,
 };
 use crate::{
-    document::{Align, BREAK, Block, Form, Join, Mark, NOTE, Page, Places, Style, leaves},
-    numbers::Number,
+    document::{
+        AROUND, Align, BREAK, Block, Form, Join, Mark, NOTE, Page, Places, SIDES, Stand, Style,
+        TITLES, leaves,
+    },
+    numbers::{Number, Numbers},
     picture::Picture,
 };
 use std::{collections::BTreeMap, mem::take};
 
 const SPACES: &str = r#"xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:loext="urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0" office:version="1.3""#;
+
+/// Where a paragraph of a cell starts among its words, until the paragraphs are made. No text has
+/// this character.
+const START: char = '\0';
+/// The same among words that were removed.
+const NEXT: &str = "</text:p><text:p>";
 
 /// Twentieths of a point.
 fn size(n: impl Into<f64>) -> String {
@@ -160,6 +169,8 @@ impl Writer {
                 }
                 Mark::Super => r#" style:text-position="super 58%""#.into(),
                 Mark::Sub => r#" style:text-position="sub 58%""#.into(),
+                Mark::Caps => r#" fo:text-transform="uppercase""#.into(),
+                Mark::SmallCaps => r#" fo:font-variant="small-caps""#.into(),
                 Mark::Highlight(name) => format!(r##" fo:background-color="#{:06x}""##, paint(name)),
                 Mark::Color(color) => format!(r#" fo:color="{color}""#),
                 Mark::Size(n) => format!(r#" fo:font-size="{}""#, size(*n * 10)),
@@ -169,7 +180,7 @@ impl Writer {
                     String::new()
                 }
                 // Only while a file is read.
-                Mark::Remark(_) => String::new(),
+                Mark::Remark(_) | Mark::Para(_) => String::new(),
                 Mark::Link(to) => {
                     if note || Mark::parse(&mark.name()).is_none() {
                         return Err(Error::Unreadable);
@@ -224,6 +235,11 @@ impl Writer {
                     inner += &format!(
                         r#"<text:note text:id="ftn{id}" text:note-class="footnote"><text:note-citation>{id}</text:note-citation><text:note-body><text:p text:style-name="Footnote">{body}</text:p></text:note-body></text:note>"#
                     );
+                } else if piece.para().is_some() {
+                    match kind {
+                        Kind::Del => inner += NEXT,
+                        _ => inner.push(START),
+                    }
                 } else {
                     let mut run = piece.char.to_string();
                     while let Some(next) = pieces.next_if(|next| {
@@ -359,6 +375,10 @@ impl Writer {
             (Style::Heading { level, .. }, Some(n)) => (None, Some(self.parts.place(n, *level))),
             _ => (None, None),
         };
+        if matches!(block.style, Style::Cell { .. }) {
+            let words = self.words(block, pieces)?;
+            return Ok(self.inside(block, lead + &words + &trail));
+        }
         let look = self.looks(block, clause);
         let mut inner = String::new();
         if let Some(i) = self.parts.headings.iter().position(|h| h.0 == block.id) {
@@ -375,7 +395,36 @@ impl Writer {
         let mut xml = format!(
             r#"<text:{name} text:style-name="{look}"{level}>{lead}{inner}{trail}</text:{name}>"#
         );
-        let Some((id, at)) = list else { return Ok(xml) };
+        if let Some((id, at)) = list {
+            xml = self.item(id, at, xml);
+        }
+        Ok(xml)
+    }
+
+    /// The paragraphs of a cell, with their words.
+    fn inside(&mut self, cell: &Block, words: String) -> String {
+        let mut counts = Numbers::default();
+        let mut out = String::new();
+        for (part, words) in cell.paragraphs().into_iter().zip(words.split(START)) {
+            let mut alone = Block::new(String::new(), Style::cell(cell.style.titled()), "");
+            alone.layout.align = part.align;
+            let look = self.looks(&alone, None);
+            let xml = format!(r#"<text:p text:style-name="{look}">{words}</text:p>"#);
+            let number = counts.next(&part.block());
+            out += &match (part.item, number) {
+                (None, _) => xml,
+                (Some(item), None) => self.item(1, usize::from(item.level) - 1, xml),
+                (Some(item), Some(number)) => {
+                    let (id, at) = self.parts.place(&number, item.level.into());
+                    self.item(id, at, xml)
+                }
+            };
+        }
+        out
+    }
+
+    /// A paragraph at this level of a list.
+    fn item(&mut self, id: usize, at: usize, mut xml: String) -> String {
         for i in (0..=at).rev() {
             xml = format!("<text:list-item>{xml}</text:list-item>");
             if i > 0 {
@@ -388,10 +437,10 @@ impl Writer {
             Some(last) => format!(r#" text:continue-list="list{last}""#),
             None => String::new(),
         };
-        Ok(format!(
+        format!(
             r#"<text:list xml:id="list{}" text:style-name="L{id}"{goes}>{xml}</text:list>"#,
             self.lists
-        ))
+        )
     }
 
     /// A paragraph that went, as a part of what a change removed. It keeps no number.
@@ -399,7 +448,10 @@ impl Writer {
         let look = self.looks(block, None);
         let inner = match block.style {
             Style::Image(_) => self.picture(block)?,
-            _ => self.words(block, whole(block, Kind::Same))?,
+            _ => {
+                let words = self.words(block, whole(block, Kind::Same))?;
+                words.replace(START, NEXT)
+            }
         };
         Ok(match block.style {
             Style::Heading { level, .. } => format!(
@@ -486,7 +538,8 @@ impl Writer {
                 words = self.pictured(cell, &take(&mut edges[0]))?;
             }
             // Without words, the last paragraph is that of the picture.
-            let bare_words = pieces.is_empty() && kind == Kind::Same;
+            let list = cell.layout.item.is_some();
+            let bare_words = pieces.is_empty() && kind == Kind::Same && !list;
             if words.is_empty() || !bare_words || self.parts.edges.contains_key(&cell.id) {
                 words += &self.paragraph(cell, pieces, edges)?;
             }
@@ -505,16 +558,28 @@ impl Writer {
         if cell.layout.join != Join::Alone {
             return format!("<table:covered-table-cell>{words}</table:covered-table-cell>");
         }
-        let lines = match bare {
-            true => "none",
-            false => "0.5pt solid #9a9a9f",
+        let line = |drawn: bool| match drawn {
+            false => "none",
+            true => "0.5pt solid #9a9a9f",
         };
-        let shade = match cell.style {
-            Style::Cell { header: true, .. } if !bare => r##" fo:background-color="#f0f0f2""##,
-            _ => "",
+        let sides = (cell.layout.edges).unwrap_or(if bare { 0 } else { AROUND });
+        let lines = match sides {
+            0 | AROUND => format!(r#" fo:border="{}""#, line(sides > 0)),
+            _ => (SIDES.iter().zip(["top", "right", "bottom", "left"]))
+                .map(|(side, name)| format!(r#" fo:border-{name}="{}""#, line(sides & side.0 > 0)))
+                .collect(),
+        };
+        let usual = (!bare && cell.style.titled()).then_some(TITLES);
+        let shade = (cell.layout.fill.or(usual)).map_or(String::new(), |n| {
+            format!(r##" fo:background-color="#{n:06x}""##)
+        });
+        let stand = match cell.layout.stand {
+            Stand::Top => "",
+            Stand::Middle => r#" style:vertical-align="middle""#,
+            Stand::Bottom => r#" style:vertical-align="bottom""#,
         };
         let inner = format!(
-            r#"<style:table-cell-properties fo:padding-top="3pt" fo:padding-bottom="3pt" fo:padding-left="5pt" fo:padding-right="5pt" fo:border="{lines}"{shade}/>"#
+            r#"<style:table-cell-properties fo:padding-top="3pt" fo:padding-bottom="3pt" fo:padding-left="5pt" fo:padding-right="5pt"{lines}{shade}{stand}/>"#
         );
         let look = self.style('C', "table-cell", "", &inner);
         let mut spans = String::new();
@@ -846,7 +911,7 @@ fn looks(page: &Page) -> String {
         )
     };
     let mut out = format!(
-        r#"<office:styles><style:default-style style:family="paragraph"><style:paragraph-properties fo:margin-top="6pt" fo:margin-bottom="0pt" fo:line-height="115%" style:tab-stop-distance="35.4pt"/><style:text-properties style:font-name="Text" fo:font-size="{}"/></style:default-style><style:default-style style:family="graphic"/>"#,
+        r#"<office:styles><style:default-style style:family="paragraph"><style:paragraph-properties fo:margin-top="6pt" fo:margin-bottom="0pt" fo:line-height="115%" style:tab-stop-distance="35.4pt"/><style:text-properties style:use-window-font-color="true" style:font-name="Text" fo:font-size="{}"/></style:default-style><style:default-style style:family="graphic"/>"#,
         size(text)
     );
     out += r#"<style:style style:name="Standard" style:family="paragraph" style:class="text"/>"#;

@@ -1,7 +1,10 @@
 //! The document cut into pages. The PDF and the pages on screen are drawn from this one layout,
 //! so they are the same on every system. Lengths are in points, from the top left corner.
 use crate::{
-    document::{Align, BREAK, Block, Document, Join, Layout, Mark, NOTE, Page, Style},
+    document::{
+        Align, BREAK, Block, DOWN, Document, Join, LEFT, Layout, Mark, NOTE, Page, RIGHT, Stand,
+        Style, TITLES, TOP, dark,
+    },
     fonts::Fonts,
     numbers::Numbers,
     picture::Picture,
@@ -196,6 +199,10 @@ struct Look {
     strike: bool,
     back: Option<u32>,
     link: Option<String>,
+    /// In capitals, and whether in small ones.
+    caps: Option<bool>,
+    /// A paragraph of a cell starts after it.
+    para: bool,
 }
 
 struct Glyph {
@@ -275,8 +282,13 @@ struct Shape {
     none: Rc<Look>,
 }
 
+/// Small capitals beside the usual ones.
+const SMALLER: f32 = 0.8;
+
 struct Setter {
     fonts: Fonts,
+    /// The colour of words that have none of their own.
+    ink: u32,
     /// The font of the document, and the size of its text.
     family: String,
     body: f32,
@@ -310,6 +322,9 @@ impl Setter {
                 Mark::Size(half) => look.size = f32::from(*half) / 2.0,
                 Mark::Font(name) => family = name.clone(),
                 Mark::Code => code = true,
+                Mark::Caps => look.caps = Some(false),
+                Mark::SmallCaps => look.caps = Some(true),
+                Mark::Para(_) => look.para = true,
                 Mark::Remark(_) => {}
                 Mark::Link(to) => {
                     look.link = Some(to.clone());
@@ -322,8 +337,8 @@ impl Setter {
             .any(|m| matches!(m, Mark::Highlight(name) if marker(name).1));
         look.color = color.unwrap_or(match (light, &look.link) {
             (true, _) => 0xffffff,
-            (_, Some(_)) => LINK,
-            _ => 0,
+            (_, Some(_)) if self.ink == 0 => LINK,
+            _ => self.ink,
         });
         look.full = look.size;
         if let Some(rise) = raised {
@@ -385,7 +400,18 @@ impl Setter {
         end!();
         for (own, text, mut note) in runs {
             let mut look = own.clone();
-            for c in text.nfc() {
+            // Whether each letter is shown as a small capital.
+            let shown: Vec<_> = (text.nfc())
+                .flat_map(|c| {
+                    let small = own.caps == Some(true) && c.is_lowercase();
+                    let all: Vec<_> = match own.caps {
+                        Some(_) => c.to_uppercase().map(|c| (c, small)).collect(),
+                        None => vec![(c, false)],
+                    };
+                    all
+                })
+                .collect();
+            for (c, small) in shown {
                 // These show nothing.
                 if matches!(
                     c,
@@ -394,9 +420,11 @@ impl Setter {
                     continue;
                 }
                 let font = self.fonts.pick(own.font, c);
-                if font != look.font {
+                let size = own.size * if small { SMALLER } else { 1.0 };
+                if font != look.font || size != look.size {
                     look = Rc::new(self.measured(Look {
                         font,
+                        size,
                         ..(*own).clone()
                     }));
                 }
@@ -488,11 +516,75 @@ impl Setter {
         lines
     }
 
+    /// The paragraphs of a cell, with the numbers and points of its lists.
+    fn paragraphs(
+        &mut self,
+        cell: &Block,
+        glyphs: &[Glyph],
+        shape: &Shape,
+        size: f32,
+    ) -> Vec<Line> {
+        let mut out = Vec::new();
+        let mut numbers = Numbers::default();
+        let parts = glyphs.split(|g| g.c == BREAK && g.look.para);
+        for (part, glyphs) in cell.paragraphs().into_iter().zip(parts) {
+            let level = part.item.map_or(0, |item| usize::from(item.level));
+            // In a narrow cell the words need the room more than the list does.
+            let left = (16.0 * level as f32).min(shape.width / 2.0);
+            let own = Shape {
+                left: shape.left + left,
+                width: shape.width - left,
+                align: part.align,
+                none: shape.none.clone(),
+                ..*shape
+            };
+            let mut lines = self.text(glyphs, &own);
+            let number = numbers.next(&part.block());
+            if level > 0 {
+                let label = number
+                    .map(|n| n.label)
+                    .unwrap_or_else(|| point(level).into());
+                let label = self.label(&lines[0], &shape.none, size, label);
+                let x = own.left - 5.0 - label.1;
+                lines[0].items.push(label.0.shifted(x, 0.0));
+            }
+            out.append(&mut lines);
+        }
+        out
+    }
+
+    /// The number or the point before a line, at its left edge, and how wide it is.
+    fn label(&mut self, line: &Line, none: &Look, size: f32, text: String) -> (Item, f32) {
+        let width = self.fonts.width(none.font, size, &text);
+        // On a line with larger words, it stands on the same line.
+        let y = (line.items.iter())
+            .find_map(|item| match item {
+                Item::Text { y, .. } => Some(*y),
+                _ => None,
+            })
+            .unwrap_or(base(line.height, none.up, none.down));
+        let item = Item::Text {
+            tag: Tag {
+                part: Part::Label,
+                ..Tag::default()
+            },
+            x: 0.0,
+            y,
+            size,
+            font: none.font,
+            color: self.ink,
+            text,
+            width,
+        };
+        (item, width)
+    }
+
     fn table(&mut self, block: &Block, width: f32) -> Vec<Line> {
         const PAD: f32 = 5.0;
         let mut block = block.tidy();
         block.fit((width * 20.0) as u16, (self.room * 20.0) as u16);
         let block = &block;
+        let (borders, owners) = (block.lines(), block.owners());
         let grid = block.grid();
         let widths = block
             .rows
@@ -519,6 +611,9 @@ impl Setter {
                     continue;
                 };
                 let bold = cell.style.titled();
+                if cell.layout.fill.is_some_and(dark) {
+                    self.ink = 0xffffff;
+                }
                 let glyphs = self.glyphs(cell, size, bold, true);
                 let shape = Shape {
                     left: edges[i] + PAD,
@@ -535,8 +630,9 @@ impl Setter {
                     lines.extend(shown(picture, n, &shape, least, words));
                 }
                 if !cell.text.is_empty() || pictures.is_empty() {
-                    lines.extend(self.text(&glyphs, &shape));
+                    lines.extend(self.paragraphs(cell, &glyphs, &shape, size));
                 }
+                self.ink = 0;
                 tagged(&mut lines, |tag| {
                     (tag.row, tag.column) = (cells.len(), i);
                 });
@@ -559,6 +655,15 @@ impl Setter {
                 }
             }
         }
+        // How many lines are free above the words of a cell, and whether half of one is too.
+        let above = |r: usize, c: usize, h: usize| {
+            let free = counts[r..r + h].iter().sum::<usize>() - cells[r][c].len();
+            match block.rows[r][c].layout.stand {
+                Stand::Top => (0, false),
+                Stand::Middle => (free / 2, !free.is_multiple_of(2)),
+                Stand::Bottom => (free, false),
+            }
+        };
         let mut out: Vec<Line> = Vec::new();
         // The lines of the rows of titles at the top.
         let mut head = 0;
@@ -571,62 +676,61 @@ impl Setter {
                 .is_some_and(|row| row.iter().any(|c| c.layout.join == Join::Up));
             for k in 0..count {
                 let (first, last) = (k == 0, k + 1 == count);
-                let above = if first { PAD - 1.0 } else { 0.0 };
+                let inset = if first { PAD - 1.0 } else { 0.0 };
                 let below = if last { PAD - 1.0 } else { 0.0 };
                 let mut parts = Vec::new();
                 for (from, places) in grid.iter().enumerate().take(r + 1) {
                     for (c, place) in places.iter().enumerate() {
-                        if place.is_some_and(|(_, h)| from + h > r) {
-                            parts.extend(cells[from][c].get(out.len() - starts[from]));
-                        }
+                        let Some((_, h)) = place.filter(|(_, h)| from + h > r) else {
+                            continue;
+                        };
+                        let (free, half) = above(from, c, h);
+                        let at = (out.len() - starts[from]).checked_sub(free);
+                        parts.extend(at.and_then(|at| Some((cells[from][c].get(at)?, half))));
                     }
                 }
-                let tall = parts.iter().map(|l| l.height).fold(0.0, f32::max);
+                let tall = parts.iter().map(|l| l.0.height).fold(0.0, f32::max);
                 let tall = if parts.is_empty() { least } else { tall };
-                let height = above + tall + below;
+                let height = inset + tall + below;
                 let mut line = Line {
                     height,
                     gap: if out.is_empty() { 8.0 } else { 0.0 },
                     keep: !last || joined || (titles && r + 1 < high),
-                    glue: parts.iter().any(|l| l.glue),
-                    cut: if bare { 0.0 } else { width },
+                    glue: parts.iter().any(|l| l.0.glue),
+                    cut: borders[r].iter().any(|l| *l > 0) as u8 as f32 * width,
                     block: block.id.clone(),
                     ..Line::default()
                 };
                 let mut rect =
                     |x, y, w, h, color| line.items.push(Item::Rect { x, y, w, h, color });
                 let row = &block.rows[r];
-                for (i, cell) in row.iter().enumerate().filter(|_| !bare) {
-                    if cell.style.titled() {
-                        rect(edges[i], 0.0, edges[i + 1] - edges[i], height, 0xf0f0f2);
+                for (i, place) in row.iter().enumerate() {
+                    let (r, c) = owners[r][i];
+                    let gray = !bare && place.style.titled();
+                    let fill = block.rows[r][c].layout.fill;
+                    if let Some(color) = fill.or(gray.then_some(TITLES)) {
+                        rect(edges[i], 0.0, edges[i + 1] - edges[i], height, color);
                     }
                 }
-                let join = |r: usize, c: usize| {
-                    let cell = block.rows.get(r).and_then(|row| row.get(c));
-                    cell.map(|cell| cell.layout.join)
-                };
-                for (i, cell) in row.iter().enumerate().filter(|_| !bare) {
-                    let x = edges[i];
-                    let column = edges[i + 1] - x;
-                    // Under a wide cell, the left one says whether the whole is joined upwards.
-                    let up = |r: usize| {
-                        let from = (0..=i).rev().find(|c| join(r, *c) != Some(Join::Left));
-                        from.and_then(|c| join(r, c)) == Some(Join::Up)
-                    };
-                    if cell.layout.join != Join::Left {
+                // Each line once: at the left and above, and around the table.
+                for (i, sides) in borders[r].iter().enumerate() {
+                    let (x, end) = (edges[i], edges[i + 1]);
+                    let column = end - x;
+                    if sides & LEFT > 0 {
                         rect(x - 0.25, 0.0, 0.5, height, BORDER);
                     }
-                    if first && !up(r) {
+                    if first && sides & TOP > 0 {
                         rect(x - 0.25, -0.25, column + 0.5, 0.5, BORDER);
                     }
-                    if last && r + 1 == high {
+                    if last && r + 1 == high && sides & DOWN > 0 {
                         rect(x - 0.25, height - 0.25, column + 0.5, 0.5, BORDER);
                     }
+                    if i + 1 == row.len() && sides & RIGHT > 0 {
+                        rect(end - 0.25, 0.0, 0.5, height, BORDER);
+                    }
                 }
-                if !bare {
-                    rect(width - 0.25, 0.0, 0.5, height, BORDER);
-                }
-                for part in parts {
+                for (part, half) in parts {
+                    let above = inset + if half { least / 2.0 } else { 0.0 };
                     for item in &part.items {
                         let Item::Picture { y: back, .. } = item else {
                             line.items.push(item.shifted(0.0, above));
@@ -636,12 +740,13 @@ impl Setter {
                         // its first one.
                         let first = out.len() - *back as usize;
                         let up: f32 = out[first..].iter().map(|l| l.height).sum();
-                        let inset = if starts.contains(&first) {
+                        let start = if starts.contains(&first) {
                             PAD - 1.0
                         } else {
                             0.0
                         };
-                        line.items.push(item.shifted(0.0, inset - up - back));
+                        let start = start + above - inset;
+                        line.items.push(item.shifted(0.0, start - up - back));
                     }
                     line.notes.extend(&part.notes);
                 }
@@ -702,6 +807,15 @@ fn shown(picture: &Picture, n: usize, shape: &Shape, least: f32, more: bool) -> 
         picture: picture.clone(),
     });
     lines
+}
+
+/// The sign before an item without a number.
+fn point(level: usize) -> &'static str {
+    if level.is_multiple_of(2) {
+        "◦"
+    } else {
+        "•"
+    }
 }
 
 /// Where letters stand in a line of this height.
@@ -901,8 +1015,7 @@ fn lines(setter: &mut Setter, blocks: &[Block]) -> Vec<Line> {
                         (number.label.clone(), true)
                     }
                     Some(number) => (number.label.clone(), false),
-                    None if level.is_multiple_of(2) => ("◦".into(), false),
-                    None => ("•".into(), false),
+                    None => (self::point(level).into(), false),
                 });
             }
             Style::Quote => left = 28.0,
@@ -941,27 +1054,9 @@ fn lines(setter: &mut Setter, blocks: &[Block]) -> Vec<Line> {
         if heading.is_some() {
             own.iter_mut().for_each(|line| line.keep = true);
         } else if let Some((text, far)) = marker {
-            let w = setter.fonts.width(none.font, size, &text);
-            // On a line with larger words, the marker stands on the same line.
-            let y = (own[0].items.iter())
-                .find_map(|item| match item {
-                    Item::Text { y, .. } => Some(*y),
-                    _ => None,
-                })
-                .unwrap_or(base(own[0].height, none.up, none.down));
-            own[0].items.push(Item::Text {
-                tag: Tag {
-                    part: Part::Label,
-                    ..Tag::default()
-                },
-                x: if far { left - 36.0 } else { left - 6.0 - w },
-                y,
-                size,
-                font: none.font,
-                color: 0,
-                text,
-                width: w,
-            });
+            let (label, w) = setter.label(&own[0], &none, size, text);
+            let x = if far { left - 36.0 } else { left - 6.0 - w };
+            own[0].items.push(label.shifted(x, 0.0));
         }
         tagged(&mut own, |tag| tag.block = at);
         for (i, line) in own.iter_mut().enumerate() {
@@ -1084,6 +1179,7 @@ pub fn layout(doc: &Document) -> Pages {
     let (width, room) = (w - left - right, h - top - bottom);
 
     let mut setter = Setter {
+        ink: 0,
         fonts: Fonts::new(),
         family: page.font.clone(),
         body: f32::from(page.text) / 2.0,

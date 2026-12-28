@@ -25,6 +25,8 @@ import { createAgentPane, turnedOn } from "./agent/pane.js";
 import type { Desk } from "./agent/tools.js";
 import { openCommands } from "./commands.js";
 import { arrive, done } from "./motion.js";
+import { calm } from "./calm.js";
+import { asked } from "./shortcuts.js";
 import { showTour } from "./welcome.js";
 import {
   hasCommentDrafts,
@@ -115,6 +117,7 @@ const en = {
   newWindow: "New window",
   focusMode: "Focus mode",
   leaveFocus: "Leave focus mode (Esc)",
+  escFocus: "Esc to leave",
   openCommands: "All commands…",
   findCommand: "Find a command, a branch or a heading",
   noCommand: "Nothing by that name.",
@@ -171,13 +174,20 @@ const en = {
   workingBranches: "Branches",
   welcome: "Keep every version of your text",
   welcomeLead:
-    "Draft a text, take in what others send back and settle every wording. DocGit remembers how each clause changed.",
-  seeGuide: "Open the guide",
+    "See what each person changed, settle every wording, and find any earlier one again.",
   welcomeText:
     "Projects stay in this browser. Clearing its data erases them, so download a copy of what matters.",
   startNew: "Write a new text",
   startDocument: "Start from a document",
-  startFormats: "Word, Writer, PDF, slides, sheets, Markdown and more.",
+  discover: "Discover DocGit",
+  tourGuide: "Introduction and guide",
+  tourGuideAbout: "A 16-second clip, the first steps and a glossary.",
+  sampleOf: "Sample",
+  startFormats: "Word, PDF, slides, sheets and more",
+  startNewAbout: "On a blank page",
+  compareAbout: "See side by side what changed",
+  startOpenAbout: "A .docgit file, with its history",
+  startFileAbout: "Without versions or history",
   kindsShown: "Changes to list",
   kinds: {
     words: "Wording",
@@ -314,6 +324,19 @@ const en = {
     converted:
       "This kind of file is converted: its words, titles, lists, tables, bold and italics become editable. Its page setup, headers, comments and other formatting are not taken. DocGit writes the text as Word, Writer, PDF, Markdown or plain text.",
     pdf: "A PDF does not say where paragraphs and tables start, so they are guessed. Check them against the file, above all the rows of tables.",
+    effects:
+      "Some effects on letters are not taken: double underline, shadow, outline, letter spacing or a line around words.",
+    frames: "Lines and colours around paragraphs are not taken. The words are.",
+    tabs: "Tab stops are not taken, so words that they lined up can move.",
+    flow: "“Keep with next” and “keep lines together” are not taken, so pages can break elsewhere.",
+    styles:
+      "The names of the file’s own styles are not kept. The look that DocGit knows is.",
+    bookmarks:
+      "Bookmarks and references to them become plain text. Their numbers no longer follow the text.",
+    columns:
+      "Text in columns becomes one column, and every page has the same direction.",
+    cells:
+      "Some lines or spacing in tables are simpler here: thin and in one colour, without diagonals or turned words.",
     revisions:
       "Tracked changes are not recognised in this kind of file: deleted and inserted words can both be in the text, side by side. If it has some, save it as .docx in Word first.",
     formulas:
@@ -662,6 +685,7 @@ const fr: typeof en = {
   newWindow: "Nouvelle fenêtre",
   focusMode: "Mode concentration",
   leaveFocus: "Quitter le mode concentration (Échap)",
+  escFocus: "Échap pour quitter",
   openCommands: "Toutes les commandes…",
   findCommand: "Chercher une commande, une branche ou un titre",
   noCommand: "Rien ne porte ce nom.",
@@ -721,13 +745,20 @@ const fr: typeof en = {
   workingBranches: "Branches",
   welcome: "Gardez chaque version de votre texte",
   welcomeLead:
-    "Rédigez, recevez les versions de chacun et fixez chaque formulation. DocGit retient l’évolution de chaque clause.",
-  seeGuide: "Ouvrir le guide",
+    "Voyez ce que chacun a changé, fixez chaque formulation et retrouvez les précédentes.",
   welcomeText:
     "Les projets restent dans ce navigateur. Effacer ses données les supprime : téléchargez une copie de ce qui compte.",
   startNew: "Écrire un nouveau texte",
   startDocument: "Partir d’un document",
-  startFormats: "Word, Writer, PDF, diapos, tableurs, Markdown et plus.",
+  discover: "Découvrir DocGit",
+  tourGuide: "Introduction et guide",
+  tourGuideAbout: "Un clip de 16 secondes, les premiers pas et un glossaire.",
+  sampleOf: "Exemple",
+  startFormats: "Word, PDF, diapos, tableurs et plus",
+  startNewAbout: "Sur une page blanche",
+  compareAbout: "Voir côte à côte ce qui a changé",
+  startOpenAbout: "Un fichier .docgit, avec son historique",
+  startFileAbout: "Sans versions ni historique",
   kindsShown: "Modifications à lister",
   kinds: {
     words: "Rédaction",
@@ -867,6 +898,20 @@ const fr: typeof en = {
     converted:
       "Ce type de fichier est converti\u00a0: ses mots, titres, listes, tableaux, gras et italiques deviennent modifiables. Sa mise en page, ses en-têtes, ses commentaires et le reste de sa mise en forme ne sont pas repris. DocGit écrit le texte en Word, Writer, PDF, Markdown ou texte brut.",
     pdf: "Un PDF ne dit pas où commencent les paragraphes et les tableaux\u00a0: ils sont devinés. Comparez-les avec le fichier, surtout les lignes des tableaux.",
+    effects:
+      "Certains effets de lettres ne sont pas repris\u00a0: soulignement double, ombre, contour, espacement des lettres ou trait autour des mots.",
+    frames:
+      "Les traits et les couleurs autour des paragraphes ne sont pas repris. Les mots le sont.",
+    tabs: "Les taquets de tabulation ne sont pas repris\u00a0: les mots qu’ils alignaient peuvent se déplacer.",
+    flow: "«\u00a0Paragraphes solidaires\u00a0» et «\u00a0lignes solidaires\u00a0» ne sont pas repris\u00a0: les pages peuvent changer ailleurs.",
+    styles:
+      "Les noms des styles propres au fichier ne sont pas gardés. L’apparence que DocGit connaît l’est.",
+    bookmarks:
+      "Les signets et les renvois vers eux deviennent du texte simple. Leurs numéros ne suivent plus le texte.",
+    columns:
+      "Le texte en colonnes passe sur une seule colonne, et toutes les pages ont la même orientation.",
+    cells:
+      "Certains traits ou espacements de tableaux sont simplifiés ici\u00a0: fins, d’une seule couleur, sans diagonale ni texte tourné.",
     revisions:
       "Les modifications suivies ne sont pas reconnues dans ce type de fichier\u00a0: des mots supprimés et insérés peuvent se trouver ensemble dans le texte. S’il en a, enregistrez-le d’abord en .docx dans Word.",
     formulas:
@@ -2412,20 +2457,23 @@ function renderGuide(ready: boolean) {
   const g = guide(copy === fr);
   for (const [id, value] of Object.entries({
     publicOnly: g.warning,
-    sampleTitle: g.samples,
+    sampleTitle: copy.discover,
     guide: g.help,
     examples: g.samples,
     resetSample: g.reset,
     dismissGuide: g.dismiss,
   }))
     set(el(id), value);
+  const tour = el("tourGuide");
+  set(tour.querySelector("strong")!, copy.tourGuide);
+  set(tour.querySelector("small")!, copy.tourGuideAbout);
   for (const kind of ["river", "plan"] as const) {
     const sample = el<HTMLButtonElement>(kind);
     sample.disabled = !ready;
     set(sample.querySelector("strong")!, g[kind]);
     set(
       sample.querySelector("small")!,
-      kind === "plan" ? g.planTask : g.riverTask,
+      `${copy.sampleOf} · ${kind === "plan" ? g.planTask : g.riverTask}`,
     );
   }
   el("examples").hidden = !shown;
@@ -2635,10 +2683,14 @@ function narrow() {
 }
 function showPane(on: boolean) {
   pane = on;
+  // In focus mode it only visits.
+  if (focused) return;
   try {
     localStorage.setItem("docgit-pane", String(on));
   } catch {}
 }
+/** In focus mode, whether the pane was open before. */
+let focused: { pane: boolean } | undefined;
 let paneView: View = "points";
 let wideView: View = "columns";
 let points: Points | undefined;
@@ -5890,21 +5942,56 @@ function editLink() {
 }
 /** The page alone. Nothing changes behind it, so leaving brings everything back as it was. */
 function focusMode(on: boolean) {
-  if (on === !el("leaveFocus").hidden) return;
-  el("leaveFocus").hidden = !on;
+  if (on === !!focused) return;
+  if (on) {
+    focused = { pane };
+    pane = false;
+  } else {
+    pane = focused!.pane;
+    focused = undefined;
+  }
+  el("focusTools").hidden = el("focusFoot").hidden = !on;
+  // The tools and the pane follow the class.
   el("window").classList.toggle("focus", on);
+  calm(on);
+  editor.roomy(on);
   if (!on || !reading) editor.focus();
 }
-el("focusMode").onclick = () => focusMode(true);
+el("focusMode").onclick = () => focusMode(!focused);
 el("leaveFocus").onclick = () => focusMode(false);
+el("focusPane").onclick = () => el("openPoints").click();
+/** A shortcut presses the button that does the same, and only where that button can be used. */
+function obey(what: string) {
+  if (what === "shortcuts") return openGuide(copy === fr, "keys");
+  if (what === "save") return void (dirty() && flush());
+  if (what === "comments") {
+    if (el("openPoints").closest("[hidden]")) return;
+    const { hidden, dataset } = el("points");
+    const open = !hidden && dataset.view === "comments";
+    return open ? el("openPoints").click() : openPane("comments");
+  }
+  if (what.startsWith("find") && el("findBar").hidden) {
+    if (shown && view === "write") toolbar.find();
+    return;
+  }
+  const button = el<HTMLButtonElement>(what);
+  if (!button.disabled && !button.closest("[hidden]")) button.click();
+}
 document.addEventListener(
   "keydown",
   (event) => {
     if (event.isComposing) return;
     // An open sheet, menu or search closes first.
     if (event.key === "Escape" && el("findBar").hidden)
-      if (!document.querySelector("dialog[open], .drop[open], #context"))
-        focusMode(false);
+      if (
+        focused &&
+        !document.querySelector("dialog[open], .drop[open], #context")
+      )
+        if (pane) {
+          showPane(false);
+          render();
+          editor.focus();
+        } else focusMode(false);
     if ((event.metaKey || event.ctrlKey) && event.altKey)
       if (event.code === "KeyB" && blankRoom())
         // The room is emptied at once, whatever is on screen here.
@@ -5923,6 +6010,12 @@ document.addEventListener(
         event.preventDefault();
         toolbar.find();
       }
+    if (event.defaultPrevented) return;
+    const what = asked(event);
+    if (!what) return;
+    // The browser would do something else with them, also while a sheet is open.
+    event.preventDefault();
+    if (!event.repeat && !document.querySelector("dialog[open]")) obey(what);
   },
   true,
 );
@@ -6028,6 +6121,10 @@ function render() {
     "startNew",
     "startDocument",
     "startFormats",
+    "startNewAbout",
+    "compareAbout",
+    "startOpenAbout",
+    "startFileAbout",
     "compareFiles",
     "startOpen",
     "branchOld",
@@ -6080,7 +6177,6 @@ function render() {
   // The buttons stay enabled while working, because disabling one drops the focus.
   const ready = status === "ready";
   renderGuide(ready);
-  set(el("tourGuide"), copy.seeGuide);
   el<HTMLButtonElement>("newProject").disabled = !ready;
   el<HTMLButtonElement>("openProject").disabled = !ready;
   el<HTMLButtonElement>("startNew").disabled = !ready;
@@ -6194,7 +6290,7 @@ function render() {
   const { classList } = el("window");
   const wants =
     tools ?? (!classList.contains("bare") || classList.contains("folded"));
-  el("format").hidden = !canFormat || !wants;
+  el("format").hidden = !canFormat || !(wants || focused);
   el("zoom").hidden = !shown || (!writes && !reading) || view !== "write";
   el("formatOpen").setAttribute("aria-expanded", String(wants));
   el("formatOpen").setAttribute("aria-label", copy.formatting);
@@ -6205,6 +6301,10 @@ function render() {
   // What went wrong must be seen.
   if (!shown || view !== "write" || saveError) focusMode(false);
   iconName("leaveFocus", copy.leaveFocus);
+  set(el("focusHint"), "· " + copy.escFocus);
+  iconName("focusPane", copy.openPoints);
+  el("focusPane").hidden = el("openPoints").hidden;
+  el("focusPane").setAttribute("aria-pressed", String(pane));
   set(el("focusMode"), copy.focusMode);
   set(el("openCommands"), copy.openCommands);
   if (shown && writes && view === "write" && flat) toolbar.render();

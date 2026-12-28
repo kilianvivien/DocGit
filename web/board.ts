@@ -1281,14 +1281,22 @@ export function createBoard(host: Host) {
     }
     const alone = live.length < 2;
     const wide = [220, table.ending ? 270 : 0, table.status ? 150 : 0];
+    const aside = 290;
     grid.style.setProperty(
       "--tracks",
-      `44px repeat(${live.length + (alone ? 1 : 0)}, minmax(${wide[0]}px, 1fr))` +
+      `44px repeat(${live.length}, minmax(${wide[0]}px, 1fr))` +
+        // The invitation has a button, which is wider than a column can be.
+        (alone ? ` minmax(${aside}px, 1.2fr)` : "") +
         (table.ending ? ` minmax(${wide[1]}px, 1.15fr)` : "") +
         (table.status ? ` ${wide[2]}px` : ""),
     );
     grid.style.minWidth =
-      44 + Math.max(2, live.length) * wide[0] + wide[1] + wide[2] + "px";
+      44 +
+      live.length * wide[0] +
+      (alone ? aside : 0) +
+      wide[1] +
+      wide[2] +
+      "px";
     grid.style.setProperty("--span", String(live.length));
     grid.setAttribute("aria-rowcount", String(data.rows.length + 1));
     const all = groups();
@@ -1297,7 +1305,8 @@ export function createBoard(host: Host) {
       ...(alone ? [invitation()] : []),
       ...all.map(line),
     );
-    if (!all.length)
+    // One version alone has nothing to say the same as.
+    if (!all.length && !alone)
       grid.append(
         node(
           "p",

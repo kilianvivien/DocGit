@@ -39,7 +39,8 @@ test("projects are files, and nothing is stored in the browser", async ({
   await expect(page.locator("#saved")).toHaveText("Saved, not committed");
   await expect.poll(() => desk.chrome.commands.commit.on).toBe(true);
   expect(desk.chrome.title).toBe("Treaty");
-  await page.keyboard.press("Control+Enter");
+  // Without the shift key, the text starts a new page.
+  await page.keyboard.press("ControlOrMeta+Shift+Enter");
   await page.locator("#askOk").click();
   await expect(page.locator("#saved")).toHaveText("Saved, all committed");
   await page.locator("#showTracks").click();

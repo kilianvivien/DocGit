@@ -218,8 +218,15 @@ fn words(block: &Block, markdown: bool, notes: &mut Vec<Block>, found: &mut Foun
         found.insert("looks");
     }
     let mut own = block.notes.iter();
-    let mut text = String::new();
-    let mut marks = Marks::new();
+    // The numbers and points of the lists in a cell.
+    let mut numbers = Numbers::default();
+    let mut labels = (block.paragraphs().into_iter()).map(|part| {
+        let number = numbers.next(&part.block());
+        let label = number.map_or("-".into(), |n| n.label);
+        part.item.map_or(String::new(), |_| label + " ")
+    });
+    let mut text = labels.next().unwrap_or_default();
+    let mut marks = vec![BTreeSet::new(); text.chars().count()];
     let mut open: Option<(String, usize)> = None;
     let all = block.marks();
     let close = |open: &mut Option<(String, usize)>, text: &mut String, marks: &mut Marks| {
@@ -254,15 +261,21 @@ fn words(block: &Block, markdown: bool, notes: &mut Vec<Block>, found: &mut Foun
             Mark::Link(_) => markdown,
             _ => false,
         };
+        // Where a paragraph starts is not a look.
+        let start = with.iter().any(|m| matches!(m, Mark::Para(_)));
         // A link of plain text keeps its address, so only its look goes.
         if with
             .iter()
-            .any(|m| !kept(&m) && !matches!(m, Mark::Link(_)))
+            .any(|m| !kept(&m) && !matches!(m, Mark::Link(_) | Mark::Para(_)))
         {
             found.insert("looks");
         }
         marks.push(with.iter().filter(kept).cloned().collect());
         text.push(c);
+        if start {
+            text += &labels.next().unwrap_or_default();
+            marks.resize(text.chars().count(), BTreeSet::new());
+        }
     }
     close(&mut open, &mut text, &mut marks);
     Block::found(Style::Paragraph, text, &marks, vec![])

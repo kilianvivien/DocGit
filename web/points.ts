@@ -1,6 +1,6 @@
 // The pane beside the text, and the full-width views that compare. Only a reviewed tree can be saved.
 import type { Talk } from "./comments.js";
-import { show, type Block, type Change } from "./editor.js";
+import { apart, show, type Block, type Change } from "./editor.js";
 import { keep, kept } from "./local.js";
 import { arrive } from "./motion.js";
 import { native, tell } from "./native.js";
@@ -367,9 +367,10 @@ export function createPoints(root: HTMLElement, host: Host) {
     if (value.style) {
       const preview = node("div", "", "pointStyle");
       const block = value.style;
-      const destroy = show(preview, [
-        block.kind === "cell" ? { ...block, kind: "paragraph" } : block,
-      ]);
+      const destroy = show(
+        preview,
+        block.kind === "cell" ? apart(block) : [block],
+      );
       row.lastChild?.remove();
       row.append(preview);
       disposers.push(destroy);

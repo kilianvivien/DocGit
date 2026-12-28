@@ -290,7 +290,7 @@ test("tables and footnotes are made, edited and removed", async ({ page }) => {
   // Pasted blocks stay in one cell.
   await paste(page, { "text/plain": "a\nb" });
   await expect(text.locator("tr")).toHaveCount(4);
-  await expect(text.locator("th").nth(1).locator("br")).not.toHaveCount(0);
+  await expect(text.locator("th").nth(1).locator("p")).toHaveCount(2);
   await saved(page);
   await menu("Delete the row");
   await expect(text.locator("tr")).toHaveCount(3);
@@ -1280,4 +1280,170 @@ test("Chromium prints the selected landscape paper with the preview page count",
   );
   expect(bytes).toMatch(/\/MediaBox\s*\[0 0 792 612\]/);
   expect(bytes.match(/\/Type\s*\/Page\b/g)).toHaveLength(count);
+});
+
+test("a cell holds paragraphs and lists", async ({ page }) => {
+  await create(page, "Fares");
+  await select(page, 0, undefined);
+  await page.locator("#insertTools").click();
+  await page.locator("#newTable").click();
+  const cell = surface(page).locator("th").first();
+  const lines = cell.locator("p");
+  await page.keyboard.type("Fares");
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#style")).toBeEnabled();
+  await style(page, "number");
+  await page.keyboard.type("Adult");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Child");
+  await expect(lines).toHaveText(["Fares", "Adult", "Child"]);
+  await expect(lines.nth(1)).toHaveAttribute("data-n", "1.");
+  await expect(lines.nth(2)).toHaveAttribute("data-n", "2.");
+  // A line break stays in its paragraph, and an empty line ends the list.
+  await page.keyboard.press("Shift+Enter");
+  await page.keyboard.type("under 12");
+  await expect(lines).toHaveCount(3);
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Enter");
+  await expect(lines).toHaveCount(4);
+  await expect(lines.last()).not.toHaveAttribute("data-item");
+  await page.keyboard.type("Taxes in");
+  // Going back over the start of a line joins it, and never leaves the cell.
+  await page.keyboard.press(keys.lineStart);
+  await page.keyboard.press("Backspace");
+  await expect(lines).toHaveCount(3);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(lines).toHaveCount(4);
+  await select(page, 1, 0);
+  await page.keyboard.press("Backspace");
+  await expect(lines).toHaveCount(4);
+  await expect(blocks(page)).toHaveCount(3);
+
+  // The level, and the place of one line alone.
+  await select(page, 1, 7);
+  await page.locator("#layoutTools").click();
+  await page.locator("#indent").click();
+  await expect(lines.nth(1)).toHaveAttribute("data-item", "number2");
+  await page.locator("#layoutTools").click();
+  await page.locator("#right").click();
+  await expect(lines.nth(1)).toHaveAttribute("data-align", "end");
+  await expect(lines.nth(0)).not.toHaveAttribute("data-align");
+  await page.locator("#layoutTools").click();
+  await page.locator("#outdent").click();
+  await saved(page);
+  await commit(page, "A list");
+  await select(page, 1, 0);
+  await style(page, "bullet");
+  await page.locator("#commit").click();
+  await expect(page.locator("#askPreview")).toContainText(
+    "Text → Bulleted list",
+  );
+  await page.locator("#askCancel").click();
+  await saved(page);
+  await page.reload();
+  await page.locator("#projectList button").click();
+  await expect(lines).toHaveCount(4);
+  await expect(lines.nth(0)).toHaveAttribute("data-item", "bullet1");
+  await expect(lines.nth(1)).toHaveAttribute("data-align", "end");
+  await expect(lines.nth(2).locator("br")).toHaveCount(1);
+});
+
+test("a cell has a colour, lines and a place for its words", async ({
+  page,
+}) => {
+  await create(page, "Fares");
+  await select(page, 0, undefined);
+  await page.locator("#insertTools").click();
+  await page.locator("#newTable").click();
+  await page.keyboard.type("Adult");
+  const cells = surface(page).locator("th, td");
+  const [first, second] = [cells.nth(0), cells.nth(1)];
+  const line = (cell, side) =>
+    cell.evaluate((c, s) => getComputedStyle(c)[`border${s}Style`], side);
+  await page.locator("#tableTools").click();
+  await page.getByRole("button", { name: "Cell colour: Blue" }).click();
+  await expect(first).toHaveAttribute("data-fill", "#255da0");
+  await expect(first).toHaveCSS("color", "rgb(255, 255, 255)");
+  await expect(first).toHaveCSS("background-color", "rgb(37, 93, 160)");
+  // The sides stay in reach, and a line between two cells belongs to both.
+  await page.locator("#tableTools").click();
+  await page.getByRole("button", { name: "Line on the right" }).click();
+  await expect(page.locator("#tableMenu")).toHaveAttribute("open", "");
+  await expect(page.locator("#lineRight")).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
+  await expect(first).toHaveAttribute("data-edges", "tbl");
+  await expect(second).toHaveAttribute("data-edges", "trb");
+  expect(await line(first, "Right")).toBe("dashed");
+  expect(await line(first, "Bottom")).toBe("solid");
+  await page.locator("#lineRight").click();
+  await expect(first).not.toHaveAttribute("data-edges");
+  await expect(second).not.toHaveAttribute("data-edges");
+  await page.locator("#lineNone").click();
+  await page.locator("#lineBottom").click();
+  await expect(first).toHaveAttribute("data-edges", "b");
+  await page.getByRole("button", { name: "In the middle" }).click();
+  await expect(first).toHaveCSS("vertical-align", "middle");
+  await page.keyboard.press("Escape");
+  await saved(page);
+  await page.locator("#commit").click();
+  await page.getByLabel("What changed?").fill("Colours");
+  await page.locator("#askOk").click();
+  await expect(page.locator("#ask")).toBeHidden();
+  // The whole table at once, and back.
+  await cells.first().click();
+  await page.locator("#tableTools").click();
+  await page.locator("#tableLines").click();
+  await expect(first).not.toHaveAttribute("data-edges");
+  await page.locator("#tableTools").click();
+  await page.getByRole("button", { name: "Cell colour: None" }).click();
+  await page.locator("#commit").click();
+  await expect(page.locator("#askPreview")).toContainText("Cell colour: None");
+  await page.locator("#askCancel").click();
+  await page.keyboard.press("ControlOrMeta+z");
+  await page.reload();
+  await page.locator("#projectList button").click();
+  await expect(first).toHaveAttribute("data-stand", "middle");
+
+  await useFrench(page);
+  await cells.first().click();
+  await page.locator("#tableTools").click();
+  await expect(page.locator("#fillsTitle")).toHaveText("Couleur de la cellule");
+  await expect(
+    page.getByRole("button", { name: "Trait à gauche" }),
+  ).toBeVisible();
+});
+
+test("capitals and small capitals keep the letters that were typed", async ({
+  page,
+}) => {
+  await create(page, "The Council");
+  const text = surface(page);
+  const press = async (id) => {
+    await page.locator("#moreTools").click();
+    await page.locator("#textTools").click();
+    await page.locator("#" + id).click();
+  };
+  await select(page, 0, 4, 0, 11);
+  await press("caps");
+  await expect(text.locator("[data-caps]")).toHaveCSS(
+    "text-transform",
+    "uppercase",
+  );
+  await expectText(page, "The Council");
+  // One takes the place of the other.
+  await press("smallcaps");
+  await expect(text.locator("[data-caps]")).toHaveCount(0);
+  await expect(text.locator("[data-smallcaps]")).toHaveText("Council");
+  await saved(page);
+  await commit(page, "Capitals");
+  await page.locator("#showTracks").click();
+  await expect(page.locator("#changed")).toContainText(
+    "Added: Small capitals · Council",
+  );
+  await page.locator("#write").click();
+  await page.reload();
+  await page.locator("#projectList button").click();
+  await expect(text.locator("[data-smallcaps]")).toHaveText("Council");
 });

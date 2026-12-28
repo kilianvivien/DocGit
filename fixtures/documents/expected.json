@@ -46,7 +46,7 @@
           {"kind": "cell", "header": true, "runs": [["Prix"]]}
         ],
         [
-          {"kind": "cell", "runs": [["Adulte\u2028plein tarif"]]},
+          {"kind": "cell", "runs": [["Adulte"], ["\u2028", "para:text"], ["plein tarif"]]},
           {"kind": "cell", "runs": [["12", "strong"]]}
         ],
         [

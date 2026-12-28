@@ -2,8 +2,8 @@
 //! footnotes. Whatever else it holds is named, so that the person can be told what is missing.
 use super::{Error, Remark, Spot, export::Stamp, zip::Package};
 use crate::document::{
-    Align, BREAK, Block, CELL_PICTURES, Form, HIGHLIGHTS, Join, Layout, Mark, Marks, NOTE, Page,
-    Places, Style, leaves,
+    Align, BREAK, Block, CELL_PICTURES, DOWN, Form, HIGHLIGHTS, Item, Join, LEFT, Layout, Mark,
+    Marks, NOTE, Page, Para, Places, RIGHT, Stand, Style, TITLES, TOP, leaves,
 };
 use crate::numbers::Numbers;
 use crate::picture::Picture;
@@ -187,6 +187,8 @@ pub(super) struct Look {
     pub(super) color: Option<Option<u32>>,
     pub(super) highlight: Option<Option<&'static str>>,
     pub(super) raised: Option<Option<bool>>,
+    /// In capitals, and whether in small ones.
+    pub(super) caps: Option<Option<bool>>,
     pub(super) size: Option<u16>,
     pub(super) font: Option<String>,
     pub(super) code: Option<bool>,
@@ -200,6 +202,12 @@ impl Look {
         let switch = |name: &str| child(p, name).map(|n| on(Some(n)));
         let get = |name: &str| child(p, name).and_then(|n| value(n, "val"));
         let line = child(p, "u").map(|n| !matches!(value(n, "val"), Some("none")));
+        let caps = match (switch("caps"), switch("smallCaps")) {
+            (None, None) => None,
+            (Some(true), _) => Some(Some(false)),
+            (_, Some(true)) => Some(Some(true)),
+            _ => Some(None),
+        };
         Self {
             on: [
                 switch("b"),
@@ -218,6 +226,7 @@ impl Look {
                 "subscript" => Some(false),
                 _ => None,
             }),
+            caps,
             size: get("sz")
                 .and_then(|n| n.parse().ok())
                 .filter(|n| (2..=400).contains(n)),
@@ -230,6 +239,7 @@ impl Look {
     pub(super) fn plain(self) -> Self {
         Self {
             on: self.on,
+            caps: self.caps,
             ..Self::default()
         }
     }
@@ -245,11 +255,54 @@ impl Look {
             color: self.color.or(below.color),
             highlight: self.highlight.or(below.highlight),
             raised: self.raised.or(below.raised),
+            caps: self.caps.or(below.caps),
             size: self.size.or(below.size),
             font: self.font.or(below.font),
             code: self.code.or(below.code),
         }
     }
+}
+
+/// Whether words have a look that DocGit does not have, such as letters set wide apart.
+fn odd(properties: Option<Node>) -> bool {
+    let Some(p) = properties else { return false };
+    let get = |name: &str| child(p, name).and_then(|n| value(n, "val"));
+    let moved = |name: &str, usual: &str| get(name).is_some_and(|n| n != usual);
+    moved("spacing", "0")
+        || moved("position", "0")
+        || moved("w", "100")
+        || moved("effect", "none")
+        || moved("em", "none")
+        || get("u").is_some_and(|n| !matches!(n, "none" | "single" | "words"))
+        || get("bdr").is_some_and(|n| !matches!(n, "none" | "nil"))
+        || painted(child(p, "shd")).is_some()
+        || ["dstrike", "outline", "shadow", "emboss", "imprint"]
+            .iter()
+            .any(|name| on(child(p, name)))
+}
+
+/// The colour that a shading puts behind something.
+fn painted(shade: Option<Node>) -> Option<u32> {
+    let color = value(shade?, "fill").filter(|hex| hex.len() == 6)?;
+    u32::from_str_radix(color, 16).ok()
+}
+
+fn drawn_line(line: Node) -> bool {
+    !matches!(value(line, "val"), None | Some("none" | "nil"))
+}
+
+/// Whether a paragraph has a line or a colour around it.
+fn framed(properties: Option<Node>) -> bool {
+    let Some(p) = properties else { return false };
+    let lines = child(p, "pBdr").into_iter().flat_map(|n| n.children());
+    lines.filter(Node::is_element).any(drawn_line) || painted(child(p, "shd")).is_some()
+}
+
+/// Whether a paragraph says where its tabs stop.
+fn stops(properties: Option<Node>) -> bool {
+    let all = properties.and_then(|p| child(p, "tabs"));
+    let mut all = all.into_iter().flat_map(|n| n.children());
+    all.any(|n| name(n) == "tab" && value(n, "val") != Some("clear"))
 }
 
 /// A list, and the level in it.
@@ -274,10 +327,20 @@ struct Named {
     space: Space,
     /// An entry of a table of contents.
     entry: bool,
-    /// A table that draws lines, or says that it has none.
-    lines: Option<bool>,
+    /// The lines that a table draws, or says that it has not.
+    lines: Lines,
     look: Look,
+    /// Lines or colours around its paragraphs, and places for tabs.
+    framed: bool,
+    stops: bool,
+    /// Somebody made it for this file.
+    custom: bool,
+    /// Its tables have colours that no cell says.
+    painted: bool,
 }
+
+/// Above, at the right, below and at the left of a table, and between its rows and columns.
+type Lines = [Option<bool>; 6];
 
 /// The indentation of a paragraph and the space around it, as far as it is said.
 #[derive(Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
@@ -342,11 +405,37 @@ impl Space {
     }
 }
 
-/// Whether the borders that a table names show anything.
-fn lines(properties: Option<Node>) -> Option<bool> {
-    let borders = child(properties?, "tblBorders")?;
-    let mut all = borders.children().filter(Node::is_element);
-    Some(all.any(|n| !matches!(value(n, "val"), None | Some("none" | "nil"))))
+/// Whether each border that a table or a cell names shows anything.
+fn lines(properties: Option<Node>, wanted: &str) -> Lines {
+    let borders = properties.and_then(|p| child(p, wanted));
+    let get = |a: &str, b: &str| {
+        let borders = borders?;
+        child(borders, a).or(child(borders, b)).map(drawn_line)
+    };
+    [
+        get("top", "top"),
+        get("right", "end"),
+        get("bottom", "bottom"),
+        get("left", "start"),
+        get("insideH", "insideH"),
+        get("insideV", "insideV"),
+    ]
+}
+
+/// Whether a line of a table is thick, coloured or dashed. Here they are all alike.
+fn fancy(borders: Node) -> bool {
+    // The last three are those of our own table of positions.
+    const PLAIN: [&str; 6] = ["auto", "000000", "9A9A9F", "91A8BD", "CFDAE6", "DCE5ED"];
+    let lines = borders
+        .children()
+        .filter(|n| n.is_element() && drawn_line(*n));
+    { lines }.any(|n| {
+        let wide = value(n, "sz").and_then(|n| n.parse::<u32>().ok());
+        value(n, "val") != Some("single")
+            || wide.is_some_and(|n| n > 8)
+            || value(n, "color").is_some_and(|c| !PLAIN.contains(&c))
+            || matches!(name(n), "tl2br" | "tr2bl")
+    })
 }
 
 fn align(properties: Option<Node>) -> Option<Align> {
@@ -413,7 +502,15 @@ impl Styles {
                     ..Space::read(properties, &mut false)
                 },
                 entry: called.starts_with("toc ") && called != "toc heading",
-                lines: lines(child(style, "tblPr")),
+                lines: lines(child(style, "tblPr"), "tblBorders"),
+                framed: framed(properties),
+                stops: stops(properties),
+                custom: kind == Some("paragraph")
+                    && matches!(value(style, "customStyle"), Some("1" | "true")),
+                painted: kind == Some("table")
+                    && style
+                        .descendants()
+                        .any(|n| name(n) == "shd" && painted(Some(n)).is_some_and(|c| c != TITLES)),
                 look: Look {
                     code: (kind == Some("character")
                         && matches!(called.as_str(), "code" | "html code" | "verbatim char"))
@@ -441,7 +538,12 @@ impl Styles {
             out.align = out.align.or(style.align);
             out.space = out.space.over(style.space);
             out.entry |= style.entry;
-            out.lines = out.lines.or(style.lines);
+            for (own, below) in out.lines.iter_mut().zip(style.lines) {
+                *own = own.or(below);
+            }
+            out.framed |= style.framed;
+            out.stops |= style.stops;
+            out.painted |= style.painted;
             out.look = out.look.over(style.look.clone());
             out.list = match (out.list, &style.list) {
                 (Some((list, level)), Some(below)) => {
@@ -643,6 +745,8 @@ pub(super) struct Reader<'a> {
     pub(super) numbers: BTreeMap<usize, (usize, usize)>,
     /// The paragraph being read is an entry of a table of contents.
     pub(super) entry: bool,
+    /// It says where its tabs stop.
+    pub(super) stops: bool,
     /// Comments whose words are being read, those that have some, and those without any here.
     pub(super) open: BTreeSet<usize>,
     pub(super) marked: BTreeSet<usize>,
@@ -690,6 +794,7 @@ impl<'a> Reader<'a> {
             number: None,
             numbers: BTreeMap::new(),
             entry: false,
+            stops: false,
             pinned: Vec::new(),
             deep: false,
             open: BTreeSet::new(),
@@ -885,6 +990,8 @@ impl<'a> Reader<'a> {
         with.extend((look.highlight.flatten()).map(|name| Mark::Highlight(name.to_owned())));
         let raised = |up| if up { Mark::Super } else { Mark::Sub };
         with.extend(look.raised.flatten().map(raised));
+        let capitals = |small| if small { Mark::SmallCaps } else { Mark::Caps };
+        with.extend(look.caps.flatten().map(capitals));
         with.extend(look.size.map(Mark::Size));
         match look.code {
             Some(true) => drop(with.insert(Mark::Code)),
@@ -925,6 +1032,7 @@ impl<'a> Reader<'a> {
                     }
                 }
                 "commentRangeStart" | "commentRangeEnd" => self.remark(node),
+                "bookmarkStart" => self.bookmark(node),
                 "altChunk" => drop(self.found.insert("objects")),
                 "oMath" => drop(self.found.insert("equations")),
                 "sectPr" => self.formatting(Some(node)),
@@ -944,14 +1052,18 @@ impl<'a> Reader<'a> {
         let properties = child(node, "tblPr");
         let named = properties.and_then(|p| child(p, "tblStyle"));
         let named = named.and_then(|n| value(n, "val"));
-        let named = self.parts.styles.get(named).lines;
+        let named = self.parts.styles.get(named);
         // A table that says nothing of lines has none.
-        let drawn = |n: Node| {
-            let shown = |n: Node| !matches!(value(n, "val"), None | Some("none" | "nil"));
-            name(n) == "tcBorders" && n.children().filter(Node::is_element).any(shown)
-        };
-        table.layout.bare =
-            !lines(properties).or(named).unwrap_or(false) && !node.descendants().any(drawn);
+        let mut around = lines(properties, "tblBorders");
+        for (own, below) in around.iter_mut().zip(named.lines) {
+            *own = own.or(below);
+        }
+        let borders = properties.and_then(|p| child(p, "tblBorders"));
+        if named.painted || borders.is_some_and(fancy) {
+            self.found.insert("cells");
+        }
+        // The lines that each cell names itself.
+        let mut sides: Vec<Vec<Lines>> = Vec::new();
         for row in rows {
             let properties = child(row, "trPr");
             self.formatting(properties);
@@ -965,6 +1077,7 @@ impl<'a> Reader<'a> {
             let style = Style::cell(on(properties.and_then(|p| child(p, "tblHeader"))));
             let blank = || Block::found(style.clone(), String::new(), &Marks::new(), Vec::new());
             let mut cells = vec![blank(); get("gridBefore").unwrap_or_default().min(63)];
+            let mut edges = vec![Lines::default(); cells.len()];
             let mut found = Vec::new();
             gather(row, "tc", &mut found);
             for cell in found {
@@ -974,12 +1087,31 @@ impl<'a> Reader<'a> {
                     continue;
                 }
                 let above = std::mem::take(&mut self.blocks);
+                let numbers = std::mem::take(&mut self.numbers);
                 let deep = std::mem::replace(&mut self.deep, true);
                 self.body(cell);
                 self.close();
                 self.deep = deep;
+                // A list starts again in each cell.
+                self.recount();
+                self.numbers = numbers;
                 let inner = std::mem::replace(&mut self.blocks, above);
                 cells.push(self.cell(style.clone(), &inner));
+                let own = &mut cells.last_mut().expect("one was just added").layout;
+                own.fill = painted(properties.and_then(|p| child(p, "shd")));
+                let stand = properties.and_then(|p| child(p, "vAlign"));
+                own.stand = match stand.and_then(|n| value(n, "val")) {
+                    Some("center" | "both") => Stand::Middle,
+                    Some("bottom") => Stand::Bottom,
+                    _ => Stand::Top,
+                };
+                edges.push(lines(properties, "tcBorders"));
+                let borders = properties.and_then(|p| child(p, "tcBorders"));
+                let turned = properties.and_then(|p| child(p, "textDirection"));
+                let turned = turned.and_then(|n| value(n, "val"));
+                if borders.is_some_and(fancy) || !matches!(turned, None | Some("lrTb" | "tb")) {
+                    self.found.insert("cells");
+                }
                 let span = properties.and_then(|p| child(p, "gridSpan"));
                 let span = span.and_then(|n| value(n, "val")?.parse::<usize>().ok());
                 // Word itself stops at 63 columns.
@@ -998,10 +1130,13 @@ impl<'a> Reader<'a> {
                         cell.layout.join = Join::Left;
                         cell
                     }));
+                    let own = *edges.last().expect("one was just added");
+                    edges.resize(cells.len(), own);
                 }
             }
             if !cells.is_empty() {
                 table.rows.push(cells);
+                sides.push(edges);
             }
         }
         let wide = table.rows.iter().map(Vec::len).max().unwrap_or_default();
@@ -1036,11 +1171,59 @@ impl<'a> Reader<'a> {
             }
         }
         if !table.rows.is_empty() {
-            self.blocks.push(table.tidy());
+            let high = table.rows.len();
+            let place = |r: usize, c: usize| {
+                let own = sides[r].get(c).copied().unwrap_or_default();
+                let at = |i: usize, edge: bool, inside: usize| {
+                    let usual = if edge { around[i] } else { around[inside] };
+                    own[i].or(usual).unwrap_or(false)
+                };
+                let shown = [
+                    (TOP, at(0, r == 0, 4)),
+                    (RIGHT, at(1, c + 1 == wide, 5)),
+                    (DOWN, at(2, r + 1 == high, 4)),
+                    (LEFT, at(3, c == 0, 5)),
+                ];
+                shown.iter().filter(|s| s.1).map(|s| s.0).sum::<u8>()
+            };
+            let all = (0..high).map(|r| (0..wide).map(|c| place(r, c)).collect());
+            let mut table = table.tidy();
+            table.outlined(all.collect());
+            self.blocks.push(table);
         }
     }
 
-    /// A cell is one text, below its pictures. Its paragraphs become lines of it.
+    /// What a paragraph of a cell keeps of its list.
+    fn counted(&mut self, block: &Block) -> Option<Item> {
+        match block.style {
+            Style::Cell { .. } => block.layout.item,
+            Style::Item { level, ordered } => {
+                let form = match block.layout.form {
+                    Form::Decimal => {
+                        self.found.insert("numbering");
+                        Form::Usual
+                    }
+                    form => form,
+                };
+                Some(Item {
+                    ordered,
+                    form,
+                    level: level as u8,
+                })
+            }
+            _ => None,
+        }
+    }
+
+    /// The place that a link or a reference leads to. Those with a line are of the program.
+    pub(super) fn bookmark(&mut self, node: Node) {
+        if value(node, "name").is_some_and(|name| !name.starts_with('_')) {
+            self.found.insert("bookmarks");
+        }
+    }
+
+    /// A cell is one text, below its pictures. Its breaks say where a paragraph starts. A note has
+    /// only lines.
     pub(super) fn cell(&mut self, mut style: Style, inner: &[Block]) -> Block {
         if inner.iter().any(|b| b.style == Style::Table) {
             self.found.insert("merged");
@@ -1061,26 +1244,43 @@ impl<'a> Reader<'a> {
             _ => {}
         }
         let (mut text, mut marks, mut notes) = (String::new(), Marks::new(), Vec::new());
+        let inside = matches!(style, Style::Cell { .. });
+        let wordless = leaves(inner).all(|b| b.text.is_empty()) && leaves(inner).count() < 2;
+        let align = match all.first().filter(|_| wordless) {
+            Some(picture) => picture.layout.align,
+            None => (leaves(inner).next()).map_or(Align::Start, |b| b.layout.align),
+        };
+        let mut list = None;
         for (i, block) in leaves(inner).enumerate() {
-            if i > 0 {
+            let item = if inside { self.counted(block) } else { None };
+            let own = block.layout;
+            let spaced = own.before.or(own.after).or(own.line).is_some();
+            if inside
+                && (matches!(block.style, Style::Heading { .. } | Style::Quote)
+                    || own.indent > 0
+                    || own.first != 0
+                    || spaced)
+            {
+                self.found.insert("cells");
+            }
+            if i == 0 {
+                list = item;
+            } else {
                 text.push(BREAK);
-                marks.push(BTreeSet::new());
+                let align = Some(own.align).filter(|own| *own != align);
+                let start = Mark::Para(Para { item, align });
+                marks.push(inside.then_some(start).into_iter().collect());
             }
             text += &block.text;
             marks.extend(block.marks());
             notes.extend(block.notes.iter().cloned());
         }
-        let mut first = leaves(inner).map(|b| b.layout.align);
-        let align = match all.first().filter(|_| text.is_empty()) {
-            Some(picture) => picture.layout.align,
-            None => first.next().unwrap_or_default(),
-        };
         if !text.is_empty() && all.iter().any(|b| b.layout.align != align) {
             self.found.insert("inline");
         }
         let mut cell = Block::found(style, text, &marks, notes);
-        if cell.style != Style::Note && first.all(|other| other == align) {
-            cell.layout.align = align;
+        if inside {
+            (cell.layout.align, cell.layout.item) = (align, list);
         }
         cell
     }
@@ -1103,6 +1303,24 @@ impl<'a> Reader<'a> {
         // Level 9 stands for body text.
         let heading = outline(properties).or(named.heading).filter(|n| *n < 9);
         self.entry = named.entry;
+        if !named.entry {
+            let direct = |name| on(properties.and_then(|p| child(p, name)));
+            let own = id.and_then(|id| self.parts.styles.named.get(id));
+            for (lost, kind) in [
+                (named.framed || framed(properties), "frames"),
+                (own.is_some_and(|own| own.custom), "styles"),
+                // A title stays with what follows it here too.
+                (
+                    heading.is_none() && (direct("keepNext") || direct("keepLines")),
+                    "flow",
+                ),
+            ] {
+                if lost {
+                    self.found.insert(kind);
+                }
+            }
+        }
+        self.stops = named.stops || stops(properties);
         let (style, form) = self.listed(list, at, heading, named.quote);
         let mut fixed = false;
         let space = Space::read(properties, &mut fixed).over(named.space);
@@ -1226,6 +1444,9 @@ impl<'a> Reader<'a> {
             return;
         }
         self.inline(node, self.look.clone());
+        if self.stops && self.text.contains('\t') {
+            self.found.insert("tabs");
+        }
         match self.hidden(mark) {
             true => self.joined = true,
             false => self.end(),
@@ -1241,6 +1462,9 @@ impl<'a> Reader<'a> {
                     self.formatting(properties);
                     if on(properties.and_then(|p| child(p, "vanish"))) {
                         self.found.insert("hidden");
+                    }
+                    if odd(properties) {
+                        self.found.insert("effects");
                     }
                     let style = properties.and_then(|p| child(p, "rStyle"));
                     let named = style.and_then(|n| value(n, "val"));
@@ -1339,6 +1563,7 @@ impl<'a> Reader<'a> {
                 "object" | "control" | "contentPart" | "subDoc" => {
                     self.found.insert("objects");
                 }
+                "bookmarkStart" => self.bookmark(node),
                 "oMath" => drop(self.found.insert("equations")),
                 _ => {}
             }
@@ -1805,6 +2030,13 @@ fn setup(
     }
     if sizes.len() > 1 {
         found.insert("paper");
+    }
+    let columns = |section: &Node| {
+        let count = child(*section, "cols").and_then(|n| value(n, "num"));
+        count.is_some_and(|n| n != "1")
+    };
+    if sections.len() > 1 || sections.iter().any(columns) {
+        found.insert("columns");
     }
     if !page.fits() {
         page.margins = Page::default().margins;

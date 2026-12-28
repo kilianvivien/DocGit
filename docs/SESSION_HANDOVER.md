@@ -4,6 +4,7 @@ Read [AGENTS.md](../AGENTS.md) first and sync main. The latest work is the proje
 
 ## Done
 
+- **Table cells** with paragraphs, lists, colours, lines and a vertical place, **capitals**, and an import that names every loss. See the [handover](HANDOVER.md#built-last).
 - **[Project context](PROJECT_CONTEXT.md)**, with a search, an index and four tools for the agent.
 - **[A default agent](AGENT_MODE.md#the-default-agent)** that starts at once, with a menu to switch.
 - **The tabs of the right pane** as floating glass, with more room below them.
@@ -22,7 +23,7 @@ Read [AGENTS.md](../AGENTS.md) first and sync main. The latest work is the proje
 
 - **Decided: Albert API stays in the desktop apps.** It refuses calls from web pages, and the web demo gets no relay.
 - **Recommended, for the owner to decide:** no [embeddings](PROJECT_CONTEXT.md#embeddings) for now. Nothing was downloaded and no dependency was added.
-- **Open for the owner:** which version the project context belongs to. The source still says 0.2.0, and the draft notes do not mention it.
+- **Decided: the project context and the default agent are part of 0.2.0.** The [draft notes](releases/v0.2.0.md) have them.
 - **Open for the owner:** **`anydoc`** as the reader of other files. It is young and its version is fixed. With files saved by LibreOffice it keeps deleted words beside inserted ones in tracked `.doc` and `.rtf` files, and joined two rows of a table in a PDF. The import warns of both.
 
 ## To do next

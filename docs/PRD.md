@@ -104,14 +104,14 @@ Open directly into the last workspace or a short welcome screen with **New**, **
 | Left sidebar | Projects, working branches, received texts and the outline with its open points. Hiding it leaves only the page, with a few floating controls |
 | Right inspector | Holds the points and the lens, and later comments. Opens for a selected comment, change or formatting detail. Closing it restores the writing width and caret |
 | Comparison | Names the branches or commits compared, shows filters and the points still open, and offers a single view switcher |
-| Focus mode | Hides sidebars and nonessential controls. Escape restores the prior layout |
+| Focus mode | Shows the page alone. Every writing tool stays within reach and leaves while the person types. Escape restores the prior layout |
 
 Use platform conventions for menus, shortcuts, window management, file dialogs, spelling and undo. On macOS, support the system menu bar, standard title-bar controls, light and dark appearances and reduced motion. Windows and Linux use their own conventions. Avoid persistent dashboards, a full ribbon and a visible revision graph during ordinary writing.
 
 ### Essential editing in V1
 
-- **Text and styles.** Paragraphs, headings, quotes, code, emphasis, underline, strikethrough, font and size, links, alignment, indentation, spacing, numbered and bulleted lists, and clear formatting. Prefer named styles in the toolbar.
-- **Structure.** Navigate and reorder sections from the outline. Insert page breaks, footnotes, inline images with alternative text and simple tables. Edit rows, columns and cell content. Preserve links between footnote references and bodies.
+- **Text and styles.** Paragraphs, headings, quotes, code, emphasis, underline, strikethrough, font and size, all and small capitals, links, alignment, indentation, spacing, numbered and bulleted lists, and clear formatting. Prefer named styles in the toolbar.
+- **Structure.** Navigate and reorder sections from the outline. Insert page breaks, footnotes, inline images with alternative text and simple tables. Edit rows, columns and cell content, with paragraphs, lists, colours, lines and vertical alignment in cells. Preserve links between footnote references and bodies.
 - **Daily work.** Undo and redo, rich or plain paste, find and replace with case and whole-word options, word count, zoom, keyboard navigation, spelling where available, print and PDF output on desktop.
 - **Reading.** Continuous view for writing and paginated preview for print. Expose paper size, orientation and margins in page settings. Identify missing fonts and substituted fonts before layout-sensitive export.
 - **Recovery.** Distinguish saving, saved locally, unsaved and failed states in text. A failed write keeps the buffer open and offers retry or Save As. Detect external changes before overwriting and offer compare, reload with recovery copy, or save separately.
@@ -153,7 +153,7 @@ The Mac app should feel like it shipped with the system. Each item below replace
 
 | macOS feature | Use in DocGit |
 |---|---|
-| Menu bar and shortcuts | Every command is in a menu, including **Branch** and **Session**. Save is ⌘S, Commit is ⌘↩ |
+| Menu bar and shortcuts | Every command is in a menu, including **Branch** and **Session**. Save is ⌘S, Commit is ⌘⇧↩. In the text, ⌘↩ starts a new page |
 | Windows and tabs | One window per project, tabs or side-by-side windows for two branches, full screen, restored on relaunch |
 | Second display | The room screen opens on the projector by itself and never mirrors the operator’s window |
 | Notifications | A folder the user chooses can be watched. A new file from a party gives a notification that opens the import sheet |

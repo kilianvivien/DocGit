@@ -91,7 +91,8 @@ export function listen(events: Events) {
   // On a Mac the menu bar has these. Elsewhere the page is the only place for them.
   if (!mac)
     addEventListener("keydown", (event) => {
-      if (event.isComposing) return;
+      // The text, or the page itself, may have used these keys already.
+      if (event.isComposing || event.defaultPrevented) return;
       if (event.ctrlKey && event.altKey && event.code === "KeyI") {
         event.preventDefault();
         return events.command("openPoints");
@@ -283,8 +284,6 @@ export const hasMenuBar = mac;
 export const guideWords = {
   en: {
     warning: "Preview · Use only fictional or public texts.",
-    storage:
-      "Keep copies of important projects. DocGit does not make backups for you.",
     backup: "Save a copy",
     project:
       "A project is one file with the entire history and the originals. Only one window or computer can write to it at a time. In a synced folder, close it before opening it on another computer. If a different version arrives meanwhile, DocGit keeps yours in a file beside it. Join another copy, in the project menu, brings the two together. The project is not encrypted.",
@@ -296,8 +295,6 @@ export const guideWords = {
   },
   fr: {
     warning: "Aperçu · Utilisez uniquement des textes fictifs ou publics.",
-    storage:
-      "Gardez des copies des projets importants. DocGit ne fait pas de sauvegarde à votre place.",
     backup: "Enregistrer une copie",
     project:
       "Un projet est un seul fichier, avec tout l’historique et les originaux. Une seule fenêtre ou un seul ordinateur peut y écrire à la fois. Dans un dossier synchronisé, fermez-le avant de l’ouvrir ailleurs. Si une autre version arrive entre-temps, DocGit garde la vôtre dans un fichier voisin. Réunir avec une autre copie, dans le menu du projet, rassemble les deux. Le projet n’est pas chiffré.",
