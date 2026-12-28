@@ -69,10 +69,16 @@ for (const fr of [false, true]) {
       await page.locator("#dismissGuide").click();
       await page.locator("#showCompare").click();
       const sheet = page.locator("#points");
-      const rows = sheet.locator("tbody tr[data-point]");
+      // The table has every passage, with what each delegation changed.
+      const table = sheet.locator("section.board");
+      const line = table.locator(".line", { hasText: fr ? "jours" : "days" });
+      await expect(line.locator("ins")).toHaveText(["60", "45"]);
+      // The agreement itself is recorded in Points.
+      await page.locator("#write").click();
+      await page.locator("#openPoints").click();
+      const rows = sheet.locator(".pointRow");
       await expect(rows).toHaveCount(3);
       const deadline = rows.filter({ hasText: fr ? "jours" : "days" });
-      await expect(deadline.locator("ins")).toHaveText(["60", "45"]);
       await deadline.locator("summary").click();
       const terms = fr
         ? "Les résultats seront publiés sous 45 jours calendaires."
@@ -85,6 +91,7 @@ for (const fr of [false, true]) {
       await deadline.locator("summary").click();
       await click(page, fr ? "Enregistrer l’accord" : "Record agreement");
       await finish(page, fr);
+      await page.locator("#showCompare").click();
       await click(page, "Session");
       await click(page, fr ? "Clore la séance" : "Close session");
       await finish(page, fr);
@@ -92,7 +99,8 @@ for (const fr of [false, true]) {
       await page.locator("#projectList button").click();
       await expect(page.locator("#writing")).toContainText(terms);
       await expect(page.locator("#orientation")).toBeHidden();
-      await page.locator("#openPoints").click();
+      // The pane is open again, as it was left.
+      await expect(sheet.locator(".pointRow")).toHaveCount(3);
       await sheet.locator(".filter summary").click();
       await sheet.locator("select").first().selectOption("open");
       await expect(sheet.locator(".pointRow")).toHaveCount(1);

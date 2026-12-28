@@ -19,6 +19,10 @@ const en = {
   textCopiesLabel: "Text copies",
   plainText: "Plain text",
   magnifyTitle: "Zoom",
+  markingTitle: "Comparison table",
+  markingLabel: "Differences",
+  markings: ["DocGit colours", "Bold italics, as in EU documents"],
+  markingSample: ["Pay within ", "30", "45", " days"],
   motionTitle: "Motion",
   motionLabel: "Reduce motion",
   motionHint: "The setting of your system is always followed.",
@@ -74,6 +78,10 @@ const fr: typeof en = {
   textCopiesLabel: "Copies en texte",
   plainText: "Texte brut",
   magnifyTitle: "Zoom",
+  markingTitle: "Tableau comparatif",
+  markingLabel: "Différences",
+  markings: ["Couleurs de DocGit", "Gras italique, comme dans l’UE"],
+  markingSample: ["Payer sous ", "30", "45", " jours"],
   motionTitle: "Animations",
   motionLabel: "Réduire les animations",
   motionHint: "Le réglage de votre système est toujours respecté.",
@@ -170,6 +178,31 @@ function drawExports() {
     input.checked = versioned(input.dataset.format!);
     label.lastElementChild!.textContent = names[i];
   });
+}
+// How the comparison table shows what is new, on screen and in its copies.
+const marking = el<HTMLSelectElement>("marking");
+const marked = (how: string) => {
+  document.documentElement.dataset.marking = how;
+};
+marking.value = keep("marking") === "eu" ? "eu" : "colours";
+marked(marking.value);
+marking.onchange = () => {
+  keep("marking", marking.value);
+  marked(marking.value);
+};
+function drawMarking() {
+  copy.markings.forEach((name, i) => (marking.options[i].text = name));
+  const [before, old, now, after] = copy.markingSample;
+  const words = document.createElement("span");
+  words.className = "words";
+  words.dataset.hue = "1";
+  const part = (tag: "del" | "ins", text: string) => {
+    const element = document.createElement(tag);
+    element.textContent = text;
+    return element;
+  };
+  words.append(before, part("del", old), part("ins", now), after);
+  el("markingSample").replaceChildren(words);
 }
 const motion = el<HTMLInputElement>("motion");
 function drawMotion() {
@@ -283,6 +316,8 @@ function render() {
     "versionNamesTitle",
     "textCopiesLabel",
     "magnifyTitle",
+    "markingTitle",
+    "markingLabel",
     "motionTitle",
     "motionLabel",
     "motionHint",
@@ -296,6 +331,7 @@ function render() {
     "done",
   ] as const)
     (el(key).querySelector(":scope > span") ?? el(key)).textContent = copy[key];
+  drawMarking();
   for (const [name, tab] of tabs)
     tab.lastElementChild!.textContent = copy.categories[name];
   el("categories").setAttribute("aria-label", copy.heading);

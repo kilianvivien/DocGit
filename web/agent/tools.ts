@@ -1189,7 +1189,7 @@ export const tools: Tool[] = [
     kind: "read",
     label: ["Showed a place", "Affichage"],
     description:
-      "Show the person something: a passage of the text, the history (tracks), the comparison of branches (compare), or the points or comments beside the text.",
+      "Show the person something: a passage of the text, the history (tracks), the table that has the versions side by side (compare), or the points or comments beside the text.",
     inputSchema: object({
       passage: passageId,
       view: one(

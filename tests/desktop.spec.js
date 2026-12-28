@@ -129,7 +129,9 @@ for (const fr of [false, true])
     await expect(page.locator("#projectTitle")).toContainText("Marel");
     await desk.command("points:columns");
     const points = page.locator("#points");
-    await expect(points.locator("[data-point]").first()).toBeVisible();
+    await expect(
+      points.locator("section.board [data-row]").first(),
+    ).toBeVisible();
     await desk.command("write");
     await page.locator("#openPoints").click();
     const card = points.locator("details:has(> .presentation)").first();

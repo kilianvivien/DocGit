@@ -62,8 +62,10 @@ operation (id INTEGER PRIMARY KEY, time TEXT, kind TEXT, who TEXT)    -- one row
 ref_log   (operation INTEGER, name TEXT, before BLOB, after BLOB)
 working   (branch TEXT, path TEXT, data BLOB, PRIMARY KEY (branch, path))  -- edits not committed yet. No data: deleted
 excluded  (branch TEXT, item TEXT, PRIMARY KEY (branch, item))        -- left out of the next commit
-cache     (key TEXT PRIMARY KEY, value BLOB)                          -- can always be deleted
+cache     (key TEXT PRIMARY KEY, value BLOB)                          -- can be calculated again, except the key `table`
 ```
+
+The key `table` of `cache` holds the arrangement of the [comparison table](#the-comparison-table) and the choices not committed yet. It stands there so that the file keeps its schema version and 0.1.0 can still open it.
 
 `object` is a normal rowid table: the same data took twice the space in a `WITHOUT ROWID` table. The file carries an application ID and a schema version. A newer version than the app knows opens read-only or is refused, and is never rewritten.
 
@@ -232,6 +234,17 @@ The comparison works on tokens: words, numbers with their separators and signs, 
 Words are split by the Unicode rules (UAX #29), with exceptions for French elisions and for numbers such as `1 145 000`, `1,145,000` and `n° 12`. Changes separated only by a space or a very common word are joined, so a rewritten phrase does not become confetti.
 
 To show several versions together, each is compared with the starting text. Changes that touch are grouped, and each group shows every version’s words for that passage. Changes, columns and the lens all use these groups, so they cannot disagree.
+
+### The comparison table
+
+[`src/table.rs`](../src/table.rs) answers four questions and stores no text of its own:
+
+- **Rows.** Each column names a version. Its passages are aligned with those of the first column: first by the person’s own choice, then by identical words that occur once on each side, then by a shared ID when the words are akin, then by the same matching as for a received file. What is left has a row of its own, after the passage it follows.
+- **Words** of a passage as changes from another one, with the comparison above.
+- **Final text.** It starts from one commit and changes only the passages that were chosen. A choice that no longer fits the version it was made on is refused.
+- **Copies** in Word and PDF, from the same rows as the screen.
+
+The arrangement is saved with the project and is never part of a commit, a Git export or the room. Permanent removal reads it too. A file dropped on the table becomes a branch from the source’s commit, with its original kept.
 
 Formatting is compared apart from words. Results are cached by the pair of block hashes and can always be recomputed.
 

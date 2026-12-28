@@ -126,6 +126,9 @@ pub trait Backend {
     /// Write one edit, or forget it when `edit` is `None`.
     fn set_working(&mut self, branch: &str, path: &str, edit: Option<&Edit>) -> Result<()>;
     fn rename_working(&mut self, from: &str, to: &str) -> Result<()>;
+    /// The comparison table as it was left. It is not part of any version.
+    fn note(&self) -> Result<Option<Vec<u8>>>;
+    fn set_note(&mut self, note: Option<&[u8]>) -> Result<()>;
 }
 
 /// Pictures are large, and the text names them by their hash. So this folder is read as names
@@ -723,6 +726,15 @@ impl<B: Backend> Store<B> {
         let mut changes = BTreeMap::new();
         Draft::new(&self.backend).changes(Some(a), Some(b), "", &mut changes)?;
         Ok(changes.into_keys().collect())
+    }
+
+    /// The comparison table as it was left, outside the branches and the undo log.
+    pub fn note(&self) -> Result<Option<Vec<u8>>> {
+        self.backend.note()
+    }
+
+    pub fn set_note(&mut self, note: Option<&[u8]>) -> Result<()> {
+        self.change(|b| b.set_note(note))
     }
 
     /// The given commits and all their ancestors. A commit comes before its parents.

@@ -1,9 +1,11 @@
 # Session handover
 
-Read [AGENTS.md](../AGENTS.md) first and sync main. This session started from `a211fa7`. See the [roadmap](IMPLEMENTATION_PLAN.md) and [build instructions](HANDOVER.md#build-and-check).
+Read [AGENTS.md](../AGENTS.md) first and sync main. The latest work is the comparison table of 0.2.0, which started from `025729d`. The session before it started from `a211fa7`. See the [roadmap](IMPLEMENTATION_PLAN.md) and [build instructions](HANDOVER.md#build-and-check).
 
 ## Done
 
+- **The comparison table of 0.2.0** replaces the one made from points. Its columns are branches, commits or dropped files, and its last one is the final text. The guide, the introduction, the samples, Tracks, **Compare two files** and the instructions of the agent lead to it. See the [plan](IMPLEMENTATION_PLAN.md#asked-for-by-the-owner), item 17, and the [architecture](ARCHITECTURE.md#the-comparison-table).
+- **Version 0.2.0** in the source, with [draft notes](releases/v0.2.0.md). It is not published.
 - **Claude Code from outside.** It connects to the open project over MCP, from its own window. DocGit never starts it, because its terms do not let another app drive it. See [agent mode](AGENT_MODE.md#claude-code-from-outside).
 - **A service with an API key** as an agent, made with Albert API in mind, in the same pane and also on the web. It also corrects, rephrases and defines from the right-click menu where there is no model of Apple. See [agent mode](AGENT_MODE.md#a-service-with-an-api-key).
 - **Apple’s model** for the same three actions, on a Mac that has it.
@@ -20,11 +22,16 @@ Read [AGENTS.md](../AGENTS.md) first and sync main. This session started from `a
 
 ## To do next
 
-1. Try what the [Mac release handover](MAC_RELEASE_HANDOVER.md) still lists as not tried. 0.1.0 is published.
-2. Try Claude Code with a real account. It is in its test list.
-3. On Windows the key is kept in a file, and a second file exists for the time of a request.
+1. Try the comparison table on real work, then build and publish 0.2.0 with the [release steps](MAC_RELEASE_HANDOVER.md).
+2. Try what the [Mac release handover](MAC_RELEASE_HANDOVER.md) still lists as not tried. 0.1.0 is published.
+3. Try Claude Code with a real account. It is in its test list.
+4. On Windows the key is kept in a file, and a second file exists for the time of a request.
 
 ## Test record
+
+On a Mac, on 28 December 2026, for the comparison table: the browser tests in Chromium, the whole Rust workspace, Clippy, formatting, the TypeScript check, the script tests, the fixture check and the two document experiments passed. Two browser tests for the Linux package were skipped. The Mac app was built and passed its own checks. Not run: Firefox, WebKit, Windows, Linux, Microsoft Word, a touch screen and a screen reader.
+
+For the session before:
 
 On Linux, with the finished code:
 

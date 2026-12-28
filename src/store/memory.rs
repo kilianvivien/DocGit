@@ -8,6 +8,7 @@ struct State {
     references: BTreeMap<String, Id>,
     operations: Vec<Operation>,
     working: BTreeMap<String, Edits>,
+    note: Option<Vec<u8>>,
 }
 
 #[derive(Debug, Default)]
@@ -90,6 +91,13 @@ impl Backend for Memory {
         if let Some(edits) = self.now.working.remove(from) {
             self.now.working.insert(to.to_owned(), edits);
         }
+        Ok(())
+    }
+    fn note(&self) -> Result<Option<Vec<u8>>> {
+        Ok(self.now.note.clone())
+    }
+    fn set_note(&mut self, note: Option<&[u8]>) -> Result<()> {
+        self.now.note = note.map(<[u8]>::to_vec);
         Ok(())
     }
 }

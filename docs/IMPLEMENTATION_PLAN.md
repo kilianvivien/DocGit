@@ -298,7 +298,7 @@ Not checked in Word itself. To settle with the owner: whether the changes of eac
 
 On 26 December 2026, in this order until the owner says otherwise. The first three come before the rest of Phase 09.
 
-1. **Built.** Write a compromise in its cell of **Compare → Columns**, and read a version in **Tracks**. The **Agent** tab of the right pane is built as [Phase 14](#phase-14-the-agent).
+1. **Built**, and replaced by the final text of the table in item 17. Write a compromise in its cell of **Compare → Columns**, and read a version in **Tracks**. The **Agent** tab of the right pane is built as [Phase 14](#phase-14-the-agent).
 2. **A stronger editor**, which also decides what Word and Writer files can keep. Bring the [editing checklist](PRD.md#essential-editing-in-v1) forward. Each part arrives with its reading and writing in DOCX, then ODT.
    - **Built:** fonts, size, colour, highlighting, superscript and subscript, code, alignment, indentation, spacing, page breaks, merged cells, tables without lines, and pictures. They are saved, compared and carried by Word copies in both directions.
    - Column widths round-trip through Word and Writer. Find and replace, a word count, a focus mode and a list of every command are **built**. So are pictures in table cells, headers and footers.
@@ -309,7 +309,7 @@ On 26 December 2026, in this order until the owner says otherwise. The first thr
 5. **Better settings**: name, language, appearance, storage and a list of shortcuts are **built**. They are in eight categories: General, Appearance, Documents, AI agent, Storage, Shortcuts, Updates and About. Page and text size for new documents are available. The usual text format and a version ID in filenames can be chosen for each format. Storage lists each project with its size and its actions. Appearance has zoom and reduced motion. The owner has not chosen the rest of the list yet.
 6. **Zoom** and **two pages side by side** are **built**, on the same pages as the PDF.
 7. A **GitHub** button beside Help and Settings is **built**.
-8. **Compare without preparation** is **built**. The owner could not get a table out of a new project. **Compare → Table** now shows at once how the branches differ, and an empty view names the next step with its button. The table of points stays the place to settle them.
+8. **Compare without preparation** is **built**. The owner could not get a table out of a new project. **Compare → Table** now shows at once how the branches differ, and an empty view names the next step with its button. Item 17 replaces this table.
 9. **A sweep of the whole interface** once this phase is done. **A first, short pass is built**: one line of tools beside the pane, and an empty **Points** or **Lens** that names the next step. To go on: simplify each screen, and walk the way from a new project to an exported document to make each step clear. **A second pass is built**, over every screen and dialog in both languages and at four widths. Wherever a person can be stuck, one short line says what to do and a button does it. Then everything goes to `main`.
 10. **Builds on the owner’s Mac**: `sh mac/build.sh` checks the tools, says what is missing, then builds. **Written, not yet tried on a Mac.** GitHub’s runners are out of reach until early January 2027, so until then only the Linux app is built and tested, and changes to the Mac app stay unchecked.
 11. **One line of tools**, with the others behind a button, and a **menu on the right mouse button** in the text: **built**. The browser’s own menu, with its spelling, comes with Shift.
@@ -317,11 +317,14 @@ On 26 December 2026, in this order until the owner says otherwise. The first thr
 13. **The right pane** has an icon and a count on each tab, in one low row, with the name as a tooltip: **built**.
 14. **Undo and redo reach every action**: **built**. Comments, page setup and project actions share one order with the typing. Masking a text for good is the one exception. Undoing a commit or a merge returns its words to the working copy, as the [PRD](PRD.md#4-changes-and-saving-follow-git) says.
 15. **Desktop updates** are **built**, with the key of the owner. An update from GitHub worked on a Mac on 27 December 2026. Windows and Linux were not tried, see [step 4](#4-desktop-updates).
-16. **Make the export of the comparison easy to find.** Planned, asked for on 27 December 2026. On the Mac, the owner looked for a way to send **Compare → Table** to Word or PDF and did not see one. The buttons appear only once the differences were settled into points, and nothing says so. The File menu exports the document, not the table.
-    - Offer Word and PDF on the first table too, the one that shows how the branches differ, without a commit. Settle first whether such a copy can come back edited: today only a table made from points is recognised.
-    - Make the two tables easy to tell apart, and say in plain words what settling does and what it adds to the branch.
-    - Name the comparison among the exports, in the export menu and in the File menu of the Mac, so that it is not mistaken for the document.
-    - **Done when** someone who has never used DocGit gets a comparison of two branches into Word and PDF without help, in English and in French.
+16. **Make the export of the comparison easy to find**: **built** with item 17. There is one table, and its Word and PDF copies are behind one button above it, without points and without a commit.
+    - A copy that comes back edited is read as an ordinary document. Only the older table made from points was recognised. The core still reads those.
+    - Still to do: name the comparison in the File menu of the Mac, and watch someone who has never used DocGit get a comparison into Word and PDF, in English and in French.
+17. **A comparison table like the four columns of the EU**: **built** for 0.2.0, asked for on 28 December 2026. It replaces **Compare → Table** only. Points, Changes and Session stay as they are.
+    - Every article, heading and paragraph has a row. The columns are branches, commits or dropped files, in any order. The last one is the final text, committed on a new branch or on an existing one.
+    - The code is in [`src/table.rs`](../src/table.rs), [`web/board.ts`](../web/board.ts) and [`web/drag.ts`](../web/drag.ts). See the [architecture](ARCHITECTURE.md#the-comparison-table).
+    - Left out for now: a passage that a version moved keeps the place of the starting version in the final text, a returned table is not split into versions again, and another DocGit project cannot be a column.
+    - Still to do: a trial by someone who prepares such tables, touch screens, and screen readers.
 
 ## Phase 09: Comments, suggestions and full exchange
 

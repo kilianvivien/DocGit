@@ -4,6 +4,8 @@ import { drawStored } from "./storage.js";
 import { figureNames, figureKinds, type Figure } from "./figures.js";
 import { accepted, other } from "./files.js";
 import * as model from "./model.js";
+import { type Board, createBoard } from "./board.js";
+import { drag } from "./drag.js";
 import { forgetLocal, renameLocal } from "./local.js";
 import {
   type Filters,
@@ -196,7 +198,7 @@ const en = {
   fromReviewDone: "Branch created with the chosen changes.",
   compareFiles: "Compare two files",
   compareHint:
-    "The earlier file starts a project. What the later one changes is then listed for you to review. Neither file is changed.",
+    "They open side by side in a comparison table, the earlier one as the source. The later one gets a branch of its own. Neither file is changed.",
   earlier: "Earlier file",
   later: "Later file",
   chooseFile: "Choose…",
@@ -505,6 +507,7 @@ const en = {
   read: "Open this version",
   versionText: "Text",
   today: "Compare with today",
+  inTable: "Add to the table",
   branchHere: "New branch",
   startsAt: "The branch starts from this commit",
   author: "Author",
@@ -739,7 +742,7 @@ const fr: typeof en = {
   fromReviewDone: "Branche créée avec les modifications choisies.",
   compareFiles: "Comparer deux fichiers",
   compareHint:
-    "Le fichier le plus ancien ouvre un projet. Ce que le plus récent change est ensuite listé pour examen. Aucun des deux n’est modifié.",
+    "Ils s’ouvrent côte à côte dans un tableau comparatif, le plus ancien comme source. Le plus récent reçoit sa propre branche. Aucun des deux n’est modifié.",
   earlier: "Fichier ancien",
   later: "Fichier récent",
   chooseFile: "Choisir…",
@@ -1057,6 +1060,7 @@ const fr: typeof en = {
   read: "Ouvrir cette version",
   versionText: "Texte",
   today: "Comparer avec aujourd’hui",
+  inTable: "Ajouter au tableau",
   branchHere: "Nouvelle branche",
   startsAt: "La branche part de ce commit",
   author: "Auteur",
@@ -2609,6 +2613,8 @@ let points: Points | undefined;
 let pointsPlace = "";
 /** Counts the answers that brought a new state of the project. */
 let revision = 0;
+/** Counts how often a view was asked for. What was typed meanwhile shows in the table then. */
+let opened = 0;
 let caret = "";
 let paned = false;
 
@@ -2663,6 +2669,7 @@ function openPane(next: View, at?: string) {
   if (next !== "agent" || view !== "tracks")
     view = wideViews.includes(next) ? "compare" : "write";
   if (view === "compare") reading = undefined;
+  opened++;
   render();
   points?.show(next, at);
 }
@@ -2721,6 +2728,7 @@ function renderPoints() {
   el("openPoints").setAttribute("aria-pressed", String(on && !full));
   if (!on || working) return;
   if (!points) {
+    boardFor();
     points = createPoints(root, pointsHost());
     // The conversation goes on where it was, on another branch too.
     if (!full && paneView === "agent") points.show("agent");
@@ -2729,6 +2737,8 @@ function renderPoints() {
   }
   pointsPlace = place;
   const before = points.view;
+  if (full && (before === "columns" || wideView === "columns"))
+    board!.refresh(`${revision} ${opened} ${state!.uncommitted}`);
   if (full !== wideViews.includes(before))
     points.show(full ? wideView : paneView);
   else if (full) wideView = before;
@@ -2736,6 +2746,184 @@ function renderPoints() {
   points.refresh(`${revision} ${state!.uncommitted}`);
   points.badges();
   agentPane.refresh();
+}
+
+// ---- The comparison table ----
+
+let board: Board | undefined;
+let boardPlace = "";
+/** The table belongs to the project, so it stays when the branch changes. */
+function boardFor() {
+  const place = `${file}\n${copy === fr}`;
+  if (board && boardPlace === place) return board;
+  board?.close();
+  boardPlace = place;
+  const project = file!;
+  const french = copy === fr;
+  const ask_ = async (request: object, bytes?: ArrayBuffer) => {
+    const reply = await send("run", {
+      file: project,
+      request: { branch: state!.branch, ...stamp(), ...request },
+      ...(bytes ? { bytes } : {}),
+    });
+    if (reply.error) throw new Error(errorText(reply.error));
+    return reply;
+  };
+  board = createBoard({
+    french,
+    branches: () => state?.branches ?? [],
+    async versions() {
+      const history = (await ask_({ do: "map" })) as unknown as History;
+      return history.stations.map((s) => ({
+        id: s.id,
+        message: subject(s),
+        who: s.author,
+        time: s.time,
+        branch: history.lines[s.line].name,
+        names: s.tags,
+      }));
+    },
+    async run(request) {
+      // What is typed and not saved yet belongs to its column.
+      if (dirty() && !(await flush())) throw new Error(errorText(saveError));
+      return ask_(request);
+    },
+    async add(chosen, from) {
+      const name = bare(chosen.name).trim() || chosen.name;
+      let added: { branch: string } | { commit: string } | undefined;
+      let told: string[] = [];
+      const error = await act(async () => {
+        const bytes = await bytesOf(chosen);
+        if (typeof bytes === "string") return bytes;
+        const onto = branchName(name);
+        const request = {
+          ...{ branch: state!.branch, ...stamp() },
+          ...{ do: "add", file: chosen.name, source: name, onto, from },
+        };
+        const reply = await send("run", { file, request, bytes }, [bytes]);
+        if (reply.error) return fileError(chosen.name, reply.error);
+        if (reply.already) added = { commit: reply.already };
+        else {
+          show(reply);
+          added = { branch: onto };
+          told = [
+            ...(reply.read.tracked
+              ? [
+                  french
+                    ? "Ses modifications suivies sont acceptées."
+                    : "Its tracked changes are accepted.",
+                ]
+              : []),
+            ...about(reply.read, chosen.name).filter(Boolean),
+          ];
+        }
+      });
+      if (!added) {
+        const text = notice?.() ?? errorText(error);
+        notice = undefined;
+        render();
+        throw new Error(text);
+      }
+      return { ...added, name: name.slice(0, 60), told };
+    },
+    chooseFiles(then) {
+      picked = (files) => {
+        picked = undefined;
+        if (files.length) then(files);
+      };
+      documentPicker.multiple = true;
+      documentPicker.click();
+    },
+    commit: ({ branch, name, message }, lines, request) =>
+      new Promise((resolve) => {
+        const fields: Field[] = [
+          {
+            key: "name",
+            label: copy.branchName,
+            value: name || branchName(french ? "compromis" : "compromise"),
+          },
+          { key: "message", label: copy.message, value: message, rows: 2 },
+          { key: "who", label: copy.name, value: remembered() },
+        ];
+        const apart = !!name;
+        /** The name is only asked for a new branch. */
+        const adapt = (where: string) => {
+          const label = el("askFields").children[branch ? 1 : 0] as HTMLElement;
+          label.hidden = where !== "new";
+          label.querySelector("input")!.required = where === "new";
+        };
+        if (branch)
+          fields.unshift({
+            key: "where",
+            label: french ? "Où valider" : "Where to commit",
+            value: apart ? "new" : "own",
+            options: [
+              ["new", copy.newBranchOption],
+              ["own", (french ? "Sur " : "On ") + branch],
+            ],
+            change: adapt,
+          });
+        let result: string | undefined;
+        dialog(
+          {
+            title: french ? "Valider le texte final" : "Commit the final text",
+            preview: lines.map((text) => {
+              const line = document.createElement("p");
+              line.textContent = text;
+              return line;
+            }),
+            hint: french
+              ? "Les autres versions ne changent pas."
+              : "The other versions do not change.",
+            fields,
+            ok: copy.commit,
+          },
+          async (values) => {
+            const fresh = !branch || values.where === "new";
+            const error = await act(() =>
+              change(
+                {
+                  ...request,
+                  message: values.message,
+                  ...(fresh ? { name: values.name.trim() } : {}),
+                },
+                values.who,
+              ),
+            );
+            if (error) return ((notice = undefined), error);
+            if (!sampleType()) remember(values.who);
+            result = fresh ? values.name.trim() : branch;
+          },
+        );
+        if (branch) adapt(apart ? "new" : "own");
+        ask.addEventListener("close", () => resolve(result), { once: true });
+      }),
+    async export(format, table) {
+      const reply = await ask_({ do: "export", format, table });
+      offer(
+        reply.bytes,
+        state!.title + (french ? " - Tableau" : " - Table"),
+        "." + format,
+        format === "pdf" ? "application/pdf" : wordType,
+      );
+    },
+  });
+  return board;
+}
+/** A name that no branch has, without what a branch cannot have in its name. */
+function branchName(from: string) {
+  const clean =
+    from
+      .normalize("NFC")
+      .replace(/[\s~^:?*[\]\\/\p{Cc}]+/gu, "-")
+      .replace(/\.{2,}|@\{/g, "-")
+      .replace(/^[-.]+|[-.]+$/g, "")
+      .replace(/\.lock$/i, "")
+      .slice(0, 60) || "version";
+  const taken = new Set(state!.branches);
+  let name = clean;
+  for (let n = 2; taken.has(name); n++) name = `${clean}-${n}`;
+  return name;
 }
 let talk: Talk | undefined;
 let chosenThread = "";
@@ -2923,7 +3111,7 @@ const agentDesk: Desk = {
       if (!error) reveal();
       return error;
     }
-    openPane(next === "compare" ? wideView : next);
+    openPane(next === "compare" ? "columns" : next);
     return "";
   },
   async compare(from, to) {
@@ -3040,6 +3228,10 @@ function pointsHost(): Parameters<typeof createPoints>[1] {
       shown: turnedOn,
     },
     moved(next) {
+      if (next === "columns") {
+        opened++;
+        queueMicrotask(renderPoints);
+      }
       // Only the conversation stays beside the history.
       if (view === "tracks" && next !== "agent") openPane(next);
       else if (!wideViews.includes(next)) paneView = next;
@@ -3060,26 +3252,7 @@ function pointsHost(): Parameters<typeof createPoints>[1] {
       else act(() => change({ do: "state", branch: to.open }));
     },
     changeLine: line,
-    async columns(sources, keys, head, format) {
-      const reply = await send("run", {
-        file: project,
-        request: {
-          ...stamp(),
-          do: "export",
-          branch,
-          commit: head,
-          format,
-          columns: { sources, keys, fr: copy === fr },
-        },
-      });
-      if (reply.error) throw new Error(errorText(reply.error));
-      offer(
-        reply.bytes,
-        state!.title + (copy === fr ? " - Tableau" : " - Table"),
-        "." + format,
-        format === "pdf" ? "application/pdf" : wordType,
-      );
-    },
+    board: board!.element,
     async run(request) {
       // A change of the points starts from what is committed, so nothing may be left aside.
       if ((request as { do: string }).do === "negotiate") {
@@ -3417,7 +3590,15 @@ el("compareFiles").onclick = () => {
       if (error) return error;
       const next = later;
       if (next)
-        ask.addEventListener("close", () => void receive(next), { once: true });
+        ask.addEventListener(
+          "close",
+          () => {
+            // Side by side at once: the earlier file is the source, the later one a column.
+            openPane("columns");
+            void board!.addFiles([next]);
+          },
+          { once: true },
+        );
     },
   );
   draw();
@@ -4129,6 +4310,13 @@ el("stations").ondblclick = () => {
   if (!el("read").hidden) el("read").click();
 };
 el("today").onclick = () => compare(selected, "=" + state!.branch);
+el("inTable").onclick = () => {
+  const at = selected.startsWith("=")
+    ? { branch: selected.slice(1) }
+    : { commit: selected };
+  openPane("columns");
+  board?.put(at);
+};
 el("branchHere").onclick = () => {
   const commit = station();
   if (commit) newBranch(`${copy.startsAt}: ${subject(commit)}`, commit.id);
@@ -4152,7 +4340,10 @@ el("renameBranch").onclick = () =>
       act(async () => {
         const [here, old] = [file!, state!.branch];
         const error = await change({ do: "rename", name });
-        if (!error) renameLocal(here, old, state!.branch);
+        if (!error) {
+          renameLocal(here, old, state!.branch);
+          board?.renamed(old, state!.branch);
+        }
         return error;
       }),
   );
@@ -5188,6 +5379,25 @@ function branchRows(list: HTMLElement) {
     set(button, name);
     button.setAttribute("aria-current", String(name === state!.branch));
     button.onclick = () => act(() => change({ do: "state", branch: name }));
+    if (button.dataset.name === undefined)
+      drag(button, {
+        // Onto the comparison table, where it becomes a column.
+        when: () => view === "compare" && points?.view === "columns" && !!board,
+        ghost: () => {
+          const copy = button.cloneNode(true) as HTMLElement;
+          copy.classList.add("carried", "passage");
+          return copy;
+        },
+        move: (x, y) => board?.offer(button.dataset.name!, x, y, false),
+        end: (dropped, x, y) =>
+          board?.offer(
+            button.dataset.name!,
+            dropped ? x : -1,
+            dropped ? y : -1,
+            true,
+          ),
+      });
+    button.dataset.name = name;
   });
 }
 /** The button at this place in a list, kept so that the focus stays on it. */
@@ -5211,6 +5421,7 @@ function row(list: HTMLElement, i: number, icon: string) {
 const pressIcons: Record<string, string> = {
   read: "page",
   today: "compare",
+  inTable: "table",
   branchHere: "branch",
   tag: "tag",
   restore: "back",
@@ -5285,8 +5496,8 @@ contextMenus((button) => {
   if (button.closest("#stations")) {
     // A menu is about the station it was asked on.
     button.click();
-    return ["read", "today", "branchHere", "tag", "restore"].flatMap((id) =>
-      press(id),
+    return ["read", "today", "inTable", "branchHere", "tag", "restore"].flatMap(
+      (id) => press(id),
     );
   }
 }, pageMenu);
@@ -5739,6 +5950,7 @@ function render() {
     "showCompare",
     "read",
     "today",
+    "inTable",
     "branchHere",
     "differences",
     "versionText",
@@ -6331,6 +6543,7 @@ function renderTracks(editable: boolean) {
   set(el("stationTitle"), title(selected));
   el("read").hidden = live;
   el("today").hidden = live;
+  el<HTMLButtonElement>("inTable").disabled = !editable;
   el("tag").hidden = live;
   const head = lines.find((line) => line.live && line.name === state!.branch);
   el("restore").hidden = live || selected === stations[head!.head!].id;

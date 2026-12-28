@@ -230,6 +230,13 @@ impl<B: Backend> Backend for Failing<B> {
         self.step()?;
         self.inner.rename_working(from, to)
     }
+    fn note(&self) -> Result<Option<Vec<u8>>> {
+        self.inner.note()
+    }
+    fn set_note(&mut self, note: Option<&[u8]>) -> Result<()> {
+        self.step()?;
+        self.inner.set_note(note)
+    }
 }
 
 // ---- tests ----

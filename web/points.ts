@@ -213,12 +213,8 @@ type Host = {
   /** The next step from an empty view. */
   go: (to: "branch" | "import" | { open: string }) => void;
   changeLine: (change: Change) => HTMLElement;
-  columns: (
-    sources: string[],
-    keys: string[],
-    head: string,
-    format: "docx" | "pdf",
-  ) => Promise<void>;
+  /** The comparison table, which needs no points and outlasts this pane too. */
+  board: HTMLElement;
   run: (request: object) => Promise<any>;
   commit: (token: string, message: string, author: string) => Promise<void>;
 };
@@ -291,9 +287,6 @@ type Draft = {
 };
 const drafts = new Map<string, Draft>();
 export const hasPointDrafts = () => drafts.size > 0;
-/** A line break inside a paragraph, which only the table of positions can write. */
-const BREAK = "\u2028";
-
 export type Points = ReturnType<typeof createPoints>;
 export function createPoints(root: HTMLElement, host: Host) {
   const t = host.french ? french : english;
@@ -317,8 +310,8 @@ export function createPoints(root: HTMLElement, host: Host) {
   let panel: Panel;
   root.setAttribute("aria-label", t.region);
   const nav = node("nav", "", "reviewNav");
-  root.replaceChildren(nav, alert, body, host.agent.element);
-  host.agent.element.hidden = true;
+  root.replaceChildren(nav, alert, body, host.agent.element, host.board);
+  host.agent.element.hidden = host.board.hidden = true;
   /** What the project looked like when it was last read, and what it looks like now. */
   let loaded = "",
     wanted = "",
@@ -384,10 +377,7 @@ export function createPoints(root: HTMLElement, host: Host) {
     return row;
   }
   let disposers: (() => void)[] = [];
-  /** Fill in the new wording of a card from elsewhere. */
-  const writers = new Map<string, (text: string) => void>();
   const place = (key: string) => host.place + "\n" + key;
-  const written = (p: Point) => drafts.get(place(p.key))?.custom.trim() ?? "";
   function list(points: Point[], interactive: boolean) {
     const box = node("div", "", "pointList");
     const count = points.filter(
@@ -538,11 +528,6 @@ export function createPoints(root: HTMLElement, host: Host) {
             remember();
           };
           refresh();
-          if (facet === "text")
-            writers.set(point.key, (text) => {
-              custom.input.value = text;
-              custom.input.dispatchEvent(new Event("input"));
-            });
           if (facet === "text") card.append(node("p", t.choose, "pointHint"));
           card.append(choices);
           if (facet === "text") card.append(custom.label);
@@ -578,7 +563,6 @@ export function createPoints(root: HTMLElement, host: Host) {
     request: {
       mode: string;
       key?: string;
-      wordings?: Record<string, string>;
       [other: string]: unknown;
     },
     message: string,
@@ -630,9 +614,7 @@ export function createPoints(root: HTMLElement, host: Host) {
               subject.input.value,
               author.input.value,
             );
-            const about = Object.keys(request.wordings ?? {});
-            if (request.key) about.push(request.key);
-            for (const key of about) drafts.delete(place(key));
+            if (request.key) drafts.delete(place(request.key));
             opened = "";
             await reload();
           });
@@ -727,8 +709,6 @@ export function createPoints(root: HTMLElement, host: Host) {
   let order: string[] = [];
   /** The source whose column stays in view, first. Without one, it is the original. */
   let pin = "";
-  /** Sources that say the same share a column. */
-  let together = true;
   const hidden = new Set<string>();
   let managing = false;
   nav.setAttribute("aria-label", tr("Review views", "Vues de comparaison"));
@@ -1203,7 +1183,14 @@ export function createPoints(root: HTMLElement, host: Host) {
             view = name;
             paint();
             host.moved(name);
-            if (other) arrive(desk.offsetParent ? desk : host.agent.element);
+            if (other)
+              arrive(
+                name === "columns"
+                  ? host.board
+                  : desk.offsetParent
+                    ? desk
+                    : host.agent.element,
+              );
           });
           b.className = "tab";
           b.dataset.view = name;
@@ -1254,9 +1241,10 @@ export function createPoints(root: HTMLElement, host: Host) {
     desk.replaceChildren();
     switcher();
     // Nothing of the points is needed for a conversation, and nothing may disturb it.
-    body.hidden = view === "agent";
+    body.hidden = view === "agent" || view === "columns";
     host.agent.element.hidden = view !== "agent";
-    if (view === "agent" || !panel) return;
+    host.board.hidden = view !== "columns";
+    if (body.hidden || !panel) return;
     intake.hidden = view !== "points" || !intake.childElementCount;
     historyBox.hidden = view !== "points";
     signature.hidden = view === "lens" || view === "comments";
@@ -1390,99 +1378,7 @@ export function createPoints(root: HTMLElement, host: Host) {
         );
       }
     }
-    if (view === "columns") {
-      const wrap = node("div", "", "columnWrap"),
-        table = node("table"),
-        header = table.createTHead().insertRow();
-      const names = visible();
-      const columns = together
-        ? alike(names, points)
-        : names.map((name) => [name]);
-      // The first column stays in view: the original, or the source that is pinned.
-      const pinned = names[0] === pin;
-      const heads = columns.map(namesOf);
-      const original = node("span", t.original);
-      for (const head of [
-        ...(pinned ? [heads[0], original] : [original, heads[0]]),
-        ...heads.slice(1),
-        node("span", tr("Compromise", "Compromis")),
-      ]) {
-        if (!head) continue;
-        const cell = node("th");
-        cell.append(head);
-        header.append(cell);
-      }
-      const body = table.createTBody();
-      const send = button("", () => proposeWritten(points), true);
-      const review = () => {
-        const count = points.filter(written).length;
-        send.hidden = !count;
-        send.textContent = t.preview + " · " + count;
-      };
-      const titles = new Map(articles(panel.doc).map((g) => [g.id, g.title]));
-      const several = new Set(points.map(section)).size > 1;
-      let last = "";
-      for (const p of points) {
-        if (several && section(p) !== last) {
-          last = section(p);
-          const head = node("th", titles.get(last) ?? t.first);
-          head.colSpan = columns.length + 2;
-          head.scope = "colgroup";
-          const group = body.insertRow();
-          group.className = "articleRow";
-          group.append(head);
-        }
-        const row = body.insertRow();
-        row.dataset.point = p.key;
-        row.onclick = () => pick(p);
-        const said = columns.map(([name]) => variant(p, name));
-        const base = [
-          node("p", wording(p.base, p.key.split(".")[1])),
-          node("small", "№ " + p.number),
-        ];
-        if (pinned) row.insertCell().append(said.shift()!);
-        row.insertCell().append(...base);
-        for (const cell of said) row.insertCell().append(cell);
-        row.insertCell().append(compromise(p, review), getCard(p));
-      }
-      wrap.append(table);
-      review();
-      if (points.length) desk.append(tools(send), wrap);
-      if (columns.length < names.length || !together) {
-        const fold = button(
-          tr("Group identical positions", "Regrouper les positions identiques"),
-          () => {
-            together = !together;
-            paint();
-          },
-        );
-        fold.setAttribute("aria-pressed", String(together));
-        fold.classList.add("foldSame");
-        wrap.before(fold);
-      }
-      // Beside the arrows, so that the table starts higher.
-      desk.querySelector(".placeBar strong")?.after(
-        ...(["docx", "pdf"] as const).map((format) => {
-          const action = button("", () =>
-            run(() =>
-              host.columns(
-                names,
-                points.map((p) => p.key),
-                panel.head,
-                format,
-              ),
-            ),
-          );
-          action.append(iconOf("out"), format === "pdf" ? "PDF" : "Word");
-          action.title = tr(
-            `Export visible columns (.${format})`,
-            `Exporter les colonnes visibles (.${format})`,
-          );
-          action.setAttribute("aria-label", action.title);
-          return action;
-        }),
-      );
-    } else if (view === "session") {
+    if (view === "session") {
       if (points.length) meeting(groups, getCard);
     } else {
       const list = node("div", "", "pointList");
@@ -1842,74 +1738,6 @@ export function createPoints(root: HTMLElement, host: Host) {
     wrap.append(table);
     box.append(wrap);
   }
-  /** The compromise of a point, which can be written in its place in the table. */
-  function compromise(p: Point, changed: () => void): HTMLElement {
-    const facet = p.key.split(".")[1];
-    const current = p.decision?.value ?? p.base;
-    const write = writers.get(p.key);
-    if (!write || settled(p)) return node("p", wording(current, facet));
-    const known = current.empty ? "" : current.text;
-    const start = () => written(p) || known;
-    const cell = button("", () => {
-      const text = node("textarea");
-      text.setAttribute("aria-label", tr("Compromise", "Compromis"));
-      text.value = start().replaceAll(BREAK, "\n");
-      text.rows = 1;
-      const fit = () => {
-        text.style.height = "auto";
-        text.style.height = text.scrollHeight + "px";
-      };
-      text.oninput = fit;
-      let done = false;
-      const finish = (keep: boolean, focus: boolean) => {
-        if (done) return;
-        done = true;
-        if (keep) {
-          const next = text.value.trim().replace(/\r?\n/g, BREAK);
-          // Writing the current wording again proposes nothing.
-          write(next === known ? "" : next);
-        }
-        label();
-        text.replaceWith(cell);
-        if (focus) cell.focus();
-        changed();
-      };
-      text.onblur = () => finish(true, false);
-      text.onkeydown = (event) => {
-        if (event.isComposing) return;
-        const enter = event.key === "Enter" && !event.shiftKey;
-        if (!enter && event.key !== "Escape") return;
-        event.preventDefault();
-        event.stopPropagation();
-        finish(enter, true);
-      };
-      cell.replaceWith(text);
-      fit();
-      text.focus();
-    });
-    cell.className = "wording";
-    cell.title = tr(
-      "Click to write. Enter keeps it, Escape leaves it as it was.",
-      "Cliquez pour rédiger. Entrée conserve le texte, Échap le laisse tel quel.",
-    );
-    const label = () => {
-      cell.textContent = start() || t.none;
-      cell.classList.toggle("draft", !!written(p));
-    };
-    label();
-    return cell;
-  }
-  /** Everything written in the table becomes one reviewed change. */
-  function proposeWritten(points: Point[]) {
-    const wordings = Object.fromEntries(
-      points.filter(written).map((p) => [p.key, written(p)]),
-    );
-    const count = Object.keys(wordings).length;
-    preview(
-      { mode: "proposed", wordings },
-      t.propose + " · " + count + " " + "passage" + (count > 1 ? "s" : ""),
-    );
-  }
   /** Open the card of a point, and close the others. */
   function open(p: Point) {
     opened = p.key;
@@ -1972,7 +1800,6 @@ export function createPoints(root: HTMLElement, host: Host) {
     order = [...new Set([...order, ...Object.keys(panel.sources)])].filter(
       (s) => Object.hasOwn(panel.sources, s),
     );
-    writers.clear();
     cards = Array.from(
       list(panel.points, !locked).querySelectorAll<HTMLElement>(
         ":scope > details",
@@ -2051,6 +1878,7 @@ export function createPoints(root: HTMLElement, host: Host) {
       disposers.forEach((f) => f());
       root.onkeydown = null;
       host.agent.element.remove();
+      host.board.remove();
       root.replaceChildren();
     },
   };

@@ -7,6 +7,8 @@ description: How to help people settle the points on which the branches of a Doc
 
 A point is a passage where versions disagree. It has the starting wording, the wording of each branch, and a decision: open, proposed, parked, provisionally agreed or approved.
 
+Points are for negotiations where each decision is recorded. When the person only wants a final text from several versions, the comparison table does it without points. See `compare`.
+
 1. Read `docgit_points`. Group the points that depend on each other, for example a deadline and the penalty for missing it.
 2. For each group, say what each side wants and what the difference changes in practice. Stay fair to every side. `docgit_origin` has the reasons that were given.
 3. Draft a compromise only when it is asked for, or when it helps. Say what each side gains and gives up, and check that it fits the other articles.

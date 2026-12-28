@@ -125,7 +125,7 @@ Decided on 25 December 2026 ([decision record](decisions/0001-interface-directio
 | Window | A document window with a sidebar. **Hiding the sidebar gives the writing screen:** the page alone, the branch name and Commit at the top, the views at the bottom. It works in every view |
 | Views | Write, Changes, Columns, Tracks. The room screen sits apart, because it is shown to other people |
 | Changes | Notes in the margin when the sidebar is shown. One card under the passage when it is hidden |
-| Columns | The main working view. A point is settled in its own row. Nothing floats over the text |
+| Columns | The comparison table. Each version has a column and the last one is the final text. Nothing floats over the text |
 | Tracks | The history as a railway map, oldest on the left. One line per branch, commits as stations, merges as interchanges. The selected station’s details sit under the map |
 | Lens | A tab of the right inspector, beside the writing page. It shows one whole article as another source wrote it. No color effect, no movement of its own |
 | Sources | Each has a letter and a color, used everywhere |
@@ -296,7 +296,11 @@ Start from two arbitrary files, any two commits, a branch and its last export, o
 Every release offers all three, on the same set of changes and with the same selection.
 
 1. **Tracked changes.** The convention people know. Insertions underlined, deletions struck, one color and one shape per party, moves linked at both ends. A clause changed by two parties shows both in place.
-2. **Columns.** The four-column table used in EU trilogues, generated from the branches: proposal, one column per position, compromise. [Council documents](https://data.consilium.europa.eu/doc/document/ST-8538-2025-INIT/EN/pdf) show the convention. Each row is a clause with a number that never changes, even when articles move. Cells mark the differences from the proposal, and an unchanged cell says so instead of repeating the text. Rows can be limited to points not agreed, to one article or to positions that changed. An empty cell reads “as proposed” or “no change proposed”, never “no objection”. The last column is editable. Columns can be added, hidden and reordered. Export to DOCX in landscape is required, because delegations will ask for it.
+2. **Columns.** The four-column table used in EU trilogues. [Council documents](https://data.consilium.europa.eu/doc/document/ST-8538-2025-INIT/EN/pdf) show the convention. **The person decides what each column shows**: a branch, any commit, or a file, which becomes a branch. The first column is the source. Each of the others is compared with the source or with the column before it. They can be added, renamed, moved and removed.
+   - **Rows.** Every passage of every version has a row, whether it changed or not. A row is a paragraph by default, or a whole article. Rows can be limited to the differences or to what is still to settle. A passage that is aligned badly can be put in another row by hand. An unchanged cell says so instead of repeating the text, and never reads “no objection”.
+   - **Final text.** The last column starts from a version that the person chooses. It takes passages from any column, or words typed in it, and is committed on a new branch or on the one it starts from. No point has to be opened first.
+   - **Marks.** Colours and strikethrough, or the bold italics of EU documents, chosen in the settings.
+   - **Copies.** Word and PDF in landscape, with the columns and rows on screen, because delegations will ask for it.
 3. **Lens.** Shows one whole article as another source wrote it, in the right inspector beside the writing page. It answers how a source reads in context, which a table of clauses cannot.
 
 Everything can also be compared over time: any commit with any other, a party’s position with its previous one, or today’s text with the last session.
@@ -310,7 +314,7 @@ Tracks shows how versions relate, not how their words differ.
 - A line leaves from the exact commit it started from. If the parent branch has moved on since, the line runs beside it.
 - A dotted line links an imported file to the version its author had in front of them.
 - A received text not yet taken in is marked, with **Take in** next to it. The working copy is a dotted station at the end.
-- Selecting a station shows its details and its changes, with **Open this version**, **Compare with today** and **New branch**.
+- Selecting a station shows its details and its changes, with **Open this version**, **Compare with today**, **Add to the table** and **New branch**.
 - On long histories, quiet stretches fold into one station that opens on request, and lines can be hidden. This is planned and not in the mockup.
 - Stations are reachable by keyboard in time order, and the same history is available as a list for screen readers.
 

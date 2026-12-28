@@ -2,7 +2,7 @@
 
 ## Start here
 
-**[Version 0.1.0](https://github.com/kilianvivien/DocGit/releases/tag/v0.1.0) is published for Mac and Linux since 27 December 2026.** Windows stays on alpha 2. The [Mac release handover](MAC_RELEASE_HANDOVER.md) has the steps for the next version and what was not tried. See the [session handover](SESSION_HANDOVER.md) for the latest changes and checks.
+**[Version 0.1.0](https://github.com/kilianvivien/DocGit/releases/tag/v0.1.0) is published for Mac and Linux since 27 December 2026.** Windows stays on alpha 2. **The source is now 0.2.0, which is not published.** Its [notes](releases/v0.2.0.md) are a draft. The [Mac release handover](MAC_RELEASE_HANDOVER.md) has the steps for the next version and what was not tried. See the [session handover](SESSION_HANDOVER.md) for the latest changes and checks.
 
 Follow the [repository instructions](../AGENTS.md) to fetch and verify main before starting a new task. [Phase 13](IMPLEMENTATION_PLAN.md#phase-13-qualify-and-release-v1) qualification started on top of `d494583`, which combines the Phase 11 join and compatibility work with page comparison. Earlier gates remain open. The latest published desktop build at the start of this work was [alpha 2](https://github.com/kilianvivien/DocGit/releases/tag/v0.1.0-alpha.2).
 
@@ -22,6 +22,7 @@ The plan now separates [V1 qualification milestones](IMPLEMENTATION_PLAN.md#v1-q
 
 ## Built last
 
+- **The comparison table of 0.2.0**, after the four columns of the EU. The core is [`src/table.rs`](../src/table.rs), the page [`board.ts`](../web/board.ts) and [`drag.ts`](../web/drag.ts). `boardFor` in [`projects.ts`](../web/projects.ts) connects it to the project. The arrangement and the choices not committed are in the project file, see the [architecture](ARCHITECTURE.md#the-comparison-table). The agent can open the table, but cannot read or change its arrangement. The older table, made from points, is gone from the page. The core still reads its returned Word copies.
 - **A service with an API key** as an agent, such as Albert API: [`service.ts`](../web/agent/service.ts), [`api.ts`](../web/agent/api.ts), [`setup.ts`](../web/agent/setup.ts) and [`service.rs`](../desktop/src/service.rs). `Talk` in [`chat.ts`](../web/agent/chat.ts) holds what it shares with the other agents. **The owner tried Albert API with a real key on 27 December 2026.** The [stand-in](../tests/service.js) plays the service. See [agent mode](AGENT_MODE.md#a-service-with-an-api-key).
 - **Claude Code from outside**, over MCP, in [`link.ts`](../web/agent/link.ts). See [agent mode](AGENT_MODE.md#claude-code-from-outside).
 - **Import of other kinds of files** through [`anydoc`](https://github.com/firecrawl/anydoc) 0.2.5, in a crate of its own, [`reader/`](../reader). The browser loads it only for such a file. [`src/formats/other.rs`](../src/formats/other.rs) checks its answer like any other input. The version is fixed: the package is young, so compare the [samples](../fixtures/kinds) before updating it. **The choice of the package is not final.**
@@ -49,7 +50,7 @@ The plan now separates [V1 qualification milestones](IMPLEMENTATION_PLAN.md#v1-q
 - **Settings** are in eight categories.
 - **Undo and redo** reach comments, the page setup and the actions of the project, in the order they were done, from the keyboard and from the arrows. The keyboard stays in this session and on this branch. The arrows go further.
 
-- **The first screen** plays the introduction to people who have no project. From there people start from a document, write, open a project or **compare two files**: the earlier one starts a project and the later one opens in the import review.
+- **The first screen** plays the introduction to people who have no project. From there people start from a document, write, open a project or **compare two files**: the earlier one starts a project and the later one is a column beside it in the comparison table.
 - **Tools.** Find and replace, a word count, a focus mode, and a list of every command (Ctrl or ⌘ + Shift + P, or F1) in [`web/commands.ts`](../web/commands.ts). A note appears when something takes more than 0.4 s.
 - **Files.** Writer files keep what Word files keep. Plain text and Markdown can be exported, and the dialog lists what they leave out. A text whose words were all given one size or font used to be refused by both exports. It is not any more.
 - **Reviews in Tracks.** The changes between two versions can be listed by kind, with the number hidden and one button to show all. **New branch from this review** starts a branch at the first version with the chosen changes, in one step to undo. Moves, new passages and tables are kept or left out together.
@@ -62,7 +63,8 @@ The plan now separates [V1 qualification milestones](IMPLEMENTATION_PLAN.md#v1-q
 ## Left out of V1, or waiting
 
 - Pictures in footnotes, and tables in headers. An import says when it leaves one out.
-- The landscape column table supports Word and PDF. Writer output remains open.
+- The comparison table is exported to Word and PDF. Writer output remains open.
+- A comparison table that comes back edited is read as an ordinary document. In the final text, a passage that a version moved keeps the place of the starting version.
 
 ## Phase 11 and Phase 12
 
@@ -97,11 +99,12 @@ The [web demo](WEB_PROTOTYPE.md) checks a same-origin build ID on startup, retur
 
 ## Not checked
 
+- **The comparison table** on a touch screen, with a screen reader, on Windows and Linux, and its copies in Microsoft Word.
 - **Visit counts of the web demo.** [Vercel Web Analytics](DEVELOPMENT.md#deploying-on-vercel) is added by the Vercel build only. It was tried with a stand-in script. It must be turned on in the Vercel project, then checked on the deployed site.
 - **The agent** with a real account of Codex or Claude Code, on Windows, and Antigravity anywhere. Mistral Vibe worked with a real account on a Mac. See [what is not checked](AGENT_MODE.md#not-checked).
 - **Parts of the Linux app.** The 0.1.0 package was installed on Ubuntu 24.04 in a cloud session on 27 December 2026 and tried on a virtual screen: it starts, opens a sample, saves what is typed, commits, shows it in Tracks and restarts. Its agents, its update window, its dialogs for files and a real desktop, Wayland included, were not tried.
 - **The Mac app.** On 27 December 2026 it was compiled with Xcode 27.3 on macOS 27.3 and passed its own 56 checks, Apple’s model included. The owner tried part of the [test list](MAC_RELEASE_HANDOVER.md#result-on-27-december-2026).
-- **Browser tests on a Mac.** They ran there for the first time on 27 December 2026, with Chromium revision 1260 instead of the pinned 1194: 169 passed and two for the Linux package were skipped. Four agent tests waited too long for the test host with five workers, and passed with `--workers=1`.
+- **Browser tests on a Mac.** They ran there for the first time on 27 December 2026, with Chromium revision 1260 instead of the pinned 1194: 169 passed and two for the Linux package were skipped. Tests of the desktop host sometimes waited in vain with several workers. Each worker built the host, and macOS killed the one that was starting. Since 28 December 2026 each worker has its own copy, and `--workers=1` is no longer needed.
 - **Microsoft Word.** Files were checked in DocGit and LibreOffice Writer only.
 - **Join another copy…** in a real synced folder, and through the system dialogs of the three apps. Tests play the dialogs.
 - Windows, Firefox and WebKit since alpha 2, and **Paste** from the right-click menu in the Mac and Linux windows.

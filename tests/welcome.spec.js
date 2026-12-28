@@ -23,7 +23,7 @@ test("the introduction plays once, and each chapter can be played again", async 
   // A chapter plays and stops at its end.
   await steps(page).nth(2).press("Enter");
   await expect(clip(page).locator(".caption")).toContainText(
-    "Every difference",
+    "Each version has a column",
   );
   await expect(clip(page)).not.toHaveClass(/playing/, { timeout: 9000 });
   await expect(part(page, "card2")).toHaveCSS("opacity", "1");
@@ -121,9 +121,17 @@ test("two files are compared from the first screen", async ({ page }) => {
   );
   await page.getByLabel("Your name").fill("Ana");
   await page.locator("#askOk").click();
-  await expect(page.locator("#incoming")).toBeVisible();
-  await expect(page.locator("#incomingList ins").first()).toBeVisible();
+  // They stand side by side at once, without another question.
+  const board = page.locator("section.board");
+  await expect(board.locator(".boardHead .head strong")).toHaveText([
+    "main",
+    "en-ferry-returned",
+    "Final text",
+  ]);
+  await expect(board.locator("ins").first()).toBeVisible();
+  await expect(page.locator("#incoming")).toBeHidden();
   await expect(page.locator("#projectTitle")).toHaveText("en-ferry-original");
+  await expect(page.locator("#branchList button")).toHaveCount(2);
 });
 
 test("a file that cannot be read makes no project", async ({ page }) => {
@@ -161,13 +169,20 @@ test("a long comparison says so, and can be left", async ({ page }) => {
     };
   });
   await page.goto("/");
-  await page.locator("#compareFiles").click();
-  const rows = page.locator(".twoFiles button");
   const file = (name) => `fixtures/documents/${name}`;
-  await choose(page, rows.nth(0), file("en-ferry-original.docx"));
-  await choose(page, rows.nth(1), file("en-ferry-returned.docx"));
+  await choose(
+    page,
+    page.locator("#startDocument"),
+    file("en-ferry-original.docx"),
+  );
   await page.getByLabel("Your name").fill("Ana");
   await page.locator("#askOk").click();
+  await expect(page.locator("#ask")).toBeHidden();
+  await choose(
+    page,
+    page.locator("#importDocument"),
+    file("en-ferry-returned.docx"),
+  );
   await expect(page.locator("#incoming")).toBeVisible();
   await expect(page.locator("#working")).toHaveText("Working…");
   await page.locator("#incomingCancel").click();

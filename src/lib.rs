@@ -14,6 +14,7 @@ pub mod project;
 mod received;
 mod report;
 pub mod store;
+mod table;
 mod words;
 pub use matching::{Match, pair};
 pub use words::compare;

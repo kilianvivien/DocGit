@@ -6,7 +6,9 @@ use crate::{
     pages::layout,
     picture::{Bytes, Picture},
     received::{self, Answers, Share},
-    store::{Backend, Candidate, Commit, Error, Files, Folders, Id, ONCE, Operation, Result},
+    store::{
+        Backend, Candidate, Commit, Edits, Error, Files, Folders, Id, ONCE, Operation, Result,
+    },
     store::{Copy, Plan, Signature, Store},
 };
 use serde_json::{Value, json};
@@ -172,6 +174,38 @@ pub fn code(error: &Error) -> &'static str {
     }
 }
 
+/// The edits that make this the text, with the discussions and positions that follow it.
+fn follow(
+    before: &Files,
+    next: &Document,
+    committed: impl FnOnce() -> Result<Files>,
+) -> Result<Edits> {
+    let mut edits = next.edits(before);
+    if (before.keys()).any(|k| k.starts_with(crate::comments::FOLDER)) {
+        let old = Document::read(before)?;
+        edits.extend(crate::comments::settle(before, &old, next)?);
+    }
+    if before.keys().any(|k| k.starts_with("positions/")) {
+        // Recompute from the committed version so typing and then undoing
+        // a change also clears any temporary position.
+        let committed = committed()?;
+        let mut updated = Files::new();
+        crate::points::positions(
+            &Document::read(&committed)?,
+            next,
+            Some(&committed),
+            &mut updated,
+        )?;
+        for key in before.keys().filter(|k| k.starts_with("positions/")) {
+            if !updated.contains_key(key) {
+                edits.insert(key.clone(), None);
+            }
+        }
+        edits.extend(updated.into_iter().map(|(k, v)| (k, Some(v))));
+    }
+    Ok(edits)
+}
+
 fn text<'a>(request: &'a Value, key: &str) -> Result<&'a str> {
     (request[key].as_str()).ok_or_else(|| Error::InvalidName(key.to_owned()))
 }
@@ -303,6 +337,20 @@ impl<B: Backend> Project<B> {
     pub fn export(&mut self, request: &Value) -> Result<Vec<u8>> {
         if request["format"] == "git" {
             return self.store.git_archive(text(request, "branch")?);
+        }
+        if request["table"].is_object() {
+            let (docs, columns, _) = self.columns(&request["table"])?;
+            let mut doc = crate::table::sheet(&docs, &columns, &request["table"])?;
+            return match request["format"].as_str() {
+                Some("pdf") => formats::pdf::write(&mut layout(&doc), &doc.title)
+                    .ok_or(formats::Error::Unreadable),
+                Some("docx") => {
+                    self.fill(&mut doc)?;
+                    formats::export::table(&doc.blocks, &doc.page)
+                }
+                _ => return Err(Error::Unsupported),
+            }
+            .map_err(Error::Document);
         }
         if request["draft"] == true && request["format"] == "pdf" {
             // An ordinary file has no commits.
@@ -652,7 +700,8 @@ impl<B: Backend> Project<B> {
     fn answer(&mut self, request: &Value, file: &[u8]) -> Result<Value> {
         // A preview is valid for one step only. These read, and the pane beside the text can ask
         // for them while the person looks at the preview.
-        let reads = ["points", "differ", "origin"].contains(&text(request, "do")?);
+        let reads = ["points", "differ", "origin", "table", "words", "arrange"]
+            .contains(&text(request, "do")?);
         let candidate = if reads { None } else { self.candidate.take() };
         let mut branch = request["branch"].as_str().unwrap_or("main").to_owned();
         match text(request, "do")? {
@@ -664,6 +713,29 @@ impl<B: Backend> Project<B> {
                     self.head(&branch)?,
                     text(request, "block")?,
                 );
+            }
+            "table" => {
+                let (docs, columns, at) = self.columns(request)?;
+                let mut answer = crate::table::describe(&docs, &columns)?;
+                answer["at"] = json!(at);
+                return Ok(answer);
+            }
+            "words" => return crate::table::runs(request),
+            // How the table is arranged and what is chosen in it, until it is committed.
+            "arrange" => {
+                if let Some(table) = request.get("table") {
+                    let data = (!table.is_null()).then(|| table.to_string().into_bytes());
+                    if data.as_ref().is_some_and(|d| d.len() > LIMIT) {
+                        return Err(Error::TooLarge);
+                    }
+                    self.store.set_note(data.as_deref())?;
+                }
+                let kept = self.store.note()?;
+                let kept = kept.and_then(|data| serde_json::from_slice::<Value>(&data).ok());
+                return Ok(json!({"table": kept}));
+            }
+            "settle" => {
+                branch = self.settle(request)?;
             }
             "negotiate" => {
                 self.negotiation = None;
@@ -694,32 +766,11 @@ impl<B: Backend> Project<B> {
                 let before = self.store.current(&branch)?;
                 let next = Document::read(&before)?.edited(&request["doc"], LIMIT)?;
                 self.owns(next.pictures(), &before)?;
-                let mut edits = next.edits(&before);
                 let discussed = before
                     .keys()
                     .any(|k| k.starts_with(crate::comments::FOLDER));
-                if discussed {
-                    let old = Document::read(&before)?;
-                    edits.extend(crate::comments::settle(&before, &old, &next)?);
-                }
-                if before.keys().any(|k| k.starts_with("positions/")) {
-                    // Recompute from the committed version so typing and then undoing
-                    // a change also clears any temporary position.
-                    let committed = self.store.files(self.head(&branch)?)?;
-                    let mut updated = Files::new();
-                    crate::points::positions(
-                        &Document::read(&committed)?,
-                        &next,
-                        Some(&committed),
-                        &mut updated,
-                    )?;
-                    for key in before.keys().filter(|k| k.starts_with("positions/")) {
-                        if !updated.contains_key(key) {
-                            edits.insert(key.clone(), None);
-                        }
-                    }
-                    edits.extend(updated.into_iter().map(|(k, v)| (k, Some(v))));
-                }
+                let committed = || self.store.files(self.head(&branch)?);
+                let edits = follow(&before, &next, committed)?;
                 self.store.save(&branch, &edits)?;
                 let uncommitted = !self.store.working(&branch)?.is_empty();
                 let changes = self.typed(&branch, &next)?;
@@ -955,10 +1006,19 @@ impl<B: Backend> Project<B> {
                     .series("branch", name, from, versions, &who, &who)?;
                 branch = name.to_owned();
             }
-            "series" => {
-                let from = self.head(&branch)?;
-                if request["head"] != from.to_string() {
+            action @ ("series" | "add") => {
+                // One file for the table starts at any version. The others follow a branch.
+                let one = action == "add";
+                let from = match one {
+                    true => commit(&request["from"])?,
+                    false => self.head(&branch)?,
+                };
+                if !one && request["head"] != from.to_string() {
                     return Err(Error::Moved(branch));
+                }
+                // A file that the project already has needs no second branch.
+                if one && let Some(id) = self.known(&hash(file))? {
+                    return Ok(json!({"already": id.to_string()}));
                 }
                 let who = who(request)?;
                 let mut author = who.clone();
@@ -966,13 +1026,21 @@ impl<B: Backend> Project<B> {
                 let mut ids = Ids::new(text(request, "seed")?)?;
                 let mut previous = Document::read(&self.store.files(from)?)?;
                 let mut versions = Vec::new();
+                let mut told = Value::Null;
                 let mut data = file;
                 let mut seen = BTreeSet::new();
-                let entries = request["versions"].as_array().ok_or(Error::Unsupported)?;
+                let entries = match one {
+                    true => {
+                        let mut entry = request.clone();
+                        entry["size"] = json!(file.len());
+                        vec![entry]
+                    }
+                    false => (request["versions"].as_array().cloned()).ok_or(Error::Unsupported)?,
+                };
                 if file.len() > 40 << 20 || entries.len() > 100 {
                     return Err(Error::TooLarge);
                 }
-                for entry in entries {
+                for entry in &entries {
                     let n = entry["size"]
                         .as_u64()
                         .and_then(|n| usize::try_from(n).ok())
@@ -983,6 +1051,7 @@ impl<B: Backend> Project<B> {
                         return Err(Error::NothingToCommit);
                     }
                     let new = received(entry, part)?;
+                    told = received::describe(&new.word);
                     let matched =
                         received::review(&new.word, &previous, None, &Answers::default(), &mut ids)
                             .ok_or(Error::Unsupported)?;
@@ -1024,6 +1093,12 @@ impl<B: Backend> Project<B> {
                     &author,
                     &who,
                 )?;
+                if one {
+                    // What the reading left out must not go unnoticed.
+                    let mut state = self.state(&branch)?;
+                    state["read"] = told;
+                    return Ok(state);
+                }
             }
             "receive" => {
                 self.received = None;
@@ -1167,6 +1242,75 @@ impl<B: Backend> Project<B> {
             other => return Err(Error::Unknown(other.to_owned())),
         }
         self.state(&branch)
+    }
+
+    /// The versions of a table, as they are asked for, and the commit of each one.
+    #[allow(clippy::type_complexity)]
+    fn columns(&self, request: &Value) -> Result<(Vec<Document>, Vec<Value>, Vec<Value>)> {
+        let columns = request["columns"].as_array().ok_or(Error::Unsupported)?;
+        crate::table::check(columns)?;
+        let mut docs = Vec::new();
+        let mut at = Vec::new();
+        for column in columns {
+            let side = &column["at"];
+            docs.push(self.side(side)?.ok_or(Error::Unsupported)?);
+            at.push(match side["branch"].as_str() {
+                Some(branch) => json!({
+                    "commit": self.head(branch)?.to_string(),
+                    "uncommitted": !self.store.working(branch)?.is_empty(),
+                }),
+                None => json!({"commit": side["commit"]}),
+            });
+        }
+        Ok((docs, columns.clone(), at))
+    }
+
+    /// Commit the final text of a table on the branch that it started from, or on a new one.
+    fn settle(&mut self, request: &Value) -> Result<String> {
+        let (docs, columns, _) = self.columns(request)?;
+        let side = &columns.last().ok_or(Error::Unsupported)?["at"];
+        let from = match side["branch"].as_str() {
+            Some(branch) if !self.store.working(branch)?.is_empty() => {
+                return Err(Error::Uncommitted(branch.into()));
+            }
+            Some(branch) => self.head(branch)?,
+            None => commit(&side["commit"])?,
+        };
+        let mut ids = Ids::new(text(request, "seed")?)?;
+        let next = crate::table::settle(&docs, &columns, request, &mut ids)?;
+        if next.blocks.iter().map(|b| b.text.len() + 1).sum::<usize>() > LIMIT {
+            return Err(Error::TooLarge);
+        }
+        let before = self.store.files(from)?;
+        let mut files = before.clone();
+        for (path, edit) in follow(&before, &next, || Ok(before.clone()))? {
+            match edit {
+                Some(data) => files.insert(path, data),
+                None => files.remove(&path),
+            };
+        }
+        Document::read(&files)?;
+        if files == before {
+            return Err(Error::NothingToCommit);
+        }
+        let who = who(request)?;
+        let message = text(request, "message")?.trim();
+        if message.is_empty() {
+            return Err(Error::InvalidName("message".into()));
+        }
+        let message = format!("{message}\n");
+        if let Some(name) = request["name"].as_str() {
+            if self.store.branches()?.contains_key(name) {
+                return Err(Error::Exists(name.into()));
+            }
+            let versions = vec![(files, message)];
+            (self.store).series("branch", name, from, versions, &who, &who)?;
+            return Ok(name.to_owned());
+        }
+        let branch = side["branch"].as_str().ok_or(Error::Unsupported)?;
+        // A reviewed text, so nothing of the working copy stays behind.
+        (self.store).session(branch, from, &files, &[], &who, &message)?;
+        Ok(branch.to_owned())
     }
 
     /// What was written on a branch since its last commit.
