@@ -9,20 +9,34 @@ import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 
 export { expect };
-const bridge = new URL("../target/debug/examples/bridge", import.meta.url)
+const made = new URL("../target/debug/examples/bridge", import.meta.url)
   .pathname;
-/** Built once by each worker that needs it. */
-function build() {
+/**
+ * Built by each worker that needs it, and copied for it alone. Cargo replaces the file at each
+ * build, and a Mac kills a program whose file is replaced while it starts.
+ */
+async function build(copy) {
   const args = ["build", "--locked", "-p", "docgit-desktop", "--example"];
   const built = spawnSync("cargo", [...args, "bridge"], { encoding: "utf8" });
   if (built.status) throw new Error(built.stderr);
+  // Another worker may be replacing it right now.
+  for (let tries = 20; ; tries--)
+    try {
+      return fs.copyFileSync(made, copy, fs.constants.COPYFILE_FICLONE);
+    } catch (error) {
+      if (error.code !== "ENOENT" || !tries) throw error;
+      await new Promise((done) => setTimeout(done, 100));
+    }
 }
 
 export const test = base.extend({
   built: [
     async ({}, use) => {
-      build();
-      await use();
+      const folder = fs.mkdtempSync(join(tmpdir(), "docgit-host-"));
+      const bridge = join(folder, "bridge");
+      await build(bridge);
+      await use(bridge);
+      fs.rmSync(folder, { recursive: true });
     },
     { scope: "worker" },
   ],
@@ -40,7 +54,7 @@ export const test = base.extend({
       PATH: [agent, node].join(delimiter),
       DOCGIT_RELEASES: JSON.stringify((await releases?.make(folder)) ?? {}),
     };
-    const host = spawn(bridge, [join(folder, "app")], { env });
+    const host = spawn(built, [join(folder, "app")], { env });
     const answers = [];
     createInterface({ input: host.stdout }).on("line", (line) =>
       answers.shift()(JSON.parse(line)),
