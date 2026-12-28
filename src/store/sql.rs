@@ -405,4 +405,18 @@ impl<C: Sql> Backend for Database<C> {
             &[to.into(), from.into()],
         )
     }
+    // It has a key of its own in a table that every version of the format has.
+    fn note(&self) -> Result<Option<Vec<u8>>> {
+        let rows = (self.db).run("SELECT value FROM cache WHERE key='table'", &[])?;
+        rows.first().map(|row| row[0].blob()).transpose()
+    }
+    fn set_note(&mut self, note: Option<&[u8]>) -> Result<()> {
+        match note {
+            Some(data) => self.run(
+                "INSERT OR REPLACE INTO cache VALUES('table',?)",
+                &[Value::Blob(data.to_vec())],
+            ),
+            None => self.run("DELETE FROM cache WHERE key='table'", &[]),
+        }
+    }
 }

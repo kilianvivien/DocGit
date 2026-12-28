@@ -17,7 +17,7 @@ const en = {
   help: "Guide",
   intro: "Commit saves a named version. Tracks shows them all.",
   sampleTip:
-    "Open the pane on the right to compare the sources and settle a wording.",
+    "Open Compare → Table: each version has a column, and the last one is the final text.",
   dismiss: "Got it",
   backup: "Download backup",
   words: "Glossary",
@@ -34,13 +34,13 @@ const en = {
     ],
     [
       "compare",
-      "See what differs",
-      "Compare → Table puts the versions side by side, passage by passage.",
+      "Put versions side by side",
+      "In Compare → Table, each version has a column. Add a branch, an earlier commit or a file, and drag the columns into place.",
     ],
     [
       "settle",
-      "Settle the points",
-      "A point is a passage where versions disagree. Choose a wording for each in the pane on the right.",
+      "Make the final text",
+      "The last column is the final text. Take a passage from any version or write your own, then commit it.",
     ],
     [
       "comment",
@@ -79,6 +79,18 @@ const en = {
       "A source is a contributor. A position is what they asked for. Silence does not mean agreement.",
     ],
     [
+      "Comparison table",
+      "Compare → Table has a row for each paragraph or each article, and a column for each version: a branch, a commit or a file. The first column is the source. Choose the name of a column to show another version, rename it or compare it with the one before. Drag the names to change the order, or press Alt with an arrow key. A passage that lines up badly can be dragged to another row. The arrangement stays with the project.",
+    ],
+    [
+      "Final text",
+      "The last column of the table. It starts from a version that you choose, and changes only where you take a passage or write. Commit final text saves it on a new branch or on the one it starts from. The status and note of each row are for your own work, and go into the exported table while they are shown.",
+    ],
+    [
+      "Point",
+      "A passage where branches disagree, with a decision that is recorded: proposed, parked, agreed or approved. Points, Changes and Session follow a negotiation. The table needs none of them.",
+    ],
+    [
       "Take in",
       "Bring a source’s positions into Points for review. This leaves decisions unchanged.",
     ],
@@ -92,7 +104,7 @@ const en = {
     ],
     [
       "Undo anything",
-      "Ctrl or ⌘ + Z goes back through your typing, comments, page setup and project actions of this session, in the order you did them. The arrows beside DocGit go further back. Only the permanent masking of a text cannot be undone.",
+      "Ctrl or ⌘ + Z goes back through your typing, comments, page setup and project actions of this session, in the order you did them. The arrows beside DocGit go further back. The comparison table has arrows of its own, for choices that are not committed yet. Only the permanent masking of a text cannot be undone.",
     ],
     [
       "The agent (desktop app)",
@@ -100,7 +112,7 @@ const en = {
     ],
     [
       "A deadline in two versions",
-      "Commit “30 days” on main. Make a Council branch, replace 30 with 45 and commit. Return to main and open Compare → Table. Take just the deadline or bring the positions into Points. Record the agreed wording and check the room preview before showing it.",
+      "Commit “30 days” on main. Make a Council branch, replace 30 with 45 and commit. Open Compare → Table: the two stand side by side. Take the 45 days into the final text, then commit it on a new branch or on main. To record who agreed, and to show a wording to the room, take the positions into Points.",
     ],
     [
       "PDF, slides, sheets and older files",
@@ -124,7 +136,7 @@ const en = {
     ],
     [
       "Sharing",
-      "Export a clean or bracketed Word copy, or a landscape table from Compare. Tables include visible source names. Check the preview before publishing to the room. For a fixed layout export a PDF. HTML reports can include deleted words. A Git export contains the history and originals.",
+      "Export a clean or bracketed Word copy, or the comparison table as a landscape Word or PDF file. It has the columns and rows on screen, with their names, statuses and notes. Settings > Documents shows what is new in colours, or in bold italics as in EU documents. Check the preview before publishing to the room. For a fixed layout export a PDF. HTML reports can include deleted words. A Git export contains the history and originals.",
     ],
     [
       "Browser",
@@ -148,7 +160,7 @@ const fr: typeof en = {
   help: "Guide",
   intro: "Valider enregistre une version nommée. Pistes les montre toutes.",
   sampleTip:
-    "Ouvrez le volet de droite pour comparer les sources et fixer une formulation.",
+    "Ouvrez Comparer → Tableau : chaque version a sa colonne, et la dernière est le texte final.",
   dismiss: "Compris",
   backup: "Télécharger une copie",
   words: "Glossaire",
@@ -165,13 +177,13 @@ const fr: typeof en = {
     ],
     [
       "compare",
-      "Voyez ce qui diffère",
-      "Comparer → Tableau met les versions côte à côte, passage par passage.",
+      "Mettez les versions côte à côte",
+      "Dans Comparer → Tableau, chaque version a sa colonne. Ajoutez une branche, un commit antérieur ou un fichier, et glissez les colonnes à leur place.",
     ],
     [
       "settle",
-      "Tranchez les points",
-      "Un point est un passage où les versions divergent. Choisissez une rédaction pour chacun dans le volet de droite.",
+      "Composez le texte final",
+      "La dernière colonne est le texte final. Reprenez un passage de n’importe quelle version ou rédigez le vôtre, puis validez.",
     ],
     [
       "comment",
@@ -210,6 +222,18 @@ const fr: typeof en = {
       "Une source est une personne ou une organisation qui contribue au texte. Sa position est ce qu’elle demande. Son silence ne vaut pas accord.",
     ],
     [
+      "Tableau comparatif",
+      "Comparer → Tableau a une ligne par paragraphe ou par article, et une colonne par version : une branche, un commit ou un fichier. La première colonne est la source. Choisissez le nom d’une colonne pour afficher une autre version, la renommer ou la comparer à la précédente. Glissez les noms pour changer l’ordre, ou appuyez sur Alt avec une flèche. Un passage mal aligné peut être glissé vers une autre ligne. La disposition reste dans le projet.",
+    ],
+    [
+      "Texte final",
+      "La dernière colonne du tableau. Il part d’une version de votre choix et ne change que là où vous reprenez un passage ou rédigez. Valider le texte final l’enregistre sur une nouvelle branche ou sur celle d’où il part. Le statut et la note de chaque ligne servent à votre travail, et figurent dans le tableau exporté tant qu’ils sont affichés.",
+    ],
+    [
+      "Point",
+      "Un passage où les branches divergent, avec une décision consignée : proposée, mise en attente, convenue ou approuvée. Points, Modifications et Session suivent une négociation. Le tableau n’en a pas besoin.",
+    ],
+    [
       "Intégrer",
       "Ajoutez les positions d’une source dans Points pour les examiner. Les décisions restent inchangées.",
     ],
@@ -223,7 +247,7 @@ const fr: typeof en = {
     ],
     [
       "Tout annuler",
-      "Ctrl ou ⌘ + Z revient sur la saisie, les commentaires, la mise en page et les actions du projet de cette session, dans l’ordre où vous les avez faits. Les flèches à côté de DocGit remontent plus loin. Seul le masquage définitif d’un texte ne s’annule pas.",
+      "Ctrl ou ⌘ + Z revient sur la saisie, les commentaires, la mise en page et les actions du projet de cette session, dans l’ordre où vous les avez faits. Les flèches à côté de DocGit remontent plus loin. Le tableau comparatif a ses propres flèches, pour les choix pas encore validés. Seul le masquage définitif d’un texte ne s’annule pas.",
     ],
     [
       "L’agent (application de bureau)",
@@ -231,7 +255,7 @@ const fr: typeof en = {
     ],
     [
       "Un délai en deux versions",
-      "Validez « 30 jours » sur main. Créez une branche Conseil, remplacez 30 par 45 et validez. Revenez sur main et ouvrez Comparer → Tableau. Reprenez le délai seul ou intégrez les positions aux points. Notez le texte convenu et vérifiez l’aperçu avant de le projeter.",
+      "Validez « 30 jours » sur main. Créez une branche Conseil, remplacez 30 par 45 et validez. Ouvrez Comparer → Tableau : les deux sont côte à côte. Reprenez les 45 jours dans le texte final, puis validez-le sur une nouvelle branche ou sur main. Pour consigner les accords et projeter une formulation en salle, intégrez les positions aux points.",
     ],
     [
       "PDF, diapos, tableurs et anciens fichiers",
@@ -255,7 +279,7 @@ const fr: typeof en = {
     ],
     [
       "Diffusion",
-      "Exportez une copie Word propre ou avec crochets, ou un tableau en paysage depuis Comparer. Le tableau contient les noms des sources visibles. Vérifiez l’aperçu avant de projeter en salle. Pour figer la mise en page, exportez un PDF. Un rapport HTML peut révéler des mots supprimés. Un dépôt Git contient l’historique et les originaux.",
+      "Exportez une copie Word propre ou avec crochets, ou le tableau comparatif en paysage, en Word ou en PDF. Il reprend les colonnes et les lignes affichées, avec leurs noms, statuts et notes. Réglages > Documents montre les nouveautés en couleurs, ou en gras italique comme dans l’UE. Vérifiez l’aperçu avant de projeter en salle. Pour figer la mise en page, exportez un PDF. Un rapport HTML peut révéler des mots supprimés. Un dépôt Git contient l’historique et les originaux.",
     ],
     [
       "Navigateur",
@@ -288,14 +312,24 @@ const drawings: Record<string, string> = {
     '<path d="M30 29H170"/><circle class="soft" cx="100" cy="29" r="9"/><circle cx="40" cy="29" r="6"/><circle cx="100" cy="29" r="6"/><circle class="on" cx="160" cy="29" r="7"/>',
   branch:
     '<path d="M30 42H170"/><path class="now" d="M66 42C86 42 82 16 104 16H160"/><circle cx="66" cy="42" r="5"/><circle cx="150" cy="42" r="5"/><circle class="on" cx="160" cy="16" r="6"/>',
+  // Three columns, and the last one takes its words from the second.
   compare:
-    lines(30, 14, 54, 40, 54, 30) +
-    lines(116, 14, 54) +
-    '<path class="now" d="M116 23h32"/>' +
-    lines(116, 32, 54, 30) +
-    '<path d="M100 8v42"/>',
+    lines(28, 20, 36, 28, 36, 20) +
+    lines(84, 20, 36) +
+    '<path class="now" d="M84 29h22"/>' +
+    lines(84, 38, 36, 20) +
+    lines(140, 20, 36, 28) +
+    '<path class="now" d="M140 38h30"/>' +
+    lines(140, 47, 20) +
+    '<path d="M74 8v44M130 8v44"/><circle cx="32" cy="9" r="3"/><circle cx="88" cy="9" r="3"/><circle cx="144" cy="9" r="3"/>',
   settle:
-    '<path d="M36 14H70L100 29"/><path d="M36 44H70L100 29"/><path class="now" d="M100 29H150"/><circle cx="36" cy="14" r="5"/><circle cx="36" cy="44" r="5"/><circle class="on" cx="158" cy="29" r="7"/>',
+    lines(28, 16, 40, 30) +
+    '<path class="now" d="M28 34h34"/>' +
+    lines(28, 43, 24) +
+    '<path class="now" d="M76 34H112M105 28l7 6-7 6"/><rect class="soft" x="124" y="7" width="52" height="45" rx="5"/>' +
+    lines(132, 16, 36, 26) +
+    '<path class="now" d="M132 34h32"/>' +
+    lines(132, 43, 20),
   comment:
     lines(30, 16, 30) +
     '<rect class="soft" x="66" y="10" width="38" height="12" rx="3"/><path class="now" d="M70 16h30"/>' +

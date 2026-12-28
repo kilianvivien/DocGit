@@ -6,11 +6,25 @@
 
 ## Try a project
 
-Choose **River Marel agreement** to continue a negotiation. In **Compare → Table**, compare 45 and 60 days with the initial 30. Propose a deadline, record agreement and close the session with the review period still open. Reopen the project from the sidebar.
+Choose **River Marel agreement** to continue a negotiation. In **Compare → Table**, compare 45 and 60 days with the initial 30, and take one of them into the final text. To follow the negotiation itself, propose a deadline in **Points**, record agreement and close the session with the review period still open. Reopen the project from the sidebar.
 
 Choose **Regional climate plan** to combine contributions. Open the pane on the right. In **Points**, select Transport and Housing in the order you want. Propose and approve both together. Review Nature’s contribution separately. Expand each decision to see its sources.
 
 Use **⋯ → Reset sample** to open a fresh copy. The previous version stays in My projects so you can recover your changes. Reset applies only to built-in samples. Downloaded projects reopen as independent projects. The sample text follows the interface language at creation. Changing language keeps existing text and history intact.
+
+## Compare in a table
+
+**Compare → Table** has a row for each paragraph and a column for each version. The first column is the source and the last one is the final text.
+
+- **Choose the versions.** **+ Column** adds a branch, an earlier commit or a file. You can also drop files on the table, or drag a branch from the sidebar. **Tracks → Add to the table** does it from the history. A file gets a branch of its own.
+- **Arrange them.** Drag the name of a column, or press Alt with an arrow key. Choose the name to show another version, rename it, compare it with the column before or remove it.
+- **Choose the rows.** **Paragraphs** or **Articles**, and all rows, only the differences or what is still to settle. If a passage stands in the wrong row, drag it to the right one.
+- **Make the final text.** Choose the letter of a version in the last column, drag a passage there or write. **Commit final text** saves it on a new branch or on the one it starts from. The other versions do not change.
+- **Share it.** The export button gives a landscape Word or PDF copy of what is on screen. It contains the names, statuses and notes that you show. Check them before sharing.
+
+The choice between colours and the bold italics of EU documents is in **Settings → Documents**.
+
+Limits: up to eight columns. A passage that a version moved stays, in the final text, where the starting version has it. A copy of the table that comes back edited is imported as an ordinary document.
 
 ## Review a history
 
@@ -24,7 +38,7 @@ Choose **Session minutes** to preview a point’s starting state and subsequent 
 
 For Word, Writer, PDF, Markdown and plain text copies of commits, check the version, comments and pending suggestions in the export dialog. **Export with omissions** accepts the displayed losses for this copy. The filename setting is local to each format, and **Settings → Documents** shows them all, with the usual format of text copies. Choosing to include comments applies only to the current copy.
 
-**Prepare a meeting.** **Session** groups the points by topic. Move them with the arrows, and rename a topic by typing in its heading. Points that wait for something stand under **Carried forward** with their reason. The order stays on this device. In **Compare → Table**, identical positions share a column with every name and a count, and **Keep in view** pins one.
+**Prepare a meeting.** **Session** groups the points by topic. Move them with the arrows, and rename a topic by typing in its heading. Points that wait for something stand under **Carried forward** with their reason. The order stays on this device. In **Changes**, identical positions share one entry with every name and a count.
 
 **Resume a review.** In **Tracks → Changes**, mark each change as reviewed. DocGit remembers on this device where you stopped and what you filtered. A passage that changes later has to be reviewed again.
 
@@ -72,11 +86,25 @@ DocGit requests persistent storage. Check **Settings → Storage** for the brows
 
 ## Essayer un projet
 
-Choisissez **Accord sur la rivière Marel** pour poursuivre la négociation. Dans **Comparer → Colonnes**, comparez les délais de 45 et 60 jours au délai initial de 30 jours. Proposez un délai, enregistrez l’accord et clôturez la séance en laissant la périodicité du réexamen ouverte. Rouvrez ensuite le projet dans le volet latéral.
+Choisissez **Accord sur la rivière Marel** pour poursuivre la négociation. Dans **Comparer → Tableau**, comparez les délais de 45 et 60 jours au délai initial de 30 jours, et reprenez l’un d’eux dans le texte final. Pour suivre la négociation elle-même, proposez un délai dans **Points**, enregistrez l’accord et clôturez la séance en laissant la périodicité du réexamen ouverte. Rouvrez ensuite le projet dans le volet latéral.
 
 Choisissez **Plan climat régional** pour assembler des contributions. Ouvrez le volet de droite. Dans **Points**, sélectionnez Mobilité et Logement dans l’ordre souhaité. Proposez puis approuvez les deux passages ensemble. Examinez séparément la contribution de Nature. Dépliez chaque décision pour retrouver ses sources.
 
 **⋯ → Réinitialiser l’exemple** ouvre une copie neuve. La version précédente reste dans Mes projets. Seuls les exemples intégrés peuvent être réinitialisés. Un projet téléchargé se rouvre comme un projet indépendant. L’exemple prend la langue de l’interface à sa création. Changer de langue préserve les textes existants et leur historique.
+
+## Comparer dans un tableau
+
+**Comparer → Tableau** a une ligne par paragraphe et une colonne par version. La première colonne est la source et la dernière le texte final.
+
+- **Choisir les versions.** **+ Colonne** ajoute une branche, un commit antérieur ou un fichier. Vous pouvez aussi déposer des fichiers sur le tableau ou y glisser une branche depuis le volet latéral. **Pistes → Ajouter au tableau** le fait depuis l’historique. Un fichier reçoit sa propre branche.
+- **Les disposer.** Glissez le nom d’une colonne, ou appuyez sur Alt avec une flèche. Choisissez ce nom pour afficher une autre version, la renommer, la comparer à la colonne précédente ou la retirer.
+- **Choisir les lignes.** **Paragraphes** ou **Articles**, et toutes les lignes, seulement les différences ou ce qui reste à régler. Si un passage est sur la mauvaise ligne, glissez-le sur la bonne.
+- **Composer le texte final.** Choisissez la lettre d’une version dans la dernière colonne, glissez-y un passage ou rédigez. **Valider le texte final** l’enregistre sur une nouvelle branche ou sur celle d’où il part. Les autres versions ne changent pas.
+- **Le partager.** Le bouton d’export donne une copie Word ou PDF en paysage de ce qui est à l’écran. Elle contient les noms, statuts et notes affichés. Vérifiez-les avant de la partager.
+
+Le choix entre les couleurs et le gras italique des documents de l’UE est dans **Réglages → Documents**.
+
+Limites : huit colonnes au plus. Un passage déplacé par une version reste, dans le texte final, à sa place dans la version de départ. Une copie du tableau qui revient modifiée est importée comme un document ordinaire.
 
 ## Examiner un historique
 
@@ -90,7 +118,7 @@ Choisissez **Compte rendu de séance** pour relire l’état initial de chaque p
 
 Pour les copies de commits au format Word, Writer, PDF, Markdown ou texte, vérifiez la version, les commentaires et les suggestions ouvertes dans la fenêtre d’export. **Exporter avec omissions** accepte les pertes indiquées pour cette copie. Chaque format conserve localement son réglage de nom de fichier. L’inclusion des commentaires vaut pour la copie en cours uniquement.
 
-**Préparer une réunion.** **Session** groupe les points par sujet. Déplacez-les avec les flèches et renommez un sujet dans son titre. Les points en attente figurent sous **Reporté à une prochaine séance** avec leur raison. L’ordre reste sur cet appareil. Dans **Comparer → Tableau**, les positions identiques partagent une colonne avec tous les noms et leur nombre, et l’une d’elles peut rester en vue.
+**Préparer une réunion.** **Session** groupe les points par sujet. Déplacez-les avec les flèches et renommez un sujet dans son titre. Les points en attente figurent sous **Reporté à une prochaine séance** avec leur raison. L’ordre reste sur cet appareil. Dans **Modifications**, les positions identiques partagent une entrée avec tous les noms et leur nombre.
 
 **Reprendre une relecture.** Dans **Pistes → Modifications**, marquez chaque modification comme relue. DocGit retient sur cet appareil où vous vous êtes arrêté et vos filtres. Un passage modifié ensuite est à relire.
 

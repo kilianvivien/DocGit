@@ -280,7 +280,7 @@ test("an agenda keeps its order, topics and reasons after the project is opened 
   await expect.poll(() => agendaOf(page)).toEqual(after);
 });
 
-test("identical positions share a column with their names, and part when one changes", async ({
+test("identical positions share a line with their names, and part when one changes", async ({
   page,
 }) => {
   test.setTimeout(80_000);
@@ -292,63 +292,27 @@ test("identical positions share a column with their names, and part when one cha
   await start(page);
   await negotiation(page, "Offers", start30, offers);
   await page.locator("#showCompare").click();
-  await press(page, "Table");
-  const heads = pane(page).locator("thead th");
-  await expect(heads).toHaveText([
-    "Starting version",
-    "A, B, C3 identical",
-    "Compromise",
-  ]);
   await press(page, "Changes");
-  await expect(pane(page).locator(".pointRow h4")).toHaveText([
-    "● A, B, C3 identical",
-  ]);
+  const heads = pane(page).locator(".pointRow h4");
+  await expect(heads).toHaveText(["● A, B, C3 identical"]);
   await page.locator("#write").click();
   await go(page, "B");
   await commit(page, () => start30.replace("30", "60"), "B moves");
   await go(page, "main");
   await takeIn(page, [["B"]]);
   await page.locator("#showCompare").click();
-  await press(page, "Table");
-  await expect(heads).toHaveText([
-    "Starting version",
-    "A, C2 identical",
-    "B",
-    "Compromise",
-  ]);
-  const cells = pane(page).locator("tbody tr[data-point] td");
-  await expect(cells.nth(1)).toContainText("45");
-  await expect(cells.nth(2)).toContainText("60");
   await press(page, "Changes");
-  await expect(pane(page).locator(".pointRow h4")).toHaveText([
-    "● A, C2 identical",
-    "◆ B",
-  ]);
-  // The order and the pinned column come back, also in French.
-  await press(page, "Table");
-  await press(page, "Group identical positions");
-  await expect(heads).toHaveCount(5);
+  await expect(heads).toHaveText(["● A, C2 identical", "◆ B"]);
+  // The order and the pinned source come back, also in French.
   await pane(page).locator(".filter summary").click();
   await press(page, "Keep in view C");
-  await expect(heads).toHaveText([
-    "C",
-    "Starting version",
-    "A",
-    "B",
-    "Compromise",
-  ]);
-  await press(page, "Move right A");
+  await expect(heads).toHaveText(["● C, A2 identical", "▲ B"]);
   await page.reload();
   await page.locator("#projectList button").first().click();
   await useFrench(page);
   await page.locator("#showCompare").click();
-  await press(page, "Tableau");
-  await expect(heads).toHaveText([
-    "A, C2 identiques".replace("A, C", "C, A"),
-    "Version de départ",
-    "B",
-    "Compromis",
-  ]);
+  await press(page, "Modifications");
+  await expect(heads).toHaveText(["● C, A2 identiques", "▲ B"]);
 });
 
 test("the room is emptied with a shortcut, and shows words again only when they are published", async ({

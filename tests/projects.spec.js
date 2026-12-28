@@ -888,7 +888,7 @@ test("a merge preview leaves the document alone until committed", async ({
   await saved(page, true);
 });
 
-test("session views agree, publish only a frozen room copy and export a table", async ({
+test("session views agree and publish only a frozen room copy", async ({
   page,
 }) => {
   test.setTimeout(80000);
@@ -914,30 +914,9 @@ test("session views agree, publish only a frozen room copy and export a table", 
   await click("Changes");
   await expect(sheet.locator(".chosen")).toHaveAttribute("data-point", key);
   await expect(sheet.locator(".reviewWords ins")).toHaveText("45");
-  await click("Table");
-  const row = sheet.locator("tbody tr[data-point]");
+  await click("Session");
+  const row = sheet.locator(".pointRow", { has: page.locator(".pointCard") });
   await expect(row).toHaveAttribute("data-point", key);
-  await expect(row.locator("del")).toHaveText("30");
-  await sheet.locator(".filter summary").click();
-  await click("secret-source");
-  await expect(sheet.locator("thead th")).toHaveCount(2);
-  await click("Reset filters");
-  await expect(sheet.locator("thead th")).toHaveCount(3);
-  const [copy] = await Promise.all([
-    page.waitForEvent("download"),
-    click("Export visible columns (.docx)"),
-  ]);
-  expect(copy.suggestedFilename()).toContain("Table");
-  const [pdf] = await Promise.all([
-    page.waitForEvent("download"),
-    click("Export visible columns (.pdf)"),
-  ]);
-  expect(pdf.suggestedFilename()).toMatch(/Table.*\.pdf$/);
-  expect(
-    readFileSync(await pdf.path())
-      .subarray(0, 5)
-      .toString(),
-  ).toBe("%PDF-");
   await row.locator("summary").click();
   await click("Add a reason or condition");
   await row.getByLabel("Reason").fill("Private note");
@@ -956,32 +935,21 @@ test("session views agree, publish only a frozen room copy and export a table", 
   await click("Clear room");
   await expect(room.locator("body")).toBeEmpty();
   await room.close();
-  // The compromise is written in the table. Escape forgets, Enter keeps, and nothing is
-  // committed before the review.
-  const cell = row.locator(".wording");
-  await cell.click();
-  await row.getByRole("textbox", { name: "Compromise" }).fill("Mistake");
-  await page.keyboard.press("Escape");
-  await expect(cell).toContainText("30 days");
-  await expect(cell).toBeFocused();
-  await page.keyboard.press("Enter");
-  await row
-    .getByRole("textbox", { name: "Compromise" })
-    .fill("Public proposal");
-  await page.keyboard.press("Enter");
-  await expect(cell).toHaveText("Public proposal");
-  await expect(row.getByLabel("New wording")).toHaveValue("Public proposal");
-  await click("Review changes · 1");
+  // Nothing is committed before the review.
+  await row.getByLabel("New wording").fill("Public proposal");
+  await click("Propose");
   await expect(sheet.locator(".pointDocument")).toContainText(
     "Public proposal",
   );
   await finish();
-  await expect(cell).toHaveText("Public proposal");
   await row.locator("summary").click();
   await click("Approve");
   await finish();
+  await click("Changes");
+  await expect(sheet.locator(".pointRow")).toHaveCount(1);
+  await sheet.locator(".filter summary").click();
   await sheet.getByLabel("Filter points").selectOption("open");
-  await expect(row).toHaveCount(0);
+  await expect(sheet.locator(".pointRow")).toHaveCount(0);
   await click("Reset filters");
   await click("Session");
   await expect(sheet.locator(".reviewDesk")).toContainText("Approved · 1");
@@ -1283,26 +1251,34 @@ test("no button lies over another at any width, with either side open", async ({
   }
 });
 
-test("Compare leads from one version to a table that is settled", async ({
+test("Compare leads from one version to differences that are settled", async ({
   page,
 }, info) => {
   await start(page);
   await create(page);
   const sheet = page.locator("#points");
   const compare = page.locator("#showCompare");
+  const changes = async () => {
+    await compare.click();
+    await sheet.getByRole("button", { name: "Changes", exact: true }).click();
+  };
   await compare.click();
+  await expect(sheet.locator("section.board")).toContainText(
+    "Put a version beside it",
+  );
+  await changes();
   await expect(sheet).toContainText("One version so far");
   await sheet.getByRole("button", { name: "New branch" }).click();
   await page.locator("#askFields input").first().fill("friend");
   await page.locator("#askOk").click();
   await onBranch(page, "friend");
-  await compare.click();
+  await changes();
   await expect(sheet).toContainText("The branches have the same text");
   await sheet.getByRole("button", { name: "Write" }).click();
   await commit(page, () => longer, "Mandate");
 
-  // On the branch that changed, the table is there, and the way on is named.
-  await compare.click();
+  // On the branch that changed, the differences are there, and the way on is named.
+  await changes();
   const cells = sheet.locator(".startCompare td");
   await expect(cells.first()).toContainText("30");
   await expect(sheet.locator(".startCompare ins").first()).toContainText("45");
@@ -1316,7 +1292,7 @@ test("Compare leads from one version to a table that is settled", async ({
   await sheet.getByRole("button", { name: "Settle on main" }).click();
   await sheet.getByRole("button", { name: "Commit to main" }).click();
   await expect(sheet.locator(".startCompare")).toHaveCount(0);
-  await expect(sheet.locator("td .wording").first()).toBeVisible();
+  await expect(sheet.locator("[data-point]").first()).toBeVisible();
 });
 
 test("private notes stay out of HTML, Git and Writer copies", async ({

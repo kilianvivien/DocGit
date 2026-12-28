@@ -350,6 +350,15 @@
         <circle cx="11" cy="5.500" r="2" />
         <circle cx="7" cy="12.500" r="2" />
       </symbol>
+      <symbol id="i-redo" viewBox="0 0 18 18">
+        <path d="M11 3l5 5-5 5M15 8H8q-6 0-6 7" />
+      </symbol>
+      <symbol id="i-grip" viewBox="0 0 18 18">
+        <path
+          d="M6.8 4.5v.01M11.2 4.5v.01M6.8 9v.01M11.2 9v.01M6.8 13.5v.01M11.2 13.5v.01"
+          stroke-width="2.2"
+        />
+      </symbol>
       <symbol id="i-more" viewBox="0 0 18 18">
         <path d="M4 9h.01M9 9h.01M14 9h.01" stroke-width="2.6" />
       </symbol>
@@ -1128,6 +1137,7 @@
                 <button id="toggleHistory" class="plain" hidden></button>
                 <button id="read" class="plain"></button>
                 <button id="today" class="plain"></button>
+                <button id="inTable" class="plain"></button>
                 <button id="branchHere" class="plain"></button>
                 <button id="tag" class="plain"></button>
                 <button id="restore" class="plain"></button>
@@ -1213,6 +1223,14 @@
               <option value="28">14 pt</option>
             </select></label
           >
+          <h3 id="markingTitle"></h3>
+          <label
+            ><span id="markingLabel"></span
+            ><select id="marking" aria-describedby="markingSample">
+              <option value="colours"></option>
+              <option value="eu"></option></select
+          ></label>
+          <p id="markingSample" class="board"></p>
           <h3 id="exportsTitle"></h3>
           <label
             ><span id="textCopiesLabel"></span

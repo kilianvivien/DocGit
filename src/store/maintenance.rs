@@ -281,6 +281,15 @@ pub(super) fn run<C: Sql>(db: &mut Database<C>, request: &Json, who: &Signature)
         }
         validate(&files)?;
     }
+    // What was written in the comparison table and not committed yet.
+    let mut note = db.note()?;
+    if let Some(data) = &mut note {
+        let mut table: Json = serde_json::from_slice(data).map_err(|_| Error::Unsupported)?;
+        matches += crate::table::forget(&mut table, &goal.passages);
+        let (next, count) = goal.masked("table", table.to_string().as_bytes(), &plan)?;
+        matches += count;
+        *data = next;
+    }
     if matches == 0 {
         return Err(Error::NothingToCommit);
     }
@@ -297,7 +306,9 @@ pub(super) fn run<C: Sql>(db: &mut Database<C>, request: &Json, who: &Signature)
             affected,
             refs,
             operations.len(),
-            versions
+            versions,
+            note.as_ref()
+                .map(|data| identify(Kind::Blob, data).to_string())
         ])
         .to_string()
         .as_bytes(),
@@ -356,6 +367,7 @@ pub(super) fn run<C: Sql>(db: &mut Database<C>, request: &Json, who: &Signature)
     db.db.run("DELETE FROM excluded", &[])?;
     db.db
         .run("DELETE FROM cache WHERE key NOT LIKE 'removed/%'", &[])?;
+    db.set_note(note.as_deref())?;
     // Keep an independent operation ID. The preview token depends on the
     // search term and must never be written to the project.
     db.db.run(

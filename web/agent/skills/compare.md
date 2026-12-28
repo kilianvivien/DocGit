@@ -7,9 +7,14 @@ description: How to compare versions, branches or commits of a DocGit document, 
 
 1. Find the versions. `docgit_history` lists commits, tags and branches. The text now is the empty name, and `last` is the last commit.
 2. Call `docgit_compare` with the earlier version in `from` and the later one in `to`. Use `docgit_changes` for what is not committed yet. Use `show` when the person would like to see the comparison.
+   For several versions at once, compare them one by one with the same source, and call `docgit_show` with `compare`: it opens the table that has a column for each version.
 3. Read the passages around a change when its meaning depends on them.
 
 In the answers, [-words-] were removed and {+words+} were added. `moved` means that the passage changed place.
+
+## The comparison table
+
+The person has a table under Compare, with a row for each passage and a column for each version: branches, commits or files. The last column is the final text, which they put together from the others and commit on a branch. You cannot read or change how the table is arranged, or choices that are not committed. Do not guess at them. To prepare a compromise for it, write your proposal on a branch of its own: the person can add that branch as a column and take passages from it.
 
 ## Explaining
 

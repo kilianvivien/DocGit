@@ -9,7 +9,7 @@ For texts that several parties negotiate or write together.</p>
 <a href="#français">Français</a>
 </p>
 
-<p align="center"><img src="docs/images/compare-en.png" width="860" alt="A table with the starting version, the Assembly, the Council and the compromise side by side, with the changed words marked"></p>
+<p align="center"><img src="docs/images/compare-en.png" width="860" alt="A table with the starting version, the Assembly, the Council and the final text side by side, with the changed words marked"></p>
 
 > [!WARNING]
 > DocGit is a preview. Use it only with fictional or public texts.
@@ -19,6 +19,10 @@ Two delegations return the same draft agreement. One asks for payment within 45 
 DocGit keeps all of it: each source’s text, each session, each decision and its reason. It borrows this from Git, the system programmers use to work on the same code without losing anything. You need neither Git nor a command line.
 
 ## What it does
+
+### Puts every version side by side
+
+One row for each paragraph or article, one column for each version, as in the four-column tables of the European Union. A column can be a branch, an earlier commit or a file that you drop. Drag the columns into order, take passages from any of them into the **final text**, and commit it.
 
 ### Keeps disagreements open
 
@@ -54,7 +58,7 @@ Ask for a comparison, a compromise, a commit or a merge. The agent works beside 
 | | |
 |---|---|
 | **Write** | Headings, numbered clauses, tables, footnotes, pictures, fonts, contents, signature blocks, headers and footers, and a view of the pages |
-| **Compare** | Tracked changes, a column for each source, a lens over the text, and whole pages |
+| **Compare** | A table with the versions you choose, tracked changes, a lens over the text, and whole pages |
 | **Discuss** | Comments, suggestions, and private notes that never leave your device |
 | **Review** | Mark each change as seen and go on where you stopped, search every version, and follow one clause through time |
 | **Meet** | An agenda by topic, one clause on the projector, and minutes at the end. The room sees only what you publish |
@@ -76,7 +80,7 @@ Documents stay in your browser or in a file on your computer. DocGit has no acco
 
 The features planned for version 1 are written, apart from a [short list](docs/HANDOVER.md#left-out-of-v1-or-waiting). What remains is mostly trying them: Microsoft Word, Windows computers, more Macs, the other agents with real accounts, and people who draft for a living. The [plan](docs/IMPLEMENTATION_PLAN.md#next-steps) has the next steps.
 
-**Since 0.1.0:** [updates](docs/UPDATES.md) of the desktop apps from GitHub, if you want them. **Later:** working on one text at the same time.
+**Since 0.1.0:** [updates](docs/UPDATES.md) of the desktop apps from GitHub, if you want them. **In 0.2.0, not published yet:** the [comparison table](docs/WEB_PROTOTYPE.md#compare-in-a-table) with columns of your choice. **Later:** working on one text at the same time.
 
 [Product requirements](docs/PRD.md) · [Architecture](docs/ARCHITECTURE.md) · [Plan](docs/IMPLEMENTATION_PLAN.md) · [Evidence so far](docs/QUALIFICATION.md)
 
@@ -88,7 +92,7 @@ The features planned for version 1 are written, apart from a [short list](docs/H
 
 **[Essayer dans le navigateur](https://docgit-demo.vercel.app)** · [Télécharger](https://github.com/kilianvivien/DocGit/releases) · [Limites](docs/WEB_PROTOTYPE.md#docgit-sur-le-web)
 
-<p align="center"><img src="docs/images/compare-fr.png" width="860" alt="Un tableau avec la version de départ, l’Assemblée, le Conseil et le compromis côte à côte, et les mots modifiés signalés"></p>
+<p align="center"><img src="docs/images/compare-fr.png" width="860" alt="Un tableau avec la version de départ, l’Assemblée, le Conseil et le texte final côte à côte, et les mots modifiés signalés"></p>
 
 > [!WARNING]
 > DocGit est un aperçu. Utilisez uniquement des textes fictifs ou publics.
@@ -96,6 +100,10 @@ The features planned for version 1 are written, apart from a [short list](docs/H
 Deux délégations renvoient le même projet d’accord. L’une demande un paiement sous 45 jours, l’autre sous 60. La proposition en prévoyait 30. Dans un traitement de texte, accepter une modification efface l’autre. Trois séances plus tard, personne ne sait plus qui a demandé quoi, ni pourquoi le texte est rédigé ainsi.
 
 DocGit garde tout : le texte de chaque source, chaque séance, chaque décision et sa raison. Il s’inspire de Git, l’outil avec lequel les développeurs travaillent à plusieurs sur un même code sans rien perdre. Aucune connaissance de Git n’est nécessaire.
+
+### Toutes les versions côte à côte
+
+Une ligne par paragraphe ou par article, une colonne par version, comme dans les tableaux à quatre colonnes de l’Union européenne. Une colonne peut être une branche, un commit antérieur ou un fichier que vous déposez. Glissez les colonnes dans l’ordre voulu, reprenez des passages de chacune dans le **texte final**, puis validez.
 
 ### Les désaccords restent ouverts
 
@@ -131,7 +139,7 @@ Demandez une comparaison, un compromis, un commit ou une fusion. L’agent trava
 | | |
 |---|---|
 | **Rédiger** | Titres, clauses numérotées, tableaux, notes, images, polices, sommaire, blocs de signature, en-têtes et pieds de page, et une vue des pages |
-| **Comparer** | Suivi des modifications, une colonne par source, une loupe sur le texte et des pages entières |
+| **Comparer** | Un tableau avec les versions de votre choix, le suivi des modifications, une loupe sur le texte et des pages entières |
 | **Discuter** | Commentaires, propositions, et notes privées qui ne quittent pas votre appareil |
 | **Relire** | Marquer chaque modification comme vue et reprendre où vous étiez, chercher dans toutes les versions, suivre une clause dans le temps |
 | **Se réunir** | Un ordre du jour par thème, une seule clause au projecteur et un relevé à la fin. La salle ne voit que ce que vous publiez |
@@ -153,7 +161,7 @@ Vos documents restent dans votre navigateur ou dans un fichier sur votre ordinat
 
 Les fonctions prévues pour la version 1 sont écrites, sauf une [courte liste](docs/HANDOVER.md#left-out-of-v1-or-waiting). Il reste surtout à les essayer : Microsoft Word, des PC sous Windows, d’autres Mac, les autres agents avec de vrais comptes, et des personnes dont le métier est de rédiger. Le [plan](docs/IMPLEMENTATION_PLAN.md#next-steps) décrit la suite.
 
-**Depuis la 0.1.0 :** la [mise à jour](docs/UPDATES.md) des applications de bureau depuis GitHub, si vous la souhaitez (en anglais). **Plus tard :** écrire à plusieurs en même temps.
+**Depuis la 0.1.0 :** la [mise à jour](docs/UPDATES.md) des applications de bureau depuis GitHub, si vous la souhaitez (en anglais). **Dans la 0.2.0, pas encore publiée :** le [tableau comparatif](docs/WEB_PROTOTYPE.md#comparer-dans-un-tableau) avec les colonnes de votre choix. **Plus tard :** écrire à plusieurs en même temps.
 
 ## License / Licence
 
