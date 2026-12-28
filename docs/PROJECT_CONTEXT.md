@@ -1,6 +1,6 @@
 # Project context
 
-**Status:** built on 28 December 2026. It is part of 0.2.0, which is not published yet.
+**Status:** built on 28 December 2026. It is part of 0.2.0, published for the Mac on the same day.
 
 ## In short
 

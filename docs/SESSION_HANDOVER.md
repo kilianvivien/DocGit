@@ -9,7 +9,7 @@ Read [AGENTS.md](../AGENTS.md) first and sync main. The latest work is the proje
 - **[A default agent](AGENT_MODE.md#the-default-agent)** that starts at once, with a menu to switch.
 - **The tabs of the right pane** as floating glass, with more room below them.
 - **The comparison table of 0.2.0** replaces the one made from points. Its columns are branches, commits or dropped files, and its last one is the final text. The guide, the introduction, the samples, Tracks, **Compare two files** and the instructions of the agent lead to it. See the [plan](IMPLEMENTATION_PLAN.md#asked-for-by-the-owner), item 17, and the [architecture](ARCHITECTURE.md#the-comparison-table).
-- **Version 0.2.0** in the source, with [draft notes](releases/v0.2.0.md). It is not published.
+- **Version 0.2.0** in the source, with [notes](releases/v0.2.0.md). It was published for the Mac on 28 December 2026.
 - **Claude Code from outside.** It connects to the open project over MCP, from its own window. DocGit never starts it, because its terms do not let another app drive it. See [agent mode](AGENT_MODE.md#claude-code-from-outside).
 - **A service with an API key** as an agent, made with Albert API in mind, in the same pane and also on the web. It also corrects, rephrases and defines from the right-click menu where there is no model of Apple. See [agent mode](AGENT_MODE.md#a-service-with-an-api-key).
 - **Apple’s model** for the same three actions, on a Mac that has it.
@@ -23,18 +23,20 @@ Read [AGENTS.md](../AGENTS.md) first and sync main. The latest work is the proje
 
 - **Decided: Albert API stays in the desktop apps.** It refuses calls from web pages, and the web demo gets no relay.
 - **Recommended, for the owner to decide:** no [embeddings](PROJECT_CONTEXT.md#embeddings) for now. Nothing was downloaded and no dependency was added.
-- **Decided: the project context and the default agent are part of 0.2.0.** The [draft notes](releases/v0.2.0.md) have them.
+- **Decided: the project context and the default agent are part of 0.2.0.** The [notes](releases/v0.2.0.md) have them.
 - **Open for the owner:** **`anydoc`** as the reader of other files. It is young and its version is fixed. With files saved by LibreOffice it keeps deleted words beside inserted ones in tracked `.doc` and `.rtf` files, and joined two rows of a table in a PDF. The import warns of both.
 
 ## To do next
 
 1. Try the project context with a real agent and real documents, and the default agent on each system.
-2. Try the comparison table on real work, then build and publish 0.2.0 with the [release steps](MAC_RELEASE_HANDOVER.md).
-3. Try what the [Mac release handover](MAC_RELEASE_HANDOVER.md) still lists as not tried. 0.1.0 is published.
+2. Try the comparison table on real work, and an update from 0.1.0 to 0.2.0 in the Mac app. Build the Linux package of 0.2.0 if it is wanted.
+3. Try what the [Mac release handover](MAC_RELEASE_HANDOVER.md) still lists as not tried.
 4. Try Claude Code with a real account. It is in its test list.
 5. On Windows the key is kept in a file, and a second file exists for the time of a request.
 
 ## Test record
+
+For the release of 0.2.0, on a Mac, on 28 December 2026, from `39dc414`: 241 Rust tests and 196 browser tests passed, in the Chromium of a newer Playwright than the pinned one. The two for the Linux package were skipped. Clippy, formatting, the script tests, the fixture check, the two document experiments and the checks of the Mac app itself passed. The published files were downloaded again and are identical. Not tried: an update from 0.1.0 through the app, and a first start with the warning of macOS.
 
 On a Mac, on 28 December 2026, for the project context and the default agent: 189 browser tests in Chromium passed and the two for the Linux package were skipped. The Rust workspace, Clippy, formatting, the TypeScript check, the script tests, the fixture check and the two document experiments passed. The Mac app was built and passed its own checks. Apple’s model was tried on two public licences and one short note. Not run: a real agent on a context, the new window by hand in the Mac app, Firefox, WebKit, Windows, Linux and a screen reader.
 

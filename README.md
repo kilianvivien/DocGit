@@ -55,7 +55,7 @@ Ask for a comparison, a compromise, a commit or a merge. The agent works beside 
 
 ### Keeps your sources beside the text
 
-Right-click a project and open its **context**: rules, reports, earlier contracts. DocGit turns them into Markdown inside the project file, searches them, and lets the agent answer from them. They never enter the text or its exports. An index with a summary of each document comes from your agent, or from Apple’s model on a Mac, where nothing leaves the computer. *[In 0.2.0, not published yet](docs/PROJECT_CONTEXT.md).*
+Right-click a project and open its **context**: rules, reports, earlier contracts. DocGit turns them into Markdown inside the project file, searches them, and lets the agent answer from them. They never enter the text or its exports. An index with a summary of each document comes from your agent, or from Apple’s model on a Mac, where nothing leaves the computer. *[Since 0.2.0](docs/PROJECT_CONTEXT.md).*
 
 ### And the rest of the work
 
@@ -74,7 +74,8 @@ Right-click a project and open its **context**: rules, reports, earlier contract
 | | |
 |---|---|
 | **Browser** | [docgit-demo.vercel.app](https://docgit-demo.vercel.app), in a recent Chromium browser. Start with the River Marel sample |
-| **Mac, Linux** | [Version 0.1.0](https://github.com/kilianvivien/DocGit/releases/tag/v0.1.0), with its limits, and [how to install it](docs/DESKTOP.md) |
+| **Mac** | [Version 0.2.0](https://github.com/kilianvivien/DocGit/releases/tag/v0.2.0), with its limits, and [how to install it](docs/DESKTOP.md) |
+| **Linux** | [Version 0.1.0](https://github.com/kilianvivien/DocGit/releases/tag/v0.1.0) |
 | **Windows** | [Alpha 2](https://github.com/kilianvivien/DocGit/releases/tag/v0.1.0-alpha.2) |
 | **From the source** | [Build the desktop app](docs/DESKTOP.md#building) on your own computer, or start with the [development guide](docs/DEVELOPMENT.md) |
 
@@ -84,7 +85,7 @@ Documents stay in your browser or in a file on your computer. DocGit has no acco
 
 The features planned for version 1 are written, apart from a [short list](docs/HANDOVER.md#left-out-of-v1-or-waiting). What remains is mostly trying them: Microsoft Word, Windows computers, more Macs, the other agents with real accounts, and people who draft for a living. The [plan](docs/IMPLEMENTATION_PLAN.md#next-steps) has the next steps.
 
-**Since 0.1.0:** [updates](docs/UPDATES.md) of the desktop apps from GitHub, if you want them. **In 0.2.0, not published yet:** the [comparison table](docs/WEB_PROTOTYPE.md#compare-in-a-table) with columns of your choice, and the [project context](docs/PROJECT_CONTEXT.md). **Later:** working on one text at the same time.
+**Since 0.1.0:** [updates](docs/UPDATES.md) of the desktop apps from GitHub, if you want them. **Since 0.2.0, on the Mac:** the [comparison table](docs/WEB_PROTOTYPE.md#compare-in-a-table) with columns of your choice, and the [project context](docs/PROJECT_CONTEXT.md). **Later:** working on one text at the same time.
 
 [Product requirements](docs/PRD.md) · [Architecture](docs/ARCHITECTURE.md) · [Plan](docs/IMPLEMENTATION_PLAN.md) · [Evidence so far](docs/QUALIFICATION.md)
 
@@ -140,7 +141,7 @@ Demandez une comparaison, un compromis, un commit ou une fusion. L’agent trava
 
 ### Vos sources restent à côté du texte
 
-Faites un clic droit sur un projet et ouvrez son **contexte** : règles, rapports, anciens contrats. DocGit les convertit en Markdown dans le fichier du projet, y cherche et laisse l’agent s’en servir pour répondre. Ils n’entrent jamais dans le texte ni dans ses exports. Un index avec un résumé de chaque document vient de votre agent, ou du modèle d’Apple sur un Mac, sans que rien ne quitte l’ordinateur. *[Dans la 0.2.0, pas encore publiée](docs/PROJECT_CONTEXT.md) (en anglais).*
+Faites un clic droit sur un projet et ouvrez son **contexte** : règles, rapports, anciens contrats. DocGit les convertit en Markdown dans le fichier du projet, y cherche et laisse l’agent s’en servir pour répondre. Ils n’entrent jamais dans le texte ni dans ses exports. Un index avec un résumé de chaque document vient de votre agent, ou du modèle d’Apple sur un Mac, sans que rien ne quitte l’ordinateur. *[Depuis la 0.2.0](docs/PROJECT_CONTEXT.md) (en anglais).*
 
 ### Et le reste du travail
 
@@ -159,7 +160,8 @@ Faites un clic droit sur un projet et ouvrez son **contexte** : règles, rapport
 | | |
 |---|---|
 | **Navigateur** | [docgit-demo.vercel.app](https://docgit-demo.vercel.app), dans un navigateur Chromium récent. Commencez par l’exemple de la rivière Marel |
-| **Mac, Linux** | [Version 0.1.0](https://github.com/kilianvivien/DocGit/releases/tag/v0.1.0), avec ses limites, et [son installation](docs/DESKTOP.md#docgit-sur-votre-ordinateur) |
+| **Mac** | [Version 0.2.0](https://github.com/kilianvivien/DocGit/releases/tag/v0.2.0), avec ses limites, et [son installation](docs/DESKTOP.md#docgit-sur-votre-ordinateur) |
+| **Linux** | [Version 0.1.0](https://github.com/kilianvivien/DocGit/releases/tag/v0.1.0) |
 | **Windows** | [Alpha 2](https://github.com/kilianvivien/DocGit/releases/tag/v0.1.0-alpha.2) |
 | **Depuis le code source** | [Construire l’application](docs/DESKTOP.md#building) sur votre ordinateur (en anglais), ou commencer par le [guide de développement](docs/DEVELOPMENT.md#essai-en-français) |
 
@@ -169,7 +171,7 @@ Vos documents restent dans votre navigateur ou dans un fichier sur votre ordinat
 
 Les fonctions prévues pour la version 1 sont écrites, sauf une [courte liste](docs/HANDOVER.md#left-out-of-v1-or-waiting). Il reste surtout à les essayer : Microsoft Word, des PC sous Windows, d’autres Mac, les autres agents avec de vrais comptes, et des personnes dont le métier est de rédiger. Le [plan](docs/IMPLEMENTATION_PLAN.md#next-steps) décrit la suite.
 
-**Depuis la 0.1.0 :** la [mise à jour](docs/UPDATES.md) des applications de bureau depuis GitHub, si vous la souhaitez (en anglais). **Dans la 0.2.0, pas encore publiée :** le [tableau comparatif](docs/WEB_PROTOTYPE.md#comparer-dans-un-tableau) avec les colonnes de votre choix, et le [contexte du projet](docs/PROJECT_CONTEXT.md) (en anglais). **Plus tard :** écrire à plusieurs en même temps.
+**Depuis la 0.1.0 :** la [mise à jour](docs/UPDATES.md) des applications de bureau depuis GitHub, si vous la souhaitez (en anglais). **Depuis la 0.2.0, sur Mac :** le [tableau comparatif](docs/WEB_PROTOTYPE.md#comparer-dans-un-tableau) avec les colonnes de votre choix, et le [contexte du projet](docs/PROJECT_CONTEXT.md) (en anglais). **Plus tard :** écrire à plusieurs en même temps.
 
 ## License / Licence
 
