@@ -64,6 +64,7 @@ enum Menus {
             page(w.keepHistory, "keepHistory"),
             line(), page(w.importDocument, "importDocument", "i", [.command, .shift]),
             page(w.watchFolder, "watchFolder"),
+            page(w.projectContext, "projectContext"),
             page(w.pageSetup, "pageSetupOpen", "p", [.command, .shift]),
             page(w.exportWord, "exportWord", "e", [.command, .shift]),
             page(w.exportPdf, "exportPdf"),

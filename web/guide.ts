@@ -107,8 +107,12 @@ const en = {
       "Ctrl or ⌘ + Z goes back through your typing, comments, page setup and project actions of this session, in the order you did them. The arrows beside DocGit go further back. The comparison table has arrows of its own, for choices that are not committed yet. Only the permanent masking of a text cannot be undone.",
     ],
     [
+      "Project context",
+      "Right-click a project, or open its menu ⋯, and choose Project context. Add rules, reports or notes there: Word, PDF, Writer, slides, tables, Markdown or text. DocGit keeps them as Markdown in the project file and says what the conversion left out. They are never part of the text, its versions or its exports, but everyone who gets the project gets them. Search finds words, also without accents. An index gives each document a summary. The agent can write it, and so can Apple’s model on a Mac, where nothing leaves the Mac. Read a summary before you rely on it.",
+    ],
+    [
       "The agent (desktop app)",
-      "Open the pane and choose Agent to work with Mistral Vibe, Codex or Antigravity, with your own account. It reads, edits, comments, compares, commits and merges. You choose whether it may only read, has to ask before each change, or may go ahead. What it reads goes to its maker. It is experimental, so commit first.",
+      "Open the pane and choose Agent to work with Mistral Vibe, Codex or Antigravity, with your own account. It reads, edits, comments, compares, commits and merges. You choose whether it may only read, has to ask before each change, or may go ahead. The one that you use becomes your default: it starts when you open the pane, and its name there opens a menu with the others. What it reads goes to its maker. It is experimental, so commit first.",
     ],
     [
       "A deadline in two versions",
@@ -250,8 +254,12 @@ const fr: typeof en = {
       "Ctrl ou ⌘ + Z revient sur la saisie, les commentaires, la mise en page et les actions du projet de cette session, dans l’ordre où vous les avez faits. Les flèches à côté de DocGit remontent plus loin. Le tableau comparatif a ses propres flèches, pour les choix pas encore validés. Seul le masquage définitif d’un texte ne s’annule pas.",
     ],
     [
+      "Contexte du projet",
+      "Faites un clic droit sur un projet, ou ouvrez son menu ⋯, puis choisissez Contexte du projet. Ajoutez-y des règles, des rapports ou des notes : Word, PDF, Writer, présentations, tableaux, Markdown ou texte. DocGit les garde en Markdown dans le fichier du projet et indique ce que la conversion a omis. Ils ne font jamais partie du texte, de ses versions ni de ses exports, mais toute personne qui reçoit le projet les reçoit. La recherche trouve des mots, même sans accents. Un index donne un résumé de chaque document. L’agent peut l’écrire, et le modèle d’Apple aussi sur un Mac, sans que rien ne quitte le Mac. Relisez un résumé avant de vous y fier.",
+    ],
+    [
       "L’agent (application de bureau)",
-      "Ouvrez le volet et choisissez Agent pour travailler avec Mistral Vibe, Codex ou Antigravity, avec votre propre compte. Il lit, modifie, commente, compare, valide et fusionne. Vous choisissez s’il peut seulement lire, s’il doit demander avant chaque modification ou s’il peut agir. Ce qu’il lit est transmis à son éditeur. Il est expérimental : validez d’abord.",
+      "Ouvrez le volet et choisissez Agent pour travailler avec Mistral Vibe, Codex ou Antigravity, avec votre propre compte. Il lit, modifie, commente, compare, valide et fusionne. Vous choisissez s’il peut seulement lire, s’il doit demander avant chaque modification ou s’il peut agir. Celui que vous utilisez devient votre agent par défaut : il démarre à l’ouverture du volet, et son nom y ouvre un menu avec les autres. Ce qu’il lit est transmis à son éditeur. Il est expérimental : validez d’abord.",
     ],
     [
       "Un délai en deux versions",

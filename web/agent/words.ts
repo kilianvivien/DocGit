@@ -33,6 +33,13 @@ const en = {
   installIt: "Install",
   signIn: "Sign in",
   check: "Check again",
+  switchAgent: "Change agent",
+  isUsual: "Default",
+  staysUsual:
+    "The agent you start opens by itself next time. Its name above the conversation leads to the others.",
+  lostAgent: (name: string) =>
+    `${name} is your default agent, but DocGit does not find it on this computer. Set it up again, or choose another one.`,
+  askThere: (name: string) => `Ask this in the window of ${name}:`,
   pick: "Choose the program…",
   usual: "Look for it again",
   copy: "Copy",
@@ -45,7 +52,7 @@ const en = {
   consentTitle: (name: string) => `Before you use ${name}`,
   consent: (name: string, from: string) => [
     `What you write, and the parts of this project that the agent reads, go to ${from} through your own account with them.`,
-    "It can read the text, the history, the comments and the points of this project. Never your private notes, the original files you imported or your other projects.",
+    "It can read the text, the history, the comments, the points and the context documents of this project. Never your private notes, the original files you imported or your other projects.",
     `DocGit does not know what ${from} keeps, or whether it learns from it. See their terms and the settings of your account.`,
     `${name} also has its own settings and tools. When it wants to use one of those, DocGit asks you each time.`,
   ],
@@ -90,7 +97,7 @@ const en = {
     `${name} answers with ${model}. Smaller models can make more mistakes than the other agents.`,
   consentService: (name: string) => [
     `What you write, and the parts of this project that the agent reads, go to ${name} with your key. So do the words that you correct, rephrase or define from the right-click menu.`,
-    "It can read the text, the history, the comments and the points of this project. Never your private notes, the original files you imported or your other projects.",
+    "It can read the text, the history, the comments, the points and the context documents of this project. Never your private notes, the original files you imported or your other projects.",
     `DocGit does not know what ${name} keeps, or whether it learns from it. Check its terms, and whether you may send it this document.`,
   ],
   pause: (seconds: number) =>
@@ -105,7 +112,7 @@ const en = {
     `DocGit did not find ${name} on this computer. To install it:`,
   consentOutside: (name: string, from: string) => [
     `The parts of this project that ${name} reads go to ${from} through your own account with them.`,
-    "It can read the text, the history, the comments and the points of this project. Never your private notes, the original files you imported or your other projects.",
+    "It can read the text, the history, the comments, the points and the context documents of this project. Never your private notes, the original files you imported or your other projects.",
     `DocGit does not know what ${from} keeps, or whether it learns from it. See their terms and the settings of your account.`,
     `The project stays open to it until you disconnect, open another project or close the window. ${name} also has its own tools on your computer. DocGit does not see them and cannot ask you about them.`,
   ],
@@ -242,9 +249,19 @@ const en = {
       "commit",
     ],
   ],
+  contextPrompts: [
+    [
+      "Check against the context",
+      "Compare the text with the context documents. Say where they disagree or where the text leaves something out. For each point, quote the passage and name the document and its line.",
+      "contents",
+    ],
+  ],
+  indexPrompt:
+    "Build the index of the context documents: read those that are not in it or whose summary is out of date, and write a summary and keywords for each one.",
   // The settings
   use: "Show the agent beside the text",
-  defaultAgent: "Agent of a new conversation",
+  defaultAgent: "Default agent",
+  noDefault: "Not chosen yet",
   defaultAccess: "What a new conversation may do",
   installed: "Agents",
   settingsHint:
@@ -281,6 +298,13 @@ const fr: typeof en = {
   installIt: "Installer",
   signIn: "Se connecter",
   check: "Vérifier à nouveau",
+  switchAgent: "Changer d’agent",
+  isUsual: "Par défaut",
+  staysUsual:
+    "L’agent que vous lancez s’ouvrira de lui-même la prochaine fois. Son nom, au-dessus de la conversation, mène aux autres.",
+  lostAgent: (name) =>
+    `${name} est votre agent par défaut, mais DocGit ne le trouve pas sur cet ordinateur. Réinstallez-le, ou choisissez-en un autre.`,
+  askThere: (name) => `Demandez ceci dans la fenêtre de ${name}\u00a0:`,
   pick: "Choisir le programme…",
   usual: "Le rechercher à nouveau",
   copy: "Copier",
@@ -293,7 +317,7 @@ const fr: typeof en = {
   consentTitle: (name) => `Avant d’utiliser ${name}`,
   consent: (name, from) => [
     `Ce que vous écrivez et les parties du projet que lit l’agent sont transmis à ${from}, avec votre propre compte.`,
-    "L’agent peut lire le texte, l’historique, les commentaires et les points de ce projet. Jamais vos notes privées, les fichiers d’origine importés ni vos autres projets.",
+    "L’agent peut lire le texte, l’historique, les commentaires, les points et les documents du contexte de ce projet. Jamais vos notes privées, les fichiers d’origine importés ni vos autres projets.",
     `DocGit ne sait pas ce que ${from} conserve ni si ces données servent à l’entraînement. Consultez ses conditions et les réglages de votre compte.`,
     `${name} a aussi ses propres réglages et outils. S’il veut utiliser l’un d’eux, DocGit vous le demande à chaque fois.`,
   ],
@@ -338,7 +362,7 @@ const fr: typeof en = {
     `${name} répond avec ${model}. Les petits modèles peuvent se tromper plus souvent que les autres agents.`,
   consentService: (name) => [
     `Ce que vous écrivez et les parties du projet que lit l’agent sont transmis à ${name} avec votre clé. Il en va de même des mots que vous corrigez, reformulez ou définissez par un clic droit.`,
-    "L’agent peut lire le texte, l’historique, les commentaires et les points de ce projet. Jamais vos notes privées, les fichiers d’origine importés ni vos autres projets.",
+    "L’agent peut lire le texte, l’historique, les commentaires, les points et les documents du contexte de ce projet. Jamais vos notes privées, les fichiers d’origine importés ni vos autres projets.",
     `DocGit ne sait pas ce que ${name} conserve ni si ces données servent à l’entraînement. Vérifiez ses conditions, et si vous avez le droit de lui transmettre ce document.`,
   ],
   pause: (seconds) =>
@@ -353,7 +377,7 @@ const fr: typeof en = {
     `DocGit n’a pas trouvé ${name} sur cet ordinateur. Pour l’installer\u00a0:`,
   consentOutside: (name, from) => [
     `Les parties du projet que lit ${name} sont transmises à ${from}, avec votre propre compte.`,
-    "Il peut lire le texte, l’historique, les commentaires et les points de ce projet. Jamais vos notes privées, les fichiers d’origine importés ni vos autres projets.",
+    "Il peut lire le texte, l’historique, les commentaires, les points et les documents du contexte de ce projet. Jamais vos notes privées, les fichiers d’origine importés ni vos autres projets.",
     `DocGit ne sait pas ce que ${from} conserve ni si ces données servent à l’entraînement. Consultez ses conditions et les réglages de votre compte.`,
     `Le projet lui reste ouvert jusqu’à ce que vous le déconnectiez, ouvriez un autre projet ou fermiez la fenêtre. ${name} a aussi ses propres outils sur votre ordinateur. DocGit ne les voit pas et ne peut pas vous demander votre accord pour eux.`,
   ],
@@ -491,8 +515,18 @@ const fr: typeof en = {
       "commit",
     ],
   ],
+  contextPrompts: [
+    [
+      "Vérifier avec le contexte",
+      "Compare le texte aux documents du contexte. Dis où ils se contredisent et ce que le texte oublie. Pour chaque point, cite le passage et indique le document et sa ligne.",
+      "contents",
+    ],
+  ],
+  indexPrompt:
+    "Crée l’index des documents du contexte\u00a0: lis ceux qui n’y sont pas ou dont le résumé n’est plus à jour, et écris un résumé et des mots-clés pour chacun.",
   use: "Afficher l’agent à côté du texte",
-  defaultAgent: "Agent d’une nouvelle conversation",
+  defaultAgent: "Agent par défaut",
+  noDefault: "Pas encore choisi",
   defaultAccess: "Ce que peut faire une nouvelle conversation",
   installed: "Agents",
   settingsHint:
@@ -523,6 +557,10 @@ const wishes: Record<string, [string, string]> = {
   docgit_merge: ["merge branches", "fusionner des branches"],
   docgit_decide_point: ["decide a point", "décider d’un point"],
   docgit_undo: ["undo or redo", "annuler ou rétablir"],
+  docgit_context_index: [
+    "write the index of the context",
+    "écrire l’index du contexte",
+  ],
 };
 export const words = (french: boolean) => (french ? fr : en);
 export const wish = (tool: string, french: boolean) =>

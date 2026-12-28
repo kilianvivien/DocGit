@@ -115,7 +115,8 @@ desktop(
     ).not.toContain("sk-test");
     // The conversation is kept, and goes on.
     await button(page, "New conversation").click();
-    await expect(page.locator('[data-agent="api"]')).toContainText("Connected");
+    // The next one starts at once, with the same service.
+    await expect(field(page)).toBeVisible();
     await button(page, "Earlier conversations").click();
     await pane(page)
       .getByRole("button", { name: /^Hello/ })

@@ -161,6 +161,7 @@ const commands = [
     "asPairs",
     "deleteProject",
   ],
+  ...["projectContext"],
   ...["importDocument", "watchFolder", "reviewArrivals", "newBranch"],
   ...["renameBranch", "deleteBranch", "commit", "undo", "redo", "openPoints"],
   ...[

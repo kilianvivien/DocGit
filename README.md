@@ -53,6 +53,10 @@ Ask for a comparison, a compromise, a commit or a merge. The agent works beside 
 
 *The picture shows a scripted conversation. The agents are experimental and come with version 0.1.0. Mistral Vibe and Albert API were tried with real accounts, the others not yet. What an agent reads goes to its maker. [What it can do, and what is not checked](docs/AGENT_MODE.md).*
 
+### Keeps your sources beside the text
+
+Right-click a project and open its **context**: rules, reports, earlier contracts. DocGit turns them into Markdown inside the project file, searches them, and lets the agent answer from them. They never enter the text or its exports. An index with a summary of each document comes from your agent, or from Apple’s model on a Mac, where nothing leaves the computer. *[In the source, not in a release yet](docs/PROJECT_CONTEXT.md).*
+
 ### And the rest of the work
 
 | | |

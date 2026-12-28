@@ -56,6 +56,7 @@ import {
   undoing,
 } from "./editor.js";
 import { type Item, contextMenus } from "./context.js";
+import { createSources } from "./sources.js";
 import {
   blankRoom,
   hasPointDrafts,
@@ -251,6 +252,7 @@ const en = {
   redoActions: {
     merge: "Redo merge",
     join: "Redo joining the copy",
+    context: "Redo change to the context",
     session: "Redo point action",
     commit: "Redo commit",
     branch: "Redo new branch",
@@ -397,6 +399,10 @@ const en = {
     n === 1 ? "1 record of an exported file" : `${n} records of exported files`,
   joinKnown: "Already here",
   undoJoin: "Undo joining the copy",
+  undoContext: "Undo change to the context",
+  context: "Project context…",
+  contextCount: (n: number) => `Project context (${n})…`,
+  joinContext: "Context documents",
   maintenance: "Project maintenance…",
   privateNotes: "Private notes…",
   exportReport: "Export HTML report…",
@@ -607,6 +613,7 @@ const en = {
     scanned:
       "Some pages of this PDF are only pictures, so their words cannot be read. Recognise the text (OCR) in another application first.",
     empty: "There is no text in this file.",
+    context: "This document is no longer in the context.",
     modelLong: "This passage is too long for Apple’s model. Select less.",
     modelRefused: "Apple’s model declined to work on this passage.",
     modelLanguage: "Apple’s model does not support this language.",
@@ -796,6 +803,7 @@ const fr: typeof en = {
   redoActions: {
     merge: "Rétablir la fusion",
     join: "Rétablir la réunion des copies",
+    context: "Rétablir la modification du contexte",
     session: "Rétablir la modification du point",
     commit: "Rétablir le commit",
     branch: "Rétablir la création de branche",
@@ -949,6 +957,10 @@ const fr: typeof en = {
       : `${n} traces de fichiers exportés`,
   joinKnown: "Déjà ici",
   undoJoin: "Annuler la réunion des copies",
+  undoContext: "Annuler la modification du contexte",
+  context: "Contexte du projet…",
+  contextCount: (n) => `Contexte du projet (${n})…`,
+  joinContext: "Documents du contexte",
   maintenance: "Entretien du projet…",
   privateNotes: "Notes privées…",
   exportReport: "Exporter un rapport HTML…",
@@ -1162,6 +1174,7 @@ const fr: typeof en = {
     scanned:
       "Des pages de ce PDF ne sont que des images\u00a0: leurs mots ne peuvent pas être lus. Reconnaissez d’abord le texte (OCR) dans une autre application.",
     empty: "Il n’y a pas de texte dans ce fichier.",
+    context: "Ce document n’est plus dans le contexte.",
     modelLong:
       "Ce passage est trop long pour le modèle d’Apple. Sélectionnez-en moins.",
     modelRefused: "Le modèle d’Apple a refusé de traiter ce passage.",
@@ -1208,6 +1221,8 @@ type State = {
   changes: Change[];
   masked?: boolean;
   hasPoints?: boolean;
+  /** How many documents are beside the text. */
+  context?: number;
   uncommitted: boolean;
   redo?: { kind: string; name: string };
   undo: { kind: string; name: string } | null;
@@ -1584,13 +1599,16 @@ function nextStep(what: "undo" | "redo", session = false) {
   if (action && near) return "project";
   return depth ? editor.next(what) : undefined;
 }
+/** What an action was about, when its name does not say it already. */
+const aboutAction = (action?: { kind: string; name: string } | null) =>
+  action && action.kind !== "context" ? " · " + action.name : "";
 function stepBack(what: "undo" | "redo", held = false) {
   if (working) return;
   const next = nextStep(what, true);
   // A key that is held goes through the typing. An action of the project takes a press of its own.
   if (next === "project") return held ? undefined : stepProject(what);
   if (!next && state?.[what] && !held) {
-    const label = el(what).textContent + " · " + state[what]!.name;
+    const label = el(what).textContent + aboutAction(state[what]);
     notice = () => label + copy.undoFurther;
     return render();
   }
@@ -1632,17 +1650,27 @@ async function act(run: () => Promise<string | void>): Promise<string> {
 }
 
 /** Send one request. Its answer is the new state of the project. */
-async function change(request: object, who?: string, stay = false) {
+async function change(
+  request: object,
+  who?: string,
+  stay = false,
+  bytes?: ArrayBuffer,
+) {
   const branch = state!.branch;
   const reply = await send("run", {
     file,
     request: { branch, ...stamp(who), ...request },
+    bytes,
   });
   if (reply.error) return reply.error as string;
   const { do: what } = request as { do: string };
   const [from, to] = [keyFor(branch), keyFor(reply.branch)];
   const back = what === "undo" || what === "redo";
-  if (back) depthsOf(from)[what].pop();
+  // The context is beside the text. What was typed before it is still undone with the keys.
+  const aside =
+    ["attach", "detach", "index"].includes(what) ||
+    (back && state![what]?.kind === "context");
+  if (back && !aside) depthsOf(from)[what].pop();
   if (
     what === "rename" ||
     (back && state![what]?.kind === "rename" && branch !== reply.branch)
@@ -1652,7 +1680,8 @@ async function change(request: object, who?: string, stay = false) {
     depths.delete(from);
   }
   show(reply);
-  if (what !== "state" && what !== "page") {
+  if (aside) depthsOf(to).redo = back ? depthsOf(to).redo : [];
+  else if (what !== "state" && what !== "page") {
     const now = depthsOf(to);
     const other = what === "undo" ? "redo" : "undo";
     now[other].push(editor.depth(other));
@@ -2503,6 +2532,8 @@ type Joining = {
   tags: { from: string; name: string }[];
   known: string[];
   exports: number;
+  /** Names of the context documents that are not here. */
+  context: string[];
 };
 el("joinCopy").onclick = () => {
   if (!state) return;
@@ -2524,7 +2555,7 @@ async function joinCopy(chosen?: File) {
   });
   if (plan) reviewJoin(plan);
 }
-function reviewJoin({ branches, tags, known, exports }: Joining) {
+function reviewJoin({ branches, tags, known, exports, context }: Joining) {
   const day = new Intl.DateTimeFormat(copy === en ? "en" : "fr", {
     dateStyle: "medium",
     timeStyle: "short",
@@ -2541,6 +2572,7 @@ function reviewJoin({ branches, tags, known, exports }: Joining) {
       ].join(" · "),
     ),
     ...tags.map(({ from, name }) => `${copy.joinTag} · ${named(from, name)}`),
+    ...(context.length ? [`${copy.joinContext} · ${context.join(", ")}`] : []),
     ...(exports ? [copy.joinExports(exports)] : []),
   ];
   const some = lines.length > 0;
@@ -2672,6 +2704,10 @@ function openPane(next: View, at?: string) {
   opened++;
   render();
   points?.show(next, at);
+  if (next === "agent") {
+    agentPane.enter();
+    agentPane.refresh();
+  }
 }
 function showAgent() {
   openPane("agent");
@@ -3060,6 +3096,7 @@ const agentDesk: Desk = {
     comments: state!.comments,
     uncommitted: state!.uncommitted || dirty(),
     hasPoints: state!.hasPoints,
+    context: state!.context,
     page: state!.page ?? usualPage,
     undo: state!.undo,
     redo: state!.redo,
@@ -3148,6 +3185,48 @@ export const agentPane = createAgentPane({
     el("openPoints").dataset.agent = waits ? "asks" : agentPane.link();
   },
 });
+// ---- The context of the project ----
+
+const sources = createSources(el<HTMLDialogElement>("sources"), {
+  french: () => copy === fr,
+  title: () => state?.title ?? "",
+  readonly: () => !state || !!state.readonly,
+  ask: (request) => askCore(request),
+  async change(request, chosen) {
+    let bytes: ArrayBuffer | undefined;
+    if (chosen) {
+      const read = await bytesOf(chosen);
+      if (typeof read === "string") return read;
+      bytes = read;
+    }
+    return agentAct(() => change(request, undefined, true, bytes));
+  },
+  undoable: () => state?.undo?.kind === "context",
+  errorText: (code, name) =>
+    errorText(name === undefined ? code : fileError(name, code)),
+  lossText: (kind) => copy.losses[kind] ?? copy.found[kind] ?? kind,
+  model: {
+    async ready() {
+      await model.lookForModel();
+      return model.modelState() === "ready";
+    },
+    digest: (source, markdown) => model.digest(source.name, markdown),
+    stop: model.stop,
+  },
+  agent: () => (turnedOn() ? agentPane.usual() : undefined),
+  hand() {
+    showAgent();
+    agentPane.say(agentWords(copy === fr).indexPrompt);
+  },
+  day: (time) =>
+    new Intl.DateTimeFormat(copy === en ? "en" : "fr", {
+      dateStyle: "medium",
+    }).format(time * 1000),
+});
+el("projectContext").onclick = () => {
+  if (state && !state.ordinary && !working) void sources.open();
+};
+
 /** The settings turn the agent on or off. */
 export function agentTurned() {
   if (!turnedOn()) {
@@ -3235,7 +3314,10 @@ function pointsHost(): Parameters<typeof createPoints>[1] {
       // Only the conversation stays beside the history.
       if (view === "tracks" && next !== "agent") openPane(next);
       else if (!wideViews.includes(next)) paneView = next;
-      if (next === "agent") agentPane.refresh();
+      if (next === "agent") {
+        agentPane.enter();
+        agentPane.refresh();
+      }
     },
     reveal(block, scroll) {
       if (view === "write" && !reading) editor.point(block, scroll);
@@ -4860,6 +4942,8 @@ el("maintenance").onclick = () => {
     ["page", say("header or footer", "en-tête ou pied de page")],
     ["receipt.json", say("export record", "trace d’export")],
     ["import/", say("import record", "trace d’import")],
+    ["documents/", say("context document", "document du contexte")],
+    ["index/", say("index of the context", "index du contexte")],
   ];
   /** Where a version says it, in words. */
   const where = (paths: string[]) => {
@@ -4884,6 +4968,13 @@ el("maintenance").onclick = () => {
         say(
           "Wordings under 12 characters are masked in this passage only, not where others quote them.",
           "Les rédactions de moins de 12 caractères sont masquées dans ce passage seulement, pas là où d’autres les citent.",
+        ),
+      );
+    if (state!.context)
+      rows.push(
+        say(
+          "The project context is covered too, but only where it has the exact words. Markdown signs between them can hide them. Search it afterwards.",
+          "Le contexte du projet est couvert aussi, mais seulement là où il contient les mots exacts. Des signes Markdown entre eux peuvent les cacher. Cherchez-y ensuite.",
         ),
       );
     if (reply.pictures)
@@ -5463,6 +5554,8 @@ contextMenus((button) => {
         off: current,
       },
       "line",
+      ...here("projectContext"),
+      "line",
       ...here("exportWord"),
       ...here("exportWriter"),
       ...here("exportPdf"),
@@ -5971,6 +6064,11 @@ function render() {
     if (el(id).ariaLabel !== whole) el(id).ariaLabel = whole;
   }
   set(el("pageSetupOpen"), copy.pageSetup);
+  set(
+    el("projectContext"),
+    state?.context ? copy.contextCount(state.context) : copy.context,
+  );
+  el<HTMLButtonElement>("projectContext").disabled = !shown || !state;
   // Markdown has no pages.
   el("pageSetupOpen").hidden =
     !!state?.ordinary?.markdown || !!state?.ordinary?.text;
@@ -6046,6 +6144,7 @@ function render() {
     merge: copy.undoMerge,
     import: copy.undoImport,
     join: copy.undoJoin,
+    context: copy.undoContext,
   };
   set(el("undo"), undo[state?.undo?.kind ?? ""] ?? copy.undo);
   set(el("redo"), copy.redoActions[state?.redo?.kind ?? ""] ?? copy.redo);
@@ -6062,7 +6161,7 @@ function render() {
     menu.disabled = !editable || !action;
     const next = nextStep(key);
     quick.disabled = !editable || !next;
-    const label = menu.textContent + (action ? " · " + action.name : "");
+    const label = menu.textContent + aboutAction(action);
     menu.title = label;
     const about =
       next && next !== "project"
@@ -6314,6 +6413,7 @@ function renderDesktop(ready: boolean) {
       "exportGit",
       "exportReport",
       "privateNotes",
+      "projectContext",
       "joinCopy",
       "maintenance",
       "download",

@@ -767,6 +767,22 @@ fn another_kind_of_document_starts_a_project_and_keeps_its_original() {
     // A damaged one changes nothing.
     back["bytes"] = json!(STANDARD.encode(b"nothing"));
     assert_eq!(attempt(&mut desk, 1, back, None)["error"], "broken");
+    // Beside the text, each kind becomes Markdown.
+    for (count, name) in ["orchard.pdf", "orchard.csv", "orchard.pptx", "tracked.rtf"]
+        .into_iter()
+        .enumerate()
+    {
+        let mut add = run(&state["file"], json!({"do": "attach", "file": name}));
+        add["bytes"] = json!(STANDARD.encode(file(name)));
+        let answer = send(&mut desk, 1, add, None);
+        assert_eq!(answer["context"], count + 1, "{answer}");
+        let about = &answer["attached"];
+        assert!(about["found"].to_string().contains("converted"), "{about}");
+        assert!(about["characters"].as_u64().unwrap() > 20, "{about}");
+    }
+    let mut add = run(&state["file"], json!({"do": "attach", "file": "a.pdf"}));
+    add["bytes"] = json!(STANDARD.encode(b"nothing"));
+    assert_eq!(attempt(&mut desk, 1, add, None)["error"], "broken");
 }
 
 #[test]

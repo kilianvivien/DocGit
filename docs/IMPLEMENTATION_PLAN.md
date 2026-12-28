@@ -325,6 +325,7 @@ On 26 December 2026, in this order until the owner says otherwise. The first thr
     - The code is in [`src/table.rs`](../src/table.rs), [`web/board.ts`](../web/board.ts) and [`web/drag.ts`](../web/drag.ts). See the [architecture](ARCHITECTURE.md#the-comparison-table).
     - Left out for now: a passage that a version moved keeps the place of the starting version in the final text, a returned table is not split into versions again, and another DocGit project cannot be a column.
     - Still to do: a trial by someone who prepares such tables, touch screens, and screen readers.
+18. **Project context, and a default agent**: **built**, asked for on 28 December 2026. See [project context](PROJECT_CONTEXT.md) and [the default agent](AGENT_MODE.md#the-default-agent). The tabs of the right pane now float like the other bars. No release was chosen for it. To decide after real use: [embeddings](PROJECT_CONTEXT.md#embeddings).
 
 ## Phase 09: Comments, suggestions and full exchange
 
@@ -378,7 +379,7 @@ Plan automatic desktop updates through GitHub Releases for macOS, Windows and Li
 
 The owner moved this into V1 on 26 December 2026. The [agent mode](AGENT_MODE.md) document describes what is built.
 
-1. **Built:** a process host and a local tool server in the desktop crate, 33 tools and six skills, the conversation in the right pane, consent, three levels of permission, a card for each change, history on this computer, and settings.
+1. **Built:** a process host and a local tool server in the desktop crate, 37 tools and seven skills, the conversation in the right pane, consent, three levels of permission, a card for each change, history on this computer, and settings.
 2. **Checked on Linux:** the stand-in agent in the browser tests, and the real programs of Vibe and Codex with a scripted model.
 3. **Added on 27 December 2026:** [Claude Code from outside](AGENT_MODE.md#claude-code-from-outside), and [a service with an API key](AGENT_MODE.md#a-service-with-an-api-key), also on the web. Both were checked with scripted models only.
 4. **Decided on 27 December 2026:** Albert API stays in the desktop apps. It refuses calls from web pages, and the web demo gets no relay, so that no keys or texts pass through a server of DocGit.

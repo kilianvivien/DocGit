@@ -49,6 +49,12 @@ fn projects_of_every_release_open_and_carry_on() {
         assert!(points.to_string().contains("within 60 days"), "{points}");
         run(json!({"do": "map"}), &[]);
 
+        // It has no context, and can have one.
+        assert_eq!(run(json!({"do": "context"}), &[])["documents"], json!([]));
+        let added = run(json!({"do": "attach", "file": "a.md"}), b"# Context");
+        assert_eq!(added["context"], 1);
+        run(json!({"do": "undo"}), &[]);
+
         // Work goes on: commit, take back, and join another copy of the same project.
         run(json!({"do": "prepare"}), &[]);
         run(json!({"do": "commit", "message": "Later version"}), &[]);

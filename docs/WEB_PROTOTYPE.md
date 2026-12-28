@@ -44,6 +44,8 @@ For Word, Writer, PDF, Markdown and plain text copies of commits, check the vers
 
 **An agent with your own API key.** The **Agent** tab works with a service that accepts calls from web pages and has the chat API of OpenAI. What the agent reads goes to that service. Albert API, Mistral Vibe, Codex, Antigravity and Claude Code work only in the desktop apps, and the pane says so. See [agent mode](AGENT_MODE.md#a-service-with-an-api-key).
 
+**Project context.** Right-click a project, or open its menu ⋯, and choose **Project context…**. Add rules, reports or notes to consult beside the text. They become Markdown in the project, with a list of what the conversion left out. They are never part of the text or its exports, but they are in every copy of the project that you download. See [project context](PROJECT_CONTEXT.md).
+
 ## Supported files and limits
 
 | File                        | What works                                                                                                                | Limits                                                                                                                                   |
@@ -123,6 +125,8 @@ Pour les copies de commits au format Word, Writer, PDF, Markdown ou texte, véri
 **Reprendre une relecture.** Dans **Pistes → Modifications**, marquez chaque modification comme relue. DocGit retient sur cet appareil où vous vous êtes arrêté et vos filtres. Un passage modifié ensuite est à relire.
 
 **Un agent avec votre propre clé d’API.** L’onglet **Agent** fonctionne avec un service qui accepte les appels des pages web et suit l’API d’OpenAI. Ce que l’agent lit est transmis à ce service. Albert API, Mistral Vibe, Codex, Antigravity et Claude Code ne fonctionnent que dans les applications de bureau, et le volet l’indique. Voir [le mode agent](AGENT_MODE.md#a-service-with-an-api-key) (en anglais).
+
+**Contexte du projet.** Faites un clic droit sur un projet, ou ouvrez son menu ⋯, et choisissez **Contexte du projet…**. Ajoutez des règles, des rapports ou des notes à consulter à côté du texte. Ils deviennent du Markdown dans le projet, avec la liste de ce que la conversion a omis. Ils ne font jamais partie du texte ni de ses exports, mais ils sont dans chaque copie du projet que vous téléchargez. Voir le [contexte du projet](PROJECT_CONTEXT.md), en anglais.
 
 ## Formats et limites
 

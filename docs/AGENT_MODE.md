@@ -7,8 +7,9 @@
 - A conversation in the **Agent** tab of the right pane, with **Mistral Vibe**, **Codex** or **Antigravity**. The person installs the agent and signs in with their own account.
 - **[Claude Code](#claude-code-from-outside)** connects to DocGit from its own window. DocGit never starts it.
 - **[A service with an API key](#a-service-with-an-api-key)**, such as Albert API, answers in the same pane, also in a browser. It also corrects, rephrases and defines from the right-click menu.
-- The agent works through [33 tools](#tools). It reads, edits the open text, comments, compares, commits, branches, merges and undoes. The person sees each result on the page.
+- The agent works through [37 tools](#tools). It reads, edits the open text, comments, compares, commits, branches, merges and undoes. The person sees each result on the page.
 - The person chooses what it may do: **Read only**, **Ask before changes** (the default) or **Make changes**.
+- **The agent used last time is the default.** It starts when the pane opens. A menu under its name leads to the others.
 - Every edit and action can be undone like the person’s own. What the agent does in the history is signed “Mistral Vibe (for Ana)”.
 - DocGit has no account and no server for this. It starts and sends nothing until the person agrees.
 
@@ -28,12 +29,20 @@ flowchart LR
 |---|---|---|
 | Conversation | [`web/agent/chat.ts`](../web/agent/chat.ts) | Speaks the [Agent Client Protocol](https://agentclientprotocol.com), version 1. Runs the tools one after the other, and asks |
 | Tools | [`web/agent/tools.ts`](../web/agent/tools.ts), [`web/passages.ts`](../web/passages.ts) | What the agent can do, in the page, so that its edits go through the same editor and the same undo |
-| Skills | [`web/agent/skills`](../web/agent/skills) | Short instructions: editing, reviewing, comparing, versions and points. Given as files in the agent’s folder and by `docgit_guide` |
+| Skills | [`web/agent/skills`](../web/agent/skills) | Short instructions: editing, reviewing, comparing, versions, points and the project context. Given as files in the agent’s folder and by `docgit_guide` |
 | Pane and settings | [`web/agent/pane.ts`](../web/agent/pane.ts), [`settings.ts`](../web/agent/settings.ts), [`words.ts`](../web/agent/words.ts) | Everything the person sees, in English and French |
 | Process | [`desktop/src/agent.rs`](../desktop/src/agent.rs) | Finds and starts the program, moves its messages, ends it with all it started |
 | Tool server | [`desktop/src/mcp.rs`](../desktop/src/mcp.rs) | The [Model Context Protocol](https://modelcontextprotocol.io) over HTTP, on this computer only |
 
 No library was added for either protocol.
+
+## The default agent
+
+- **The first time**, the pane shows the agents and the person chooses one. It becomes the default once its conversation begins, after the consent. Before that nothing is kept.
+- **After that** it starts as soon as the **Agent** tab is seen, also for **New conversation**. It never starts behind another tab or a dialog.
+- **Its name in the pane is a menu** with the other agents, their state and the settings. The next one that begins becomes the default. **Settings → AI agent → Default agent** changes it too, or sets it back to “Not chosen yet”.
+- **If the default is gone**, for example uninstalled, the pane says so and shows the choice. DocGit never starts another agent in its place.
+- **An agent that stopped by itself** does not start again until the person asks.
 
 ## The three agents
 
@@ -80,15 +89,17 @@ Any service with the chat API of OpenAI: Albert API, a provider, or a program on
 | Text and page | `replace_text`, `insert`, `delete`, `move`, `set_style`, `format`, `edit_table`, `page_setup` | Refused | Asks | Runs |
 | Review | `suggest`, `comment`, `answer_comment` | Refused | Asks | Runs |
 | History | `commit`, `create_branch`, `switch_branch`, `rename_branch`, `tag`, `restore`, `merge`, `undo` | Refused | Asks | Runs |
+| Project context | `context`, `context_find`, `context_read` | Runs | Runs | Runs |
+| Index of the context | `context_index` | Refused | Asks | Runs |
 | Always a question | `delete_branch`, `decide_point` | Refused | Asks | Asks |
 
 The names start with `docgit_`. `docgit_export` only opens the export dialog, and the person finishes it.
 
-**There is no tool** to mask a text for good, to delete a project, to join another copy, to open another project or to reach a file or a folder.
+**There is no tool** to mask a text for good, to delete a project, to add or remove a context document, to join another copy, to open another project or to reach a file or a folder.
 
 ## What the agent can read
 
-The text, the history, the comments and the points of the project that is open. With each message it also gets the name of the branch, the view on screen and the words that are selected. The person can leave the selection out.
+The text, the history, the comments, the points and the [context documents](PROJECT_CONTEXT.md) of the project that is open. With each message it also gets the name of the branch, the view on screen and the words that are selected. The person can leave the selection out.
 
 It never gets private notes, original files that were imported, paths, or other projects. If the person opens another project, the conversation ends.
 

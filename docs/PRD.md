@@ -480,6 +480,8 @@ Support separately enabled local models and remote APIs. Before remote use, show
 
 **Bring your own agent, in V1.** The owner moved this forward on 26 December 2026. It is a conversation in the right pane with an agent that the person already has: Mistral Vibe, Codex or Antigravity. It can do what the person can do in the open project, from editing to merging, under one of three permissions: read only, ask before changes (the default) or make changes. It is off until a person agrees, and experimental until it is qualified. On 27 December 2026 the owner added Claude Code, which connects from its own window, and services with an API key such as Albert API, which also work on the web where the service accepts it. Correcting, rephrasing and defining from the right-click menu use Apple’s model on a Mac that has it, and otherwise the service, which the menu names. See [agent mode](AGENT_MODE.md). The rest of this section comes after V1.
 
+**Project context.** Asked for by the owner on 28 December 2026 and built. A project holds documents to consult beside the text, converted to Markdown, which travel in its file and stay out of every version and export. People and agents search them. An agent, or Apple’s model on a Mac, writes an index with a summary of each one. Embeddings are left out for now, with the reasons in [project context](PROJECT_CONTEXT.md#embeddings).
+
 ## 12. Delivery and validation
 
 | Milestone | Required outcome | Exit test |

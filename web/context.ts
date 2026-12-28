@@ -12,6 +12,10 @@ export type Item =
       keys?: string;
       /** It takes something away. */
       danger?: boolean;
+      /** One of several, and whether it is the one in use. */
+      on?: boolean;
+      /** A few words beside the name. */
+      note?: string;
     }
   | "line";
 
@@ -63,10 +67,20 @@ function show(
       continue;
     }
     const button = document.createElement("button");
-    button.setAttribute("role", "menuitem");
+    button.setAttribute(
+      "role",
+      item.on === undefined ? "menuitem" : "menuitemradio",
+    );
+    if (item.on !== undefined)
+      button.setAttribute("aria-checked", String(item.on));
     const name = document.createElement("span");
     name.textContent = item.label;
     button.append(signOf(item.icon), name);
+    if (item.note) {
+      const note = document.createElement("small");
+      note.textContent = item.note;
+      button.append(note);
+    }
     if (item.keys) {
       const keys = document.createElement("kbd");
       keys.setAttribute("aria-hidden", "true");
@@ -116,6 +130,15 @@ function show(
     addEventListener(kind, outside, true);
   const first = menu.querySelector<HTMLButtonElement>("button:enabled");
   (mouse ? menu : (first ?? menu)).focus();
+}
+
+/** A menu that a button opens, under it. */
+export function menuUnder(button: HTMLElement, name: string, items: Item[]) {
+  const box = button.getBoundingClientRect();
+  show(button, box.left, box.bottom + 4, items, false);
+  const menu = document.getElementById("context")!;
+  menu.setAttribute("aria-label", name);
+  menu.querySelector<HTMLElement>('[aria-checked="true"]:enabled')?.focus();
 }
 
 export type Spot = { from: HTMLElement; x: number; y: number; items: Item[] };

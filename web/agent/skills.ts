@@ -7,6 +7,7 @@ import review from "./skills/review.md";
 import compare from "./skills/compare.md";
 import versions from "./skills/versions.md";
 import settle from "./skills/settle.md";
+import context from "./skills/context.md";
 import outside from "./skills/outside.md";
 
 const all: Record<string, string> = {
@@ -16,6 +17,7 @@ const all: Record<string, string> = {
   compare,
   versions,
   settle,
+  context,
 };
 export const topics = Object.keys(all);
 /** Without the lines at the top, which are for the agent's own list of skills. */

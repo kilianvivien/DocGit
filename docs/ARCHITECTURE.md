@@ -104,10 +104,11 @@ DocGit-Picked: <commit> <block> for a single change
 
 ### Side references
 
-Two things must not travel with the text, so they are not in its tree:
+Three things must not be part of the text, so they are not in its tree:
 
 - `refs/docgit/private` holds private notes, with a history of their own. An exported project can leave them out **without changing one commit hash**. In the main tree, removing them would change every commit.
 - `refs/docgit/exports` holds a receipt for each exported file: the commit, the options, the hash of the file, and the text exactly as it was written, block by block. For a copy with tracked changes, it also has the version they start from, their author and their date. Imports depend on it.
+- `refs/docgit/context` holds the [context documents](PROJECT_CONTEXT.md) as Markdown, with their index. It is one commit without parents, replaced at each change. The undo log remembers the one before. Older versions ignore the reference, and their cleanup keeps what it points to. A Git export leaves it out.
 
 ## 4. Points, positions and decisions
 
