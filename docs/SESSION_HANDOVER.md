@@ -29,7 +29,7 @@ Read [AGENTS.md](../AGENTS.md) first and sync main. The latest work is the proje
 ## To do next
 
 1. Try the project context with a real agent and real documents, and the default agent on each system.
-2. Try the comparison table on real work, and an update from 0.1.0 to 0.2.0 in the Mac app. Sign the update again with `mac,linux`, so that the app offers 0.2.0 on Linux. See [desktop updates](UPDATES.md#with-each-release).
+2. Try the comparison table on real work, and an update from 0.1.0 to 0.2.0 in the Mac app and on Linux. The update is signed for both. See [desktop updates](UPDATES.md#what-is-not-checked).
 3. Try what the [Mac release handover](MAC_RELEASE_HANDOVER.md) still lists as not tried.
 4. Try Claude Code with a real account. It is in its test list.
 5. On Windows the key is kept in a file, and a second file exists for the time of a request.
