@@ -12,6 +12,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenuItemVali
     private var updating = false
     private var timer: Timer?
     private let store = UserDefaults.standard
+    /// Where the last window stood, for the next one without a place of its own.
+    private(set) var lastFrame: NSRect?
     /// For the checks in CI. Nothing is remembered from them.
     var checks: SelfTest?
 
@@ -20,6 +22,12 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenuItemVali
         super.init()
         let language = store.string(forKey: "language") ?? Locale.preferredLanguages.first
         Words.french = language?.hasPrefix("fr") == true
+    }
+
+    /// Not in the checks, which start as on a new Mac.
+    private func recallFrame() {
+        let frame = NSRectFromString(store.string(forKey: "frame") ?? "")
+        if frame.width > 0, frame.height > 0 { lastFrame = frame }
     }
 
     // MARK: Start and end
@@ -34,7 +42,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenuItemVali
             self, selector: #selector(displayOptions),
             name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
         tray.show(checks != nil || store.object(forKey: "tray") as? Bool ?? true)
-        if checks == nil { restore() }
+        if checks == nil {
+            recallFrame()
+            restore()
+        }
         if windows.isEmpty { newWindow(nil) }
         timer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
             self?.host.arrivals { self?.arrived($0) }
@@ -91,17 +102,38 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenuItemVali
 
     @discardableResult
     func open(frame: NSRect? = nil) -> ProjectWindow {
+        // Read first: the new window reports its own places while it is made.
+        let known = frame ?? lastFrame
+        let last = windows.last?.window
         let new = ProjectWindow(app: self)
         windows.append(new)
-        if let frame, NSScreen.screens.contains(where: { $0.visibleFrame.intersects(frame) }) {
-            new.window?.setFrame(frame, display: false)
-        } else if let last = windows.dropLast().last?.window {
-            let corner = NSPoint(x: last.frame.minX + 24, y: last.frame.maxY - 24)
-            new.window?.setFrameTopLeftPoint(corner)
+        guard let window = new.window else { return new }
+        if let known, let screen = (last?.screen ?? NSScreen.main)?.visibleFrame {
+            // Its display may be gone, and this one smaller.
+            let isShown = NSScreen.screens.contains { $0.visibleFrame.intersects(known) }
+            let size = NSSize(
+                width: max(window.minSize.width, isShown ? known.width : min(known.width, screen.width)),
+                height: max(
+                    window.minSize.height, isShown ? known.height : min(known.height, screen.height)))
+            window.setFrame(NSRect(origin: known.origin, size: size), display: false)
+            if !isShown { window.center() }
         } else {
-            new.window?.center()
+            window.center()
+        }
+        if frame == nil, let last {
+            let corner = NSPoint(x: last.frame.minX + 24, y: last.frame.maxY - 24)
+            window.setFrameTopLeftPoint(corner)
         }
         return new
+    }
+
+    /// A window was moved or its size was changed, by the person or by the system.
+    func placed(_ frame: NSRect) {
+        lastFrame = frame
+        // Many of these arrive during one movement.
+        NSObject.cancelPreviousPerformRequests(
+            withTarget: self, selector: #selector(remember), object: nil)
+        perform(#selector(remember), with: nil, afterDelay: 0.3)
     }
 
     @objc func newWindow(_ sender: Any?) {
@@ -125,8 +157,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenuItemVali
     func becameReady(_ window: ProjectWindow) { checks?.ready(window) }
 
     /// The projects on screen come back at the next start, with their places and tabs.
-    func remember() {
+    @objc func remember() {
         guard !quitting, checks == nil else { return }
+        if let lastFrame { store.set(NSStringFromRect(lastFrame), forKey: "frame") }
         let open = windows.filter { !$0.file.isEmpty }
         let list: [Message] = open.compactMap { controller in
             guard let window = controller.window else { return nil }
@@ -134,9 +167,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenuItemVali
             let first = open.firstIndex { other in
                 other === controller || other.window.map(group.contains) == true
             }
-            // A window in full screen comes back as an ordinary one of that size.
+            // Only the tab in front follows the size of its window.
+            let front = window.tabGroup?.selectedWindow?.windowController as? ProjectWindow
             return [
-                "file": controller.file, "frame": NSStringFromRect(window.frame),
+                "file": controller.file, "frame": NSStringFromRect((front ?? controller).place),
                 "with": first ?? 0,
             ]
         }

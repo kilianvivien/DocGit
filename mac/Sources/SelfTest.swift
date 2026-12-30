@@ -168,7 +168,42 @@ final class SelfTest {
         }
         for window in app.windows { window.window?.performClose(nil) }
         await wait("windows save and close") { app.windows.isEmpty }
+        await sizes(app)
         app.host.finish()
+    }
+
+    /// A new window takes the size of the last one, also when none is open.
+    @MainActor private func sizes(_ app: App) async {
+        app.newWindow(nil)
+        let size = NSSize(width: 903, height: 611)
+        guard let first = app.windows.first, let window = first.window
+        else { return check("a window to resize", false) }
+        window.setFrame(NSRect(origin: window.frame.origin, size: size), display: true)
+        check("the size is noted", app.lastFrame == window.frame && first.place == window.frame)
+        app.newWindow(nil)
+        check("a second window has the same size", app.windows.last?.window?.frame.size == size)
+        app.windows.last?.window?.close()
+        window.setFrame(NSRect(origin: window.frame.origin, size: size), display: true)
+        window.toggleFullScreen(nil)
+        await wait("the window fills the screen") { window.styleMask.contains(.fullScreen) }
+        await pause(1.5)
+        check("full screen does not replace the size", first.place.size == size)
+        window.toggleFullScreen(nil)
+        await wait("the window leaves full screen") { !window.styleMask.contains(.fullScreen) }
+        await pause(1.5)
+        let left = window.frame
+        window.close()
+        check("no window is open", app.windows.isEmpty)
+        app.newWindow(nil)
+        check("the next window stands where the last one was", app.windows.first?.window?.frame == left)
+        check("and has its size", left.size == size)
+        app.windows.first?.window?.close()
+        let gone = NSRect(x: 90_000, y: 90_000, width: 903, height: 611)
+        let back = app.open(frame: gone).window
+        check(
+            "a window from a display that is gone comes back with its size",
+            back?.frame.size == size && back?.screen != nil)
+        back?.close()
     }
 
     @MainActor private func finds(_ text: String, in page: WKWebView?) async -> Bool {

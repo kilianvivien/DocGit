@@ -3,7 +3,7 @@
 [Setup]
 AppId={{8F0C3B52-6D0B-4C57-9E0A-2B8E5D1C7A46}
 AppName=DocGit
-AppVersion=0.2.0
+AppVersion=0.2.1
 AppPublisher=DocGit
 DefaultDirName={localappdata}\Programs\DocGit
 DisableProgramGroupPage=yes

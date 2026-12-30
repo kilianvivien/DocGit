@@ -25,6 +25,9 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSToolbarDelega
     private var flushed: ((Bool) -> Void)?
     private var flushes = 0
     private var top: NSKeyValueObservation?
+    /// The frame of the window. In full screen, the one it had before and returns to.
+    private(set) var place = NSRect.zero
+    private var isFull = false
 
     var file: String { state["file"] as? String ?? "" }
     /// "asks" while an agent waits for an answer, "here" or "waits" for one outside of DocGit.
@@ -143,6 +146,7 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSToolbarDelega
         page.openDropped = { [weak self] in self?.open($0) }
         page.load(URLRequest(url: URL(string: "docgit://app/")!))
         window.initialFirstResponder = page
+        place = window.frame
         // The toolbar is taller with tabs.
         top = window.observe(\.contentLayoutRect) { [weak self] _, _ in
             DispatchQueue.main.async { self?.tellTop() }
@@ -542,8 +546,21 @@ final class ProjectWindow: NSWindowController, NSWindowDelegate, NSToolbarDelega
         page.configuration.userContentController.removeAllScriptMessageHandlers()
         app.closed(self)
     }
-    func windowDidMove(_ notification: Notification) { app.remember() }
-    func windowDidEndLiveResize(_ notification: Notification) { app.remember() }
+    func windowDidMove(_ notification: Notification) { placed() }
+    /// Also after a zoom or a tile of the system, which are not a drag of the edge.
+    func windowDidResize(_ notification: Notification) { placed() }
+    func windowWillEnterFullScreen(_ notification: Notification) { isFull = true }
+    func windowDidFailToEnterFullScreen(_ window: NSWindow) { isFull = false }
+    func windowDidExitFullScreen(_ notification: Notification) {
+        isFull = false
+        placed()
+    }
+
+    private func placed() {
+        guard !isFull, let window else { return }
+        place = window.frame
+        app.placed(place)
+    }
 
     // MARK: The page stays in its place
 
