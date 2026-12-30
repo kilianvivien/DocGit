@@ -2,6 +2,8 @@
 
 ## Start here
 
+**[Version 0.2.1](https://github.com/kilianvivien/DocGit/releases/tag/v0.2.1) is published for the Mac since 30 December 2026**, from `a65a42c`. See its [notes](releases/v0.2.1.md). Its update is not signed yet, so the apps do not offer it: see step 4.5 of the [Mac release handover](MAC_RELEASE_HANDOVER.md). Linux stays on 0.2.0.
+
 **[Version 0.2.0](https://github.com/kilianvivien/DocGit/releases/tag/v0.2.0) is published for the Mac and Linux since 28 December 2026**, from `39dc414`. See its [notes](releases/v0.2.0.md). Windows stays on alpha 2. The Linux package came later that day, and the signed description of the update lists both systems. An update from 0.1.0 to 0.2.0 through the app was not tried on either. The [Mac release handover](MAC_RELEASE_HANDOVER.md) has the steps for the next version and what was not tried. See the [session handover](SESSION_HANDOVER.md) for the latest changes and checks.
 
 Follow the [repository instructions](../AGENTS.md) to fetch and verify main before starting a new task. [Phase 13](IMPLEMENTATION_PLAN.md#phase-13-qualify-and-release-v1) qualification started on top of `d494583`, which combines the Phase 11 join and compatibility work with page comparison. Earlier gates remain open. The latest published desktop build at the start of this work was [alpha 2](https://github.com/kilianvivien/DocGit/releases/tag/v0.1.0-alpha.2).
@@ -22,7 +24,6 @@ The plan now separates [V1 qualification milestones](IMPLEMENTATION_PLAN.md#v1-q
 
 ## Built last
 
-- **The source is at 0.2.1**, not published. Its [notes](releases/v0.2.1.md) are ready for a release on the Mac.
 - **The size of the windows on the Mac**, for 0.2.1. The last frame is kept as `frame` in the preferences of the app, also without a project, and a new window takes it: `open` and `placed` in [`App.swift`](../mac/Sources/App.swift). Full screen does not replace it. The self-test covers it. Dragging an edge by hand, tabs and a second display were not tried.
 - **Table cells and capitals.** A cell is still one text for the core. Where a paragraph starts in it, the break carries a mark `para:` with its list and its alignment, and `item` on the cell is the list of its first paragraph. `fill`, `stand` and `edges` are its colour, the place of its words and the sides with a line. In the editor a cell has real lines (`line` in [`editor.ts`](../web/editor.ts)), and `holds`, `offsetIn` and `said` translate between the two. `caps` and `smallcaps` are marks: the letters stay as typed. [`tests/cells.rs`](../tests/cells.rs) covers Word, Writer, the pages and tracked copies. LibreOffice read both files and returned the Writer one with nothing added but the widths of its columns, on 28 December 2026. **Microsoft Word did not open them.**
 - **Every loss of an import is named.** The readers put a kind in `found`, and the page has its sentence in `copy.found` of [`projects.ts`](../web/projects.ts). [`warnings.test.js`](../scripts/warnings.test.js) fails when a kind has no sentence in one of the languages.

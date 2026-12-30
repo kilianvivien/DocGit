@@ -19,7 +19,7 @@ Use the [qualification milestones](#v1-qualification-milestones) to track releas
 | 08 Mac app | Built. The first alpha ran on a real Mac | Compiled and self-tested on macOS 27 on 27 December 2026. Projector, VoiceOver |
 | 09 Comments and full exchange | Built, with Writer files | Word itself, including pictures in cells and headers |
 | 10 Larger negotiations | Built | Performance budgets on reference hardware |
-| 11 Windows and Linux | Built. 0.2.0 is published for the Mac and Linux, alpha 2 for Windows | Nobody has used the Windows app. Signed updates are on since 0.1.0, and not tried on either system |
+| 11 Windows and Linux | Built. 0.2.1 is published for the Mac, 0.2.0 for Linux, alpha 2 for Windows | Nobody has used the Windows app. Signed updates are on since 0.1.0, and not tried on either system |
 | 12 Pages | Built | Native print on each system against the approved reference pages |
 | 14 Agent | Built, experimental | Real accounts and models, Antigravity, Mac and Windows |
 | 13 Release | [Evidence is being collected](QUALIFICATION.md) | Everything above |

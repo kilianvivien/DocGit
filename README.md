@@ -74,7 +74,7 @@ Right-click a project and open its **context**: rules, reports, earlier contract
 | | |
 |---|---|
 | **Browser** | [docgit-demo.vercel.app](https://docgit-demo.vercel.app), in a recent Chromium browser. Start with the River Marel sample |
-| **Mac** | [Version 0.2.0](https://github.com/kilianvivien/DocGit/releases/tag/v0.2.0), with its limits, and [how to install it](docs/DESKTOP.md) |
+| **Mac** | [Version 0.2.1](https://github.com/kilianvivien/DocGit/releases/tag/v0.2.1), with its limits, and [how to install it](docs/DESKTOP.md) |
 | **Linux** | [Version 0.2.0](https://github.com/kilianvivien/DocGit/releases/tag/v0.2.0) |
 | **Windows** | [Alpha 2](https://github.com/kilianvivien/DocGit/releases/tag/v0.1.0-alpha.2) |
 | **From the source** | [Build the desktop app](docs/DESKTOP.md#building) on your own computer, or start with the [development guide](docs/DEVELOPMENT.md) |
@@ -160,7 +160,7 @@ Faites un clic droit sur un projet et ouvrez son **contexte** : règles, rapport
 | | |
 |---|---|
 | **Navigateur** | [docgit-demo.vercel.app](https://docgit-demo.vercel.app), dans un navigateur Chromium récent. Commencez par l’exemple de la rivière Marel |
-| **Mac** | [Version 0.2.0](https://github.com/kilianvivien/DocGit/releases/tag/v0.2.0), avec ses limites, et [son installation](docs/DESKTOP.md#docgit-sur-votre-ordinateur) |
+| **Mac** | [Version 0.2.1](https://github.com/kilianvivien/DocGit/releases/tag/v0.2.1), avec ses limites, et [son installation](docs/DESKTOP.md#docgit-sur-votre-ordinateur) |
 | **Linux** | [Version 0.2.0](https://github.com/kilianvivien/DocGit/releases/tag/v0.2.0) |
 | **Windows** | [Alpha 2](https://github.com/kilianvivien/DocGit/releases/tag/v0.1.0-alpha.2) |
 | **Depuis le code source** | [Construire l’application](docs/DESKTOP.md#building) sur votre ordinateur (en anglais), ou commencer par le [guide de développement](docs/DEVELOPMENT.md#essai-en-français) |

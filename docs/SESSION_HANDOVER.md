@@ -4,6 +4,7 @@ Read [AGENTS.md](../AGENTS.md) first and sync main. The latest work is the proje
 
 ## Done
 
+- **Version 0.2.1 for the Mac**, published on 30 December 2026 with [notes](releases/v0.2.1.md). Windows keep their size. Its update waits for the signature of the owner.
 - **Table cells** with paragraphs, lists, colours, lines and a vertical place, **capitals**, and an import that names every loss. See the [handover](HANDOVER.md#built-last).
 - **[Project context](PROJECT_CONTEXT.md)**, with a search, an index and four tools for the agent.
 - **[A default agent](AGENT_MODE.md#the-default-agent)** that starts at once, with a menu to switch.
@@ -35,6 +36,8 @@ Read [AGENTS.md](../AGENTS.md) first and sync main. The latest work is the proje
 5. On Windows the key is kept in a file, and a second file exists for the time of a request.
 
 ## Test record
+
+For the release of 0.2.1, on a Mac, on 30 December 2026, from `a65a42c`: the Rust workspace, Clippy, formatting, the script tests, 196 browser tests and the checks of the Mac app passed. The two browser tests for the Linux package were skipped. A copy of the app was started twice with a saved size and kept it. The published file was downloaded again and is identical. Not run: the fixture check, the two document experiments, an update through the app, a first start with the warning of macOS, windows with tabs and a second display.
 
 For the Linux package of 0.2.0, on Ubuntu 24.04 in a cloud session, on 28 December 2026, from the tag `v0.2.0`: `desktop/packaging/linux.sh` built it, 247 Rust tests passed and one is ignored, and the installed package showed its first page on a virtual screen. Not run: the browser tests, Debian 13, a real desktop, work on a document in the installed app, and an update from 0.1.0.
 
