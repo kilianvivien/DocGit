@@ -2,7 +2,7 @@
 
 ## Start here
 
-**[Version 0.2.1](https://github.com/kilianvivien/DocGit/releases/tag/v0.2.1) is published for the Mac since 30 December 2026**, from `a65a42c`. See its [notes](releases/v0.2.1.md). Its update is not signed yet, so the apps do not offer it: see step 4.5 of the [Mac release handover](MAC_RELEASE_HANDOVER.md). Linux stays on 0.2.0.
+**[Version 0.2.1](https://github.com/kilianvivien/DocGit/releases/tag/v0.2.1) is published for the Mac since 30 December 2026**, from `a65a42c`. See its [notes](releases/v0.2.1.md). Its update is signed for the Mac. It was not tried through the app. Linux stays on 0.2.0.
 
 **[Version 0.2.0](https://github.com/kilianvivien/DocGit/releases/tag/v0.2.0) is published for the Mac and Linux since 28 December 2026**, from `39dc414`. See its [notes](releases/v0.2.0.md). Windows stays on alpha 2. The Linux package came later that day, and the signed description of the update lists both systems. An update from 0.1.0 to 0.2.0 through the app was not tried on either. The [Mac release handover](MAC_RELEASE_HANDOVER.md) has the steps for the next version and what was not tried. See the [session handover](SESSION_HANDOVER.md) for the latest changes and checks.
 

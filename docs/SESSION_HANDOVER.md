@@ -4,7 +4,7 @@ Read [AGENTS.md](../AGENTS.md) first and sync main. The latest work is the proje
 
 ## Done
 
-- **Version 0.2.1 for the Mac**, published on 30 December 2026 with [notes](releases/v0.2.1.md). Windows keep their size. Its update waits for the signature of the owner.
+- **Version 0.2.1 for the Mac**, published on 30 December 2026 with [notes](releases/v0.2.1.md). Windows keep their size. Its update is signed for the Mac.
 - **Table cells** with paragraphs, lists, colours, lines and a vertical place, **capitals**, and an import that names every loss. See the [handover](HANDOVER.md#built-last).
 - **[Project context](PROJECT_CONTEXT.md)**, with a search, an index and four tools for the agent.
 - **[A default agent](AGENT_MODE.md#the-default-agent)** that starts at once, with a menu to switch.
