@@ -478,7 +478,7 @@ Start with summaries linked to individual changes, lists of unresolved questions
 
 Support separately enabled local models and remote APIs. Before remote use, show provider, scope and exact material to be sent. Never fall back from local to remote automatically. Keep credentials outside project files. What a model does is signed with its name, and changes nothing without the permission a person gave. Decisions on points and the deletion of a branch are confirmed each time. It can never remove history. Evaluate factual accuracy, source links, resource use and French quality before release.
 
-**Bring your own agent, in V1.** The owner moved this forward on 26 December 2026. It is a conversation in the right pane with an agent that the person already has: Mistral Vibe, Codex or Antigravity. It can do what the person can do in the open project, from editing to merging, under one of three permissions: read only, ask before changes (the default) or make changes. It is off until a person agrees, and experimental until it is qualified. On 27 December 2026 the owner added Claude Code, which connects from its own window, and services with an API key such as Albert API, which also work on the web where the service accepts it. Correcting, rephrasing and defining from the right-click menu use Apple’s model on a Mac that has it, and otherwise the service, which the menu names. See [agent mode](AGENT_MODE.md). The rest of this section comes after V1.
+**Bring your own agent, in V1.** The owner moved this forward on 26 December 2026. It is a conversation in the right pane with an agent that the person already has: Mistral Vibe, Codex or Antigravity. It can do what the person can do in the open project, from editing to merging, under one of three permissions: read only, ask before changes (the default) or make changes. It is off until a person agrees, and experimental until it is qualified. On 27 December 2026 the owner added Claude Code, which connects from its own window, and services with an API key such as Albert API, which also work on the web where the service accepts it. Correcting, rephrasing and defining from the right-click menu use Apple’s model on a Mac that has it, and otherwise the service, which the menu names. See [agent mode](AGENT_MODE.md). Proposals reviewed as one set, work in the comparison table, a briefing with sources and help with contributions are planned for [0.3.0](IMPLEMENTATION_PLAN.md#m5-a-better-agent). The rest of this section comes after V1.
 
 **Project context.** Asked for by the owner on 28 December 2026 and built. A project holds documents to consult beside the text, converted to Markdown, which travel in its file and stay out of every version and export. People and agents search them. An agent, or Apple’s model on a Mac, writes an index with a summary of each one. Embeddings are left out for now, with the reasons in [project context](PROJECT_CONTEXT.md#embeddings).
 
@@ -530,7 +530,7 @@ Use moderated tests with at least five English-speaking and five French-speaking
 
 ### Open
 
-The “until decided” column says what the documents assume meanwhile. D2 should be answered before phase 01 of the [implementation plan](IMPLEMENTATION_PLAN.md).
+The “until decided” column says what the documents assume meanwhile. D2 should be answered before phase 01 of the [first plan](archive/PLAN_TO_0.2.md).
 
 | ID | Question | Recommendation | Until decided |
 |---|---|---|---|

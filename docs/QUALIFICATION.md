@@ -1,6 +1,6 @@
 # V1 qualification
 
-**Release blocked.** This is a working record for [Phase 13](IMPLEMENTATION_PLAN.md#phase-13-qualify-and-release-v1). The baseline is `d494583`, including both the copy-joining and page-comparison changes. No candidate has been tagged. Keep release drafts outside `docs/releases` because that directory triggers publication when the workflow is enabled.
+**Release blocked.** This is a working record for [Phase 13](archive/PLAN_TO_0.2.md#phase-13-qualify-and-release-v1). The baseline is `d494583`, including both the copy-joining and page-comparison changes. No candidate has been tagged. Keep release drafts outside `docs/releases` because that directory triggers publication when the workflow is enabled.
 
 ## Linux qualification run
 

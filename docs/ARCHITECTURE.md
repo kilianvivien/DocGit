@@ -280,6 +280,8 @@ Objects are already in Git’s encoding, so export copies them. Branches, tags a
 
 Readers and writers live in the core. Each reader returns blocks, a list of what it could not represent, and two texts when the file has tracked changes: one with them accepted, one with them rejected.
 
+**Steps 1 to 3 below are not built.** Today the received file is kept beside its commit, and each copy is written from nothing. They are planned for [0.3.0](IMPLEMENTATION_PLAN.md#m3-word-files-that-come-back-intact).
+
 **DOCX and ODT are zipped XML, and most of what they hold is not text.** To avoid damaging what DocGit does not understand:
 
 1. Keep the received package. Each block remembers which part of the XML it came from.
@@ -310,4 +312,4 @@ The [experiments](experiments) can be rerun following the [development guide](DE
 | ProseMirror with 6,000 blocks and accents | **Partly.** [48 ms at the 95th percentile](DEVELOPMENT.md#typing-benchmark) in the app in Chromium, only when distant blocks are not laid out. Other browsers and real input methods remain untested |
 | A text can be removed for good | **Tested** on a [model](DEVELOPMENT.md#permanent-removal-experiment): 40 random projects. [the store](../tests/removal.rs) passes the same search on 10 random projects and their backups |
 
-A failure in a row marked “Partly” changes the plan. [Phase 00](IMPLEMENTATION_PLAN.md#phase-00-prove-the-remaining-risks) names the test and the fallback for each.
+A failure in a row marked “Partly” changes the plan. [Phase 00](archive/PLAN_TO_0.2.md#phase-00-prove-the-remaining-risks) names the test and the fallback for each.

@@ -6,7 +6,7 @@
 
 **[Version 0.2.0](https://github.com/kilianvivien/DocGit/releases/tag/v0.2.0) is published for the Mac and Linux since 28 December 2026**, from `39dc414`. See its [notes](releases/v0.2.0.md). Windows stays on alpha 2. The Linux package came later that day, and the signed description of the update lists both systems. An update from 0.1.0 to 0.2.0 through the app was not tried on either. The [Mac release handover](MAC_RELEASE_HANDOVER.md) has the steps for the next version and what was not tried. See the [session handover](SESSION_HANDOVER.md) for the latest changes and checks.
 
-Follow the [repository instructions](../AGENTS.md) to fetch and verify main before starting a new task. [Phase 13](IMPLEMENTATION_PLAN.md#phase-13-qualify-and-release-v1) qualification started on top of `d494583`, which combines the Phase 11 join and compatibility work with page comparison. Earlier gates remain open. The latest published desktop build at the start of this work was [alpha 2](https://github.com/kilianvivien/DocGit/releases/tag/v0.1.0-alpha.2).
+Follow the [repository instructions](../AGENTS.md) to fetch and verify main before starting a new task. [Phase 13](archive/PLAN_TO_0.2.md#phase-13-qualify-and-release-v1) qualification started on top of `d494583`, which combines the Phase 11 join and compatibility work with page comparison. Earlier gates remain open. The latest published desktop build at the start of this work was [alpha 2](https://github.com/kilianvivien/DocGit/releases/tag/v0.1.0-alpha.2).
 
 See the [qualification record](QUALIFICATION.md) for all 35 requirements, the three scenario checks, remaining evidence and a bilingual tester notice. No candidate is frozen. Verify four downloaded packages with `npm run verify:release -- DIRECTORY` using a trusted checksum manifest. All four published alpha 2 packages matched their checksums. Neither the installers nor the apps were run.
 
@@ -18,9 +18,9 @@ See the [qualification record](QUALIFICATION.md) for all 35 requirements, the th
 for name in checks desktop release; do gh api -X PUT "repos/kilianvivien/DocGit/actions/workflows/$name.yml/enable"; done
 ```
 
-**What to do next.** The [plan](IMPLEMENTATION_PLAN.md#next-steps) lists the steps in order, with who can do each one and when it is done. The first ones need the owner: a conversation with a real account for each agent, the build on the Mac, Word copies in Microsoft Word, and the key that signs desktop updates.
+**What to do next.** Version 0.3.0, planned on 30 December 2026 and not started. The [plan](IMPLEMENTATION_PLAN.md) puts polish, lightness, speed, reliability and Microsoft Word first, with four improvements of the agent. It begins with [measurements](IMPLEMENTATION_PLAN.md#m1-measure-first): the typing and negotiation benchmarks fail on 0.2.1 and have to be repaired.
 
-The plan now separates [V1 qualification milestones](IMPLEMENTATION_PLAN.md#v1-qualification-milestones) from [proposed features after V1](IMPLEMENTATION_PLAN.md#proposed-feature-milestones-after-v1). Record results in the qualification record before closing any gate.
+The [plan up to 0.2](archive/PLAN_TO_0.2.md) is archived. It has the [V1 qualification milestones](archive/PLAN_TO_0.2.md#v1-qualification-milestones), which wait until after 0.3.0, and the [proposed features after V1](archive/PLAN_TO_0.2.md#proposed-feature-milestones-after-v1). Record results in the qualification record before closing any gate.
 
 ## Built last
 
@@ -84,7 +84,7 @@ The plan now separates [V1 qualification milestones](IMPLEMENTATION_PLAN.md#v1-q
 ## Phase 09
 
 - The editor supports fonts, colours, spacing, numbered clauses, contents, signature blocks, tables, pictures, headers, footers, page numbers and side-by-side pages. Unequal column widths pass through DOCX. New documents can have default paper and text sizes. An optional setting adds a short version ID to exported filenames.
-- The guide includes a worked negotiation. Browser printing uses the page view. The PDF has tags for titles, lists, tables, notes and figures. Check them with screen readers. Native print verification, richer export preferences and another usability pass remain on [the owner’s list](IMPLEMENTATION_PLAN.md#asked-for-by-the-owner).
+- The guide includes a worked negotiation. Browser printing uses the page view. The PDF has tags for titles, lists, tables, notes and figures. Check them with screen readers. Native print verification, richer export preferences and another usability pass remain on [the owner’s list](archive/PLAN_TO_0.2.md#asked-for-by-the-owner).
 - Public comments and suggestions follow the text through commits and merges. Uncertain anchors need placement. Session offers a comment on every uncommitted change, a deleted passage included. Private notes have separate history in local storage on this device. They stay out of copies, Git and the room. Clearing site data loses these notes.
 - Export one or all eligible suggestions as tracked changes in DOCX or ODT. Overlaps require separate exports. Tests cover several suggestions, edited returns and unchanged ones in both languages.
 - [ODT](../src/formats/odt/mod.rs) keeps what DOCX keeps, tracked changes and comments included. LibreOffice opened and saved the samples and DocGit read them again. See [Development](DEVELOPMENT.md).

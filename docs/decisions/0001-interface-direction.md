@@ -35,7 +35,7 @@ Flow (A), the timeline of the whole text and the word-under-word reading (C), it
 
 ## Still to test
 
-The mockup shows five sources on a short text. A 100-page text with 200 open points, a narrow window and 200% zoom are tested in [phase 00](../IMPLEMENTATION_PLAN.md#phase-00-prove-the-remaining-risks). A failure there can reopen points 3 and 4.
+The mockup shows five sources on a short text. A 100-page text with 200 open points, a narrow window and 200% zoom are tested in [phase 00](../archive/PLAN_TO_0.2.md#phase-00-prove-the-remaining-risks). A failure there can reopen points 3 and 4.
 
 ## Correction
 

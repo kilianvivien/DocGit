@@ -1,6 +1,6 @@
 # Session handover
 
-Read [AGENTS.md](../AGENTS.md) first and sync main. The latest work is the project context and the default agent, which started from `d919fd6`. The one before is the comparison table of 0.2.0, which started from `025729d`. The session before it started from `a211fa7`. See the [roadmap](IMPLEMENTATION_PLAN.md) and [build instructions](HANDOVER.md#build-and-check).
+Read [AGENTS.md](../AGENTS.md) first and sync main. The latest work is the project context and the default agent, which started from `d919fd6`. The one before is the comparison table of 0.2.0, which started from `025729d`. The session before it started from `a211fa7`. **The next work is [version 0.3.0](IMPLEMENTATION_PLAN.md), planned on 30 December 2026.** See also the [build instructions](HANDOVER.md#build-and-check).
 
 ## Done
 
@@ -9,7 +9,7 @@ Read [AGENTS.md](../AGENTS.md) first and sync main. The latest work is the proje
 - **[Project context](PROJECT_CONTEXT.md)**, with a search, an index and four tools for the agent.
 - **[A default agent](AGENT_MODE.md#the-default-agent)** that starts at once, with a menu to switch.
 - **The tabs of the right pane** as floating glass, with more room below them.
-- **The comparison table of 0.2.0** replaces the one made from points. Its columns are branches, commits or dropped files, and its last one is the final text. The guide, the introduction, the samples, Tracks, **Compare two files** and the instructions of the agent lead to it. See the [plan](IMPLEMENTATION_PLAN.md#asked-for-by-the-owner), item 17, and the [architecture](ARCHITECTURE.md#the-comparison-table).
+- **The comparison table of 0.2.0** replaces the one made from points. Its columns are branches, commits or dropped files, and its last one is the final text. The guide, the introduction, the samples, Tracks, **Compare two files** and the instructions of the agent lead to it. See the [plan](archive/PLAN_TO_0.2.md#asked-for-by-the-owner), item 17, and the [architecture](ARCHITECTURE.md#the-comparison-table).
 - **Version 0.2.0** in the source, with [notes](releases/v0.2.0.md). It was published for the Mac on 28 December 2026, and the Linux package was added the same day.
 - **Claude Code from outside.** It connects to the open project over MCP, from its own window. DocGit never starts it, because its terms do not let another app drive it. See [agent mode](AGENT_MODE.md#claude-code-from-outside).
 - **A service with an API key** as an agent, made with Albert API in mind, in the same pane and also on the web. It also corrects, rephrases and defines from the right-click menu where there is no model of Apple. See [agent mode](AGENT_MODE.md#a-service-with-an-api-key).
@@ -28,6 +28,8 @@ Read [AGENTS.md](../AGENTS.md) first and sync main. The latest work is the proje
 - **Open for the owner:** **`anydoc`** as the reader of other files. It is young and its version is fixed. With files saved by LibreOffice it keeps deleted words beside inserted ones in tracked `.doc` and `.rtf` files, and joined two rows of a table in a PDF. The import warns of both.
 
 ## To do next
+
+Start with [M1 of the plan](IMPLEMENTATION_PLAN.md#m1-measure-first). These trials of 0.2 are still open, and the plan takes up those of the Mac and the agents:
 
 1. Try the project context with a real agent and real documents, and the default agent on each system.
 2. Try the comparison table on real work, and an update from 0.1.0 to 0.2.0 in the Mac app and on Linux. The update is signed for both. See [desktop updates](UPDATES.md#what-is-not-checked).

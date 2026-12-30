@@ -143,7 +143,7 @@ The [reference pages](../fixtures/pages/README.md) are the pages expected for th
 
 ## Word documents
 
-[`src/formats`](../src/formats/docx.rs) reads a `.docx`, and [`src/received.rs`](../src/received.rs) compares it with the version it started from. This is the first part of [Phase 04](IMPLEMENTATION_PLAN.md#phase-04-import-and-export).
+[`src/formats`](../src/formats/docx.rs) reads a `.docx`, and [`src/received.rs`](../src/received.rs) compares it with the version it started from. This is the first part of [Phase 04](archive/PLAN_TO_0.2.md#phase-04-import-and-export).
 
 | What                    | How                                                                                                                                                                                                                                                                                                                                                                                                               |
 | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -191,7 +191,7 @@ The edit experiment only changes one unique text node in the generated XML. It c
 
 ## History store
 
-[`src/store`](../src/store/mod.rs) holds the first part of [Phase 02](IMPLEMENTATION_PLAN.md#phase-02-history): Git objects, references, the operation log, transactions, working copies and the `.docgit` file. It runs in memory for tests, natively on SQLite 3.55.0, which needs a C compiler to build, and in the browser on the official WebAssembly build of the same version. The [SQL](../src/store/sql.rs) is shared.
+[`src/store`](../src/store/mod.rs) holds the first part of [Phase 02](archive/PLAN_TO_0.2.md#phase-02-history): Git objects, references, the operation log, transactions, working copies and the `.docgit` file. It runs in memory for tests, natively on SQLite 3.55.0, which needs a C compiler to build, and in the browser on the official WebAssembly build of the same version. The [SQL](../src/store/sql.rs) is shared.
 
 | Action             | What happens                                                                                                                                                                                                     |
 | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -280,7 +280,7 @@ Unused objects are kept until the cleanup planned for Phase 10.
 
 ## The editor
 
-[`web/editor.ts`](../web/editor.ts) is the writing surface, on ProseMirror. [`web/toolbar.ts`](../web/toolbar.ts) holds the tools, the search and the outline. This is [Phase 03](IMPLEMENTATION_PLAN.md#phase-03-the-structured-editor).
+[`web/editor.ts`](../web/editor.ts) is the writing surface, on ProseMirror. [`web/toolbar.ts`](../web/toolbar.ts) holds the tools, the search and the outline. This is [Phase 03](archive/PLAN_TO_0.2.md#phase-03-the-structured-editor).
 
 - **One block, one ID**, by the [rules of the architecture](ARCHITECTURE.md#8-working-copy-and-commits). An empty line made above a paragraph is the new block, not the paragraph. A paragraph deleted and typed again is a new one. Undo gives the old one back.
 - **A save sends changed blocks only.** The core checks them, and refuses an ID used twice, an unknown mark or an unsafe link.
@@ -394,4 +394,4 @@ The [word comparison](../src/words.rs) starts from Unicode word boundaries. It r
 
 The [experimental matcher](../src/matching.rs) follows the [architecture](ARCHITECTURE.md#matching-blocks). It pairs identical blocks, tells twins apart by a neighbour already paired, then pairs blocks that clearly resemble one original (0.70, with a margin of 0.10), then blocks between neighbours that are already paired (0.50, or 0.40 when only one candidate remains). Position alone never decides. A block counts as new only when its neighbours stood side by side, nothing left resembles it, and it was not cut from one of them. The thresholds are provisional. Moves are not marked yet, and the time taken grows with the square of the number of blocks, so the large fixture needs further work.
 
-The [phase gates](IMPLEMENTATION_PLAN.md) remain open, including D2 terminology and deployment. The existing Python models can be checked independently with `python3 docs/experiments/points_model.py` and `python3 docs/experiments/storage_layout.py`.
+The [phase gates](archive/PLAN_TO_0.2.md) remain open, including D2 terminology and deployment. The existing Python models can be checked independently with `python3 docs/experiments/points_model.py` and `python3 docs/experiments/storage_layout.py`.

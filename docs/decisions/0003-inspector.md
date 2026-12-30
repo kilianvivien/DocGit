@@ -10,7 +10,7 @@ An inspector stands on the **right** of the text. The [PRD](../PRD.md#3-the-writ
 |---|---|---|
 | **Points** | The points in the order of the text. The selected one is open, with its choices | First |
 | **Lens** | The selected article as each source wants it | First |
-| **Comments** | Discussions at the selected place | [Phase 09](../IMPLEMENTATION_PLAN.md#phase-09-comments-suggestions-and-full-exchange) |
+| **Comments** | Discussions at the selected place | [Phase 09](../archive/PLAN_TO_0.2.md#phase-09-comments-suggestions-and-full-exchange) |
 | **Agent** | A conversation with Mistral Vibe, Codex or Antigravity, which works in the project | V1, in the desktop apps, off until the person agrees |
 
 Each tab is an icon alone, in one low row. Its name is the tooltip and what a screen reader says. It also carries a number where something waits: unresolved points, open discussions, or “!” when the agent needs an answer. The left and right arrow keys go from tab to tab. **Agent** can be turned off in the settings. It is the only tab that also stays beside **Tracks**, so that a comparison and the conversation about it are visible together.
@@ -35,4 +35,4 @@ The first decision was that the agent only suggests. The owner changed it: the a
 ## Remaining
 
 - Try it on a real Mac, and decide there whether the system should draw the pane’s background as it does the sidebar’s.
-- Try the agent with real accounts, as [the plan](../IMPLEMENTATION_PLAN.md#1-the-agent-with-real-accounts) says.
+- Try the agent with real accounts, as [the plan](../IMPLEMENTATION_PLAN.md#real-accounts) says.
