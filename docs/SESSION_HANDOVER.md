@@ -13,19 +13,17 @@ The [plan](IMPLEMENTATION_PLAN.md) has the full scope. The [handover](HANDOVER.m
 | M1 Measure         | Benchmarks, a size check, projects of 0.1.0 and 0.2.1, a script for Word       | The 20 files made in Word, the script on a Mac, and measurements of the Mac app |
 | M2 Never lose work | Backups, approvals that are asked again, tests that stop each write            | Backups and their dialogs in the real Mac app                                   |
 | M3 Word files      | Untouched passages, references, pictures, marked objects, review of formatting | The six promises in Microsoft Word, which has opened none of these copies       |
-| M4 Light and fast  | The page starts with 181 KB compressed, from 289 KB. The rest loads after it   | Profile slow actions, split `projects.ts` (7,653 lines), measure on a Mac       |
-| M5 Agent           | Replacements as one set, table tools, briefing, contributions                  | Other kinds of edits in the same set, then real accounts                        |
-| M6 Polish          | PDF for screen readers in part, plainer words                                  | The three walkthroughs, VoiceOver, a French reader                              |
-| M7 Release         | Nothing                                                                        | Everything                                                                      |
+| M4 Light and fast  | The page starts with 181 KB compressed, from 289 KB. The rest loads after it   | Measure on a Mac and check memory across repeated sessions                      |
+| M5 Agent           | Mixed drafts, comparison row sets, sourced briefings and contribution review   | Real accounts in both languages                                                 |
+| M6 Polish          | PDF language tags, plainer words and backup list focus                         | The three walkthroughs, VoiceOver, a French reader                              |
+| M7 Release         | Bilingual draft notes and a development fixture                                | Freeze, qualify, sign, publish and check the update                             |
 
-## Next, without a Mac
+## Latest implementation
 
-In this order. Each can be done and tested on Linux.
-
-1. **M5, proposals as one set.** Only replacements of text join the set. Insertions, moves, deletions, styles and tables still ask one by one. The plan asks for a whole task. Start in [`proposals.ts`](../web/agent/proposals.ts) and run the test with 20 edits of the [plan](IMPLEMENTATION_PLAN.md#1-proposals-as-one-set).
-2. **M4.** Profile the slowest actions, then split [`projects.ts`](../web/projects.ts) without changing behavior.
-3. **M6.** In a PDF, table cells and footnotes do not say that they are in the other language. In the list of backups, the lines fold again after each action.
-4. **M7.** Draft `docs/releases/v0.3.0.md` in both languages. Name the correction to saving in it: earlier versions could stop saving without a word.
+- **Agent.** [Tool behavior](AGENT_MODE.md#review-tools-on-the-030-branch) and [draft replay](../web/agent/proposals.ts). Use `draft: true` from the first edit for multi-call tasks. Document edits share a selection and undo step. Comparison rows have their own selection and table undo. A proposed choice never commits the final text. Briefings can be copied or saved as text.
+- **Performance.** The project controller now imports [its words](../web/project-words.ts) and [browser updates](../web/watch-build.ts). The points pane defers decision forms until they are needed. The history rail and comparison table skip redundant redraws. Run `node bench/negotiation.js --profile` after building for timing and memory counters.
+- **Accessibility.** PDF language detection includes cells and footnotes. The list of backups retains expanded rows and returns focus to the restored row.
+- **Release.** [Draft notes in both languages](releases/v0.3.0.md). Keep the published version at 0.2.1 pending qualification. Generate the final compatibility fixture from the frozen release per the [fixture instructions](../fixtures/projects/README.md).
 
 ## Waiting for the owner
 
@@ -53,6 +51,10 @@ In this order. Each can be done and tested on Linux.
 - A cloud session may be refused when it deletes a branch on GitHub. The owner then does it.
 
 ## Test record
+
+On Linux after the mixed-draft changes, the release WebAssembly build and Linux desktop bridge built. The size check passed (181 KB compressed at startup). All 34 tests in the Rust pages, reference, table and versions suites passed, including the development fixture. The 11 script tests, fixture generator check and two document experiments passed. Targeted Chromium checks covered both 20-edit restart scenarios, stale approvals, mixed edits and table resizing, five proposed rows with one changed choice, ten briefing links and text export in each language, an outside agent invited to place a contribution, resuming five contributions, backup focus, Points, sessions, Tracks and table keyboard operations. These used stand-ins. The full browser and Rust suites and Clippy remain to be rerun before release.
+
+**Performance remains open.** Chromium 156 on this two-CPU Linux host completed the six-source profile. Opening the comparison table was slowest at 6.7 s. On the 150,000-word typing test, all input checks passed and four saves completed, but p95 was 642.8 ms against a 50 ms budget. The frontend from `cd1a061` with the same new WebAssembly files measured 635.8 ms on this host. These single runs do not establish a speed change. Repeat on the reference Mac. The budget has not been raised.
 
 At `906baf1`, on Linux in a cloud session with Node 22, on 31 December 2026: 222 browser tests in Chromium passed in one run, and 285 Rust tests. The interruption tests of the desktop host and of the core, the two document experiments, Clippy, formatting, the script tests, the fixture check and the size check passed too. The pictures of the reference PDF pages did not change. Not run on this commit: the typing and table benchmarks, a Mac, Microsoft Word, a screen reader, a real agent account, Firefox, WebKit and Windows.
 

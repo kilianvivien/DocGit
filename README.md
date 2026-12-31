@@ -83,7 +83,7 @@ Documents stay in your browser or in a file on your computer. DocGit has no acco
 
 ## How far it is
 
-The features planned for version 1 are written, apart from a [short list](docs/HANDOVER.md#left-out-of-v1-or-waiting). What remains is mostly trying them: Microsoft Word, Windows computers, more Macs, the other agents with real accounts, and people who draft for a living. **In progress for 0.3.0:** a lighter, faster and more reliable app, Word files that come back intact, and a better agent. None of it is published yet. See the [plan](docs/IMPLEMENTATION_PLAN.md) and [where it stands](docs/SESSION_HANDOVER.md).
+The features planned for version 1 are written, apart from a [short list](docs/HANDOVER.md#left-out-of-v1-or-waiting). What remains is mostly trying them: Microsoft Word, Windows computers, more Macs, the other agents with real accounts, and people who draft for a living. **In progress for 0.3.0:** a lighter, faster and more reliable app, Word files that come back intact, and a better agent. The [draft notes](docs/releases/v0.3.0.md) cover the saving fix, mixed agent drafts, proposed comparison rows, sourced briefings and contribution reviews. None of it is published yet. See the [plan](docs/IMPLEMENTATION_PLAN.md) and [where it stands](docs/SESSION_HANDOVER.md).
 
 **Since 0.1.0:** [updates](docs/UPDATES.md) of the desktop apps from GitHub, if you want them. **Since 0.2.0, on the Mac and Linux:** the [comparison table](docs/WEB_PROTOTYPE.md#compare-in-a-table) with columns of your choice, and the [project context](docs/PROJECT_CONTEXT.md). **Later:** working on one text at the same time.
 
@@ -169,7 +169,7 @@ Vos documents restent dans votre navigateur ou dans un fichier sur votre ordinat
 
 ### Où en est le projet
 
-Les fonctions prévues pour la version 1 sont écrites, sauf une [courte liste](docs/HANDOVER.md#left-out-of-v1-or-waiting). Il reste surtout à les essayer : Microsoft Word, des PC sous Windows, d’autres Mac, les autres agents avec de vrais comptes, et des personnes dont le métier est de rédiger. **En cours pour la 0.3.0 :** une app plus légère, plus rapide et plus fiable, des fichiers Word qui reviennent intacts et un meilleur agent. Rien n’en est encore publié. Voir le [plan](docs/IMPLEMENTATION_PLAN.md) et [où en est le travail](docs/SESSION_HANDOVER.md).
+Les fonctions prévues pour la version 1 sont écrites, sauf une [courte liste](docs/HANDOVER.md#left-out-of-v1-or-waiting). Il reste surtout à les essayer : Microsoft Word, des PC sous Windows, d’autres Mac, les autres agents avec de vrais comptes, et des personnes dont le métier est de rédiger. **En cours pour la 0.3.0 :** une app plus légère, plus rapide et plus fiable, des fichiers Word qui reviennent intacts et un meilleur agent. Les [notes provisoires](docs/releases/v0.3.0.md#français) présentent la correction de l’enregistrement, les brouillons de l’agent, les compromis dans le tableau, les comptes rendus avec sources et la relecture des contributions. Rien n’en est encore publié. Voir le [plan](docs/IMPLEMENTATION_PLAN.md) et [où en est le travail](docs/SESSION_HANDOVER.md).
 
 **Depuis la 0.1.0 :** la [mise à jour](docs/UPDATES.md) des applications de bureau depuis GitHub, si vous la souhaitez (en anglais). **Depuis la 0.2.0, sur Mac et Linux :** le [tableau comparatif](docs/WEB_PROTOTYPE.md#comparer-dans-un-tableau) avec les colonnes de votre choix, et le [contexte du projet](docs/PROJECT_CONTEXT.md) (en anglais). **Plus tard :** écrire à plusieurs en même temps.
 
