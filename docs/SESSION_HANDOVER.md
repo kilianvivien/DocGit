@@ -42,6 +42,7 @@ In this order. Each can be done and tested on Linux.
 - **Decided: Albert API stays in the desktop apps.** It refuses calls from web pages, and the web demo gets no relay.
 - **Recommended, for the owner to decide:** no [embeddings](PROJECT_CONTEXT.md#embeddings) for now. Nothing was downloaded and no dependency was added.
 - **Decided: the project context and the default agent are part of 0.2.0.** The [notes](releases/v0.2.0.md) have them.
+- **Decided on 31 December 2026:** the Mac app may take about 30 MB, and up to 40 MB. It had 28 MB in 0.2.1. Work on speed and memory, not on its size.
 - **Decided on 31 December 2026: `anydoc` stays**, as the layer that lets DocGit open almost any file. It is young and its version is fixed. With files saved by LibreOffice it keeps deleted words beside inserted ones in tracked `.doc` and `.rtf` files, and joined two rows of a table in a PDF. The import warns of both.
 
 ## Good to know

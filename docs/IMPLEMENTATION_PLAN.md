@@ -131,7 +131,7 @@ Writer files must not get worse. They gain the properties of part 2 where the fo
 
 | Measure | Target for 0.3.0 |
 |---|---|
-| Mac app | 20 MB or less |
+| Mac app | About 30 MB, and never above 40 MB. The owner raised it from 20 MB on 31 December 2026 |
 | Page code at the start | 180 KB compressed or less |
 | Core for the browser | No larger than today, with M3 inside |
 | Start to an editable page | 1.5 s |
@@ -139,7 +139,7 @@ Writer files must not get worse. They gain the properties of part 2 where the fo
 | Opening and comparing | The [budgets of the PRD](PRD.md#proposed-performance-budgets) |
 | Memory | The same budgets, and no growth after 20 cycles of opening and closing |
 
-1. **Find the weight first.** List what fills the program by package. The reader of other files is the largest part in the browser. The owner decided on 31 December 2026 that [`anydoc`](HANDOVER.md#built-last) stays, so that DocGit opens almost any file. Look for the weight elsewhere, and measure its share to know whether the target of the app still holds. Optimizing at link time is not enough: a trial made the compressed core only 3% smaller and the reader 4%.
+1. **Find the weight first.** List what fills the program by package. The reader of other files is the largest part in the browser. The owner decided on 31 December 2026 that [`anydoc`](HANDOVER.md#built-last) stays, so that DocGit opens almost any file. The size of the Mac app is no longer a reason to remove anything, so put speed and memory first. Optimizing at link time is not enough: a trial made the compressed core only 3% smaller and the reader 4%.
 2. **Load later.** The agent, the guide and its animations, the comparison table, reports and settings do not have to load with the first page.
 3. **Do less.** Profile the slowest actions of M1. Recompute only what an edit touched in Points, Changes, Tracks and the comparison table.
 4. **Stay quiet.** No work in a window that is hidden or idle, apart from saving, watched folders and backups.
@@ -230,9 +230,8 @@ Linux must compile and pass its tests throughout. Its package follows from the s
 Drop in this order, and say so in the notes:
 
 1. In M3, properties of part 2 that only appear in one file of the set. They stay intact in untouched passages.
-2. In M4, the size target of the app, but not speed or memory.
-3. In M6, the tagged links of PDF.
-4. In M5, resuming an unfinished review of contributions.
+2. In M6, the tagged links of PDF.
+3. In M5, resuming an unfinished review of contributions.
 
 **Never dropped:** verified backups, fresh approvals, untouched Word passages kept as they were, every loss named, and the four agent improvements.
 
