@@ -3,7 +3,7 @@
 import type { Editor, Block, Change } from "../editor.js";
 import { readable } from "../editor.js";
 import type { Thread } from "../comments.js";
-import type { Page } from "../pages.js";
+import type { Page } from "../paper.js";
 import type { History } from "../tracks.js";
 import {
   asDocument,

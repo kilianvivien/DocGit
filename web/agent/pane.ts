@@ -1,6 +1,6 @@
 // The conversation beside the text: choosing an agent, what was said and done, the questions it
 // asks, and the message field.
-import { iconButton, iconOf } from "../points.js";
+import { iconButton, iconOf } from "../icons.js";
 import { readable } from "../editor.js";
 import {
   type Agent,
@@ -60,7 +60,6 @@ export const usualAccess = (): Access => {
   const kept = keep("access") as Access;
   return accesses.includes(kept) ? kept : "ask";
 };
-export const turnedOn = () => keep("use") !== "off";
 
 function node<K extends keyof HTMLElementTagNameMap>(
   tag: K,

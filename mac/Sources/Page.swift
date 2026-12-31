@@ -9,7 +9,8 @@ final class PageFiles: NSObject, WKURLSchemeHandler {
         base-uri 'none'; form-action 'none'
         """
     private static let kinds = [
-        "index.html": "text/html", "app.js": "text/javascript", "style.css": "text/css",
+        "index.html": "text/html", "app.js": "text/javascript",
+        "chunk.js": "text/javascript", "later.js": "text/javascript", "style.css": "text/css",
         "editor.css": "text/css", "tutorial.js": "text/javascript", "licences.js": "text/javascript", "LICENSES.txt": "text/plain",
     ]
 

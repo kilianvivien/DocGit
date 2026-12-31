@@ -1,6 +1,6 @@
 // The discussions about the text, in the pane beside it. The core says where each one belongs now.
 import { readable } from "./editor.js";
-import { iconButton, iconOf } from "./points.js";
+import { iconButton, iconOf } from "./icons.js";
 
 /** Characters `from..to` of a block, or all of it. */
 export type Spot = { block: string; from: number; to: number; whole?: boolean };

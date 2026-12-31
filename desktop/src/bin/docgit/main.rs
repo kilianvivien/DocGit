@@ -29,7 +29,7 @@ use wry::{
 };
 
 /// The files of the page, made by `npm run build`. It needs no WebAssembly here.
-const FILES: [(&str, &str, &[u8]); 7] = [
+const FILES: [(&str, &str, &[u8]); 9] = [
     (
         "/index.html",
         "text/html",
@@ -39,6 +39,16 @@ const FILES: [(&str, &str, &[u8]); 7] = [
         "/app.js",
         "text/javascript",
         include_bytes!("../../../../dist/app.js"),
+    ),
+    (
+        "/chunk.js",
+        "text/javascript",
+        include_bytes!("../../../../dist/chunk.js"),
+    ),
+    (
+        "/later.js",
+        "text/javascript",
+        include_bytes!("../../../../dist/later.js"),
     ),
     (
         "/tutorial.js",

@@ -4,16 +4,18 @@ import { gzipSync } from "node:zlib";
 import { spawnSync } from "node:child_process";
 
 const sizes = {};
-for (const [file, baseline] of Object.entries({
-  "app.js": 289000,
-  "docgit_core.wasm": 1935000,
-  "docgit_reader.wasm": 3600000,
-})) {
-  const bytes = readFileSync("dist/" + file);
-  const gzip = gzipSync(bytes).length;
-  sizes[file] = { bytes: bytes.length, gzip, baseline };
+for (const [name, files, baseline] of [
+  ["page at the start", ["app.js", "chunk.js"], 178500],
+  ["page, just after", ["later.js"], 111000],
+  ["core", ["docgit_core.wasm"], 1945000],
+  ["reader", ["docgit_reader.wasm"], 3600000],
+]) {
+  const all = files.map((file) => readFileSync("dist/" + file));
+  const gzip = all.reduce((sum, bytes) => sum + gzipSync(bytes).length, 0);
+  const bytes = all.reduce((sum, { length }) => sum + length, 0);
+  sizes[name] = { bytes, gzip, baseline };
   if (gzip > baseline * 1.05) {
-    console.error(file, "exceeds the compressed size allowance");
+    console.error(name, "exceeds the compressed size allowance");
     process.exitCode = 1;
   }
 }

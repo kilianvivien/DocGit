@@ -5,12 +5,11 @@ import {
   command,
   keep,
   offered,
-  turnedOn,
   usualAccess,
   chosenAgent,
 } from "./pane.js";
 import { native } from "../native.js";
-import { service } from "./service.js";
+import { service, turnedOn } from "./service.js";
 import { setUpService } from "./setup.js";
 import { words } from "./words.js";
 import { accesses } from "./work.js";

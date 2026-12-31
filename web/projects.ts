@@ -1,10 +1,8 @@
-import { explore } from "./explore.js";
 import { preflight, type Rehearsal, textFormat } from "./preflight.js";
-import { drawStored, drawBackups, type Backup } from "./storage.js";
 import { figureNames, figureKinds, type Figure } from "./figures.js";
 import { accepted, other } from "./files.js";
-import * as model from "./model.js";
-import { type Board, createBoard } from "./board.js";
+import { longest, lookForModel, modelState } from "./helper.js";
+import type * as Model from "./model.js";
 import { drag } from "./drag.js";
 import { forgetLocal, renameLocal } from "./local.js";
 import {
@@ -18,27 +16,24 @@ import {
   startReview,
   unfinished,
 } from "./review.js";
-import { atHand, lookForService, service } from "./agent/service.js";
-import { words as agentWords } from "./agent/words.js";
+import type { Backup } from "./storage.js";
+import type { Board } from "./board.js";
+import type { AgentPane } from "./agent/pane.js";
+import { atHand, lookForService, service, turnedOn } from "./agent/service.js";
+import { hints } from "./hints.js";
+import { iconOf } from "./icons.js";
+import { type Later, load } from "./load.js";
+import { type View, wideViews } from "./views.js";
 import { forgetChats, shelf } from "./agent/shelf.js";
-import { createAgentPane, turnedOn } from "./agent/pane.js";
 import type { Desk } from "./agent/tools.js";
-import { openCommands } from "./commands.js";
 import { arrive, done } from "./motion.js";
 import { calm } from "./calm.js";
 import { asked } from "./shortcuts.js";
 import { showTour } from "./welcome.js";
-import {
-  hasCommentDrafts,
-  createTalk,
-  type Talk,
-  type Thread,
-} from "./comments.js";
+import type { createTalk, Talk, Thread } from "./comments.js";
 import { add as addPicture, bring, connect } from "./pictures.js";
-import { guide, openGuide } from "./guide.js";
 import * as desktop from "./native.js";
 import { native } from "./native.js";
-import { buildSample } from "./samples.js";
 import {
   type History,
   type Label,
@@ -58,27 +53,15 @@ import {
   undoing,
 } from "./editor.js";
 import { type Item, contextMenus } from "./context.js";
-import { createSources } from "./sources.js";
+import type { createPoints, Points } from "./points.js";
+import type { Pages } from "./pages.js";
 import {
-  blankRoom,
-  hasPointDrafts,
-  createPoints,
-  iconOf,
-  wideViews,
-  type Points,
-  type View,
-} from "./points.js";
-import {
-  type Page,
-  Pages,
-  printPages,
-  comparePages,
   missingText,
+  type Page,
   pageNotes,
   setPagesLanguage,
-  setupPages,
   usualPage,
-} from "./pages.js";
+} from "./paper.js";
 import { inFrench, propose, quoted, type Place } from "./message.js";
 import { Toolbar, emptied, key, notesOf, worthListing } from "./toolbar.js";
 
@@ -133,6 +116,8 @@ const en = {
   notInFile: "Not yet saved in",
   lossyTitle: "Save changes to the file?",
   lossyHint: "Before the first save, DocGit keeps the original beside it.",
+  notLoaded:
+    "A part of DocGit could not be loaded. Check the connection, or reopen DocGit, and try again.",
   wordKeeps:
     "What is simpler on this screen, such as styles, sections and tab stops, comes back in Word copies wherever a passage was not changed.",
   lossyWord: "Drawings and text boxes are not in the new file.",
@@ -703,6 +688,8 @@ const fr: typeof en = {
   notInFile: "Pas encore enregistré dans",
   lossyTitle: "Enregistrer les modifications dans le fichier\u00a0?",
   lossyHint: "Avant le premier enregistrement, DocGit garde l’original à côté.",
+  notLoaded:
+    "Une partie de DocGit n’a pas pu être chargée. Vérifiez la connexion, ou rouvrez DocGit, puis réessayez.",
   wordKeeps:
     "Ce qui est plus simple à l’écran, comme les styles, les sections et les taquets, revient dans les copies Word partout où un passage n’a pas été modifié.",
   lossyWord:
@@ -1413,7 +1400,8 @@ const waiting = new Map<number, (reply: any) => void>();
 let conflict = "";
 let backupFailure = false;
 async function askHost(action: string, message: any) {
-  if (action === "sample") return desktop.sample(buildSample, message);
+  if (action === "sample")
+    return desktop.sample((await load()).buildSample, message);
   const reply = await desktop.call(action, message);
   if (reply.backupFailed) backupFailure = true;
   if (reply.conflict) {
@@ -1786,8 +1774,8 @@ el("comparePages").onclick = () => {
   const keys = [sides.from, sides.to];
   const labels = keys.map((key) => names(true).get(key) ?? key);
   const only = !!changes?.length && changes.every((c) => c.page);
-  void act(() =>
-    comparePages(
+  void act(async () =>
+    (await arrived()).comparePages(
       askCore,
       keys.map((key) => side(key)!),
       labels,
@@ -2422,7 +2410,9 @@ el("dismissGuide").onclick = () => {
 el("tourGuide").onclick =
   el("quickGuide").onclick =
   el("guide").onclick =
-    () => openGuide(copy === fr);
+    () => showGuide();
+const showGuide = (first?: "keys") =>
+  later(({ openGuide }) => openGuide(copy === fr, first));
 async function sample(kind: string, french = copy === fr) {
   return act(async () => {
     const reply = await send("sample", {
@@ -2436,7 +2426,7 @@ async function sample(kind: string, french = copy === fr) {
 }
 for (const kind of ["river", "plan"]) el(kind).onclick = () => sample(kind);
 el("examples").onclick = () => {
-  const g = guide(copy === fr);
+  const g = hints(copy === fr);
   dialog(
     {
       title: g.samples,
@@ -2456,14 +2446,14 @@ el("examples").onclick = () => {
 el("resetSample").onclick = () => {
   const match = sampleType();
   if (!match) return;
-  const g = guide(copy === fr);
+  const g = hints(copy === fr);
   dialog({ title: g.reset, hint: g.fresh, ok: g.reset }, () =>
     sample(match[1], match[2] === "fr"),
   );
 };
 el("backup").onclick = () => el("download").click();
 function renderGuide(ready: boolean) {
-  const g = guide(copy === fr);
+  const g = hints(copy === fr);
   for (const [id, value] of Object.entries({
     publicOnly: g.warning,
     sampleTitle: copy.discover,
@@ -2501,7 +2491,7 @@ el("newProject").onclick = () =>
   dialog(
     {
       title: copy.newProject,
-      hint: guide(copy === fr).warning,
+      hint: hints(copy === fr).warning,
       ok: copy.create,
       fields: [
         { key: "title", label: copy.title },
@@ -2752,8 +2742,9 @@ edge.onkeydown = (event) => {
   widen(el("points").offsetWidth + step);
 };
 
-function openPane(next: View, at?: string) {
+function openPane(next: View, at?: string): void {
   if (!state || state.readonly || state.ordinary) return;
+  if (!parts) return later(() => openPane(next, at));
   if (wideViews.includes(next)) wideView = next;
   else {
     paneView = next;
@@ -2771,8 +2762,10 @@ function openPane(next: View, at?: string) {
   }
 }
 function showAgent() {
-  openPane("agent");
-  agentPane.focus();
+  later(() => {
+    openPane("agent");
+    agentPane.focus();
+  });
 }
 el("openPoints").onclick = () => {
   if (
@@ -2804,10 +2797,9 @@ function renderPoints() {
     view === "write" || (view === "tracks" && paneView === "agent");
   const on = can && (full || (beside && pane));
   const place = can ? `${keyFor(state!.branch)}\n${copy === fr}` : "";
-  const { element } = agentPane;
-  const [log] = element.getElementsByClassName("agentLog");
-  const [used, at] = [document.activeElement as HTMLElement, log.scrollTop];
-  const talks = element.contains(used);
+  const log = agentPane?.element.getElementsByClassName("agentLog")[0];
+  const [used, at] = [document.activeElement as HTMLElement, log?.scrollTop];
+  const talks = agentPane?.element.contains(used);
   if (points && pointsPlace !== place) {
     points.close();
     points = undefined;
@@ -2824,12 +2816,14 @@ function renderPoints() {
   }
   el("openPoints").setAttribute("aria-pressed", String(on && !full));
   if (!on || working) return;
+  // The text is there first. The pane follows in a moment.
+  if (!parts) return void arrived().then(renderPoints, () => {});
   if (!points) {
-    boardFor();
-    points = createPoints(root, pointsHost());
+    boardFor(parts);
+    points = parts.createPoints(root, pointsHost());
     // The conversation goes on where it was, on another branch too.
     if (!full && paneView === "agent") points.show("agent");
-    log.scrollTop = at;
+    if (log) log.scrollTop = at ?? 0;
     if (talks) used.focus();
   }
   pointsPlace = place;
@@ -2850,7 +2844,7 @@ function renderPoints() {
 let board: Board | undefined;
 let boardPlace = "";
 /** The table belongs to the project, so it stays when the branch changes. */
-function boardFor() {
+function boardFor({ createBoard }: Later) {
   const place = `${file}\n${copy === fr}`;
   if (board && boardPlace === place) return board;
   board?.close();
@@ -3147,7 +3141,7 @@ async function agentAct(run: () => Promise<string | void>) {
   return error;
 }
 const agentDesk: Desk = {
-  table: (args) => boardFor().agent(args),
+  table: (args) => boardFor(parts!).agent(args),
   revision: () => revision,
   async jump(commit, passage) {
     if (await agentDesk.show("tracks")) return;
@@ -3277,70 +3271,93 @@ const agentDesk: Desk = {
     return "";
   },
 };
-export const agentPane = createAgentPane({
-  desk: agentDesk,
-  french: () => copy === fr,
-  file: () => (shown && talkable() ? file : undefined),
-  author: () => (sampleType() ? "" : remembered()),
-  call: (action, message = {}) =>
-    native ? desktop.call(action, message) : shelf(action, message),
-  signal: () => {
-    points?.badges();
-    const waits = agentPane.waits();
-    el("openPoints").classList.toggle("waits", waits);
-    // The menu bar of the Mac shows this too, also while the window is behind others.
-    el("openPoints").dataset.agent = waits ? "asks" : agentPane.link();
-  },
-});
+/** The parts that load after the page, once they are here. */
+let parts: Later | undefined;
+export let agentPane: AgentPane;
+let sources: ReturnType<Later["createSources"]>;
+async function arrived() {
+  const loaded = await load();
+  if (!parts) setUp((parts = loaded));
+  return loaded;
+}
+/** Run this with those parts: now if they are here, else as soon as they are. */
+export function later(run: (parts: Later) => unknown) {
+  if (parts) return void run(parts);
+  arrived().then(run, () => window.alert(copy.notLoaded));
+}
+function setUp({ agentWords, createAgentPane, createSources, model }: Later) {
+  pages = new parts!.Pages(el("pages"), (block) => {
+    if (reading) return;
+    showLayout("text");
+    editor.point(block);
+    editor.focus();
+  });
+  agentPane = createAgentPane({
+    desk: agentDesk,
+    french: () => copy === fr,
+    file: () => (shown && talkable() ? file : undefined),
+    author: () => (sampleType() ? "" : remembered()),
+    call: (action, message = {}) =>
+      native ? desktop.call(action, message) : shelf(action, message),
+    signal: () => {
+      points?.badges();
+      const waits = agentPane.waits();
+      el("openPoints").classList.toggle("waits", waits);
+      // The menu bar of the Mac shows this too, also while the window is behind others.
+      el("openPoints").dataset.agent = waits ? "asks" : agentPane.link();
+    },
+  });
+  sources = createSources(el<HTMLDialogElement>("sources"), {
+    french: () => copy === fr,
+    title: () => state?.title ?? "",
+    readonly: () => !state || !!state.readonly,
+    ask: (request) => askCore(request),
+    async change(request, chosen) {
+      let bytes: ArrayBuffer | undefined;
+      if (chosen) {
+        const read = await bytesOf(chosen);
+        if (typeof read === "string") return read;
+        bytes = read;
+      }
+      return agentAct(() => change(request, undefined, true, bytes));
+    },
+    undoable: () => state?.undo?.kind === "context",
+    errorText: (code, name) =>
+      errorText(name === undefined ? code : fileError(name, code)),
+    lossText: (kind) => copy.losses[kind] ?? copy.found[kind] ?? kind,
+    model: {
+      async ready() {
+        await lookForModel();
+        return modelState() === "ready";
+      },
+      digest: (source, markdown) => model.digest(source.name, markdown),
+      stop: model.stop,
+    },
+    agent: () => (turnedOn() ? agentPane.usual() : undefined),
+    hand() {
+      showAgent();
+      agentPane.say(agentWords(copy === fr).indexPrompt);
+    },
+    day: (time) =>
+      new Intl.DateTimeFormat(copy === en ? "en" : "fr", {
+        dateStyle: "medium",
+      }).format(time * 1000),
+  });
+}
+
 // ---- The context of the project ----
 
-const sources = createSources(el<HTMLDialogElement>("sources"), {
-  french: () => copy === fr,
-  title: () => state?.title ?? "",
-  readonly: () => !state || !!state.readonly,
-  ask: (request) => askCore(request),
-  async change(request, chosen) {
-    let bytes: ArrayBuffer | undefined;
-    if (chosen) {
-      const read = await bytesOf(chosen);
-      if (typeof read === "string") return read;
-      bytes = read;
-    }
-    return agentAct(() => change(request, undefined, true, bytes));
-  },
-  undoable: () => state?.undo?.kind === "context",
-  errorText: (code, name) =>
-    errorText(name === undefined ? code : fileError(name, code)),
-  lossText: (kind) => copy.losses[kind] ?? copy.found[kind] ?? kind,
-  model: {
-    async ready() {
-      await model.lookForModel();
-      return model.modelState() === "ready";
-    },
-    digest: (source, markdown) => model.digest(source.name, markdown),
-    stop: model.stop,
-  },
-  agent: () => (turnedOn() ? agentPane.usual() : undefined),
-  hand() {
-    showAgent();
-    agentPane.say(agentWords(copy === fr).indexPrompt);
-  },
-  day: (time) =>
-    new Intl.DateTimeFormat(copy === en ? "en" : "fr", {
-      dateStyle: "medium",
-    }).format(time * 1000),
-});
 el("projectContext").onclick = () => {
-  if (state && !state.ordinary && !working) void sources.open();
+  if (state && !state.ordinary && !working) later(() => sources.open());
 };
 
 /** The settings turn the agent on or off. */
 export function agentTurned() {
   if (!turnedOn()) {
-    agentPane.close();
+    agentPane?.close();
     if (paneView === "agent") openPaneQuietly("points");
   }
-  agentPane.settle();
+  agentPane?.settle();
   points?.badges();
 }
 function openPaneQuietly(next: View) {
@@ -3349,7 +3366,7 @@ function openPaneQuietly(next: View) {
 }
 function pointsHost(): Parameters<typeof createPoints>[1] {
   chosenThread = "";
-  talk = createTalk(talkHost());
+  talk = parts!.createTalk(talkHost());
   const { branch } = state!;
   const project = file;
   return {
@@ -3678,7 +3695,7 @@ async function startFrom(chosen: File) {
         preview,
       ],
       hint: [
-        guide(copy === fr).warning,
+        hints(copy === fr).warning,
         copy.asItIs,
         ...(described.tracked ? [`${copy.isTracked} ${copy.accepted}`] : []),
         ...about(
@@ -3746,7 +3763,7 @@ el("compareFiles").onclick = () => {
   dialog(
     {
       title: copy.compareFiles,
-      hint: guide(copy === fr).warning + "\n" + copy.compareHint,
+      hint: hints(copy === fr).warning + "\n" + copy.compareHint,
       preview: [rows],
       ok: copy.showCompare,
       fields: [{ key: "who", label: copy.name, value: remembered() }],
@@ -4022,7 +4039,7 @@ function renderIncoming() {
   const { review, reason, tracked, name } = incoming;
   const separate = chapter();
   const help = el<HTMLButtonElement>("placeAgent");
-  const agent = turnedOn() && agentPane.connected();
+  const agent = turnedOn() && agentPane?.connected();
   help.hidden = !separate || !incoming.outline || !agent;
   help.textContent =
     (copy === fr
@@ -4415,30 +4432,33 @@ let previousStop:
   | undefined;
 el("exploreHistory").onclick = () => {
   if (!map || !state) return;
-  const title = state.title;
-  explore({
-    history: map,
-    selected,
-    branch: state.branch,
-    french: copy === fr,
-    read: askCore,
-    save: (text) =>
-      offer(
-        new TextEncoder().encode(text),
-        title + (copy === fr ? " - compte rendu" : " - minutes"),
-        ".txt",
-        "text/plain",
-      ),
-    jump: (id, passage) => {
-      revealPassage = passage;
-      versionShown = "";
-      previousStop ??= { key: selected, ...sides, text: showsText };
-      showsText = true;
-      select(id);
-      reveal();
-      el("version").focus();
-    },
-  });
+  const { title, branch } = state;
+  const history = map;
+  later(({ explore }) =>
+    explore({
+      history,
+      selected,
+      branch,
+      french: copy === fr,
+      read: askCore,
+      save: (text) =>
+        offer(
+          new TextEncoder().encode(text),
+          title + (copy === fr ? " - compte rendu" : " - minutes"),
+          ".txt",
+          "text/plain",
+        ),
+      jump: (id, passage) => {
+        revealPassage = passage;
+        versionShown = "";
+        previousStop ??= { key: selected, ...sides, text: showsText };
+        showsText = true;
+        select(id);
+        reveal();
+        el("version").focus();
+      },
+    }),
+  );
 };
 el("returnStation").onclick = () => {
   if (!previousStop) return;
@@ -4797,18 +4817,13 @@ const wordType =
 const askCore = (request: object) =>
   send("run", { file, request: { branch: state!.branch, ...request } });
 let layout: "text" | "pages" | "pairs" = "text";
+let pages: Pages | undefined;
 function showLayout(next: typeof layout) {
   layout = next;
-  if (next === "text") pages.close();
+  if (next === "text") pages?.close();
   render();
   el("project").scrollTop = 0;
 }
-const pages = new Pages(el("pages"), (block) => {
-  if (reading) return;
-  showLayout("text");
-  editor.point(block);
-  editor.focus();
-});
 for (const [id, next] of [
   ["asText", "text"],
   ["asPages", "pages"],
@@ -4819,6 +4834,7 @@ for (const [id, next] of [
 function renderPages() {
   if (layout === "text" || !shown || !state || view !== "write") return;
   if (dirty() || working) return;
+  if (!pages) return void arrived().then(renderPages, () => {});
   const commit = reading?.id;
   const key = [file, commit ?? state.branch, commit ? "" : revision].join("\n");
   void pages
@@ -4833,10 +4849,12 @@ function renderPages() {
 el("pageSetupOpen").onclick = () => {
   if (!state || state.readonly) return;
   void act(async () => {}).then(() =>
-    setupPages(state!.page ?? usualPage, askCore, async (page) => {
-      const error = await setPage(page, act);
-      return error && errorText(error);
-    }),
+    later(({ setupPages }) =>
+      setupPages(state!.page ?? usualPage, askCore, async (page) => {
+        const error = await setPage(page, act);
+        return error && errorText(error);
+      }),
+    ),
   );
 };
 async function setPage(page: Page, how = agentAct) {
@@ -4862,7 +4880,9 @@ el("print").onclick = () => {
     },
     async () => {
       ask.close();
-      return act(() => printPages(askCore, { do: "pages", commit }));
+      return act(async () =>
+        (await arrived()).printPages(askCore, { do: "pages", commit }),
+      );
     },
   );
 };
@@ -5076,7 +5096,7 @@ el("maintenance").onclick = () => {
     if (now.error) return now;
     if (confirm) {
       // The host has deleted the conversations, which could quote what was removed.
-      agentPane.reset();
+      agentPane?.reset();
       if (erase.checked) {
         for (const c of backups) {
           const removed = await send("backupDelete", { key: c.key });
@@ -5885,11 +5905,9 @@ function pageMenu(event: MouseEvent) {
         run: () => writeComment(true),
       });
   }
-  void model.lookForModel();
+  void lookForModel();
   // Someone who has turned it off is not asked again and again.
-  const asked = ["ready", "service"].includes(model.modelState())
-    ? modelItems()
-    : [];
+  const asked = ["ready", "service"].includes(modelState()) ? modelItems() : [];
   if (asked.length) items.push("line", ...asked, "line");
   return { ...spot, items: [...items, ...toolbar.menu()] };
 }
@@ -5899,9 +5917,9 @@ function modelItems() {
   const { selected } = editor.here;
   const [text, word] = [editor.part(false), editor.part(true)];
   const words = copy.model;
-  const fits = text && text.words.length <= model.longest;
+  const fits = text && text.words.length <= longest;
   // Who gets the words is said before they go.
-  const to = model.modelState() === "service" ? service.name : undefined;
+  const to = modelState() === "service" ? service.name : undefined;
   return [
     ...(fits
       ? [
@@ -5931,14 +5949,16 @@ function modelItems() {
       : []),
   ];
 }
-function askModel(task: model.Task, passage: Passage) {
+function askModel(task: Model.Task, passage: Passage): void {
+  if (!parts) return later(() => askModel(task, passage));
+  const { model } = parts;
   const words = copy.model;
-  const place = model.modelState();
+  const place = modelState();
   if (place === "off" || place === "loading") {
     notice = () => copy.model[place];
     return render();
   }
-  let pieces: model.Piece[] = [];
+  let pieces: Model.Piece[] = [];
   const answer = document.createElement("div");
   answer.className = "modelAnswer";
   answer.setAttribute("aria-live", "polite");
@@ -5963,7 +5983,7 @@ function askModel(task: model.Task, passage: Passage) {
     if (reply.error || !reply.text) {
       answer.replaceChildren();
       el("askFeedback").textContent =
-        (by && agentWords(copy === fr).errors[reply.error ?? ""]) ||
+        (by && parts?.agentWords(copy === fr).errors[reply.error ?? ""]) ||
         errorText(reply.error ?? "modelFailed");
       return more.focus();
     }
@@ -6137,7 +6157,7 @@ el("leaveFocus").onclick = () => focusMode(false);
 el("focusPane").onclick = () => el("openPoints").click();
 /** A shortcut presses the button that does the same, and only where that button can be used. */
 function obey(what: string) {
-  if (what === "shortcuts") return openGuide(copy === fr, "keys");
+  if (what === "shortcuts") return showGuide("keys");
   if (what === "save")
     // An ordinary file is written where it is. A project only has words waiting.
     return void (state?.ordinary ? saveOrdinary() : dirty() && flush());
@@ -6170,7 +6190,7 @@ document.addEventListener(
           editor.focus();
         } else focusMode(false);
     if ((event.metaKey || event.ctrlKey) && event.altKey)
-      if (event.code === "KeyB" && blankRoom())
+      if (event.code === "KeyB" && parts?.blankRoom())
         // The room is emptied at once, whatever is on screen here.
         return event.preventDefault();
     const held = (event.metaKey || event.ctrlKey) && !event.altKey;
@@ -6203,43 +6223,49 @@ function allCommands() {
     ["comments", copy === fr ? "Commentaires" : "Comments"],
     ["agent", "Agent"],
   ];
-  openCommands(
-    { title: copy.openCommands, find: copy.findCommand, none: copy.noCommand },
-    [
-      ...(go && !el("openPoints").hidden ? panes : [])
-        .filter(([name]) => name !== "agent" || turnedOn())
-        .map(([name, label]) => ({
-          label,
-          icon: name === "agent" ? "agent" : "comment",
-          note: copy.openPoints,
-          run: () => (name === "agent" ? showAgent() : openPane(name)),
+  later(({ openCommands }) =>
+    openCommands(
+      {
+        title: copy.openCommands,
+        find: copy.findCommand,
+        none: copy.noCommand,
+      },
+      [
+        ...(go && !el("openPoints").hidden ? panes : [])
+          .filter(([name]) => name !== "agent" || turnedOn())
+          .map(([name, label]) => ({
+            label,
+            icon: name === "agent" ? "agent" : "comment",
+            note: copy.openPoints,
+            run: () => (name === "agent" ? showAgent() : openPane(name)),
+          })),
+        // Here also while it is turned off, with the way to turn it on.
+        ...(go && view === "write" && !reading && modelState()
+          ? modelItems()
+          : []
+        ).map((item) => ({
+          ...item,
+          note: modelState() === "service" ? service.name : copy.model.note,
         })),
-      // Here also while it is turned off, with the way to turn it on.
-      ...(go && view === "write" && !reading && model.modelState()
-        ? modelItems()
-        : []
-      ).map((item) => ({
-        ...item,
-        note: model.modelState() === "service" ? service.name : copy.model.note,
-      })),
-      ...branches
-        .filter((name) => name !== state!.branch)
-        .map((name) => ({
-          label: name,
-          icon: "branch",
-          note: copy.toBranch,
-          run: () => void act(() => change({ do: "state", branch: name })),
+        ...branches
+          .filter((name) => name !== state!.branch)
+          .map((name) => ({
+            label: name,
+            icon: "branch",
+            note: copy.toBranch,
+            run: () => void act(() => change({ do: "state", branch: name })),
+          })),
+        ...(go && view === "write" && !reading && layout === "text"
+          ? editor.outline()
+          : []
+        ).map(({ id, label, text }) => ({
+          label: [label, text].filter(Boolean).join(" · "),
+          icon: "flow",
+          note: copy.toHeading,
+          run: () => editor.goTo(id),
         })),
-      ...(go && view === "write" && !reading && layout === "text"
-        ? editor.outline()
-        : []
-      ).map(({ id, label, text }) => ({
-        label: [label, text].filter(Boolean).join(" · "),
-        icon: "flow",
-        note: copy.toHeading,
-        run: () => editor.goTo(id),
-      })),
-    ],
+      ],
+    ),
   );
 }
 el("openCommands").onclick = allCommands;
@@ -6747,9 +6773,9 @@ function startDesktop() {
     arrivals = arrivals.filter((arrival) => arrival.file !== file);
     render();
   };
-  void model.lookForModel();
+  void lookForModel();
   void lookForService();
-  addEventListener("focus", () => void model.lookForModel());
+  addEventListener("focus", () => void lookForModel());
   desktop.listen({
     agents: turnedOn,
     async command(name) {
@@ -7160,6 +7186,7 @@ export async function listStored(said = "") {
       ],
     };
   });
+  const { drawBackups, drawStored } = await arrived();
   drawStored(list, rows, copy === fr);
   const root = el("backupList");
   const t = (en: string, french: string) => (copy === fr ? french : en);
@@ -7212,7 +7239,9 @@ export function setLanguage(french: boolean) {
   render();
 }
 
-export function startProjects() {
+export function startProjects(loaded: (parts: Later) => void) {
+  // The rest of the program follows once the page is on screen.
+  setTimeout(() => void arrived().then(loaded, () => {}));
   if (native) {
     startDesktop();
     return render();
@@ -7244,7 +7273,7 @@ export function startProjects() {
 export async function mayLeave(): Promise<"busy" | "drafts" | undefined> {
   if (working || (dirty() && !(await flush())) || dirty() || working)
     return "busy";
-  if (hasCommentDrafts() || hasPointDrafts()) return "drafts";
+  if (parts?.hasCommentDrafts() || parts?.hasPointDrafts()) return "drafts";
 }
 
 let translateUpdate: (() => void) | undefined;

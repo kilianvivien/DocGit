@@ -1476,3 +1476,53 @@ test("figure filters keep the spelling and separate amount formatting from chang
   await useFrench(page);
   await expect(page.getByLabel("Vérifier les chiffres")).toBeVisible();
 });
+
+test("the text can be edited before the rest of the page arrives, or without it", async ({
+  page,
+}) => {
+  await page.route("**/later.js", (route) => route.abort());
+  const told = [];
+  page.on("dialog", (dialog) => {
+    told.push(dialog.message());
+    void dialog.accept();
+  });
+  await start(page);
+  await create(page);
+  await write(page, longer);
+  await saved(page);
+  // Nobody asked for the rest yet.
+  expect(told).toEqual([]);
+  await page.locator("#quickGuide").click();
+  await expect.poll(() => told.length).toBeGreaterThan(0);
+  expect(told.at(-1)).toContain("could not be loaded");
+  await expect(page.locator("#handbook")).toBeHidden();
+  // The connection is back.
+  await page.unroute("**/later.js");
+  await page.locator("#quickGuide").click();
+  await expect(page.locator("#handbook")).toBeVisible();
+  await expectText(page, longer);
+});
+
+test("parts of another build are not run", async ({ page }) => {
+  await page.route("**/later.js", async (route) => {
+    const response = await route.fetch();
+    const text = await response.text();
+    const version = readFileSync(
+      new URL("../dist/version.txt", import.meta.url),
+      "utf8",
+    );
+    await route.fulfill({
+      response,
+      body: text.replaceAll(version, "0".repeat(64)),
+    });
+  });
+  const told = new Promise((done) =>
+    page.on("dialog", (dialog) => {
+      done(dialog.message());
+      void dialog.accept();
+    }),
+  );
+  await start(page);
+  await page.locator("#quickGuide").click();
+  expect(await told).toContain("could not be loaded");
+});

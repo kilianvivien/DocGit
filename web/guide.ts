@@ -1,25 +1,11 @@
 import { Clip } from "./clip.js";
 import { still } from "./motion.js";
-import { guideWords, native } from "./native.js";
+import { hints } from "./hints.js";
+import { native } from "./native.js";
 import type { Stage } from "./scenes.js";
 import { shortcutList } from "./shortcuts.js";
 
 const en = {
-  warning: "Web prototype · Use only fictional or public texts.",
-  samples: "Try a sample",
-  river: "River Marel agreement",
-  riverTask: "Compare two mandates and settle the reporting deadline.",
-  plan: "Regional climate plan",
-  planTask: "Combine three departments’ proposals in the order you choose.",
-  reset: "Reset sample",
-  fresh:
-    "A fresh sample will open. Your current version will stay in My projects.",
-  help: "Guide",
-  intro: "Commit saves a named version. Tracks shows them all.",
-  sampleTip:
-    "Open Compare → Table: each version has a column, and the last one is the final text.",
-  dismiss: "Got it",
-  backup: "Download backup",
   glossary: [
     [
       "Working copy",
@@ -120,22 +106,6 @@ const en = {
   ],
 };
 const fr: typeof en = {
-  warning: "Prototype web · Utilisez uniquement des textes fictifs ou publics.",
-  samples: "Essayer un exemple",
-  river: "Accord sur la rivière Marel",
-  riverTask: "Comparez deux mandats et fixez le délai de publication.",
-  plan: "Plan climat régional",
-  planTask:
-    "Réunissez les propositions de trois services dans l’ordre de votre choix.",
-  reset: "Réinitialiser l’exemple",
-  fresh:
-    "Un nouvel exemple s’ouvrira. Votre version actuelle restera dans Mes projets.",
-  help: "Guide",
-  intro: "Valider enregistre une version nommée. Pistes les montre toutes.",
-  sampleTip:
-    "Ouvrez Comparer → Tableau : chaque version a sa colonne, et la dernière est le texte final.",
-  dismiss: "Compris",
-  backup: "Télécharger une copie",
   glossary: [
     [
       "Copie de travail",
@@ -235,13 +205,33 @@ const fr: typeof en = {
     ],
   ],
 };
+/** What is different in a desktop app. */
+const own = {
+  en: {
+    project:
+      "A project is one file with the entire history and the originals. Only one window or computer can write to it at a time. In a synced folder, close it before opening it on another computer. If a different version arrives meanwhile, DocGit keeps yours in a file beside it. Join another copy, in the project menu, brings the two together. The project is not encrypted.",
+    markdown:
+      "UTF-8 up to 2 MiB. Code becomes text. Raw HTML and images are omitted. An ordinary file can be edited and saved. Plain text keeps only its paragraphs. In Markdown, underlined text, footnotes and numbered articles need Word or a project.",
+    system: "Ordinary files",
+    systemText:
+      "Open a Word, Markdown or text file to edit it without a project. It changes only when you save. The first time, DocGit says what the new file leaves out and keeps the file as it was beside it.",
+  },
+  fr: {
+    project:
+      "Un projet est un seul fichier, avec tout l’historique et les originaux. Une seule fenêtre ou un seul ordinateur peut y écrire à la fois. Dans un dossier synchronisé, fermez-le avant de l’ouvrir ailleurs. Si une autre version arrive entre-temps, DocGit garde la vôtre dans un fichier voisin. Réunir avec une autre copie, dans le menu du projet, rassemble les deux. Le projet n’est pas chiffré.",
+    markdown:
+      "UTF-8 jusqu’à 2 Mio. Le code devient du texte. Le HTML brut et les images sont omis. Un fichier ordinaire peut être modifié et enregistré. Le texte brut ne garde que ses paragraphes. En Markdown, le texte souligné, les notes et les articles numérotés demandent Word ou un projet.",
+    system: "Fichiers ordinaires",
+    systemText:
+      "Ouvrez un fichier Word, Markdown ou texte pour le modifier sans projet. Il ne change que lorsque vous l’enregistrez. La première fois, DocGit indique ce que le nouveau fichier omet et garde le fichier d’origine à côté.",
+  },
+};
 if (native)
   for (const [g, w] of [
-    [en, guideWords.en],
-    [fr, guideWords.fr],
+    [en, own.en],
+    [fr, own.fr],
   ] as const) {
-    const { project, markdown, system, systemText, ...rest } = w;
-    Object.assign(g, rest);
+    const { project, markdown, system, systemText } = w;
     // The last three parts are Markdown, projects, and, after sharing, the browser.
     const part = (start: string) =>
       g.glossary.findIndex(([name]) => name.startsWith(start));
@@ -250,7 +240,7 @@ if (native)
       project;
     g.glossary[g.glossary.length - 1] = [system, systemText];
   }
-export const guide = (french: boolean) => (french ? fr : en);
+const guide = (french: boolean) => (french ? fr : en);
 
 /** Where each part of the help begins, by the start of its first entry. */
 const chapters: [en: string, fr: string, from: string[]][] = [
@@ -463,7 +453,7 @@ export async function openGuide(french: boolean, first?: Tab) {
   ];
   const tabs = make("div", "seg");
   tabs.setAttribute("role", "tablist");
-  tabs.setAttribute("aria-label", g.help);
+  tabs.setAttribute("aria-label", hints(french).help);
   const body = make("div", "handbookBody");
   const shown = parts.map(([name, label, inside]) => {
     const tab = make("button", "", label);
@@ -505,7 +495,7 @@ export async function openGuide(french: boolean, first?: Tab) {
     next.tab.focus();
   };
 
-  const title = make("h2", "", g.help);
+  const title = make("h2", "", hints(french).help);
   title.id = "handbookTitle";
   const head = make("header");
   const close = make("button", "round");

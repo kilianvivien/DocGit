@@ -2,7 +2,9 @@
 import type { Talk } from "./comments.js";
 import { apart, show, type Block, type Change } from "./editor.js";
 import { keep, kept } from "./local.js";
+import { iconButton, iconOf } from "./icons.js";
 import { arrive } from "./motion.js";
+import { paneViews, type View, wideViews } from "./views.js";
 import { native, tell } from "./native.js";
 import { key } from "./toolbar.js";
 
@@ -176,16 +178,6 @@ type Preview = {
   /** Both sides changed the same part of the page setup. */
   pageClash?: boolean;
 };
-export type View =
-  | "points"
-  | "comments"
-  | "lens"
-  | "agent"
-  | "columns"
-  | "changes"
-  | "session";
-export const paneViews: View[] = ["points", "comments", "lens", "agent"];
-export const wideViews: View[] = ["columns", "changes", "session"];
 type Host = {
   french: boolean;
   /** The project, for what is kept on this device. */
@@ -233,26 +225,6 @@ function button(label: string, action: () => void, primary = false) {
   const b = node("button", label, primary ? "prime" : "plain");
   b.type = "button";
   b.onclick = action;
-  return b;
-}
-/** An icon of the page. */
-export function iconOf(icon: string) {
-  const space = "http://www.w3.org/2000/svg";
-  const image = document.createElementNS(space, "svg");
-  image.setAttribute("class", "ic");
-  image.setAttribute("aria-hidden", "true");
-  const use = document.createElementNS(space, "use");
-  use.setAttribute("href", "#i-" + icon);
-  image.append(use);
-  return image;
-}
-/** A round button that shows only an icon of the page. */
-export function iconButton(icon: string, name: string, action: () => void) {
-  const b = button("", action);
-  b.className = "round";
-  b.title = name;
-  b.setAttribute("aria-label", name);
-  b.append(iconOf(icon));
   return b;
 }
 function field(name: string, value = "") {

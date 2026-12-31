@@ -2,7 +2,7 @@
 // branch, a commit or a file. The last column is the final text, put together from the others.
 import { drag, fly, shift } from "./drag.js";
 import { arrive, done, still } from "./motion.js";
-import { iconButton, iconOf } from "./points.js";
+import { iconButton, iconOf } from "./icons.js";
 
 type Side = { branch: string } | { commit: string };
 type Against = "source" | "previous" | "none";

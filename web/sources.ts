@@ -1,7 +1,7 @@
 // The context of a project: documents to consult beside the text. They are kept as Markdown in the
 // project file, and the agent can search them. They are never part of the text or of an export.
 import { accepted } from "./files.js";
-import { iconOf } from "./points.js";
+import { iconOf } from "./icons.js";
 import type { Source } from "./agent/tools.js";
 import { readable } from "./editor.js";
 

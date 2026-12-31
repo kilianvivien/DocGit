@@ -1,7 +1,7 @@
 // The writing surface. Every block has an ID of its own, which stays with it when it is edited,
 // split, joined or moved. ProseMirror holds the text being typed. The core gets changed blocks.
 import { still } from "./motion.js";
-import type { Page } from "./pages.js";
+import type { Page } from "./paper.js";
 import {
   baseKeymap,
   chainCommands,

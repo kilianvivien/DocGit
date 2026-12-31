@@ -2,7 +2,7 @@
 import type { Item } from "./context.js";
 import type { Block, Change, CommandName, Editor, Layout } from "./editor.js";
 import { readable, setPictures, setSigning } from "./editor.js";
-import type { Page } from "./pages.js";
+import type { Page } from "./paper.js";
 
 const en = {
   format: "Formatting",
