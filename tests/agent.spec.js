@@ -749,7 +749,12 @@ test("twenty replacements survive a resumed conversation, with five refusals and
     await page.keyboard.type(" Revised");
     lines[i] += " Revised";
   }
-  await page.getByRole("button", { name: "New conversation" }).click();
+  await expect(page.locator("#saved")).toHaveText("Saved, not committed");
+  await page.reload();
+  await page.locator("#projectList button").first().click();
+  await expectText(page, lines.join("\n"));
+  await page.getByRole("button", { name: "Agent", exact: true }).click();
+  await expect(field(page)).toBeVisible();
   await page.getByRole("button", { name: "Earlier conversations" }).click();
   await page.locator(".pastRow").click();
   await page.getByRole("button", { name: "Continue", exact: true }).click();
@@ -767,4 +772,24 @@ test("twenty replacements survive a resumed conversation, with five refusals and
   );
   await page.locator("#quickUndo").click();
   await expectText(page, lines.join("\n"));
+});
+
+test("a compromise enters the comparison table only with permission", async ({
+  page,
+  desk,
+}) => {
+  await start(page, desk);
+  await ask(
+    page,
+    'call docgit_propose_row {"row":"first-row","text":"Purpose","reason":"Clarify the heading"}',
+  );
+  await expect(card(page)).toContainText("Clarify the heading");
+  await allow(page);
+  await expect(log(page)).toContainText('"chosen":true');
+  await still(page);
+  await expectText(page, "Aim\nShips wait.");
+  await page.locator("#showCompare").click();
+  await expect(
+    page.locator("section.board .final").filter({ hasText: "Purpose" }),
+  ).toHaveCount(1);
 });

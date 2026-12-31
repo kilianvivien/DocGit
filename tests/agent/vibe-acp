@@ -48,6 +48,11 @@ const use = async (name, given) => {
   return [content[0].text, isError];
 };
 async function call(name, words) {
+  if (name === "docgit_propose_row" && words.includes('"first-row"')) {
+    const [table] = await use("docgit_table", {});
+    const { row, token } = JSON.parse(table).rows[0];
+    words = JSON.stringify({ ...JSON.parse(words), row, token });
+  }
   const named = [...words.matchAll(/"@([^"]+)"/g)];
   // For many passages, it reads the text once instead of searching for each.
   const known = [];

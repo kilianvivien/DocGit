@@ -280,3 +280,22 @@ desktop(
     await expectText(page, "Aim\nShips turn.");
   },
 );
+
+desktop(
+  "storage can restore a separate project and disable backups",
+  async ({ page, desk }) => {
+    desk.choices.push(desk.at("Ferry.docgit"));
+    await create(page, "Ferry");
+    await openStorage(page);
+    const root = page.locator("#backupList");
+    await expect(root).toContainText("deleted text");
+    await root.getByText("Turn off backups").click();
+    await expect(root).toContainText("Turn on backups");
+    await root.locator("summary").click();
+    await root.getByText("Restore as a new project").click();
+    await expect(page.locator("#storedList details")).toHaveCount(2);
+    expect(fs.existsSync(desk.at("Ferry (Restored).docgit"))).toBe(true);
+    await page.keyboard.press("Escape");
+    await expectText(page, text);
+  },
+);

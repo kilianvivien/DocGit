@@ -1,5 +1,39 @@
 # Handover
 
+## Work towards 0.3.0
+
+The branch `feature/0.3.0` starts at `a70d4a0`. Keep 0.2.1 as the published Mac version. The [plan](IMPLEMENTATION_PLAN.md) still governs release readiness.
+
+- **Measurement.** The compatibility suite includes projects from the published 0.1.0 and 0.2.1 tags. See [qualification](QUALIFICATION.md#030-checks-in-progress) for commands, source file limits and remaining Word and Mac checks.
+- **Protection.** See [desktop backups](DESKTOP.md#automatic-backups-on-the-030-branch) and [approval checks](AGENT_MODE.md#pending-approvals). The full interruption matrix is outstanding. The backup catalogue uses library IDs. A project imported again under another ID needs its old copies checked separately.
+- **Interchange.** Footnote links have their own Word relationships and work in Writer. Clean Word export can reuse simple, validated, unchanged paragraphs from the first commit. It strips Word session IDs. The rest of the package is regenerated. Templates, named styles, arbitrary sections, fields, embedded objects, returned formatting and full revision fidelity remain open. No schema change has been made.
+- **Performance.** Lessons and their animations load with the guide. The introduction still serves the welcome page. The agent, comparison table, settings and reports still ship with the page. The reader dependency decision and Mac performance work remain open.
+- **Agent.** See the [review tools](AGENT_MODE.md#review-tools-on-the-030-branch). Replacement sets cover text substitutions. Other tools and table choices keep their individual approvals. A contribution review still ends when closed. Check all four real providers in English and French before removing experimental labels.
+- **Polish and release.** Regular PDF exports offer a document language. Project preflight lists pictures without descriptions by number. Tagged links, VoiceOver, full bilingual review, release qualification, signing and publication remain open.
+
+### Resume the 0.3.0 branch
+
+Fetch main and `feature/0.3.0` before resuming. Preserve this branch and push each further step. On this Linux workspace use Node 24, Chromium and Rust 1.92.0. If Cargo is missing from PATH, run the following from the repository.
+
+```bash
+export PATH="/workspace/.cargo/bin:$PATH"
+export CARGO_HOME=/workspace/.cargo RUSTUP_HOME=/workspace/.rustup
+cargo test --locked -p docgit-core --test documents --test pages --test tracked --test versions
+cargo test --locked -p docgit-desktop --test desk
+npm run build
+npx playwright test tests/agent.spec.js tests/settings.spec.js tests/join.spec.js --workers=1
+node bench/measure.js
+```
+
+Run the benchmarks without competing builds. The cloud disk has only about 8 GB. Avoid simultaneous full debug and release builds. The [qualification notes](QUALIFICATION.md#030-checks-in-progress) describe the separate private Word check. Keep specimens outside Git and avoid logging paths, text or extracted XML.
+
+Evidence collected during implementation on Linux follows. These checks cover intermediate builds. Repeat them on the final commit.
+
+- The 10 core unit tests, 11 tracked exchange tests and release compatibility test passed with the changes in `37a2f1f` and `5109a99`. Three private DOCX files passed the imported-line check. Recheck the new single-edit and rejection cases.
+- All 22 desktop host integration tests passed with the backup changes in `062b6ac`. The Storage restore and disable controls passed in Chromium using a prebuilt desktop bridge.
+- Scripted Chromium tests passed for immediate and late approvals, grouping and undo, a 20-edit resumed conversation, a briefing with one invalid quote and an approved comparison cell. The approval check in `77d9d29` omits recomputed diffs so autosave of identical words does not trigger a third question.
+- Strict TypeScript and Rust formatting passed during development. Verify the final PDF changes in `be6e876`, the XML reuse integration test, the contribution invitation, the full web build, both benchmark paths and the full test suite before closing any milestone. No release or version bump was attempted.
+
 ## Start here
 
 **[Version 0.2.1](https://github.com/kilianvivien/DocGit/releases/tag/v0.2.1) is published for the Mac since 30 December 2026**, from `a65a42c`. See its [notes](releases/v0.2.1.md). Its update is signed for the Mac. It was not tried through the app. Linux stays on 0.2.0.
