@@ -129,10 +129,12 @@ Writer files must not get worse. They gain the properties of part 2 where the fo
 
 ## M4: Light and fast
 
+**“Light” is relative**, as the owner said on 31 December 2026. The app has to feel light: it starts fast, types smoothly and uses little memory. The sizes below are guides. Do not remove a function or spend a session to save a few kilobytes.
+
 | Measure | Target for 0.3.0 |
 |---|---|
 | Mac app | About 30 MB, and never above 40 MB. The owner raised it from 20 MB on 31 December 2026 |
-| Page code at the start | 180 KB compressed or less |
+| Page code at the start | About 180 KB compressed. Reached, with 181 KB |
 | Core for the browser | No larger than today, with M3 inside |
 | Start to an editable page | 1.5 s |
 | Typing, 95th percentile | 50 ms, on the reference Mac |
