@@ -25,6 +25,7 @@ export type Entry =
       own: boolean;
       name: string;
       lines: Line[];
+      changed?: boolean;
       /** `late`: the agent no longer waits, but the person can still answer. */
       answer?: "yes" | "no" | "late" | "gone";
     }
@@ -113,10 +114,16 @@ export abstract class Work {
       });
     });
   }
+  #checks = new Map<string, () => boolean>();
   #late = new Map<string, () => Promise<unknown>>();
   /** The person allows an action or not. With `always`, later changes need no question. */
   async answer(id: string, yes: boolean, always = false) {
-    if (always) this.access = "edit";
+    if (yes && this.#checks.get(id)?.() === false) {
+      this.host.changed();
+      return;
+    }
+    this.#checks.delete(id);
+    if (always && this.#answers.has(id)) this.access = "edit";
     const now = this.#answers.get(id);
     if (now) return now(yes);
     const late = this.#late.get(id);
@@ -203,6 +210,31 @@ export abstract class Work {
       }
       if (tool.always || this.access === "ask") {
         const id = crypto.randomUUID();
+        // The editor document is immutable. Include unsaved typing as well as
+        // changes to history, decisions, context, comments and branch names.
+        const snapshot = () => JSON.stringify(desk.now());
+        let shown = snapshot();
+        let doc = desk.editor.doc;
+        this.#checks.set(id, () => {
+          if (!here()) return false;
+          const state = snapshot();
+          if (state === shown && doc.eq(desk.editor.doc)) return true;
+          const card = this.entries.find(
+            (e) => e.kind === "ask" && e.id === id,
+          );
+          if (card?.kind === "ask") {
+            card.changed = true;
+            card.lines = [{ text: desk.now().branch }];
+            try {
+              card.lines.push(...(tool.preview?.(args, desk) ?? []));
+            } catch {
+              return false;
+            }
+            shown = state;
+            doc = desk.editor.doc;
+          }
+          return false;
+        });
         const said = await this.question(true, name, lines, this.patience, id);
         if (said === "late") {
           this.#late.set(id, act);
@@ -233,6 +265,7 @@ export abstract class Work {
   protected settle() {
     this.decline();
     this.#late.clear();
+    this.#checks.clear();
     for (const entry of this.entries)
       if (entry.kind === "ask" && entry.answer === "late")
         entry.answer = "gone";

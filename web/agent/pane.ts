@@ -411,6 +411,16 @@ export function createAgentPane(host: Host) {
         card.classList.toggle("open", open);
         if (!own)
           card.append(node("code", "", name), node("small", "", t.ownToolHint));
+        if (entry.changed && open)
+          card.append(
+            node(
+              "p",
+              "why",
+              french
+                ? "Le projet a changé. Vérifiez à nouveau cette demande avant de l’autoriser."
+                : "The project changed. Review this request again before allowing it.",
+            ),
+          );
         const shown = node("div", "wishLines", ...changesOf(lines));
         if (lines.length) card.append(shown);
         if (answer) card.append(node("small", "", t.answers[answer]));
@@ -419,8 +429,8 @@ export function createAgentPane(host: Host) {
         const reply =
           (yes: boolean, always = false) =>
           () => {
-            if (always) access = "edit";
             void work.answer(id, yes, always);
+            access = work.access;
             if (chat) field.focus();
             else log.focus();
           };

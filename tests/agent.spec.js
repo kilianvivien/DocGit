@@ -130,6 +130,27 @@ test("an answer after the agent has stopped waiting still counts", async ({
   await expect(log(page)).toContainText("has now allowed docgit_insert");
 });
 
+for (const late of [false, true])
+  test(
+    "a changed passage needs a fresh approval, late = " + late,
+    async ({ page, desk }) => {
+      if (late) await page.clock.install();
+      await start(page, desk);
+      await ask(page, 'call docgit_delete {"passages":["@Ships"]}');
+      await expect(card(page).locator("del")).toHaveText("Ships wait.");
+      if (late) await page.clock.runFor(52000);
+      await page.locator("#writing .text p").last().click();
+      await page.keyboard.press("End");
+      await page.keyboard.type(" Revised");
+      await allow(page);
+      await expect(card(page)).toContainText("Review this request again");
+      await expect(card(page).locator("del")).toHaveText("Ships wait. Revised");
+      await expectText(page, "Aim\nShips wait. Revised");
+      await allow(page);
+      await expectText(page, "Aim");
+    },
+  );
+
 test("tools of the agent itself always ask, whatever their title says", async ({
   desk,
   page,

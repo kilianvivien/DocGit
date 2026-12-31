@@ -156,3 +156,7 @@ They are kept on this computer beside the list of projects, never in the project
 ## Sources
 
 The way to find and start each agent comes from [Calqo](https://github.com/kilianvivien/calqo) at commit `cb134be`, by the same author, under the MIT licence. See also [codex-acp](https://github.com/agentclientprotocol/codex-acp), [Vibe in other editors](https://docs.mistral.ai/vibe/code/use-vibe-in-other-ides) and [Antigravity over ACP](https://antigravity.google/docs/ide/extensions/acp/).
+
+### Pending approvals
+
+DocGit checks the editor document and the project state displayed to the agent again when you allow a tool, including after a timeout. If they differ, the card shows the current branch and refreshed preview. Review it again or refuse it. Even an unrelated edit can trigger this conservative check. An outdated answer cannot grant permission for subsequent changes.
