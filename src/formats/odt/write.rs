@@ -1081,8 +1081,15 @@ pub(crate) fn write_with(
     let page = &page.fitted();
     let tracked = tracking.is_some();
     let (old, stamp) = tracking.unwrap_or((blocks, None));
-    let old: Vec<_> = old.iter().map(|b| ready(b, page)).collect();
-    let new: Vec<_> = blocks.iter().map(|b| ready(b, page)).collect();
+    let plain = |b: &Block| {
+        let mut b = ready(b, page);
+        if matches!(b.style, Style::Object(_)) {
+            b.style = Style::Paragraph;
+        }
+        b
+    };
+    let old: Vec<_> = old.iter().map(plain).collect();
+    let new: Vec<_> = blocks.iter().map(plain).collect();
     let mut writer = Writer::default();
     writer.parts.stamp = stamp;
     writer.parts.revisions = revisions;

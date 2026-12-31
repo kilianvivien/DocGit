@@ -4,7 +4,7 @@
 //! An original is untrusted even after a successful import, and it can hold words that no reader
 //! sees. Nothing is copied from it as it stands: each part is written again from its tree, and
 //! only listed elements, attributes and values pass. A passage with anything else is made anew.
-mod drawing;
+pub(super) mod drawing;
 use super::docx::{self, Word, inside, links, parse};
 use super::{export::escape, zip::Package};
 use crate::document::{Align, Block, Mark, NOTE, Page, Style};
@@ -22,6 +22,7 @@ const R: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relations
 pub(super) enum Piece {
     Xml(String),
     Drawing(String, Picture),
+    Shape(String),
     /// The start of a link that leads out of the file.
     Link(String),
     /// A footnote with its paragraphs.
@@ -606,6 +607,8 @@ struct Filter<'a, 'i> {
     fields: bool,
     live: Option<&'a References>,
     pictures: std::collections::VecDeque<Picture>,
+    equations: std::collections::VecDeque<String>,
+    drawings: std::collections::VecDeque<String>,
     out: Vec<Piece>,
     /// How many tables are open, and the place of the cell.
     deep: usize,
@@ -628,6 +631,8 @@ impl<'a, 'i> Filter<'a, 'i> {
             fields: false,
             live: None,
             pictures: Default::default(),
+            equations: Default::default(),
+            drawings: Default::default(),
             out: Vec::new(),
             deep: 0,
             row: 0,
@@ -730,6 +735,12 @@ impl<'a, 'i> Filter<'a, 'i> {
                 return None;
             }
             if of == "r" && tag == "drawing" {
+                if !self.drawings.is_empty()
+                    && node.descendants().any(|n| n.tag_name().name() == "wsp")
+                {
+                    self.out.push(Piece::Shape(self.drawings.pop_front()?));
+                    continue;
+                }
                 let picture = self.pictures.pop_front()?;
                 self.out
                     .push(Piece::Drawing(drawing::layout(node, &picture)?, picture));
@@ -808,6 +819,8 @@ impl<'a, 'i> Filter<'a, 'i> {
                 let body = *self.notes.get(id)?;
                 let mut inner = Filter {
                     pictures: Default::default(),
+                    equations: Default::default(),
+                    drawings: Default::default(),
                     out: Vec::new(),
                     notes: BTreeMap::new(),
                     links: self.links,
@@ -952,6 +965,13 @@ impl<'a, 'i> Filter<'a, 'i> {
             if node.has_tag_name((W, "pPr")) {
                 continue;
             }
+            if node.has_tag_name((super::objects::M, "oMath"))
+                || node.has_tag_name((super::objects::M, "oMathPara"))
+            {
+                let xml = self.equations.pop_front()?;
+                self.write(&xml);
+                continue;
+            }
             if node.tag_name().namespace() != Some(W) {
                 return None;
             }
@@ -1065,7 +1085,7 @@ fn flat(pieces: Vec<Piece>) -> Option<String> {
         match piece {
             Piece::Xml(own) => xml += &own,
             Piece::Cell(_, _, cell) => xml += &flat(cell.inner)?,
-            Piece::Link(_) | Piece::Note(_) | Piece::Drawing(..) => return None,
+            Piece::Link(_) | Piece::Note(_) | Piece::Drawing(..) | Piece::Shape(_) => return None,
             // In a note, a reference is plain text.
             Piece::Live(_) => {}
         }
@@ -1308,7 +1328,8 @@ impl Kept {
                     None => continue,
                 }
             };
-            if pictured {
+            let grouped = pictured || group.iter().any(|b| matches!(b.style, Style::Object(_)));
+            if grouped {
                 if table
                     || group
                         .iter()
@@ -1316,6 +1337,18 @@ impl Kept {
                         .any(|(a, b)| a.style != b.style)
                 {
                     continue;
+                }
+                for b in &word.blocks[at.clone()] {
+                    if let Style::Object(o) = &b.style
+                        && let Some(data) = &o.bytes.0
+                    {
+                        let xml = super::objects::checked(data, o.kind, &b.text)?;
+                        if o.kind == "equation" {
+                            filter.equations.push_back(xml);
+                        } else {
+                            filter.drawings.push_back(xml);
+                        }
+                    }
                 }
                 filter.pictures = word.blocks[at.clone()]
                     .iter()
@@ -1331,8 +1364,12 @@ impl Kept {
                 true => filter.element(node),
                 false => filter.words(node),
             };
-            if pictured {
-                if done.is_some() && filter.pictures.is_empty() {
+            if grouped {
+                if done.is_some()
+                    && filter.pictures.is_empty()
+                    && filter.equations.is_empty()
+                    && filter.drawings.is_empty()
+                {
                     kept.groups.insert(
                         block.id.clone(),
                         Group {

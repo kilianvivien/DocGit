@@ -288,6 +288,34 @@ pub fn dark(color: u32) -> bool {
 pub const CELL_PICTURES: usize = 20;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Object {
+    pub kind: &'static str,
+    /// Only filtered XML has an asset. Other objects carry their readable words alone.
+    pub xml: Option<String>,
+    pub bytes: crate::picture::Bytes,
+}
+
+impl Object {
+    fn parse(from: &Value) -> Option<Self> {
+        let kind = ["equation", "box", "drawing", "embedded"]
+            .into_iter()
+            .find(|k| from["object"] == *k)?;
+        let xml = match &from["xml"] {
+            Value::Null => None,
+            value if kind != "embedded" => {
+                Some(crate::store::Id::parse(value.as_str()?)?.to_string())
+            }
+            _ => return None,
+        };
+        Some(Self {
+            kind,
+            xml,
+            bytes: Default::default(),
+        })
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Style {
     Paragraph,
     Heading {
@@ -303,6 +331,7 @@ pub enum Style {
     Contents,
     /// A picture on a line of its own, without text.
     Image(Picture),
+    Object(Object),
     Table,
     /// Only in a table.
     Cell {
@@ -333,6 +362,7 @@ impl Style {
             },
             "quote" => Self::Quote,
             "contents" => Self::Contents,
+            "object" => Self::Object(Object::parse(from)?),
             "image" => Self::Image(Picture::parse(from)?),
             "table" => Self::Table,
             "cell" => Self::Cell {
@@ -397,6 +427,7 @@ impl Style {
             Self::Quote => ("quote", None, None),
             Self::Contents => ("contents", None, None),
             Self::Image(_) => ("image", None, None),
+            Self::Object(_) => ("object", None, None),
             Self::Table => ("table", None, None),
             Self::Cell { header, .. } => ("cell", None, header.then_some("header")),
             Self::Note => ("note", None, None),
@@ -404,6 +435,12 @@ impl Style {
         let mut out = Map::from_iter([("kind".to_owned(), json!(kind))]);
         out.extend(level.map(|n| ("level".into(), json!(n))));
         out.extend(flag.map(|name| (name.into(), json!(true))));
+        if let Self::Object(object) = self {
+            out.insert("object".into(), json!(object.kind));
+            if let Some(xml) = &object.xml {
+                out.insert("xml".into(), json!(xml));
+            }
+        }
         if let Self::Image(picture) = self {
             out.extend(picture.json());
         }
@@ -601,7 +638,7 @@ impl Layout {
                 item: self.item,
                 ..none
             },
-            Style::Contents => Self {
+            Style::Contents | Style::Object(_) => Self {
                 page: self.page,
                 ..none
             },
@@ -848,7 +885,9 @@ impl Block {
 
     /// Whether nothing stands in it.
     pub fn vacant(&self) -> bool {
-        self.text.is_empty() && self.style.pictures().is_empty()
+        self.text.is_empty()
+            && self.style.pictures().is_empty()
+            && !matches!(self.style, Style::Object(_))
     }
 
     /// Make the pictures fit in this room. In a table, each has the room of its cell.
@@ -1150,6 +1189,11 @@ impl Block {
             &mut marks,
         );
         block.spans = spans(&marks);
+        if matches!(block.style, Style::Object(_))
+            && (!block.notes.is_empty() || !block.spans.is_empty())
+        {
+            return None;
+        }
         if matches!(block.style, Style::Contents | Style::Image(_)) && !block.text.is_empty() {
             return None;
         }
@@ -1206,6 +1250,11 @@ impl Block {
         let bare = self.bare();
         if bare == line {
             return self.clone();
+        }
+        // A different line in a returned file replaces the whole object. Never attach
+        // new words to the old XML, which would restore the wrong content on export.
+        if matches!(self.style, Style::Object(_)) {
+            return Self::new(self.id.clone(), Style::Paragraph, line);
         }
         let mut old = self.text.chars().zip(self.marks()).peekable();
         let mut text = String::new();
@@ -1574,7 +1623,18 @@ impl Document {
                 None => Block::parse(block, None),
             };
             match block {
-                Some(block) => blocks.push(block),
+                Some(block) => {
+                    if let Some(old) = known.get(block.id.as_str())
+                        && (matches!(old.style, Style::Object(_))
+                            || matches!(block.style, Style::Object(_)))
+                        && (old.style != block.style
+                            || old.text != block.text
+                            || old.spans != block.spans)
+                    {
+                        return wrong();
+                    }
+                    blocks.push(block);
+                }
                 None => return wrong(),
             }
         }
@@ -1653,6 +1713,15 @@ impl Document {
                         }
                         out.push(table);
                     }
+                    Some((old, None))
+                        if matches!(old.style, Style::Object(_))
+                            && old.bare() != *line
+                            && matches!(block.style, Style::Object(_)) =>
+                    {
+                        let mut replacement = block.clone();
+                        replacement.id = id.clone();
+                        out.push(replacement);
+                    }
                     Some((block, None)) => out.push(block.carry(line)),
                     // In a table that is already known, but in none of its cells.
                     None => out.push(Block::new(id.clone(), Style::Paragraph, line)),
@@ -1690,6 +1759,18 @@ impl Document {
         files.insert("outline".into(), outline.into());
         for place in self.all() {
             files.insert(path(&place.block.id), place.block.file());
+        }
+        for block in &self.blocks {
+            if let Style::Object(object) = &block.style
+                && let Some(name) = &object.xml
+            {
+                let data = object
+                    .bytes
+                    .0
+                    .as_ref()
+                    .map_or_else(|| name.as_bytes().to_vec(), |bytes| bytes.to_vec());
+                files.insert(format!("assets/{name}"), data);
+            }
         }
         for picture in self.pictures() {
             let name = picture.asset.clone();

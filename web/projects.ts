@@ -368,8 +368,14 @@ const en = {
     headers:
       "Headers and footers are simpler: one line of plain text and up to three small pictures, the same on every page.",
     paper: "All pages become A4 or Letter.",
-    boxes: "Text boxes are left out. Check them in the file.",
-    equations: "Equations are left out. Check them in the file.",
+    shapes:
+      "Supported shapes and text boxes keep their layout in Word copies. Here they appear as read-only blocks.",
+    math: "Equations appear on their own line here. Supported equations stay editable in Word copies.",
+    drawings: "Drawings appear as placeholders. Copies omit their shapes.",
+    boxes:
+      "Text boxes keep only the words DocGit can read. Check the original for missing text.",
+    equations:
+      "Some equations lose their structure. Check their meaning in the original.",
     fields:
       "Some automatic dates and references become plain text, as last shown in the file.",
     breaks:
@@ -970,8 +976,15 @@ const fr: typeof en = {
     headers:
       "Les en-têtes et pieds de page sont simplifiés\u00a0: une ligne de texte simple et trois petites images au plus, les mêmes sur chaque page.",
     paper: "Toutes les pages passent en A4 ou en Lettre US.",
-    boxes: "Les zones de texte sont omises. Vérifiez-les dans le fichier.",
-    equations: "Les équations sont omises. Vérifiez-les dans le fichier.",
+    shapes:
+      "Les formes et zones de texte reconnues gardent leur présentation dans les copies Word. Elles apparaissent ici en lecture seule.",
+    math: "Les équations apparaissent ici sur leur propre ligne. Les équations reconnues restent modifiables dans les copies Word.",
+    drawings:
+      "Un repère indique la place des dessins. Les copies omettent leurs formes.",
+    boxes:
+      "Seuls les mots lisibles des zones de texte sont repris. Vérifiez le texte dans l’original.",
+    equations:
+      "Certaines équations perdent leur structure. Vérifiez leur sens dans l’original.",
     fields:
       "Certaines dates et certains renvois automatiques deviennent du texte simple, tel que le fichier les affichait.",
     breaks:
@@ -5408,8 +5421,8 @@ el("maintenance").onclick = () => {
     if (reply.pictures)
       rows.push(
         say(
-          "The picture is deleted everywhere it appears.",
-          "L’image est supprimée partout où elle apparaît.",
+          "The picture or Word object is deleted everywhere it appears.",
+          "L’image ou l’objet Word est supprimé partout où il apparaît.",
         ),
       );
     if (reply.originals)

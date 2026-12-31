@@ -468,3 +468,23 @@ fn search_after_rename_and_permanent_removal() {
     remove(&mut p, &json!(document.blocks[0].id));
     assert_eq!(matches(&mut p), 0);
 }
+
+#[test]
+fn removing_an_equation_removes_its_xml_too() {
+    let folder = Folder::new("equation");
+    let path = folder.0.join("p.docgit");
+    let first = stamp(json!({"title":"Ferry", "message":"First", "file":"objects.docx"}));
+    let mut p = Project::from_document(
+        Sqlite::create(&path).unwrap(),
+        &first,
+        include_bytes!("../fixtures/documents/en-objects.docx"),
+    )
+    .unwrap();
+    let equation = doc(&mut p, "main")[2].clone();
+    let asset = json!({"asset":equation["xml"]});
+    assert!(p.original(&asset).is_ok());
+    remove(&mut p, &equation["id"]);
+    assert_eq!(doc(&mut p, "main")[2]["kind"], "paragraph");
+    assert!(p.original(&asset).is_err());
+    assert!(p.store().verify().unwrap().is_empty());
+}

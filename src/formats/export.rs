@@ -369,7 +369,7 @@ impl Parts {
         }
         let mut start = group.shape.xml("");
         for b in &group.blocks {
-            if !matches!(b.style, Style::Image(_)) {
+            if !matches!(b.style, Style::Image(_) | Style::Object(_)) {
                 self.numbers.next(b);
                 start += &self.anchor(b);
             }
@@ -388,6 +388,7 @@ impl Parts {
         for piece in pieces {
             match piece {
                 reuse::Piece::Xml(own) => xml += own,
+                reuse::Piece::Shape(layout) => xml += &self.shape_xml(layout),
                 reuse::Piece::Drawing(layout, picture) => {
                     let id = self.register(picture)?;
                     xml += &layout.replace('\x01', &id.to_string());
@@ -620,6 +621,33 @@ impl Parts {
     /// A picture, alone in its paragraph.
     fn picture(&mut self, block: &Block, picture: &Picture, kind: Kind) -> Result<String, Error> {
         let drawing = self.drawing(picture)?;
+        self.atomic(block, &drawing, kind)
+    }
+
+    fn shape_xml(&mut self, xml: &str) -> String {
+        self.drawings += 1;
+        xml.replacen(
+            r#"<wp:docPr id="1""#,
+            &format!(r#"<wp:docPr id="{}""#, self.drawings),
+            1,
+        )
+    }
+
+    fn object(&mut self, block: &Block, kind: Kind) -> Result<String, Error> {
+        let Style::Object(o) = &block.style else {
+            return Err(Error::Unreadable);
+        };
+        let bytes = o.bytes.0.as_ref().ok_or(Error::Unreadable)?;
+        let xml = super::objects::checked(bytes, o.kind, &block.text).ok_or(Error::Unreadable)?;
+        let body = if o.kind == "equation" {
+            xml
+        } else {
+            format!("<w:r>{}</w:r>", self.shape_xml(&xml))
+        };
+        self.atomic(block, &body, kind)
+    }
+
+    fn atomic(&mut self, block: &Block, drawing: &str, kind: Kind) -> Result<String, Error> {
         let mut xml = String::from("<w:p><w:pPr>");
         if block.layout.page {
             xml += "<w:pageBreakBefore/>";
@@ -1234,6 +1262,9 @@ pub(super) fn steps<'a, T, K: Ord>(
 /// A block as the pages show it: joined cells fit together, and a picture fits the page.
 pub(super) fn ready(block: &Block, page: &Page) -> Block {
     let mut block = block.tidy();
+    if matches!(&block.style,Style::Object(o) if o.xml.is_none()) {
+        block.style = Style::Paragraph;
+    }
     if block.style == Style::Table {
         block.trim();
     }
@@ -1292,7 +1323,12 @@ fn track(
     parts.index(new, page);
     parts.remark(new, remarks);
     // Neither has a paragraph of its own to change.
-    let is_table = |b: &Block| matches!(b.style, Style::Table | Style::Contents | Style::Image(_));
+    let is_table = |b: &Block| {
+        matches!(
+            b.style,
+            Style::Table | Style::Contents | Style::Image(_) | Style::Object(_)
+        )
+    };
     // Cells that are joined another way cannot be shown as a change of their text.
     let joins = |b: &Block| -> Vec<Vec<Join>> {
         let row = |row: &Vec<Block>| row.iter().map(|c| c.layout.join).collect();
@@ -1377,6 +1413,10 @@ fn track(
             Step::Del(b) => (b, Kind::Del),
             Step::Ins(b) => (b, Kind::Ins),
         };
+        if matches!(block.style, Style::Object(_)) {
+            body += &parts.object(block, own)?;
+            continue;
+        }
         if let Style::Image(picture) = &block.style {
             body += &parts.picture(block, picture, own)?;
             continue;
@@ -1763,6 +1803,7 @@ fn write_copy(
         }
         body += &match (known, &block.style) {
             (Some(known), _) => known,
+            (_, Style::Object(_)) => parts.object(block, Kind::Same)?,
             (_, Style::Image(picture)) => parts.picture(block, picture, Kind::Same)?,
             (_, Style::Contents) => parts.contents(page, block.layout.page, Kind::Same),
             (_, Style::Table) => parts.table(None, block, Kind::Same, wide)?,

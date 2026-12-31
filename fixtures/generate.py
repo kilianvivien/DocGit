@@ -268,7 +268,24 @@ def pictures():
     return parts
 
 
+def objects():
+    math = "http://schemas.openxmlformats.org/officeDocument/2006/math"
+    def term(value):
+        return f'<m:r><m:t>{value}</m:t></m:r>'
+    equation = (f'<m:oMath xmlns:m="{math}" w:author="SECRET"><m:f>'
+                f'<m:num>{term("12")}</m:num><m:den>{term("5")}</m:den></m:f></m:oMath>')
+    hidden = '<w:r><w:rPr><w:vanish/></w:rPr><w:t>SECRET</w:t></w:r>'
+    box = ('<w:r><w:pict><v:shape xmlns:v="urn:schemas-microsoft-com:vml">'
+           '<v:textbox><w:txbxContent>' + para(run("Cabin fare") + hidden)
+           + '</w:txbxContent></v:textbox></v:shape></w:pict></w:r>')
+    drawing = '<w:r><w:pict><v:rect xmlns:v="urn:schemas-microsoft-com:vml" id="SECRET"/></w:pict></w:r>'
+    embedded = '<w:r><w:object><o:OLEObject xmlns:o="urn:schemas-microsoft-com:office:office" ProgID="SECRET"/></w:object></w:r>'
+    return package(para(run("Ferry")) + para(run("Price ") + equation + run(" euros"))
+                   + para(box) + para(drawing) + para(embedded) + para(run("End")))
+
+
 def documents():
+    yield "en-objects", objects()
     yield "en-pictures", pictures()
     for name, case in CASES.items():
         for variant in ("original", "returned"):

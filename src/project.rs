@@ -729,6 +729,14 @@ impl<B: Backend> Project<B> {
 
     /// Bring the pictures of a document that is about to be written as a file.
     fn fill(&self, doc: &mut Document) -> Result<()> {
+        for block in &mut doc.blocks {
+            if let Style::Object(object) = &mut block.style
+                && let Some(name) = &object.xml
+            {
+                let id = Id::parse(name).ok_or(Error::Unsupported)?;
+                object.bytes = Bytes(Some(Arc::new(self.store.asset(id)?)));
+            }
+        }
         for picture in doc.pictures_mut() {
             let id = Id::parse(&picture.asset).ok_or(Error::Unsupported)?;
             picture.bytes = Bytes(Some(Arc::new(self.store.asset(id)?)));
@@ -980,6 +988,18 @@ impl<B: Backend> Project<B> {
                 let before = self.store.current(&branch)?;
                 let next = Document::read(&before)?.edited(&request["doc"], LIMIT)?;
                 self.owns(next.pictures(), &before)?;
+                for block in &next.blocks {
+                    if let Style::Object(object) = &block.style
+                        && let Some(name) = &object.xml
+                        && !before.contains_key(&format!("assets/{name}"))
+                    {
+                        let data = self
+                            .store
+                            .asset(Id::parse(name).ok_or(Error::Unsupported)?)?;
+                        formats::objects::checked(&data, object.kind, &block.text)
+                            .ok_or(Error::Unsupported)?;
+                    }
+                }
                 let discussed = before
                     .keys()
                     .any(|k| k.starts_with(crate::comments::FOLDER));
@@ -1152,9 +1172,28 @@ impl<B: Backend> Project<B> {
                         let open = threads.iter().filter(|t| t["state"] == "open");
                         let suggestions = open.clone().filter(|t| t["instead"].is_string()).count();
                         let lost = crate::comments::remarks(&files, &doc, false, false)?.1;
-                        return Ok(
-                            json!({"open":open.count(),"suggestions":suggestions,"lost":lost,"missingAlt":doc.pictures().enumerate().filter_map(|(i,p)|p.alt.trim().is_empty().then_some(i+1)).collect::<Vec<_>>()}),
-                        );
+                        let objects: BTreeSet<_> = doc
+                            .blocks
+                            .iter()
+                            .filter_map(|b| {
+                                let Style::Object(o) = &b.style else {
+                                    return None;
+                                };
+                                Some(match (o.kind, o.xml.is_some()) {
+                                    ("equation", true) => "math",
+                                    ("box", true) => "textbox",
+                                    ("drawing", true) => "shape",
+                                    _ => o.kind,
+                                })
+                            })
+                            .collect();
+                        let missing: Vec<_> = doc
+                            .pictures()
+                            .enumerate()
+                            .filter_map(|(i, p)| p.alt.trim().is_empty().then_some(i + 1))
+                            .collect();
+                        return Ok(json!({"open":open.count(),"suggestions":suggestions,
+                            "objects":objects,"lost":lost,"missingAlt":missing}));
                     }
                     "passages" => {
                         let query = request["query"].as_str().unwrap_or("").to_lowercase();

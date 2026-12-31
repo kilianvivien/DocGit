@@ -101,6 +101,8 @@ export type Block = Layout &
   Partial<Picture> & {
     id: string;
     kind: string;
+    object?: string;
+    xml?: string;
     /** Those of a cell stand above its words. */
     pictures?: Picture[];
     level?: number;
@@ -372,6 +374,49 @@ const nodes: Record<string, NodeSpec> = {
         node.attrs.bare ? { "data-bare": "" } : {},
         group,
         ["tbody", 0],
+      ];
+    },
+  },
+  object: {
+    group: "block",
+    atom: true,
+    draggable: true,
+    attrs: {
+      id: { default: null },
+      page: { default: false },
+      object: {},
+      xml: { default: null },
+      words: { default: "" },
+    },
+    leafText: (node) => node.attrs.words,
+    toDOM: (node) => {
+      const labels: Record<string, [string, string]> = {
+        equation: ["Equation", "Équation"],
+        box: ["Text box", "Zone de texte"],
+        drawing: ["Drawing", "Dessin"],
+        embedded: ["Embedded object", "Objet incorporé"],
+      };
+      const [en, fr] = labels[node.attrs.object];
+      return [
+        "div",
+        {
+          ...placed(node),
+          // Give Chromium a selection boundary between consecutive read-only blocks.
+          contenteditable: "true",
+        },
+        [
+          "div",
+          {
+            class: "word-object",
+            "data-object": node.attrs.object,
+            contenteditable: "false",
+          },
+          ["span", { lang: "en" }, en + " · Read only"],
+          ["span", { lang: "fr" }, fr + " · Lecture seule"],
+          ...(node.attrs.words
+            ? [["div", {}, node.attrs.words] as DOMOutputSpec]
+            : []),
+        ],
       ];
     },
   },
@@ -721,6 +766,14 @@ export function toDocument(blocks: Block[]): Node {
       );
     if (kind === "contents")
       return type.contents.create({ id, page: !!block.page });
+    if (kind === "object")
+      return type.object.create({
+        id,
+        object: block.object,
+        xml: block.xml,
+        page: !!block.page,
+        words: runs?.map((r) => (Array.isArray(r) ? r[0] : "")).join("") ?? "",
+      });
     if (kind === "image")
       return type.image.create({ ...block, id, alt: block.alt ?? "" });
     const attrs = {
@@ -816,6 +869,17 @@ function toBlock(node: Node, bodies: Map<string, Node>): Block {
       }),
     );
     return { id, kind: "table", ...(node.attrs.bare && { bare: true }), rows };
+  }
+  if (node.type === type.object) {
+    const { object, xml, words, page } = node.attrs;
+    return {
+      id,
+      kind: "object",
+      object,
+      ...(xml && { xml }),
+      ...(page && { page }),
+      runs: words ? [[words]] : [],
+    };
   }
   const { asset, width, height, alt } = node.attrs;
   return {
@@ -1618,7 +1682,7 @@ const holding = new Plugin({
       const node = state.doc.nodeAt(from);
       const mark = { class: "held" };
       return DecorationSet.create(state.doc, [
-        node?.type === type.image
+        node?.type === type.image || node?.type === type.object
           ? Decoration.node(from, to, mark)
           : Decoration.inline(from, to, mark),
       ]);
@@ -1688,6 +1752,10 @@ function wordsIn(text: string) {
 function countWords(doc: Node, from = 0, to = doc.content.size) {
   let total = 0;
   doc.nodesBetween(from, to, (node, pos) => {
+    if (node.type === type.object) {
+      total += wordsIn(node.attrs.words);
+      return false;
+    }
     if (!node.isTextblock) return true;
     const [start, end] = [from - pos - 1, to - pos - 1];
     const size = node.content.size;
@@ -1726,6 +1794,10 @@ function search(doc: Node, { text: wanted, capitals, whole }: Query) {
     capitals ? "gu" : "giu",
   );
   doc.descendants((node, pos) => {
+    if (node.type === type.object) {
+      if (node.attrs.words.match(words)) all.push([pos, pos + node.nodeSize]);
+      return false;
+    }
     if (!node.isTextblock) return true;
     const text = node.textBetween(0, node.content.size);
     for (const match of text.matchAll(words))
@@ -1760,7 +1832,9 @@ const finder = new Plugin<Found>({
         DecorationSet.create(
           state.doc,
           all.map(([from, to], i) =>
-            Decoration.inline(from, to, {
+            (state.doc.nodeAt(from)?.type === type.object
+              ? Decoration.node
+              : Decoration.inline)(from, to, {
               class: i === at ? "hit now" : "hit",
             }),
           ),
@@ -2570,6 +2644,20 @@ export class Editor {
     this.#view = new EditorView(place, {
       state,
       editable: () => !this.#readonly,
+      decorations: ({ doc }) => {
+        if (!this.#readonly) return null;
+        // The selection boundaries must not create editable islands in a saved version.
+        const objects: Decoration[] = [];
+        doc.forEach((node, pos) => {
+          if (node.type === type.object)
+            objects.push(
+              Decoration.node(pos, pos + node.nodeSize, {
+                contenteditable: "false",
+              }),
+            );
+        });
+        return DecorationSet.create(doc, objects);
+      },
       attributes: (state) => ({
         class: size(state.doc),
         role: "textbox",
@@ -2603,6 +2691,14 @@ export class Editor {
         );
         if (mark) host.thread(mark.dataset.thread!);
         return false;
+      },
+      handleClickOn: (view, _, node, pos) => {
+        if (node.type !== type.object) return false;
+        view.focus();
+        view.dispatch(
+          view.state.tr.setSelection(NodeSelection.create(view.state.doc, pos)),
+        );
+        return true;
       },
       handleDoubleClickOn: (_, __, node) =>
         node.type === type.image && (host.picture(), true),
@@ -2653,7 +2749,7 @@ export class Editor {
     if (!inside || selection.empty) {
       const node = at.inside >= 0 ? doc.nodeAt(at.inside) : null;
       const next =
-        node?.type === type.image
+        node?.type === type.image || node?.type === type.object
           ? NodeSelection.create(doc, at.inside)
           : Selection.near(doc.resolve(at.pos));
       view.dispatch(view.state.tr.setSelection(next));
@@ -3092,7 +3188,9 @@ export class Editor {
     const words: string[] = [];
     doc.nodesBetween(selection.from, selection.to, (node, pos) => {
       if (!holds(node)) {
-        if (node.type === type.image) passages.push(node.attrs.id);
+        if (node.type === type.image || node.type === type.object)
+          passages.push(node.attrs.id);
+        if (node.type === type.object) words.push(node.attrs.words);
         return true;
       }
       const from = Math.max(selection.from - pos - 1, 0);
@@ -3365,7 +3463,9 @@ export class Editor {
   replace(words: string, everywhere: boolean) {
     const { state } = this.#view;
     const { query, all, at } = finding.getState(state)!;
-    const places = everywhere ? all : all.slice(at, at + 1);
+    const places = (everywhere ? all : all.slice(at, at + 1)).filter(
+      ([from]) => state.doc.nodeAt(from)?.type !== type.object,
+    );
     if (!places.length || !this.editable) return 0;
     const { tr } = state;
     for (const [from, to] of [...places].reverse())
@@ -3395,7 +3495,12 @@ export class Editor {
   found() {
     const { all, at } = finding.getState(this.#view.state)!;
     const { tr } = this.#view.state;
-    if (all[at]) tr.setSelection(TextSelection.create(tr.doc, ...all[at]));
+    if (all[at])
+      tr.setSelection(
+        tr.doc.nodeAt(all[at][0])?.type === type.object
+          ? NodeSelection.create(tr.doc, all[at][0])
+          : TextSelection.create(tr.doc, ...all[at]),
+      );
     this.#view.dispatch(tr.setMeta(finding, nothing));
     this.#view.focus();
   }

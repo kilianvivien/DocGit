@@ -98,6 +98,7 @@ export function passagesOf(doc: Node, format = false): Passage[] {
         id,
         style: node.type.name,
         ...(node.attrs.alt && { text: node.attrs.alt }),
+        ...(node.type.name === "object" && { text: node.attrs.words }),
         ...about,
       };
     const number = labels.get(id);

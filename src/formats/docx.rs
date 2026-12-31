@@ -733,8 +733,8 @@ pub(super) struct Reader<'a> {
     pub(super) text: String,
     pub(super) marks: Marks,
     pub(super) held: Vec<Block>,
-    /// The pictures of the paragraph, each with its place in the text.
-    pub(super) drawn: Vec<(usize, Picture)>,
+    /// The pictures and marked objects of the paragraph, each with its place in the text.
+    pub(super) drawn: Vec<(usize, Block)>,
     /// The end of the last paragraph was itself added or deleted, so the next one continues it.
     pub(super) joined: bool,
     /// The style of the paragraph being read, and the look of its text.
@@ -900,6 +900,34 @@ impl<'a> Reader<'a> {
         }
     }
 
+    pub(super) fn image(&mut self, picture: Picture) {
+        self.drawn.push((
+            self.text.len(),
+            Block::new(String::new(), Style::Image(picture), ""),
+        ));
+    }
+
+    fn object(&mut self, node: Node, kind: &'static str) {
+        let block = super::objects::read(node, kind);
+        self.found.insert(match kind {
+            "box" | "drawing"
+                if matches!(&block.style,Style::Object(o) if o.xml.is_some()) && !self.deep =>
+            {
+                "shapes"
+            }
+            "box" => "boxes",
+            "equation"
+                if matches!(&block.style,Style::Object(o) if o.xml.is_some()) && !self.deep =>
+            {
+                "math"
+            }
+            "equation" => "equations",
+            "drawing" => "drawings",
+            _ => "objects",
+        });
+        self.drawn.push((self.text.len(), block));
+    }
+
     pub(super) fn end(&mut self) {
         let text = std::mem::take(&mut self.text);
         let mut marks = std::mem::take(&mut self.marks);
@@ -935,27 +963,21 @@ impl<'a> Reader<'a> {
         // A picture stands on a line of its own here: before the text, or else below it.
         let drawn = std::mem::take(&mut self.drawn);
         let alone = !drawn.is_empty() && text.trim().is_empty() && held.is_empty();
-        if !drawn.is_empty() && !alone {
+        if !alone
+            && drawn
+                .iter()
+                .any(|(_, b)| matches!(b.style, Style::Image(_)))
+        {
             self.found.insert("inline");
         }
         let (own, deep) = (layout, self.deep);
-        let picture = |picture| {
-            let mut block = Block::found(
-                Style::Image(picture),
-                String::new(),
-                &Marks::new(),
-                Vec::new(),
-            );
+        let mut below = Vec::new();
+        for (at, mut block) in drawn {
             block.layout = Layout { page: false, ..own };
             // Its cell takes the place of its paragraph.
             if !deep {
                 block.layout = block.layout.of(&block.style);
             }
-            block
-        };
-        let mut below = Vec::new();
-        for (at, image) in drawn {
-            let mut block = picture(image);
             if alone || text[..at].trim().is_empty() {
                 block.layout.page = std::mem::take(&mut layout.page);
                 self.blocks.push(block);
@@ -1061,7 +1083,11 @@ impl<'a> Reader<'a> {
                 "commentRangeStart" | "commentRangeEnd" => self.remark(node),
                 "bookmarkStart" => self.bookmark(node),
                 "altChunk" => drop(self.found.insert("objects")),
-                "oMath" => drop(self.found.insert("equations")),
+                "oMath" => {
+                    self.close();
+                    self.object(node, "equation");
+                    self.end();
+                }
                 "sectPr" => self.formatting(Some(node)),
                 _ => {}
             }
@@ -1578,18 +1604,25 @@ impl<'a> Reader<'a> {
                         if node.descendants().any(positioned) {
                             self.found.insert("inline");
                         }
-                        self.drawn.push((self.text.len(), picture));
+                        self.image(picture);
                         continue;
                     }
                     let boxed = node.descendants().any(|n| name(n) == "txbxContent");
-                    let kind = if boxed { "boxes" } else { "images" };
-                    self.found.insert(kind);
+                    if boxed {
+                        self.object(node, "box");
+                    } else if !node.children().any(|n| n.is_element())
+                        || node
+                            .descendants()
+                            .any(|n| matches!(n.tag_name().name(), "blip" | "imagedata"))
+                    {
+                        self.found.insert("images");
+                    } else {
+                        self.object(node, "drawing");
+                    }
                 }
-                "object" | "control" | "contentPart" | "subDoc" => {
-                    self.found.insert("objects");
-                }
+                "object" | "control" | "contentPart" | "subDoc" => self.object(node, "embedded"),
                 "bookmarkStart" => self.bookmark(node),
-                "oMath" => drop(self.found.insert("equations")),
+                "oMath" => self.object(node, "equation"),
                 _ => {}
             }
         }
@@ -1757,6 +1790,9 @@ pub(super) fn plainly(
 fn settled(blocks: &mut [Block], usual: &Mark, before: Mark) {
     let same = |a: &Mark| std::mem::discriminant(a) == std::mem::discriminant(usual);
     for block in blocks {
+        if matches!(block.style, Style::Object(_)) {
+            continue;
+        }
         // A heading has a size of its own when it names none.
         if matches!(
             (&block.style, usual),
@@ -1790,6 +1826,7 @@ fn notes(
             continue;
         }
         let mut reader = Reader::new(accept, settled, parts, &none);
+        reader.deep = true;
         reader.links = links;
         reader.body(node);
         reader.close();

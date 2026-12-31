@@ -59,7 +59,7 @@ fn document(xml: &str) -> Vec<u8> {
 fn body(content: &str) -> Vec<u8> {
     let w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
     document(&format!(
-        r#"<w:document xmlns:w="{w}" xmlns:mc="mc" xmlns:m="m"><w:body>{content}</w:body></w:document>"#
+        r#"<w:document xmlns:w="{w}" xmlns:mc="mc" xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"><w:body>{content}</w:body></w:document>"#
     ))
 }
 fn word(lines: &str) -> Vec<u8> {
@@ -166,13 +166,13 @@ fn less_common_content_is_read_or_named() {
         ),
         (
             "<w:p><w:r><w:t>x</w:t><w:pict><w:txbxContent><w:p><w:r><w:t>box</w:t></w:r></w:p></w:txbxContent></w:pict></w:r></w:p>",
-            "x",
+            "x\nbox",
             Some("boxes"),
         ),
         (
             "<w:p><m:oMath><m:r><m:t>1+1</m:t></m:r></m:oMath></w:p>",
-            "",
-            Some("equations"),
+            "1+1",
+            Some("math"),
         ),
         (
             "<w:p><w:r><w:rPr><w:rPrChange/></w:rPr><w:t>b</w:t></w:r></w:p>",
@@ -192,7 +192,11 @@ fn less_common_content_is_read_or_named() {
         ("", "", None),
     ] {
         let read = text(&body(content));
-        assert_eq!(read.lines, [line], "{content}");
+        assert_eq!(
+            read.lines,
+            line.split('\n').collect::<Vec<_>>(),
+            "{content}"
+        );
         assert_eq!(read.found.into_iter().next(), found, "{content}");
         assert!(read.rejected.is_none(), "{content}");
     }

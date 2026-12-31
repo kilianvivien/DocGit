@@ -3,6 +3,7 @@
 pub mod docx;
 pub mod export;
 pub mod markdown;
+pub(crate) mod objects;
 pub mod odt;
 pub mod other;
 pub mod pdf;

@@ -6,6 +6,7 @@ type Review = {
   lost: number;
   suggestions: number;
   missingAlt?: number[];
+  objects?: string[];
   error?: string;
 };
 /** What a Word copy takes from the file that the project began with. */
@@ -69,9 +70,38 @@ export function preflight(
         return;
       }
       const included = comments ? data.open - data.lost : 0;
-      const lost = omits || included < data.open || tracked < data.suggestions;
+      const objects = new Set(data.objects);
+      const warnings = [
+        objects.has("box") || (objects.has("textbox") && format !== "docx")
+          ? t(
+              "Text boxes keep only the words DocGit could read.",
+              "Les zones de texte ne gardent que les mots lisibles.",
+            )
+          : "",
+        objects.has("drawing") || (objects.has("shape") && format !== "docx")
+          ? t("Drawings are omitted.", "Les dessins sont omis.")
+          : "",
+        objects.has("embedded")
+          ? t(
+              "Embedded objects are omitted.",
+              "Les objets incorporés sont omis.",
+            )
+          : "",
+        objects.has("equation") || (objects.has("math") && format !== "docx")
+          ? t(
+              "Equations converted to text may lose their meaning. Check the original.",
+              "Les équations converties en texte peuvent changer de sens. Vérifiez l’original.",
+            )
+          : "",
+      ].filter(Boolean);
+      const lost =
+        warnings.length > 0 ||
+        omits ||
+        included < data.open ||
+        tracked < data.suggestions;
       summary.textContent = [
         format.toUpperCase() + " · " + at.slice(0, 10),
+        ...warnings,
         format === "pdf" && data.missingAlt?.length
           ? t("Pictures without descriptions", "Images sans description") +
             " · " +

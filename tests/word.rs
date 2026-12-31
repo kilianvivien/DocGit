@@ -1023,3 +1023,161 @@ fn one_kept_crop_does_not_hide_the_loss_of_another() {
     assert_eq!(body.matches("<a:srcRect").count(), 1);
     assert!(body.contains("Westbound"));
 }
+
+const OBJECTS: &[u8] = include_bytes!("../fixtures/documents/en-objects.docx");
+
+#[test]
+fn marked_objects_keep_only_checked_equations_and_visible_words() {
+    let source = read(OBJECTS).unwrap();
+    assert_eq!(
+        source.lines,
+        [
+            "Ferry",
+            "Price  euros",
+            "(12)/(5)",
+            "Cabin fare",
+            "",
+            "",
+            "End"
+        ]
+    );
+    let mut p = start(OBJECTS);
+    let state = p.run(&json!({"do":"state","branch":"main"}));
+    let blocks = state["doc"].as_array().unwrap();
+    for (b, kind) in blocks[2..6]
+        .iter()
+        .zip(["equation", "box", "drawing", "embedded"])
+    {
+        assert_eq!(b["kind"], "object");
+        assert_eq!(b["object"], kind);
+        assert_eq!(b["xml"].is_string(), kind == "equation");
+    }
+    assert!(!state["doc"].to_string().contains("SECRET"));
+    let file = copy(&mut p, json!({}));
+    let xml = unpacked(&file, "word/document.xml");
+    assert!(xml.contains("Price </w:t></w:r><m:oMath"), "{xml}");
+    assert!(xml.contains("<m:f>"));
+    assert!(xml.contains("Cabin fare"));
+    assert!(!everything(&file).contains("SECRET"));
+    assert_eq!(read(&file).unwrap().lines, source.lines);
+    for format in ["txt", "md", "odt", "pdf"] {
+        let out = copy(&mut p, json!({"format":format}));
+        let words = match format {
+            "odt" => unpacked(&out, "content.xml"),
+            "pdf" => {
+                assert!(out.starts_with(b"%PDF"));
+                continue;
+            }
+            _ => String::from_utf8(out).unwrap(),
+        };
+        assert!(words.contains("Cabin fare"), "{format}");
+        assert!(words.contains("12") && words.contains('5'));
+        assert!(!words.contains("SECRET"));
+    }
+}
+
+#[test]
+fn marked_objects_move_and_go_whole() {
+    let mut p = start(OBJECTS);
+    let state = p.run(&json!({"do":"state","branch":"main"}));
+    let from = state["history"][0]["id"].clone();
+    for at in 2..6 {
+        let mut bad = state["doc"].clone();
+        bad[at]["runs"] = json!([["replaced"]]);
+        let result = p.run(&request(json!({"do":"save","branch":"main","doc":bad})));
+        assert!(result["error"].is_string(), "{result}");
+    }
+    commit(&mut p, |doc| {
+        let equation = doc.remove(2);
+        doc.insert(0, equation);
+        doc.remove(3);
+    });
+    for more in [json!({}), json!({"since":from})] {
+        let copy = copy(&mut p, more.clone());
+        let again = read(&copy).unwrap();
+        assert_eq!(again.lines[0], "(12)/(5)");
+        assert!(!again.lines.contains(&"Cabin fare".to_owned()));
+        if more["since"].is_string() {
+            assert_eq!(again.rejected.unwrap(), read(OBJECTS).unwrap().lines);
+        }
+    }
+    commit(&mut p, |doc| {
+        doc.remove(0);
+    });
+    let out = copy(&mut p, json!({}));
+    assert!(!unpacked(&out, "word/document.xml").contains("oMath"));
+}
+
+#[test]
+fn simple_shapes_keep_their_geometry_and_receive_fresh_drawing_ids() {
+    let a = "http://schemas.openxmlformats.org/drawingml/2006";
+    let wps = "http://schemas.microsoft.com/office/word/2010/wordprocessingShape";
+    let shape = |inside: &str| {
+        format!(
+            r#"<w:r><w:drawing xmlns:wp="{a}/wordprocessingDrawing" xmlns:a="{a}/main" xmlns:wps="{wps}"><wp:inline><wp:extent cx="700000" cy="500000"/><wp:docPr id="88" name="SECRET"/><a:graphic><a:graphicData uri="{wps}"><wps:wsp><wps:cNvSpPr/><wps:spPr><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="2277FF"/></a:solidFill></wps:spPr>{inside}<wps:bodyPr/></wps:wsp></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>"#
+        )
+    };
+    let box_xml = shape(
+        "<wps:txbx><w:txbxContent><w:p><w:r><w:t>Ferry &amp; port</w:t></w:r></w:p></w:txbxContent></wps:txbx>",
+    );
+    let file = contract(&format!("<w:p>{}{box_xml}</w:p>{CLAUSE}", shape("")));
+    let mut p = start(&file);
+    let state = p.run(&json!({"do":"state","branch":"main"}));
+    assert!(state["doc"][0]["xml"].is_string());
+    assert!(state["doc"][1]["xml"].is_string());
+    for moved in [false, true] {
+        if moved {
+            commit(&mut p, |doc| doc.swap(0, 1));
+        }
+        let out = copy(&mut p, json!({}));
+        let body = unpacked(&out, "word/document.xml");
+        assert_eq!(body.matches("<wps:wsp>").count(), 2, "{body}");
+        assert_eq!(body.matches("2277FF").count(), 2);
+        for id in 1..=2 {
+            assert!(body.contains(&format!(r#"<wp:docPr id="{id}""#)));
+        }
+        assert!(!body.contains("SECRET"));
+        assert_eq!(
+            read(&out).unwrap().lines[usize::from(!moved)],
+            "Ferry & port"
+        );
+    }
+    let hidden = box_xml.replace("<w:t>", "<w:rPr><w:vanish/></w:rPr><w:t>");
+    let mut p = start(&contract(&format!("<w:p>{hidden}</w:p>{CLAUSE}")));
+    let out = copy(&mut p, json!({}));
+    let body = unpacked(&out, "word/document.xml");
+    assert!(!body.contains("Ferry &amp; port"));
+    assert!(!body.contains("wps:wsp"));
+}
+
+#[test]
+fn equations_are_checked_again_before_writing() {
+    use docgit_core::{document::Style, formats::export::commented};
+    let mut doc = read(OBJECTS).unwrap();
+    let Style::Object(object) = &mut doc.blocks[2].style else {
+        panic!()
+    };
+    let data = object.bytes.0.as_ref().unwrap();
+    let xml = std::str::from_utf8(data).unwrap();
+    assert!(!xml.contains("SECRET"));
+    let bad = xml.replace("<m:r>", r#"<m:r author="SECRET">"#);
+    object.bytes.0 = Some(std::sync::Arc::new(bad.into_bytes()));
+    assert!(commented(&doc.blocks, &doc.page, &[]).is_err());
+    let mut doc = read(OBJECTS).unwrap();
+    doc.blocks[2].text = "other words".into();
+    assert!(commented(&doc.blocks, &doc.page, &[]).is_err());
+}
+
+#[test]
+fn unsupported_equations_do_not_reveal_hidden_runs_or_foreign_data() {
+    let m = "http://schemas.openxmlformats.org/officeDocument/2006/math";
+    let file = contract(&format!(
+        r#"<w:p><m:oMath xmlns:m="{m}"><m:r><m:t>5</m:t></m:r><m:r><w:rPr><w:vanish/></w:rPr><m:t>SECRET</m:t></m:r><w:customXml><m:r><m:t>SECRET</m:t></m:r></w:customXml></m:oMath></w:p>{CLAUSE}"#
+    ));
+    let word = read(&file).unwrap();
+    assert!(word.found.contains("equations"));
+    assert_eq!(word.lines[0], "5");
+    let out = copy(&mut start(&file), json!({}));
+    assert!(!everything(&out).contains("SECRET"));
+    assert!(!unpacked(&out, "word/document.xml").contains("oMath"));
+}

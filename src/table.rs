@@ -64,7 +64,10 @@ fn notes(block: &Block) -> String {
 
 /// Whether its text can be written by hand in the table.
 fn plain(block: &Block) -> bool {
-    !matches!(block.style, Style::Table | Style::Image(_))
+    !matches!(
+        block.style,
+        Style::Table | Style::Image(_) | Style::Object(_)
+    )
 }
 
 /// The level of a title. Many files have titles that no style marks as such.

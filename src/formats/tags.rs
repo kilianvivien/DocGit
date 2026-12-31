@@ -202,7 +202,7 @@ impl Tree {
                     }
                     0
                 }
-                Style::Paragraph | Style::Cell { .. } | Style::Note => {
+                Style::Object(_) | Style::Paragraph | Style::Cell { .. } | Style::Note => {
                     let node = tree.add(0, "P", String::new());
                     tree.fill(node, marks, &tag);
                     node

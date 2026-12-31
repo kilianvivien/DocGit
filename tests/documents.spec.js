@@ -855,3 +855,44 @@ test("a Word copy keeps picture positions and drops private names", async ({
   expect(xml).toContain("East</w:t></w:r><w:r><w:drawing>");
   expect(xml).not.toContain("SECRET");
 });
+
+test("marked Word objects can be found, moved and deleted whole", async ({
+  page,
+}) => {
+  await start(page, path("en-objects.docx"));
+  const blocks = page.locator("#writing .text .word-object");
+  const equation = blocks.filter({ hasText: "(12)/(5)" });
+  const box = blocks.filter({ hasText: "Cabin fare" });
+  await expect(blocks).toHaveCount(4);
+  await expect(equation).toHaveAttribute("contenteditable", "false");
+  await expect(page.locator("#writing")).not.toContainText("SECRET");
+  await page.locator("#more").click();
+  await page.locator("#exportMenu > summary").click();
+  await page.locator("#exportWord").click();
+  await expect(page.locator("#preflight")).toContainText(
+    "Embedded objects are omitted",
+  );
+  await expect(page.locator("#preflight")).toContainText("Text boxes");
+  await page.keyboard.press("Escape");
+  await box.click();
+  await page.keyboard.press("ControlOrMeta+f");
+  await page.locator("#findWords").fill("Cabin");
+  await expect(page.locator("#findCount")).toHaveText("1 of 1");
+  await expect(box.locator("..")).toHaveClass(/hit/);
+  await page.locator("#findReplace").click();
+  await page.locator("#replaceWords").fill("Edited");
+  await page.locator("#replaceAll").click();
+  await expect(box).toBeVisible();
+  await page.keyboard.press("Escape");
+  await box.click();
+  await expect(box.locator("..")).toHaveClass(/ProseMirror-selectednode/);
+  await page.keyboard.press("Alt+ArrowUp");
+  await expect(blocks.first()).toContainText("Cabin fare");
+  await page.keyboard.press("Delete");
+  await expect(blocks).toHaveCount(3);
+  await expect(box).toHaveCount(0);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(box).toBeVisible();
+  await useFrench(page);
+  await expect(equation.locator("span:visible")).toContainText("Équation");
+});

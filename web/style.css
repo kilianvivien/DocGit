@@ -1337,6 +1337,25 @@ main.over.paned #zoom {
 .text .contents a[data-level="3"] {
   padding-left: 2.6em;
 }
+.text .word-object {
+  margin: 0.6em 0;
+  border-inline-start: 3px solid var(--blue);
+  padding: 0.35em 0.8em;
+  background: color-mix(in srgb, var(--blue) 6%, transparent);
+  cursor: grab;
+  overflow-wrap: anywhere;
+}
+.text .word-object > span {
+  font:
+    500 0.82rem system-ui,
+    sans-serif;
+  color: var(--blue);
+}
+html[lang="fr"] .word-object > [lang="en"],
+html[lang="en"] .word-object > [lang="fr"] {
+  display: none;
+}
+.text .ProseMirror-selectednode > .word-object,
 .text .contents.ProseMirror-selectednode {
   outline: 2px solid var(--blue);
 }
