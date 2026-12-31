@@ -2038,13 +2038,11 @@ const agentDesk: Desk = {
         token,
         chapters,
         end,
-        rows: rows
-          .slice(from, from + 10)
-          .map((r, i) => ({
-            ...r,
-            index: from + i,
-            manual: outline.manual.has(from + i),
-          })),
+        rows: rows.slice(from, from + 10).map((r, i) => ({
+          ...r,
+          index: from + i,
+          manual: outline.manual.has(from + i),
+        })),
         next: from + 10 < rows.length ? from + 10 : null,
       };
     const allowed = new Set([-1, 0, end, ...chapters.map(([slot]) => slot)]);
@@ -5689,7 +5687,10 @@ function render() {
   renderPages();
   if (shown && state && map && view === "tracks") renderTracks(editable);
   // The lines draw themselves each time the map is opened.
-  else el("rail").querySelector("svg")?.remove();
+  else {
+    rail = undefined;
+    el("rail").querySelector("svg")?.remove();
+  }
 }
 
 // ---- Only in the desktop app ----
