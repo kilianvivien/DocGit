@@ -1,8 +1,65 @@
 # Session handover
 
-Read [AGENTS.md](../AGENTS.md) first and sync main. The latest work is the project context and the default agent, which started from `d919fd6`. The one before is the comparison table of 0.2.0, which started from `025729d`. The session before it started from `a211fa7`. **The next work is [version 0.3.0](IMPLEMENTATION_PLAN.md), planned on 30 December 2026.** See also the [build instructions](HANDOVER.md#build-and-check).
+Read this first to go on with the work. Last changed on 31 December 2026.
 
-## Done
+**The work is on the branch `feature/0.3.0`, not on `main`.** `main` stays at `a70d4a0`, which has only the plan. Follow [AGENTS.md](../AGENTS.md): fetch every branch, start from `feature/0.3.0` and push to it, whatever branch name the session was given. The published version is 0.2.1, and the version number was not raised. Nothing of 0.3.0 is published, and there is no pull request.
+
+## Where 0.3.0 stands
+
+The [plan](IMPLEMENTATION_PLAN.md) has the full scope. The [handover](HANDOVER.md#state-by-theme) has the details of what is built.
+
+| Milestone          | Built                                                                          | Still to do                                                                                   |
+| ------------------ | ------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------- |
+| M1 Measure         | Benchmarks, a size check, projects of 0.1.0 and 0.2.1, a script for Word       | The 20 files made in Word, the script on a Mac, and measurements of the Mac app               |
+| M2 Never lose work | Backups, approvals that are asked again, tests that stop each write            | Backups and their dialogs in the real Mac app                                                 |
+| M3 Word files      | Untouched passages, references, pictures, marked objects, review of formatting | The six promises in Microsoft Word, which has opened none of these copies                     |
+| M4 Light and fast  | The page starts with 181 KB compressed, from 289 KB. The rest loads after it   | Decide on `anydoc`, profile slow actions, split `projects.ts` (7,653 lines), measure on a Mac |
+| M5 Agent           | Replacements as one set, table tools, briefing, contributions                  | Other kinds of edits in the same set, then real accounts                                      |
+| M6 Polish          | PDF for screen readers in part, plainer words                                  | The three walkthroughs, VoiceOver, a French reader                                            |
+| M7 Release         | Nothing                                                                        | Everything                                                                                    |
+
+## Next, without a Mac
+
+In this order. Each can be done and tested on Linux.
+
+1. **M5, proposals as one set.** Only replacements of text join the set. Insertions, moves, deletions, styles and tables still ask one by one. The plan asks for a whole task. Start in [`proposals.ts`](../web/agent/proposals.ts) and run the test with 20 edits of the [plan](IMPLEMENTATION_PLAN.md#1-proposals-as-one-set).
+2. **M4.** Profile the slowest actions, then split [`projects.ts`](../web/projects.ts) without changing behavior.
+3. **M6.** In a PDF, table cells and footnotes do not say that they are in the other language. In the list of backups, the lines fold again after each action.
+4. **M7.** Draft `docs/releases/v0.3.0.md` in both languages. Name the correction to saving in it: earlier versions could stop saving without a word.
+
+## Waiting for the owner
+
+- **Word files.** At least 20 fictional or public documents saved by Microsoft Word, then the [check with Word](QUALIFICATION.md#030-checks-in-progress).
+- **A Mac.** Build the app with `sh mac/build.sh`: it was not built since the page was cut into parts. Then measure it.
+- **Accounts.** One task in French and one in English with each [agent](IMPLEMENTATION_PLAN.md#real-accounts).
+- **People.** A French reader for every text.
+
+## Decisions
+
+- **Decided on 31 December 2026:** the correction to saving goes out with 0.3.0, without a 0.2.2.
+- **Decided on 31 December 2026:** 0.2 does not need to read projects of 0.3.
+- **Kept, and open to change:** any edit while an approval card waits makes DocGit ask again, not only an edit of the passage in question.
+- **Decided: Albert API stays in the desktop apps.** It refuses calls from web pages, and the web demo gets no relay.
+- **Recommended, for the owner to decide:** no [embeddings](PROJECT_CONTEXT.md#embeddings) for now. Nothing was downloaded and no dependency was added.
+- **Decided: the project context and the default agent are part of 0.2.0.** The [notes](releases/v0.2.0.md) have them.
+- **Open for the owner:** **`anydoc`** as the reader of other files. It is young and its version is fixed. With files saved by LibreOffice it keeps deleted words beside inserted ones in tracked `.doc` and `.rtf` files, and joined two rows of a table in a PDF. The import warns of both.
+
+## Good to know
+
+- The first browser tests that use the desktop host compile it, which can take longer than a test may last. Run `cargo build --locked -p docgit-desktop --example bridge` before them. Otherwise tests of `agent.spec.js` can fail with “Test timeout … while setting up "desk"”.
+- With several workers on a small machine, a test sometimes runs out of time. Run it alone before looking for a fault.
+- The reference PDFs change when the structure of a PDF changes. After `DOCGIT_APPROVE=1 cargo test --test reference`, check that the pictures of the pages are the same.
+- A cloud session may be refused when it deletes a branch on GitHub. The owner then does it.
+
+## Test record
+
+At `906baf1`, on Linux in a cloud session with Node 22, on 31 December 2026: 222 browser tests in Chromium passed in one run, and 285 Rust tests. The interruption tests of the desktop host and of the core, the two document experiments, Clippy, formatting, the script tests, the fixture check and the size check passed too. The pictures of the reference PDF pages did not change. Not run on this commit: the typing and table benchmarks, a Mac, Microsoft Word, a screen reader, a real agent account, Firefox, WebKit and Windows.
+
+Earlier runs of 0.3.0 are in the [handover](HANDOVER.md#resume-the-030-branch).
+
+## Before 0.3.0
+
+### Done
 
 - **Version 0.2.1 for the Mac**, published on 30 December 2026 with [notes](releases/v0.2.1.md). Windows keep their size. Its update is signed for the Mac.
 - **Table cells** with paragraphs, lists, colours, lines and a vertical place, **capitals**, and an import that names every loss. See the [handover](HANDOVER.md#built-last).
@@ -20,16 +77,7 @@ Read [AGENTS.md](../AGENTS.md) first and sync main. The latest work is the proje
 - **F4 to F7 of the plan**: progress of a review, an agenda, identical positions together, and a room that returns blank after its display was away.
 - **Faults repaired.** The welcome page could start its clip behind an open guide. A commit right after typing failed while the Points pane was open, because reading the points discarded the prepared commit. The tool server did not wait for its port to be free, so a quick reconnection could change the address for no reason.
 
-## Decisions
-
-- **Decided: Albert API stays in the desktop apps.** It refuses calls from web pages, and the web demo gets no relay.
-- **Recommended, for the owner to decide:** no [embeddings](PROJECT_CONTEXT.md#embeddings) for now. Nothing was downloaded and no dependency was added.
-- **Decided: the project context and the default agent are part of 0.2.0.** The [notes](releases/v0.2.0.md) have them.
-- **Open for the owner:** **`anydoc`** as the reader of other files. It is young and its version is fixed. With files saved by LibreOffice it keeps deleted words beside inserted ones in tracked `.doc` and `.rtf` files, and joined two rows of a table in a PDF. The import warns of both.
-
-## To do next
-
-Start with [M1 of the plan](IMPLEMENTATION_PLAN.md#m1-measure-first). These trials of 0.2 are still open, and the plan takes up those of the Mac and the agents:
+### Trials of 0.2 still open
 
 1. Try the project context with a real agent and real documents, and the default agent on each system.
 2. Try the comparison table on real work, and an update from 0.1.0 to 0.2.0 in the Mac app and on Linux. The update is signed for both. See [desktop updates](UPDATES.md#what-is-not-checked).
@@ -37,7 +85,7 @@ Start with [M1 of the plan](IMPLEMENTATION_PLAN.md#m1-measure-first). These tria
 4. Try Claude Code with a real account. It is in its test list.
 5. On Windows the key is kept in a file, and a second file exists for the time of a request.
 
-## Test record
+### Test record
 
 For the release of 0.2.1, on a Mac, on 30 December 2026, from `a65a42c`: the Rust workspace, Clippy, formatting, the script tests, 196 browser tests and the checks of the Mac app passed. The two browser tests for the Linux package were skipped. A copy of the app was started twice with a saved size and kept it. The published file was downloaded again and is identical. Not run: the fixture check, the two document experiments, an update through the app, a first start with the warning of macOS, windows with tabs and a second display.
 
