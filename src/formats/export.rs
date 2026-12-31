@@ -274,6 +274,7 @@ pub(super) type Edge = (usize, u8, usize);
 #[derive(Default)]
 pub(super) struct Parts {
     pub(super) links: String,
+    note_links: String,
     pub(super) notes: String,
     pub(super) count: usize,
     pub(super) stamp: Option<Stamp>,
@@ -615,7 +616,8 @@ impl Parts {
                 xml += &Self::edge(&mut edges, at);
             }
             at += step;
-            if xml.len() + self.links.len() + self.notes.len() > docx::LIMIT {
+            if xml.len() + self.links.len() + self.note_links.len() + self.notes.len() > docx::LIMIT
+            {
                 return Err(Error::TooLarge);
             }
             if piece.para().is_some()
@@ -682,11 +684,16 @@ impl Parts {
                     // Only while a file is read.
                     Mark::Remark(_) | Mark::Para(_) => continue,
                     Mark::Link(url) => {
-                        if Mark::parse(&mark.name()).is_none() || block.style == Style::Note {
+                        if Mark::parse(&mark.name()).is_none() {
                             return Err(Error::Unreadable);
                         }
-                        let id = self.links.len();
-                        self.links += &format!(
+                        let links = if block.style == Style::Note {
+                            &mut self.note_links
+                        } else {
+                            &mut self.links
+                        };
+                        let id = links.len();
+                        *links += &format!(
                             r#"<Relationship Id="link{id}" Type="{R}/hyperlink" Target="{}" TargetMode="External"/>"#,
                             escape(url)
                         );
@@ -1375,8 +1382,15 @@ fn package(content: &str, mut parts: Parts, page: &Page) -> Result<Vec<u8>, Erro
         .into_bytes(),
     )?;
     add("word/document.xml", body.as_bytes())?;
+    if !parts.note_links.is_empty() {
+        let links = format!(
+            r#"<Relationships xmlns="{REL}">{}</Relationships>"#,
+            parts.note_links
+        );
+        add("word/_rels/footnotes.xml.rels", links.as_bytes())?;
+    }
     let notes = format!(
-        r#"<w:footnotes xmlns:w="{W}">{}</w:footnotes>"#,
+        r#"<w:footnotes xmlns:w="{W}" xmlns:r="{R}">{}</w:footnotes>"#,
         parts.notes
     );
     for (kind, data) in [

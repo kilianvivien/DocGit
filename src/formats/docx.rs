@@ -712,6 +712,7 @@ pub(super) struct Reader<'a> {
     /// Changes that are not those of the author of the file.
     pub(super) settled: Option<Ours<'a>>,
     pub(super) parts: &'a Parts,
+    links: &'a BTreeMap<String, Mark>,
     /// Footnotes and endnotes by kind and number, already read.
     pub(super) notes: &'a BTreeMap<(&'static str, String), Block>,
     pub(super) blocks: Vec<Block>,
@@ -772,6 +773,7 @@ impl<'a> Reader<'a> {
             accept,
             settled,
             parts,
+            links: &parts.links,
             notes,
             blocks: Vec::new(),
             text: String::new(),
@@ -1528,7 +1530,7 @@ impl<'a> Reader<'a> {
                     }
                 }
                 "hyperlink" => {
-                    let to = value(node, "id").and_then(|id| self.parts.links.get(id));
+                    let to = value(node, "id").and_then(|id| self.links.get(id));
                     let above = std::mem::replace(&mut self.link, to.cloned());
                     self.inline(node, look.clone());
                     self.link = above;
@@ -1749,6 +1751,7 @@ fn settled(blocks: &mut [Block], usual: &Mark, before: Mark) {
 /// The footnotes or endnotes of a document, by their number.
 fn notes(
     xml: &str,
+    links: &BTreeMap<String, Mark>,
     kind: &'static str,
     parts: &Parts,
     accept: bool,
@@ -1764,6 +1767,7 @@ fn notes(
             continue;
         }
         let mut reader = Reader::new(accept, settled, parts, &none);
+        reader.links = links;
         reader.body(node);
         reader.close();
         tracked |= reader.tracked;
@@ -2191,9 +2195,24 @@ pub fn read_after(file: &[u8], settled: Option<Ours>) -> Result<Word, Error> {
             .map(text)
             .transpose()
     };
-    let outside = near.iter().filter(|l| l.kind == "hyperlink" && l.outside);
-    let outside =
-        outside.filter_map(|l| Some((l.id.clone(), Mark::parse(&format!("link:{}", l.to))?)));
+    let external = |links: &[Link]| {
+        links
+            .iter()
+            .filter(|l| l.kind == "hyperlink" && l.outside)
+            .filter_map(|l| Some((l.id.clone(), Mark::parse(&format!("link:{}", l.to))?)))
+            .collect::<BTreeMap<_, _>>()
+    };
+    let note_links = |kind: &str| -> Result<_, Error> {
+        let Some(link) = near.iter().find(|l| l.kind == kind && !l.outside) else {
+            return Ok(BTreeMap::new());
+        };
+        let path = inside(folder, &link.to);
+        let (base, file) = path.rsplit_once('/').unwrap_or(("", &path));
+        Ok(external(&links(
+            &package,
+            &inside(base, &format!("_rels/{file}.rels")),
+        )?))
+    };
     let theme = part("theme")?.map_or(Ok(Theme::default()), |xml| Theme::read(&xml))?;
     let images = |near: &[Link], folder: &str| -> Result<BTreeMap<String, Vec<u8>>, Error> {
         let mut pictures = BTreeMap::new();
@@ -2211,20 +2230,20 @@ pub fn read_after(file: &[u8], settled: Option<Ours>) -> Result<Word, Error> {
         styles: part("styles")?.map_or(Ok(Styles::default()), |xml| Styles::read(&xml, &theme))?,
         theme,
         lists: part("numbering")?.map_or(Ok(Lists::default()), |xml| Lists::read(&xml))?,
-        links: outside.collect(),
+        links: external(&near),
         pictures,
     };
     let foot = [
-        ("footnote", part("footnotes")?),
-        ("endnote", part("endnotes")?),
+        ("footnote", part("footnotes")?, note_links("footnotes")?),
+        ("endnote", part("endnotes")?, note_links("endnotes")?),
     ];
 
     let reading = |accept| {
         let mut found = BTreeMap::new();
         let mut tracked = false;
-        for (kind, xml) in &foot {
+        for (kind, xml, links) in &foot {
             if let Some(xml) = xml {
-                tracked |= notes(xml, kind, &parts, accept, settled, &mut found)?;
+                tracked |= notes(xml, links, kind, &parts, accept, settled, &mut found)?;
             }
         }
         let mut reader = Reader::new(accept, settled, &parts, &found);

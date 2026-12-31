@@ -428,3 +428,19 @@ fn writer_exchange() {
         bytes
     );
 }
+
+#[test]
+fn footnote_links_have_their_own_relationships() {
+    use docgit_core::document::Mark;
+    let linked = |text: &str| {
+        json!([{"id":A,"kind":"paragraph","runs":[["Body","link:https://body.example"],{"note":{
+        "id":"9999999999999999","kind":"note","runs":[[text,"link:https://notes.example/a?b=1&c=2"]]}}]}])
+    };
+    let (_, _, _, file) = check(linked("Before"), linked("After"));
+    let word = docx::read(&file).unwrap();
+    let body = &word.blocks[0];
+    assert!(body.marks()[0].contains(&Mark::Link("https://body.example".into())));
+    assert!(
+        body.notes[0].marks()[0].contains(&Mark::Link("https://notes.example/a?b=1&c=2".into()))
+    );
+}
