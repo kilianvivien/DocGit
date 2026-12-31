@@ -35,7 +35,7 @@ Evidence collected during implementation on Linux follows. These checks cover in
 - The 10 core unit tests, 11 tracked exchange tests and release compatibility test passed with the changes in `37a2f1f` and `5109a99`. Three private DOCX files passed the imported-line check. Recheck the new single-edit and rejection cases.
 - All 22 desktop host integration tests passed with the backup changes in `062b6ac`. The Storage restore and disable controls passed in Chromium using a prebuilt desktop bridge.
 - Scripted Chromium tests passed for immediate and late approvals, grouping and undo, a 20-edit resumed conversation, a briefing with one invalid quote and an approved comparison cell. The approval check in `77d9d29` omits recomputed diffs so autosave of identical words does not trigger a third question.
-- Strict TypeScript and Rust formatting passed during development. Verify the final PDF changes in `be6e876`, the XML reuse integration test, the contribution invitation, the full web build, both benchmark paths and the full test suite before closing any milestone. No release or version bump was attempted.
+- On 31 December 2026, at `1bc8fc2`, the whole workspace passed on Linux with Node 22 rather than 24: Clippy, the Rust tests, the five interruption tests, 211 Chromium tests, formatting and the web build. The page at the start is 180 KB compressed, down from 289 KB. Typing in 150,000 words took 93 to 104 ms at the 95th percentile on this shared machine, over the 50 ms target, so measure it on the reference Mac. The Mac app was not built with the new page files. No release or version bump was attempted.
 
 ## Start here
 
