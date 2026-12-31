@@ -40,6 +40,8 @@ pub fn read(file: &[u8]) -> Result<Word, Error> {
         page: Page::default(),
         found: Found::new(),
         rejected: None,
+        sources: Vec::new(),
+        usual: (None, None),
     })
 }
 

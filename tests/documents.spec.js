@@ -505,3 +505,39 @@ test("confirming a series keeps the working branch and the chosen order", async 
     .click();
   await expectText(page, "later");
 });
+
+test("the export of a Word copy says what it keeps, in both languages", async ({
+  page,
+}) => {
+  await start(page, path("en-mixed.docx"));
+  const open = async () => {
+    await page.locator("#more").click();
+    await page.locator("#exportMenu > summary").click();
+    await page.locator("#exportWord").click();
+  };
+  await open();
+  const facts = page.locator("#preflight");
+  await expect(facts).toContainText(/Kept exactly as in the original.*: \d/);
+  await expect(page.locator("#askPreview p").first()).toBeVisible();
+  const lost = await page.locator("#askPreview p").count();
+  const [file] = await Promise.all([
+    page.waitForEvent("download"),
+    page.locator("#askOk").click(),
+  ]);
+  expect(file.suggestedFilename()).toBe("en-mixed.docx");
+  await useFrench(page);
+  await open();
+  await expect(facts).toContainText(/Gardés tels quels du fichier Word.* : \d/);
+  await expect(page.locator("#askPreview p")).toHaveCount(lost);
+  await page.keyboard.press("Escape");
+  // A text that never was a Word file has nothing to keep.
+  await page.goto("/");
+  await page.locator("#newProject:visible, #startNew:visible").first().click();
+  await page.getByLabel("Titre").fill("Ferry");
+  await page.getByLabel("Texte", { exact: true }).fill("One\nTwo");
+  await page.locator("#askOk").click();
+  await expect(page.locator("#ask")).toBeHidden();
+  await open();
+  await expect(facts).toContainText("mise en page de DocGit");
+  await expect(facts).not.toContainText(/fichier Word d’origine/);
+});

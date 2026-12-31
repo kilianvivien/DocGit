@@ -10,6 +10,7 @@ use crate::picture::Picture;
 use roxmltree::{Document, Node, ParsingOptions};
 use std::{
     collections::{BTreeMap, BTreeSet},
+    ops::Range,
     rc::Rc,
 };
 
@@ -33,6 +34,10 @@ pub struct Word {
     pub rejected: Option<Vec<String>>,
     pub found: Found,
     pub remarks: Vec<Remark>,
+    /// Where the blocks that are one paragraph or one table of the main part stand in it.
+    pub(super) sources: Vec<(usize, Range<usize>)>,
+    /// The size and the font of words that name none.
+    pub(super) usual: (Option<u16>, Option<String>),
 }
 
 const MAIN: [&str; 2] = [
@@ -65,7 +70,7 @@ fn on(node: Option<Node>) -> bool {
     node.is_some_and(|n| !matches!(value(n, "val"), Some("0" | "false" | "off")))
 }
 
-fn text(bytes: Vec<u8>) -> Result<String, Error> {
+pub(super) fn text(bytes: Vec<u8>) -> Result<String, Error> {
     let wide = |bytes: &[u8], read: fn([u8; 2]) -> u16| {
         let units: Vec<_> = bytes.chunks_exact(2).map(|c| read([c[0], c[1]])).collect();
         String::from_utf16(&units).map_err(|_| Error::Unreadable)
@@ -108,14 +113,14 @@ pub(super) fn parse(xml: &str) -> Result<Document<'_>, Error> {
 }
 
 /// What a relationship file names: the kind, the target and whether it is outside the package.
-struct Link {
-    id: String,
-    kind: String,
-    to: String,
-    outside: bool,
+pub(super) struct Link {
+    pub(super) id: String,
+    pub(super) kind: String,
+    pub(super) to: String,
+    pub(super) outside: bool,
 }
 
-fn links(package: &Package, path: &str) -> Result<Vec<Link>, Error> {
+pub(super) fn links(package: &Package, path: &str) -> Result<Vec<Link>, Error> {
     let Some(bytes) = package.get(path)? else {
         return Ok(Vec::new());
     };
@@ -133,7 +138,7 @@ fn links(package: &Package, path: &str) -> Result<Vec<Link>, Error> {
 }
 
 /// The path of a part named in `folder`.
-fn inside(folder: &str, to: &str) -> String {
+pub(super) fn inside(folder: &str, to: &str) -> String {
     match to.strip_prefix('/') {
         Some(path) => path.to_owned(),
         None if folder.is_empty() => to.to_owned(),
@@ -757,6 +762,7 @@ pub(super) struct Reader<'a> {
     /// Those about a block without words, such as a picture, by its place. Not in tables.
     pub(super) pinned: Vec<(usize, usize)>,
     pub(super) deep: bool,
+    sources: Vec<(usize, Range<usize>)>,
 }
 
 /// More than these at one place are read, but not placed.
@@ -799,6 +805,7 @@ impl<'a> Reader<'a> {
             stops: false,
             pinned: Vec::new(),
             deep: false,
+            sources: Vec::new(),
             open: BTreeSet::new(),
             marked: BTreeSet::new(),
             bare: BTreeSet::new(),
@@ -1012,10 +1019,19 @@ impl<'a> Reader<'a> {
     fn body(&mut self, parent: Node) {
         for node in parent.children() {
             match name(node) {
-                "p" => self.paragraph(node),
-                "tbl" => {
-                    self.close();
-                    self.table(node);
+                kind @ ("p" | "tbl") => {
+                    let at = self.blocks.len();
+                    // What another paragraph began or turned does not stand for itself.
+                    let whole = !self.deep && !self.joined && !self.turned;
+                    if kind == "p" {
+                        self.paragraph(node);
+                    } else {
+                        self.close();
+                        self.table(node);
+                    }
+                    if whole && !self.joined && !self.turned && self.blocks.len() == at + 1 {
+                        self.sources.push((at, node.range()));
+                    }
                 }
                 "ins" | "del" | "moveFrom" | "moveTo" => {
                     if self.shown(node) {
@@ -2160,6 +2176,8 @@ pub(super) fn settle(
         blocks,
         found,
         remarks,
+        sources: Vec::new(),
+        usual: (None, None),
     }
 }
 
@@ -2238,7 +2256,8 @@ pub fn read_after(file: &[u8], settled: Option<Ours>) -> Result<Word, Error> {
         ("endnote", part("endnotes")?, note_links("endnotes")?),
     ];
 
-    let reading = |accept| {
+    let mut sources = Vec::new();
+    let mut reading = |accept| {
         let mut found = BTreeMap::new();
         let mut tracked = false;
         for (kind, xml, links) in &foot {
@@ -2249,6 +2268,9 @@ pub fn read_after(file: &[u8], settled: Option<Ours>) -> Result<Word, Error> {
         let mut reader = Reader::new(accept, settled, &parts, &found);
         reader.tracked = tracked;
         reader.body(body);
+        if accept {
+            sources = std::mem::take(&mut reader.sources);
+        }
         reader.conclude()
     };
     let mut word = settle(
@@ -2258,6 +2280,8 @@ pub fn read_after(file: &[u8], settled: Option<Ours>) -> Result<Word, Error> {
         parts.styles.size,
         parts.styles.font.clone(),
     );
+    word.sources = sources;
+    word.usual = (parts.styles.size, parts.styles.font.clone());
     let load = |id: &str| -> Result<Option<Loaded>, Error> {
         let Some(link) = near.iter().find(|l| l.id == id && !l.outside) else {
             return Ok(None);

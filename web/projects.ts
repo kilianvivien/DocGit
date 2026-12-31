@@ -1,5 +1,5 @@
 import { explore } from "./explore.js";
-import { preflight, textFormat } from "./preflight.js";
+import { preflight, type Rehearsal, textFormat } from "./preflight.js";
 import { drawStored, drawBackups, type Backup } from "./storage.js";
 import { figureNames, figureKinds, type Figure } from "./figures.js";
 import { accepted, other } from "./files.js";
@@ -133,6 +133,8 @@ const en = {
   notInFile: "Not yet saved in",
   lossyTitle: "Save changes to the file?",
   lossyHint: "Before the first save, DocGit keeps the original beside it.",
+  wordKeeps:
+    "What is simpler on this screen, such as styles, sections and tab stops, comes back in Word copies wherever a passage was not changed.",
   lossyWord: "Drawings and text boxes are not in the new file.",
   lossyMarkdown: "The way Markdown is typed may change. The text does not.",
   lossyTracked:
@@ -701,6 +703,8 @@ const fr: typeof en = {
   notInFile: "Pas encore enregistré dans",
   lossyTitle: "Enregistrer les modifications dans le fichier\u00a0?",
   lossyHint: "Avant le premier enregistrement, DocGit garde l’original à côté.",
+  wordKeeps:
+    "Ce qui est plus simple à l’écran, comme les styles, les sections et les taquets, revient dans les copies Word partout où un passage n’a pas été modifié.",
   lossyWord:
     "Les dessins et zones de texte ne sont pas dans le nouveau fichier.",
   lossyMarkdown:
@@ -3635,6 +3639,9 @@ const about = (document: Described | Omit<Described, "doc">, name = "") => [
     // These have nothing to do with a comparison of texts.
     .filter((kind) => "doc" in document || !["notes", "merged"].includes(kind))
     .map((kind) => copy.found[kind] ?? kind),
+  ...("doc" in document && /\.docx$/i.test(name) && document.found.length
+    ? [copy.wordKeeps]
+    : []),
   ...(document.comments
     ? [
         `${copy.commentsFound}${copy === fr ? "\u00a0" : ""}: ${document.comments}`,
@@ -5519,7 +5526,23 @@ function exportOffice(writer: boolean) {
     const about = el("askPreview");
     about.replaceChildren();
     el("askFeedback").textContent = "";
-    if (!since) return finish(false, talks());
+    // The copy is made once without being saved, to say what it keeps and what it cannot.
+    const word: Rehearsal | undefined = writer
+      ? undefined
+      : await askCore({
+          do: "rehearse",
+          commit: at,
+          since: suggestions ? undefined : since || undefined,
+          comments: (!suggestions && talks()) || undefined,
+        });
+    if (generation !== dialogGeneration || turn !== asked || !ask.open) return;
+    const lost = (word?.lost ?? []).map((kind) =>
+      paragraph(copy.found[kind] ?? kind),
+    );
+    if (!since) {
+      about.replaceChildren(...lost);
+      return finish(false, talks(), 0, word?.error, word);
+    }
     if (since === "suggest:all") {
       void finish(false, false, eligible.length);
       about.replaceChildren(
@@ -5529,21 +5552,26 @@ function exportOffice(writer: boolean) {
             : "Tracked changes without comments. Export overlapping suggestions separately.",
         ),
         ...eligible.map((t) => paragraph(t.quote + " → " + t.instead)),
+        ...lost,
       );
       return;
     }
     if (since.startsWith("suggest:")) {
       void finish(false, false, 1);
-      about.textContent =
-        copy === fr
-          ? "Seule cette suggestion sera suivie. Les commentaires sont exclus."
-          : "Only this suggestion will be tracked. Comments are excluded.";
+      about.replaceChildren(
+        paragraph(
+          copy === fr
+            ? "Seule cette suggestion sera suivie. Les commentaires sont exclus."
+            : "Only this suggestion will be tracked. Comments are excluded.",
+        ),
+        ...lost,
+      );
       return;
     }
     const request = { do: "tracking", commit: at, since };
     const reply = await send("run", { file, request });
     if (generation !== dialogGeneration || turn !== asked || !ask.open) return;
-    void finish(!!reply.untracked?.length, talks(), 0, reply.error);
+    void finish(!!reply.untracked?.length, talks(), 0, reply.error, word);
     if (reply.error) {
       el("askFeedback").textContent = errorText(reply.error);
       return;
@@ -5558,7 +5586,7 @@ function exportOffice(writer: boolean) {
       lines.push(
         `${kinds[what]}${count > 1 ? ` (${count})` : ""} · ${text || "—"}`,
       );
-    about.replaceChildren(...lines.map(paragraph));
+    about.replaceChildren(...lines.map(paragraph), ...lost);
   };
   const has = !!state.hasPoints || !!reading;
   const since = () => el("askFields").querySelector("select")!.value;
@@ -6110,7 +6138,9 @@ el("focusPane").onclick = () => el("openPoints").click();
 /** A shortcut presses the button that does the same, and only where that button can be used. */
 function obey(what: string) {
   if (what === "shortcuts") return openGuide(copy === fr, "keys");
-  if (what === "save") return void (dirty() && flush());
+  if (what === "save")
+    // An ordinary file is written where it is. A project only has words waiting.
+    return void (state?.ordinary ? saveOrdinary() : dirty() && flush());
   if (what === "comments") {
     if (el("openPoints").closest("[hidden]")) return;
     const { hidden, dataset } = el("points");
@@ -6583,6 +6613,9 @@ async function saveOrdinary(how: { as?: boolean; accept?: boolean } = {}) {
     ...(answer.tracked ? [copy.lossyTracked] : []),
     ...(answer.comments && !answer.markdown ? [copy.keptComments] : []),
     ...answer.found.map((kind: string) => copy.found[kind] ?? kind),
+    ...(answer.found.length && !answer.text && !answer.markdown
+      ? [copy.wordKeeps]
+      : []),
   ];
   dialog(
     {

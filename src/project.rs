@@ -253,6 +253,11 @@ fn who(request: &Value) -> Result<Signature> {
     })
 }
 
+/// A copy, if there is anything to write. When the project began with a Word file: how much of the
+/// text kept its original form, and that file.
+type WordCopy =
+    std::result::Result<(Option<Vec<u8>>, Option<(formats::Tally, Vec<u8>)>), formats::Error>;
+
 impl<B: Backend> Project<B> {
     pub fn create(backend: B, request: &Value) -> Result<Self> {
         let title = title(request)?;
@@ -459,7 +464,10 @@ impl<B: Backend> Project<B> {
                     edits,
                 )
             } else {
-                formats::export::tracked_with(&doc.blocks, &proposed, &doc.page, None, &[], edits)
+                let before = std::mem::replace(&mut doc.blocks, proposed);
+                let copy = self.word(id, Some((&before, None, edits)), &doc, &[])?;
+                doc.blocks = before;
+                copy.map(|(copy, _)| copy)
             };
             (
                 Ok(copy
@@ -476,7 +484,8 @@ impl<B: Backend> Project<B> {
             let copy = if writer {
                 formats::odt::write(&doc.blocks, &doc.page, &talk, Some((&old, &stamp)))
             } else {
-                formats::export::tracked(&old, &doc.blocks, &doc.page, stamp, &talk)
+                self.word(id, Some((&old, Some(stamp), BTreeMap::new())), &doc, &talk)?
+                    .map(|(copy, _)| copy)
             };
             let copy = copy.map_err(Error::Document)?;
             (Ok(copy.ok_or(Error::NothingToCommit)?), marked)
@@ -532,24 +541,8 @@ impl<B: Backend> Project<B> {
                 )
                 .ok_or(formats::Error::Unreadable),
                 false if writer => writer_copy(&doc, &talk),
-                false if talk.is_empty() && !marked => {
-                    let mut root = id;
-                    while let Some(parent) = self.store.commit_at(root)?.parents.first() {
-                        root = *parent;
-                    }
-                    if let Some(source) = self.store.file(root, &format!("{ONCE}/original.docx"))? {
-                        let original = Document::read(&self.store.files(root)?)?;
-                        formats::export::from_original(
-                            &doc.blocks,
-                            &doc.page,
-                            &original.blocks,
-                            &source,
-                        )
-                    } else {
-                        formats::export::clean(&doc.blocks, &doc.page)
-                    }
-                }
-                false => formats::export::commented(&doc.blocks, &doc.page, &talk),
+                false => (self.word(id, None, &doc, &talk)?)
+                    .and_then(|(copy, _)| copy.ok_or(formats::Error::Unreadable)),
             };
             (copy, marked)
         };
@@ -564,6 +557,74 @@ impl<B: Backend> Project<B> {
         self.store
             .receipt(receipt.to_string().into_bytes(), &who(request)?)?;
         Ok(file)
+    }
+
+    /// A Word copy that keeps what it can of the document that the project began with.
+    fn word(
+        &self,
+        id: Id,
+        earlier: formats::export::Earlier,
+        doc: &Document,
+        talk: &[formats::Remark],
+    ) -> Result<WordCopy> {
+        let mut root = id;
+        while let Some(parent) = self.store.commit_at(root)?.parents.first() {
+            root = *parent;
+        }
+        let Some(file) = self.store.file(root, &format!("{ONCE}/original.docx"))? else {
+            let copy = match earlier {
+                Some((old, stamp, edits)) => {
+                    formats::export::tracked_with(old, &doc.blocks, &doc.page, stamp, talk, edits)
+                }
+                None => formats::export::commented(&doc.blocks, &doc.page, talk).map(Some),
+            };
+            return Ok(copy.map(|copy| (copy, None)));
+        };
+        let original = Document::read(&self.store.files(root)?)?;
+        let source = formats::export::Source {
+            file,
+            blocks: original.blocks,
+            page: original.page,
+        };
+        let copy = formats::export::from_original(earlier, &doc.blocks, &doc.page, talk, &source);
+        Ok(copy.map(|(copy, tally)| (copy, Some((tally, source.file)))))
+    }
+
+    /// What a Word copy would keep of the original file, and what the import had to leave out
+    /// that the copy does not have either. Nothing is written.
+    fn rehearse(&self, request: &Value) -> Result<Value> {
+        let id = match &request["commit"] {
+            Value::Null => self.head(text(request, "branch")?)?,
+            id => commit(id)?,
+        };
+        let files = self.store.files(id)?;
+        let mut doc = Document::read(&files)?;
+        self.fill(&mut doc)?;
+        let talk = match request["comments"] == true {
+            true => crate::comments::remarks(&files, &doc, false, false)?.0,
+            false => Vec::new(),
+        };
+        crate::points::export(&files, &mut doc, true)?;
+        let old = match &request["since"] {
+            Value::Null => None,
+            from => Some(self.sent(commit(from)?)?.blocks),
+        };
+        let earlier = match &old {
+            Some(old) => Some((&old[..], Some(self.stamp(id)?), BTreeMap::new())),
+            None => None,
+        };
+        let (copy, kept) = (self.word(id, earlier, &doc, &talk)?).map_err(Error::Document)?;
+        let (Some(copy), Some((tally, original))) = (copy, kept) else {
+            return Ok(json!({"original": false}));
+        };
+        let read = |file: &[u8]| docx::read(file).map(|word| word.found);
+        let after = read(&copy).map_err(Error::Document)?;
+        let before = read(&original).map_err(Error::Document)?;
+        let lost: Vec<_> = before.difference(&after).collect();
+        Ok(
+            json!({"original": true, "kept": tally.kept, "shaped": tally.shaped,
+            "made": tally.made, "lost": lost}),
+        )
     }
 
     /// The text of a commit as a reader received it, with its open points in brackets.
@@ -728,7 +789,9 @@ impl<B: Backend> Project<B> {
             }
             "md" => formats::markdown::write(&doc.blocks),
             "txt" => formats::text::write(&doc.blocks),
-            _ => formats::export::commented(&doc.blocks, &doc.page, &talk),
+            // Saved over the file it came from, it keeps what nobody changed there.
+            _ => (self.word(self.head(branch)?, None, &doc, &talk)?)
+                .and_then(|(copy, _)| copy.ok_or(formats::Error::Unreadable)),
         };
         written.map_err(Error::Document)
     }
@@ -1020,6 +1083,7 @@ impl<B: Backend> Project<B> {
                 }
             }
             "tracking" => return self.tracking(request),
+            "rehearse" => return self.rehearse(request),
             "losses" => {
                 let files = self.store.files(commit(&request["commit"])?)?;
                 let mut doc = Document::read(&files)?;

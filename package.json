@@ -6,7 +6,7 @@
     "node": "24.x"
   },
   "scripts": {
-    "build": "cargo build --locked --release --target wasm32-unknown-unknown -p docgit-core -p docgit-reader && tsc --noEmit --strict --skipLibCheck --module es2022 --moduleResolution bundler --target es2022 web/app.ts web/projects-worker.ts && node web/build.js && mkdir -p dist/sqlite && cp node_modules/@sqlite.org/sqlite-wasm/dist/index.mjs node_modules/@sqlite.org/sqlite-wasm/dist/sqlite3-*.mjs node_modules/@sqlite.org/sqlite-wasm/dist/sqlite3.wasm node_modules/@sqlite.org/sqlite-wasm/dist/LICENSE.md dist/sqlite/ && cp node_modules/prosemirror-view/style/prosemirror.css dist/editor.css && cp web/index.html web/style.css target/wasm32-unknown-unknown/release/docgit_core.wasm target/wasm32-unknown-unknown/release/docgit_reader.wasm dist/",
+    "build": "cargo build --locked --release --target wasm32-unknown-unknown -p docgit-core -p docgit-reader --config 'profile.release.package.docgit-core.opt-level=\"s\"' && tsc --noEmit --strict --skipLibCheck --module es2022 --moduleResolution bundler --target es2022 web/app.ts web/projects-worker.ts && node web/build.js && mkdir -p dist/sqlite && cp node_modules/@sqlite.org/sqlite-wasm/dist/index.mjs node_modules/@sqlite.org/sqlite-wasm/dist/sqlite3-*.mjs node_modules/@sqlite.org/sqlite-wasm/dist/sqlite3.wasm node_modules/@sqlite.org/sqlite-wasm/dist/LICENSE.md dist/sqlite/ && cp node_modules/prosemirror-view/style/prosemirror.css dist/editor.css && cp web/index.html web/style.css target/wasm32-unknown-unknown/release/docgit_core.wasm target/wasm32-unknown-unknown/release/docgit_reader.wasm dist/",
     "licences": "node scripts/licences.js",
     "update:key": "node scripts/sign-update.js key",
     "update:sign": "node scripts/sign-update.js sign",

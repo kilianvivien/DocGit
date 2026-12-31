@@ -280,7 +280,7 @@ Objects are already in Git’s encoding, so export copies them. Branches, tags a
 
 Readers and writers live in the core. Each reader returns blocks, a list of what it could not represent, and two texts when the file has tracked changes: one with them accepted, one with them rejected.
 
-**Steps 1 to 3 below are not built.** Today the received file is kept beside its commit, and each copy is written from nothing. They are planned for [0.3.0](IMPLEMENTATION_PLAN.md#m3-word-files-that-come-back-intact).
+**For DOCX, the steps below are built on `feature/0.3.0`**, in [`reuse.rs`](../src/formats/reuse.rs) and [`export.rs`](../src/formats/export.rs), from the document the project began with. A template picked by the user is planned. ODT copies are still written from nothing.
 
 **DOCX and ODT are zipped XML, and most of what they hold is not text.** To avoid damaging what DocGit does not understand:
 
@@ -288,6 +288,8 @@ Readers and writers live in the core. Each reader returns blocks, a list of what
 2. On export, start from the package of the first document or of a template the user picks. Its styles, headers and page settings are reused.
 3. A block that has not changed since that package was read is written back with its original XML. Only changed blocks are generated.
 4. A block from another file is generated with the styles of the target. Its own XML may refer to things the target does not have.
+
+**Only listed elements and attributes pass** from the original. Comments, authors, tracked and hidden words, custom data, session IDs and unused styles stay behind. A passage that holds something else, such as a drawing or a live cross-reference, is made anew. So is one that reads differently in the finished copy. After three such rounds, the copy is written without the original. `rehearse` in [`project.rs`](../src/project.rs) counts what is kept, for the export dialog.
 
 Every export is read again before it is saved. If the text differs from the intended one, the export fails and the old file stays. The receipt comes from this second reading.
 

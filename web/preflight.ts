@@ -29,6 +29,15 @@ type Review = {
   missingAlt?: number[];
   error?: string;
 };
+/** What a Word copy takes from the file that the project began with. */
+export type Rehearsal = {
+  original?: boolean;
+  kept: number;
+  shaped: number;
+  made: number;
+  lost: string[];
+  error?: string;
+};
 export function preflight(
   at: string,
   french: boolean,
@@ -70,6 +79,7 @@ export function preflight(
       comments = false,
       tracked = 0,
       error?: string,
+      word?: Rehearsal,
     ) => {
       const data = await review;
       if (!pending.isConnected) return;
@@ -86,12 +96,33 @@ export function preflight(
             " · " +
             data.missingAlt.join(", ")
           : "",
-        format === "docx"
-          ? t(
-              "Word copies rebuild the layout. Custom styles, sections, fields, embedded objects and prior revisions may be lost. Only simple unchanged paragraphs can retain their original XML in a clean copy.",
-              "La mise en page Word est reconstruite. Les styles personnalisés, sections, champs, objets intégrés et anciennes révisions peuvent être perdus. Seuls les paragraphes simples inchangés peuvent conserver leur XML dans une copie propre.",
-            )
-          : "",
+        word?.original
+          ? [
+              t(
+                `Kept exactly as in the original Word file: ${word.kept}`,
+                `Gardés tels quels du fichier Word d’origine : ${word.kept}`,
+              ),
+              word.shaped
+                ? t(
+                    `edited or new, in its styles: ${word.shaped}`,
+                    `modifiés ou nouveaux, dans ses styles : ${word.shaped}`,
+                  )
+                : "",
+              word.made
+                ? t(
+                    `with a simpler look: ${word.made}`,
+                    `avec une apparence plus simple : ${word.made}`,
+                  )
+                : "",
+            ]
+              .filter(Boolean)
+              .join(", ")
+          : word?.original === false
+            ? t(
+                "Written with DocGit’s own layout",
+                "Écrit avec la mise en page de DocGit",
+              )
+            : "",
         comments
           ? t(
               `Open comments included: ${included}`,

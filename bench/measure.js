@@ -6,7 +6,7 @@ import { spawnSync } from "node:child_process";
 const sizes = {};
 for (const [file, baseline] of Object.entries({
   "app.js": 289000,
-  "docgit_core.wasm": 2100000,
+  "docgit_core.wasm": 1935000,
   "docgit_reader.wasm": 3600000,
 })) {
   const bytes = readFileSync("dist/" + file);

@@ -60,6 +60,8 @@ pub fn read(from: &Value) -> Result<Word, Error> {
         return Err(Error::NotADocument);
     }
     Ok(Word {
+        sources: Vec::new(),
+        usual: (None, None),
         remarks: Vec::new(),
         lines: leaves(&blocks).map(Block::bare).collect(),
         blocks,

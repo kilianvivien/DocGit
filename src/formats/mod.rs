@@ -9,6 +9,7 @@ pub mod pdf;
 mod reuse;
 mod tags;
 pub mod text;
+pub use reuse::Tally;
 pub(crate) mod zip;
 
 /// A comment as a file has it.
