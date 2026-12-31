@@ -878,3 +878,76 @@ fn the_key_of_a_service_stays_with_its_address() {
     let gone = ask(json!({"action": "serviceAsk", "path": "models"}));
     assert_eq!(attempt(&mut desk, 1, gone, None)["error"], "missing");
 }
+
+#[test]
+fn backups_survive_damage_and_restore_beside_the_original() {
+    let place = Place::new();
+    let mut desk = place.desk();
+    let path = place.at("First.docgit");
+    let state = create(&mut desk, 1, &path);
+    let list = json!({"action":"backups"});
+    let file = &state["file"];
+    edit(&mut desk, 1, &state, "Two changed");
+    assert_eq!(
+        send(&mut desk, 1, list.clone(), None)["copies"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    send(
+        &mut desk,
+        1,
+        run(file, json!({"do":"prepare","branch":"main"})),
+        None,
+    );
+    send(
+        &mut desk,
+        1,
+        run(
+            file,
+            json!({"do":"commit","branch":"main","message":"Next","seed":"f".repeat(32)}),
+        ),
+        None,
+    );
+    drop(desk);
+    let mut desk = place.desk();
+    let result = send(&mut desk, 1, list.clone(), None);
+    let copies = result["copies"].as_array().unwrap();
+    assert_eq!(copies.len(), 2);
+    assert_eq!(copies[0]["branches"], json!(["main"]));
+    let restore = |key: &Value| json!({"action":"backupRestore","key":key});
+    let key = &copies[0]["key"];
+    let broken = Path::new(result["folder"].as_str().unwrap())
+        .join(format!("{}.docgit", key.as_str().unwrap()));
+    fs::write(broken, b"broken").unwrap();
+    assert_eq!(
+        attempt(&mut desk, 1, restore(key), None)["error"],
+        "damaged"
+    );
+    assert_eq!(place.names(), ["First.docgit"]);
+    let old = &copies[1]["key"];
+    send(&mut desk, 1, restore(old), None);
+    assert!(text(&path).contains("Two changed"));
+    assert!(!text(&place.at("First (Restored).docgit")).contains("Two changed"));
+    send(
+        &mut desk,
+        1,
+        json!({"action":"backupEnable","enabled":false}),
+        None,
+    );
+    create(&mut desk, 1, &place.at("Other.docgit"));
+    send(
+        &mut desk,
+        1,
+        json!({"action":"backupDelete","key":key}),
+        None,
+    );
+    assert_eq!(
+        send(&mut desk, 1, list, None)["copies"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+}

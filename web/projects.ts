@@ -1,6 +1,6 @@
 import { explore } from "./explore.js";
 import { preflight, textFormat } from "./preflight.js";
-import { drawStored } from "./storage.js";
+import { drawStored, drawBackups, type Backup } from "./storage.js";
 import { figureNames, figureKinds, type Figure } from "./figures.js";
 import { accepted, other } from "./files.js";
 import * as model from "./model.js";
@@ -1404,9 +1404,11 @@ let count = 0;
 const waiting = new Map<number, (reply: any) => void>();
 /** The version of this window that another computer's file could not replace. */
 let conflict = "";
+let backupFailure = false;
 async function askHost(action: string, message: any) {
   if (action === "sample") return desktop.sample(buildSample, message);
   const reply = await desktop.call(action, message);
+  if (reply.backupFailed) backupFailure = true;
   if (reply.conflict) {
     conflict = reply.conflict;
     void refresh();
@@ -4945,7 +4947,16 @@ el("maintenance").onclick = () => {
   const say = (en: string, fr: string) => (french ? fr : en);
   const title = copy.maintenance;
   type Goal = { literal?: string; passage?: string };
+  let backups: Backup[] = [];
+  const erase = document.createElement("input");
+  erase.type = "checkbox";
   const update = async (goal: Goal, confirm?: string) => {
+    if (native && !confirm && (goal.literal || goal.passage)) {
+      const listed = await send("backups");
+      if (listed.error) return listed;
+      backups = listed.copies.filter((c: Backup) => c.project === file);
+      erase.checked = false;
+    }
     const prune = !goal.literal && !goal.passage;
     const reply = await askCore({
       ...{ ...stamp(), do: "cleanup", ...goal, confirm, prune },
@@ -4958,6 +4969,12 @@ el("maintenance").onclick = () => {
     if (confirm) {
       // The host has deleted the conversations, which could quote what was removed.
       agentPane.reset();
+      if (erase.checked) {
+        for (const c of backups) {
+          const removed = await send("backupDelete", { key: c.key });
+          if (!removed.error) backups = backups.filter((b) => b !== c);
+        }
+      }
       editor.forget(file);
       forgetLocal(file!);
       if (!native) forgetChats(file!);
@@ -4971,6 +4988,15 @@ el("maintenance").onclick = () => {
         return say(
           "The text is removed, but the file could not be rebuilt or checked. Do not share this project.",
           "Le texte est supprimé, mais le fichier n’a pas pu être reconstruit ou vérifié. Ne partagez pas ce projet.",
+        );
+      if (confirm && backups.length)
+        return (
+          say(
+            "Text masked. Backups may still contain it.",
+            "Texte masqué. Des sauvegardes peuvent encore le contenir.",
+          ) +
+          " · " +
+          backups.length
         );
       return confirm
         ? say("Places masked", "Emplacements masqués") + " · " + reply.matches
@@ -5070,7 +5096,27 @@ el("maintenance").onclick = () => {
     dialog(
       {
         title,
-        preview: rows.map(row),
+        preview: [
+          ...rows.map(row),
+          ...backups.map((c) =>
+            row(c.title + " · " + new Date(c.time * 1000).toLocaleString()),
+          ),
+          ...(backups.length
+            ? [
+                (() => {
+                  const label = document.createElement("label");
+                  label.append(
+                    erase,
+                    say(
+                      " Delete these backups too. Otherwise they may keep the text.",
+                      " Supprimer aussi ces sauvegardes. Sinon elles peuvent garder le texte.",
+                    ),
+                  );
+                  return label;
+                })(),
+              ]
+            : []),
+        ],
         hint: say(
           "This cannot be undone. Black squares replace the text, and each version listed gets a new ID. Earlier downloads, exported files and private notes keep it. So does a partial quote or a paraphrase.",
           "Cette action est irréversible. Des carrés noirs remplacent le texte, et chaque version listée reçoit un nouvel identifiant. Les copies déjà téléchargées, les fichiers exportés et les notes privées le gardent. Une citation partielle ou une paraphrase aussi.",
@@ -6190,7 +6236,13 @@ function render() {
     busy: copy.busy,
     failed: copy.unavailable,
   }[status];
-  const message = notice?.() ?? "";
+  const message =
+    notice?.() ??
+    (backupFailure
+      ? copy === fr
+        ? "Échec de la sauvegarde automatique. Vérifiez le dossier dans Stockage."
+        : "Automatic backup failed. Check the folder in Storage."
+      : "");
   const beside = shown ? "" : message;
   set(el("projectsNote"), about || beside);
   el("projectsNote").hidden = !(about || beside);
@@ -6899,6 +6951,7 @@ export async function listStored(said = "") {
     return set(note, el("projectsNote").textContent ?? "");
   }
   const reply = await send("storage");
+  const backups = native ? await send("backups") : undefined;
   if (turn !== listing) return;
   const sizes = new Map<string, number | null>(
     (reply.sizes ?? []).map((each: any) => [each.file, each.size]),
@@ -6974,6 +7027,43 @@ export async function listStored(said = "") {
     };
   });
   drawStored(list, rows, copy === fr);
+  const root = el("backupList");
+  const t = (en: string, french: string) => (copy === fr ? french : en);
+  if (backups?.error) root.textContent = errorText(backups.error);
+  else
+    drawBackups(root, copy === fr, backups, async (action, args) => {
+      const result = await send(action, args);
+      if (result.error) {
+        const backup = backups.copies.find(
+          (c: Backup) => c.key === (args as any).key,
+        );
+        set(
+          note,
+          backup && action === "backupRestore"
+            ? backup.title +
+                " · " +
+                new Date(backup.time * 1000).toLocaleString() +
+                " · " +
+                t(
+                  "Restore failed. Try an earlier copy.",
+                  "Échec de la restauration. Essayez une copie antérieure.",
+                )
+            : errorText(result.error),
+        );
+        note.scrollIntoView({ block: "nearest" });
+        return;
+      }
+      if (result.file) await refresh();
+      if (action === "backupFolder" && !result.cancelled) backupFailure = false;
+      await listStored(
+        result.file
+          ? t(
+              "Restored as a separate project.",
+              "Copie restaurée dans un projet distinct.",
+            )
+          : "",
+      );
+    });
   set(
     note,
     reply.error ? copy.noSizes : said || (rows.length ? "" : copy.noProjects),

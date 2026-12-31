@@ -80,3 +80,103 @@ export function drawStored(
       )?.firstElementChild as HTMLElement | undefined
     )?.focus();
 }
+
+export type Backup = {
+  key: string;
+  project: string;
+  title: string;
+  time: number;
+  size: number;
+  branches: string[];
+  available: boolean;
+};
+
+export function drawBackups(
+  root: HTMLElement,
+  french: boolean,
+  data: { enabled: boolean; folder: string; copies: Backup[] } | undefined,
+  act: (action: string, args: object) => void,
+) {
+  const t = (en: string, fr: string) => (french ? fr : en);
+  root.replaceChildren();
+  const text = (tag: string, value: string) => {
+    const element = document.createElement(tag);
+    element.textContent = value;
+    root.append(element);
+    return element;
+  };
+  if (!data) {
+    text(
+      "p",
+      t(
+        "Browser storage can be cleared. Download a backup after important changes.",
+        "Le navigateur peut effacer les données. Téléchargez une sauvegarde après toute modification importante.",
+      ),
+    );
+    return;
+  }
+  text("h3", t("Automatic backups", "Sauvegardes automatiques"));
+  text(
+    "p",
+    t(
+      "Backups include deleted text and all branches. New copies go to ",
+      "Les sauvegardes incluent les textes supprimés et toutes les branches. Dossier des nouvelles copies : ",
+    ) + data.folder,
+  );
+  const button = (label: string, run: () => void) => {
+    const b = text("button", label);
+    b.className = "plain";
+    b.onclick = run;
+  };
+  button(
+    data.enabled
+      ? t("Turn off backups", "Désactiver les sauvegardes")
+      : t("Turn on backups", "Activer les sauvegardes"),
+    () => act("backupEnable", { enabled: !data.enabled }),
+  );
+  button(t("Change folder…", "Changer de dossier…"), () =>
+    act("backupFolder", {}),
+  );
+  drawStored(
+    text("div", ""),
+    data.copies.map((c) => ({
+      file: c.key,
+      name: [
+        c.title,
+        new Date(c.time * 1000).toLocaleString(french ? "fr" : "en"),
+        c.branches.join(", "),
+      ].join(" · "),
+      size: c.size,
+      current: false,
+      problem: c.available
+        ? undefined
+        : t("Copy unavailable", "Copie indisponible"),
+      actions: c.available
+        ? [
+            {
+              label: t(
+                "Restore as a new project",
+                "Restaurer dans un nouveau projet",
+              ),
+              run: () => act("backupRestore", { key: c.key }),
+            },
+            {
+              label: t("Delete backup…", "Supprimer la sauvegarde…"),
+              run: () => {
+                if (
+                  confirm(
+                    t(
+                      "Permanently delete this backup?",
+                      "Supprimer définitivement cette sauvegarde ?",
+                    ),
+                  )
+                )
+                  act("backupDelete", { key: c.key });
+              },
+            },
+          ]
+        : [],
+    })),
+    french,
+  );
+}

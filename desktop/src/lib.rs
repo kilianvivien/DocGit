@@ -2,6 +2,7 @@
 //! folders. A shell owns the windows and dialogs, and passes the messages of the page along.
 mod abi;
 mod agent;
+mod backups;
 mod files;
 mod fonts;
 mod library;
@@ -130,6 +131,9 @@ impl Desk {
             request = &converted;
         }
         match message["action"].as_str().unwrap_or_default() {
+            "backups" | "backupEnable" | "backupFolder" | "backupDelete" | "backupRestore" => {
+                self.backups(message, chosen)
+            }
             "storage" => {
                 let sizes: Vec<_> = self
                     .library
@@ -168,7 +172,13 @@ impl Desk {
                 let kind = sample.filter(|s| {
                     s.bytes().all(|b| b.is_ascii_lowercase() || b == b'-') && s.len() < 40
                 });
-                self.create(window, kind, &path, request, &bytes()?)
+                let mut answer = self.create(window, kind, &path, request, &bytes()?)?;
+                if let Some(id) = answer["file"].as_str()
+                    && self.backup(id, true).is_err()
+                {
+                    answer["backupFailed"] = json!(true);
+                }
+                Ok(answer)
             }
             "import" => {
                 // A project dropped on the page arrives as bytes, without its place on the disk.
@@ -208,6 +218,30 @@ impl Desk {
                     "create" | "open" => return Err("unknown"),
                     _ => open.project.run_with(request, &bytes),
                 };
+                if answer["error"].is_null()
+                    && matches!(
+                        kind,
+                        "save"
+                            | "commit"
+                            | "finish"
+                            | "discuss"
+                            | "page"
+                            | "branch"
+                            | "tag"
+                            | "rename"
+                            | "delete"
+                            | "undo"
+                            | "redo"
+                            | "attach"
+                            | "detach"
+                            | "index"
+                    )
+                    && self
+                        .backup(id, matches!(kind, "commit" | "finish"))
+                        .is_err()
+                {
+                    answer["backupFailed"] = json!(true);
+                }
                 // A conversation can quote the words that were just removed for good.
                 if kind == "cleanup"
                     && answer["matches"].is_number()
