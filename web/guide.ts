@@ -1,8 +1,7 @@
 import { Clip } from "./clip.js";
 import { still } from "./motion.js";
-import { lessons } from "./lessons.js";
 import { guideWords, native } from "./native.js";
-import { Stage } from "./scenes.js";
+import type { Stage } from "./scenes.js";
 import { shortcutList } from "./shortcuts.js";
 
 const en = {
@@ -291,7 +290,17 @@ try {
 } catch {}
 
 /** The guide has four parts: the clip, the tutorial, the shortcuts and the help. One shows at a time. */
-export function openGuide(french: boolean, first?: Tab) {
+export async function openGuide(french: boolean, first?: Tab) {
+  const tutorial = await import("./tutorial.js").catch(() => undefined);
+  if (!tutorial) {
+    window.alert(
+      french
+        ? "Le guide n’a pas pu être chargé. Rouvrez l’application puis réessayez."
+        : "Could not load the guide. Reopen the app and try again.",
+    );
+    return;
+  }
+  const { Stage, lessons } = tutorial;
   const g = guide(french);
   const t = (en: string, fr: string) => (french ? fr : en);
   const sheet = document.getElementById("handbook") as HTMLDialogElement;

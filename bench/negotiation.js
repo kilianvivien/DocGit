@@ -72,6 +72,20 @@ try {
       head,
     });
     await run({ do: "finish", token, message: "Session" });
+    // A fresh table starts with just four other branches. Keep all six for this workload.
+    await run({
+      do: "arrange",
+      table: {
+        columns: ["main", ...sources].map((branch, hue) => ({
+          id: "col" + hue,
+          at: { branch },
+          hue,
+        })),
+        final: { at: { branch: "main" } },
+        rows: {},
+        picks: {},
+      },
+    });
     worker.terminate();
   });
   await page.goto(url);

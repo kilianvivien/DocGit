@@ -16,7 +16,7 @@ const { metafile } = await build({
     {
       name: "licences",
       setup: ({ onResolve }) =>
-        onResolve({ filter: /^\.\/licences\.js$/ }, ({ path }) => ({
+        onResolve({ filter: /^\.\/(licences|tutorial)\.js$/ }, ({ path }) => ({
           path,
           external: true,
         })),
@@ -26,7 +26,7 @@ const { metafile } = await build({
 });
 // Apart from the page: they are loaded only when someone opens them.
 await build({
-  entryPoints: ["web/licences.ts"],
+  entryPoints: ["web/licences.ts", "web/tutorial.ts"],
   outdir: "dist",
   bundle: true,
   format: "esm",
@@ -65,6 +65,7 @@ for (const path of [
   "dist/app.js",
   "dist/projects-worker.js",
   "dist/licences.js",
+  "dist/tutorial.js",
   "web/index.html",
   "web/style.css",
   "package-lock.json",
