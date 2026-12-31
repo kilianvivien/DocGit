@@ -1110,21 +1110,35 @@ pub(crate) fn tracked_with(
 }
 
 pub fn clean(blocks: &[Block], page: &Page) -> Result<Vec<u8>, Error> {
-    write_copy(blocks, page, &[], false)
+    write_copy(blocks, page, &[], false, None)
 }
 /// The same with comments, which Word shows beside the text.
 pub fn commented(blocks: &[Block], page: &Page, remarks: &[Remark]) -> Result<Vec<u8>, Error> {
-    write_copy(blocks, page, remarks, false)
+    write_copy(blocks, page, remarks, false, None)
 }
 /// The table of positions. The names of its rows and columns stay in sight.
 pub fn table(blocks: &[Block], page: &Page) -> Result<Vec<u8>, Error> {
-    write_copy(blocks, page, &[], true)
+    write_copy(blocks, page, &[], true, None)
+}
+pub(crate) fn from_original(
+    blocks: &[Block],
+    page: &Page,
+    original: &[Block],
+    file: &[u8],
+) -> Result<Vec<u8>, Error> {
+    let kept = super::reuse::paragraphs(file, original, blocks);
+    let result = write_copy(blocks, page, &[], false, kept.as_ref());
+    if result.is_err() && kept.is_some() {
+        return clean(blocks, page);
+    }
+    result
 }
 fn write_copy(
     blocks: &[Block],
     page: &Page,
     remarks: &[Remark],
     wide: bool,
+    kept: Option<&BTreeMap<String, String>>,
 ) -> Result<Vec<u8>, Error> {
     let page = &page.fitted();
     let mut parts = Parts::default();
@@ -1135,12 +1149,16 @@ fn write_copy(
     }
     let mut body = String::new();
     for block in blocks {
-        body += &match &block.style {
-            Style::Image(picture) => parts.picture(block, picture, Kind::Same)?,
-            Style::Contents => parts.contents(page, block.layout.page, Kind::Same),
-            Style::Table => parts.table(None, block, Kind::Same, wide)?,
-            _ => parts.paragraph(block)?,
-        };
+        if let Some(raw) = kept.and_then(|m| m.get(&block.id)) {
+            body += raw;
+        } else {
+            body += &match &block.style {
+                Style::Image(picture) => parts.picture(block, picture, Kind::Same)?,
+                Style::Contents => parts.contents(page, block.layout.page, Kind::Same),
+                Style::Table => parts.table(None, block, Kind::Same, wide)?,
+                _ => parts.paragraph(block)?,
+            };
+        }
         if body.len() > docx::LIMIT {
             return Err(Error::TooLarge);
         }

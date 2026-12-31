@@ -516,6 +516,23 @@ impl<B: Backend> Project<B> {
                 true => formats::pdf::write(&mut layout(&doc), &doc.title)
                     .ok_or(formats::Error::Unreadable),
                 false if writer => writer_copy(&doc, &talk),
+                false if talk.is_empty() && !marked => {
+                    let mut root = id;
+                    while let Some(parent) = self.store.commit_at(root)?.parents.first() {
+                        root = *parent;
+                    }
+                    if let Some(source) = self.store.file(root, &format!("{ONCE}/original.docx"))? {
+                        let original = Document::read(&self.store.files(root)?)?;
+                        formats::export::from_original(
+                            &doc.blocks,
+                            &doc.page,
+                            &original.blocks,
+                            &source,
+                        )
+                    } else {
+                        formats::export::clean(&doc.blocks, &doc.page)
+                    }
+                }
                 false => formats::export::commented(&doc.blocks, &doc.page, &talk),
             };
             (copy, marked)

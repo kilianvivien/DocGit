@@ -891,3 +891,19 @@ fn separate_chapter_is_atomic_and_reversible() {
     assert_eq!(head(&reopened, "main"), from);
     assert!(reopened.store().verify().unwrap().is_empty());
 }
+
+#[test]
+fn unchanged_plain_xml_survives_without_private_attributes_or_hidden_runs() {
+    let safe = "<w:p><w:pPr><w:keepNext/></w:pPr><w:r><w:t>Pub</w:t><w:t>lic</w:t></w:r></w:p>";
+    let tagged = safe.replace("<w:p>", r#"<w:p w:rsidR="DEADC0DE">"#);
+    let extra = "<w:p><w:r><w:t>Keep</w:t></w:r><!--private-marker--></w:p>";
+    let mut p = start(&body(&format!("{tagged}{extra}")));
+    let bytes = p
+        .export(&request(json!({"branch":"main","format":"docx"})))
+        .unwrap();
+    assert_eq!(text(&bytes).lines, ["Public", "Keep"]);
+    let xml = String::from_utf8_lossy(&bytes);
+    assert!(xml.contains(safe));
+    assert!(!xml.contains("private-marker"));
+    assert!(!xml.contains("DEADC0DE"));
+}

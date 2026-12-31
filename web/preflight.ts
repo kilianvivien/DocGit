@@ -80,6 +80,12 @@ export function preflight(
       const lost = omits || included < data.open || tracked < data.suggestions;
       summary.textContent = [
         format.toUpperCase() + " · " + at.slice(0, 10),
+        format === "docx"
+          ? t(
+              "Word copies rebuild the layout. Custom styles, sections, fields, embedded objects and prior revisions may be lost. Only simple unchanged paragraphs can retain their original XML in a clean copy.",
+              "La mise en page Word est reconstruite. Les styles personnalisés, sections, champs, objets intégrés et anciennes révisions peuvent être perdus. Seuls les paragraphes simples inchangés peuvent conserver leur XML dans une copie propre.",
+            )
+          : "",
         comments
           ? t(
               `Open comments included: ${included}`,
