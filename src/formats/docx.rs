@@ -35,7 +35,7 @@ pub struct Word {
     pub found: Found,
     pub remarks: Vec<Remark>,
     /// Where the blocks that are one paragraph or one table of the main part stand in it.
-    pub(super) sources: Vec<(usize, Range<usize>)>,
+    pub(super) sources: Vec<(Range<usize>, Range<usize>)>,
     /// The size and the font of words that name none.
     pub(super) usual: (Option<u16>, Option<String>),
 }
@@ -646,6 +646,15 @@ pub(super) struct Parts {
     pub(super) remarks: BTreeMap<String, usize>,
 }
 
+/// Layout that the editor cannot show on its own line.
+pub(super) fn positioned(n: Node) -> bool {
+    match n.tag_name().name() {
+        "anchor" => true,
+        "srcRect" => n.attributes().any(|a| a.value() != "0"),
+        _ => false,
+    }
+}
+
 /// A picture in the text, or nothing when there is another kind of drawing.
 fn drawn(node: Node, pictures: &BTreeMap<String, Vec<u8>>) -> Option<Picture> {
     let all = |wanted: &str| {
@@ -762,7 +771,7 @@ pub(super) struct Reader<'a> {
     /// Those about a block without words, such as a picture, by its place. Not in tables.
     pub(super) pinned: Vec<(usize, usize)>,
     pub(super) deep: bool,
-    sources: Vec<(usize, Range<usize>)>,
+    sources: Vec<(Range<usize>, Range<usize>)>,
 }
 
 /// More than these at one place are read, but not placed.
@@ -1029,8 +1038,8 @@ impl<'a> Reader<'a> {
                         self.close();
                         self.table(node);
                     }
-                    if whole && !self.joined && !self.turned && self.blocks.len() == at + 1 {
-                        self.sources.push((at, node.range()));
+                    if whole && !self.joined && !self.turned && self.blocks.len() > at {
+                        self.sources.push((at..self.blocks.len(), node.range()));
                     }
                 }
                 "ins" | "del" | "moveFrom" | "moveTo" => {
@@ -1566,13 +1575,7 @@ impl<'a> Reader<'a> {
                 "commentRangeStart" | "commentRangeEnd" | "commentReference" => self.remark(node),
                 "drawing" | "pict" => {
                     if let Some(picture) = drawn(node, &self.parts.pictures) {
-                        let changed = |n: Node| match n.tag_name().name() {
-                            // It floats beside the text, or a part of it is cut away.
-                            "anchor" => true,
-                            "srcRect" => n.attributes().any(|a| a.value() != "0"),
-                            _ => false,
-                        };
-                        if node.descendants().any(changed) {
+                        if node.descendants().any(positioned) {
                             self.found.insert("inline");
                         }
                         self.drawn.push((self.text.len(), picture));

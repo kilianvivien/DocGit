@@ -2,7 +2,7 @@
 import argparse
 from pathlib import Path
 from xml.sax.saxutils import escape
-from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
+from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile, ZipInfo
 
 ROOT = Path(__file__).parent / "documents"
 
@@ -232,7 +232,44 @@ def styled():
     ])
 
 
+def pictures():
+    ns = "http://schemas.openxmlformats.org/drawingml/2006"
+
+    def picture(number, floating=False):
+        frame = "anchor" if floating else "inline"
+        position = (
+            ' simplePos="0" relativeHeight="12" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="1">'
+            '<wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="column"><wp:posOffset>-1270</wp:posOffset>'
+            '</wp:positionH><wp:positionV relativeFrom="paragraph"><wp:align>top</wp:align></wp:positionV>'
+        ) if floating else ">"
+        wrap = '<wp:wrapSquare wrapText="bothSides"/>' if floating else ""
+        return (
+            f'<w:r><w:drawing xmlns:r="{OFFICE}" xmlns:wp="{ns}/wordprocessingDrawing" '
+            f'xmlns:a="{ns}/main" xmlns:pic="{ns}/picture"><wp:{frame}{position}'
+            f'<wp:extent cx="635000" cy="317500"/>{wrap}'
+            f'<wp:docPr id="{number}" name="SECRET" descr="Red boat"/><a:graphic>'
+            f'<a:graphicData uri="{ns}/picture"><pic:pic><pic:nvPicPr>'
+            f'<pic:cNvPr id="{number}" name="SECRET"/><pic:cNvPicPr/></pic:nvPicPr>'
+            '<pic:blipFill><a:blip r:embed="SECRETimage"><a:extLst><a:ext uri="SECRET"/></a:extLst>'
+            '</a:blip><a:srcRect l="1234"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>'
+            '<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="635000" cy="317500"/></a:xfrm>'
+            '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic>'
+            f'</a:graphicData></a:graphic></wp:{frame}></w:drawing></w:r>'
+        )
+
+    parts = package(para(picture(78) + run("East") + picture(79) + run("bound"))
+                    + para(picture(80, True)) + para(run("The ferry sails daily.")))
+    parts["[Content_Types].xml"] = parts["[Content_Types].xml"].replace(
+        "<Override", '<Default Extension="png" ContentType="image/png"/><Override')
+    parts["word/media/SECRET.png"] = (ROOT.parent / "pictures/logo.png").read_bytes()
+    parts["word/_rels/document.xml.rels"] = (
+        f'<Relationships xmlns="{PACKAGE}/relationships"><Relationship Id="SECRETimage" '
+        f'Type="{OFFICE}/image" Target="media/SECRET.png"/></Relationships>')
+    return parts
+
+
 def documents():
+    yield "en-pictures", pictures()
     for name, case in CASES.items():
         for variant in ("original", "returned"):
             body = "".join(map(para, lines(case, variant == "returned")))
@@ -254,7 +291,7 @@ def documents():
 
 def read(path):
     with ZipFile(path) as archive:
-        return {name: archive.read(name).decode() for name in archive.namelist()}
+        return {name: archive.read(name) if name.endswith(".png") else archive.read(name).decode() for name in archive.namelist()}
 
 
 def main():
@@ -270,7 +307,7 @@ def main():
             raise SystemExit(f"Outdated fixture: {path.name}")
         with ZipFile(path, "w", ZIP_DEFLATED) as archive:
             for part, content in parts.items():
-                archive.writestr(ZipInfo(part), content, ZIP_DEFLATED)
+                archive.writestr(ZipInfo(part), content, ZIP_STORED if name == "en-pictures" else ZIP_DEFLATED)
 
 
 if __name__ == "__main__":

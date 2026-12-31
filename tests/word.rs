@@ -943,3 +943,83 @@ fn a_file_that_cannot_be_a_template_makes_no_copy() {
     let out = dressed(&mut p, &bare, json!({})).unwrap();
     assert!(everything(&out).contains("Our header"));
 }
+
+const PICTURES: &[u8] = include_bytes!("../fixtures/documents/en-pictures.docx");
+
+#[test]
+fn picture_paragraphs_keep_their_crop_and_place_without_their_private_names() {
+    let mut p = start(PICTURES);
+    let from = p.run(&json!({"do":"state","branch":"main"}))["history"][0]["id"].clone();
+    commit(&mut p, |doc| {
+        let at = find(doc, "The ferry sails daily.");
+        doc[at]["runs"] = json!([["Weekly."]]);
+    });
+    for more in [json!({}), json!({"since":from})] {
+        let out = copy(&mut p, more.clone());
+        let body = unpacked(&out, "word/document.xml");
+        assert_eq!(body.matches("<wp:anchor ").count(), 1, "{body}");
+        assert_eq!(body.matches(r#"<a:srcRect l="1234"/>"#).count(), 3);
+        assert!(body.contains("<wp:posOffset>-1270</wp:posOffset>"));
+        assert!(body.contains("East</w:t></w:r><w:r><w:drawing>"));
+        for id in 1..=3 {
+            assert!(body.contains(&format!(
+                r#"<wp:docPr id="{id}" name="Picture {id}" descr="Red boat""#
+            )));
+        }
+        assert!(!body.contains("SECRET"));
+        assert!(!unpacked(&out, "word/_rels/document.xml.rels").contains("SECRET"));
+        assert_eq!(read(&out).unwrap().blocks.len(), 5);
+        assert_eq!(plan(&mut p, more)["kept"], 4);
+    }
+}
+
+#[test]
+fn a_broken_picture_group_never_restores_the_original() {
+    let change = |f: fn(&str) -> String| common::edited(PICTURES, "word/document.xml", f);
+    let file = change(|xml| {
+        let start = xml.find("<w:r>").unwrap();
+        let last = xml.rfind("<w:drawing").unwrap();
+        xml[..start].to_owned() + &run("East") + "<w:r>" + &xml[last..]
+    });
+    for action in 0..3 {
+        let mut p = start(&file);
+        commit(&mut p, |doc| match action {
+            0 => doc[0]["runs"] = json!([["West"]]),
+            1 => doc.swap(1, 2),
+            _ => {
+                doc.remove(1);
+            }
+        });
+        let out = copy(&mut p, json!({}));
+        let body = unpacked(&out, "word/document.xml");
+        assert!(!body.contains("<wp:anchor"));
+        assert_eq!(body.contains("<wp:inline"), action != 2);
+        assert_eq!(body.contains("East"), action != 0);
+        assert_eq!(body.contains("West"), action == 0);
+    }
+    for bad in [
+        change(|xml| xml.replace("1234", "SECRET")),
+        change(|xml| xml.replace("<a:srcRect", "<a:unknown/><a:srcRect")),
+    ] {
+        let mut p = start(&bad);
+        let body = unpacked(&copy(&mut p, json!({})), "word/document.xml");
+        assert!(body.contains("<wp:inline"));
+        assert!(!body.contains("SECRET"));
+    }
+}
+
+#[test]
+fn one_kept_crop_does_not_hide_the_loss_of_another() {
+    let mut p = start(PICTURES);
+    assert_eq!(plan(&mut p, json!({}))["lost"], json!([]));
+    commit(&mut p, |doc| {
+        let at = find(doc, "Eastbound");
+        doc[at]["runs"] = json!([["Westbound"]]);
+    });
+    let seen = plan(&mut p, json!({}));
+    assert_eq!(seen["lost"], json!(["inline"]));
+    assert_eq!(seen["kept"], 2);
+    let body = unpacked(&copy(&mut p, json!({})), "word/document.xml");
+    assert_eq!(body.matches("<a:srcRect").count(), 1);
+    assert!(body.contains("Westbound"));
+}

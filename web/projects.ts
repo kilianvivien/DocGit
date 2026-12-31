@@ -361,7 +361,7 @@ const en = {
       "Some tables were too complex. Tables inside tables became text, and some merged cells were split. Check them.",
     images: "Drawings and pictures in footnotes are left out.",
     inline:
-      "Each picture gets its own line, uncropped and without effects. In tables, it goes above the text of its cell.",
+      "Some pictures appear on their own line, uncropped and without effects. In tables, they go above the text of the cell.",
     notes: "Endnotes become footnotes.",
     lost: "Some footnotes are empty in the file and are left out.",
     comments: "Some comments could not be read.",
@@ -963,7 +963,7 @@ const fr: typeof en = {
       "Certains tableaux étaient trop complexes. Les tableaux dans des tableaux sont devenus du texte, et des cellules fusionnées ont été séparées. Vérifiez-les.",
     images: "Les dessins et les images des notes sont omis.",
     inline:
-      "Chaque image a sa propre ligne, entière et sans effets. Dans un tableau, elle passe au-dessus du texte de sa cellule.",
+      "Certaines images apparaissent sur leur propre ligne, entières et sans effets. Dans un tableau, elles passent au-dessus du texte de leur cellule.",
     notes: "Les notes de fin deviennent des notes de bas de page.",
     lost: "Certaines notes sont vides dans le fichier et sont omises.",
     comments: "Certains commentaires n’ont pas pu être lus.",

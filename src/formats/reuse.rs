@@ -4,11 +4,13 @@
 //! An original is untrusted even after a successful import, and it can hold words that no reader
 //! sees. Nothing is copied from it as it stands: each part is written again from its tree, and
 //! only listed elements, attributes and values pass. A passage with anything else is made anew.
+mod drawing;
 use super::docx::{self, Word, inside, links, parse};
 use super::{export::escape, zip::Package};
 use crate::document::{Align, Block, Mark, NOTE, Page, Style};
+use crate::picture::Picture;
 use roxmltree::{Node, NodeId};
-use std::cell::Cell as Told;
+use std::cell::{Cell as Told, RefCell};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 const W: &str = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
@@ -19,6 +21,7 @@ const R: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relations
 #[derive(Clone)]
 pub(super) enum Piece {
     Xml(String),
+    Drawing(String, Picture),
     /// The start of a link that leads out of the file.
     Link(String),
     /// A footnote with its paragraphs.
@@ -296,6 +299,13 @@ struct Passage {
     body: Option<Vec<Piece>>,
 }
 
+/// One original paragraph can occupy several consecutive blocks in the editor.
+pub(super) struct Group {
+    pub blocks: Vec<Block>,
+    pub shape: Shape,
+    pub body: Vec<Piece>,
+}
+
 struct Named {
     called: String,
     kind: String,
@@ -318,11 +328,16 @@ pub struct Tally {
     /// Live fields, such as references, that became plain text. Then the named bookmarks that
     /// went.
     pub settled: [usize; 2],
+    /// At least one picture that remains lost its crop or position.
+    pub simplified_picture: bool,
 }
 
 #[derive(Default)]
 pub(super) struct Kept {
     passages: BTreeMap<String, Passage>,
+    pub(super) groups: BTreeMap<String, Group>,
+    positioned: BTreeSet<String>,
+    grouped: RefCell<BTreeSet<String>>,
     /// For the copy being written: what each block takes, and which ones stay as they were.
     shapes: BTreeMap<String, Shape>,
     whole: BTreeSet<String>,
@@ -590,6 +605,7 @@ struct Filter<'a, 'i> {
     lenient: bool,
     fields: bool,
     live: Option<&'a References>,
+    pictures: std::collections::VecDeque<Picture>,
     out: Vec<Piece>,
     /// How many tables are open, and the place of the cell.
     deep: usize,
@@ -611,6 +627,7 @@ impl<'a, 'i> Filter<'a, 'i> {
             lenient: false,
             fields: false,
             live: None,
+            pictures: Default::default(),
             out: Vec::new(),
             deep: 0,
             row: 0,
@@ -712,6 +729,12 @@ impl<'a, 'i> Filter<'a, 'i> {
                 }
                 return None;
             }
+            if of == "r" && tag == "drawing" {
+                let picture = self.pictures.pop_front()?;
+                self.out
+                    .push(Piece::Drawing(drawing::layout(node, &picture)?, picture));
+                continue;
+            }
             if tag.starts_with("bookmark") {
                 self.alive(node);
                 continue;
@@ -784,6 +807,7 @@ impl<'a, 'i> Filter<'a, 'i> {
                 let id = value("id")?;
                 let body = *self.notes.get(id)?;
                 let mut inner = Filter {
+                    pictures: Default::default(),
                     out: Vec::new(),
                     notes: BTreeMap::new(),
                     links: self.links,
@@ -1041,7 +1065,7 @@ fn flat(pieces: Vec<Piece>) -> Option<String> {
         match piece {
             Piece::Xml(own) => xml += &own,
             Piece::Cell(_, _, cell) => xml += &flat(cell.inner)?,
-            Piece::Link(_) | Piece::Note(_) => return None,
+            Piece::Link(_) | Piece::Note(_) | Piece::Drawing(..) => return None,
             // In a note, a reference is plain text.
             Piece::Live(_) => {}
         }
@@ -1228,11 +1252,11 @@ impl Kept {
             .collect();
         let around = std::mem::take(&mut kept.around);
         let places: BTreeMap<usize, _> = (word.sources.iter())
-            .map(|(at, range)| (range.start, *at))
+            .map(|(at, range)| (range.start, at.clone()))
             .collect();
         let blocks: Vec<_> = (root.descendants())
             .filter(|n| n.has_tag_name((W, "p")) || n.has_tag_name((W, "tbl")))
-            .filter_map(|n| Some((n, &original[*places.get(&n.range().start)?])))
+            .filter_map(|n| Some((n, &original[places.get(&n.range().start)?.start])))
             .filter(|(_, block)| block.style != Style::Contents)
             .collect();
         let live = kept.references(root, &blocks);
@@ -1256,11 +1280,21 @@ impl Kept {
             if !table && !node.has_tag_name((W, "p")) {
                 continue;
             }
-            let block = &original[*at];
+            let group = original.get(at.clone())?;
+            let block = &group[0];
             if table != (block.style == Style::Table)
-                || matches!(block.style, Style::Contents | Style::Image(_))
+                || group.iter().any(|b| b.style == Style::Contents)
             {
                 continue;
+            }
+            let pictured = group.iter().any(|b| matches!(b.style, Style::Image(_)));
+            if pictured && (group.len() > 1 || node.descendants().any(docx::positioned)) {
+                kept.positioned.extend(
+                    group
+                        .iter()
+                        .filter(|b| matches!(b.style, Style::Image(_)))
+                        .map(|b| b.id.clone()),
+                );
             }
             let mut filter = Filter::new(&out, &around);
             filter.notes = foot.clone();
@@ -1274,10 +1308,42 @@ impl Kept {
                     None => continue,
                 }
             };
+            if pictured {
+                if table
+                    || group
+                        .iter()
+                        .zip(&word.blocks[at.clone()])
+                        .any(|(a, b)| a.style != b.style)
+                {
+                    continue;
+                }
+                filter.pictures = word.blocks[at.clone()]
+                    .iter()
+                    .filter_map(|b| match &b.style {
+                        Style::Image(p) => Some(p.clone()),
+                        _ => None,
+                    })
+                    .collect();
+            } else if group.len() != 1 {
+                continue;
+            }
             let done = match table {
                 true => filter.element(node),
                 false => filter.words(node),
             };
+            if pictured {
+                if done.is_some() && filter.pictures.is_empty() {
+                    kept.groups.insert(
+                        block.id.clone(),
+                        Group {
+                            blocks: group.to_vec(),
+                            shape,
+                            body: filter.out,
+                        },
+                    );
+                }
+                continue;
+            }
             let body = done.map(|()| filter.out);
             if table && body.is_none() {
                 continue;
@@ -1316,6 +1382,7 @@ impl Kept {
     pub(super) fn template(file: &[u8], word: &Word) -> Option<Self> {
         let mut kept = Self::read(file, &word.blocks, &word.page)?;
         kept.passages.clear();
+        kept.groups.clear();
         kept.targets.clear();
         kept.alive.clear();
         (kept.size, kept.font) = (None, None);
@@ -1703,10 +1770,37 @@ impl Kept {
         Some(())
     }
 
+    pub(super) fn grouped(&self, group: &Group) {
+        self.grouped
+            .borrow_mut()
+            .extend(group.blocks.iter().map(|b| b.id.clone()));
+    }
+
+    /// The plan treats the members separately until the writer knows whether a comment
+    /// or tracked change stands in the way. Count only those actually written together.
+    pub(super) fn finish(&self, blocks: &[Block], tally: &mut Tally) {
+        let together = self.grouped.borrow();
+        for id in together.iter() {
+            if self.shapes.contains_key(id) {
+                tally.shaped -= 1;
+            } else {
+                tally.made -= 1;
+            }
+            tally.kept += 1;
+        }
+        tally.simplified_picture = blocks.iter().any(|b| {
+            matches!(b.style, Style::Image(_))
+                && self.positioned.contains(&b.id)
+                && !together.contains(&b.id)
+        });
+        tally.settled = self.settled(blocks);
+    }
+
     /// Choose what each block of this copy takes. `old` has those that a change shows as deleted.
     pub(super) fn plan(&mut self, blocks: &[Block], old: &[Block]) -> Tally {
         self.shapes.clear();
         self.whole.clear();
+        self.grouped.get_mut().clear();
         self.tables.clear();
         let mut tally = Tally::default();
         let fits = |a: &Block, b: &Block| a.style == b.style && a.layout == b.layout;
@@ -1777,6 +1871,7 @@ impl Kept {
     /// The pages are not those of the file any more, so none of its sections stands.
     pub(super) fn repaginate(&mut self) {
         self.section = None;
+        self.groups.clear();
         for passage in self.passages.values_mut() {
             passage.shape.section.clear();
         }

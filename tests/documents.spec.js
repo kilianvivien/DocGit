@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { choose, expectText, read, useFrench, write } from "./window.js";
 
@@ -828,4 +829,29 @@ test("a match that DocGit found can be corrected and put back", async ({
   await expect(page.locator("#changed del")).toHaveText(
     "Fees are due on Monday.",
   );
+});
+
+test("a Word copy keeps picture positions and drops private names", async ({
+  page,
+}) => {
+  await start(page, path("en-pictures.docx"));
+  await page.locator("#more").click();
+  await page.locator("#exportMenu > summary").click();
+  await page.locator("#exportWord").click();
+  await expect(page.locator("#preflight")).toContainText(
+    /Unchanged from the original.*: 5/,
+  );
+  const [file] = await Promise.all([
+    page.waitForEvent("download"),
+    page.locator("#askOk").click(),
+  ]);
+  const xml = execFileSync(
+    "unzip",
+    ["-p", await file.path(), "word/document.xml"],
+    { encoding: "utf8" },
+  );
+  expect(xml.match(/<a:srcRect l="1234"\/>/g)).toHaveLength(3);
+  expect(xml).toContain("<wp:posOffset>-1270</wp:posOffset>");
+  expect(xml).toContain("East</w:t></w:r><w:r><w:drawing>");
+  expect(xml).not.toContain("SECRET");
 });

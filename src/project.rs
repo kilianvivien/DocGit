@@ -675,6 +675,9 @@ impl<B: Backend> Project<B> {
         let after = read(&copy).map_err(Error::Document)?;
         let before = read(&original).map_err(Error::Document)?;
         let mut lost: BTreeSet<_> = before.difference(&after).copied().collect();
+        if tally.simplified_picture {
+            lost.insert("inline");
+        }
         // Some of them can work in the copy, and others not.
         for (kind, count) in ["fields", "bookmarks"].into_iter().zip(tally.settled) {
             if count > 0 {

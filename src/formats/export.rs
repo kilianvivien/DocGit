@@ -346,12 +346,52 @@ impl Parts {
         Ok(Some(format!("<w:p>{start}{}</w:p>", self.pieces(body)?)))
     }
 
+    /// Only join a picture paragraph when every member still stands beside the others.
+    /// In a tracked copy a deletion between two members also breaks the group.
+    fn group<'a>(
+        &mut self,
+        first: &Block,
+        mut following: impl Iterator<Item = &'a Block>,
+    ) -> Result<Option<(String, usize)>, Error> {
+        let Some(kept) = self.kept.clone() else {
+            return Ok(None);
+        };
+        let Some(group) = kept.groups.get(&first.id) else {
+            return Ok(None);
+        };
+        if group.blocks.iter().any(|b| {
+            following.next() != Some(b)
+                || kept.refused.contains(&b.id)
+                || self.edges.contains_key(&b.id)
+                || self.revisions.contains_key(&b.id)
+        }) {
+            return Ok(None);
+        }
+        let mut start = group.shape.xml("");
+        for b in &group.blocks {
+            if !matches!(b.style, Style::Image(_)) {
+                self.numbers.next(b);
+                start += &self.anchor(b);
+            }
+        }
+        kept.grouped(group);
+        let body = self.pieces(&group.body)?;
+        Ok(Some((
+            format!("<w:p>{start}{body}</w:p>"),
+            group.blocks.len(),
+        )))
+    }
+
     /// Give what comes from the original the numbers of this copy.
     fn pieces(&mut self, pieces: &[reuse::Piece]) -> Result<String, Error> {
         let mut xml = String::new();
         for piece in pieces {
             match piece {
                 reuse::Piece::Xml(own) => xml += own,
+                reuse::Piece::Drawing(layout, picture) => {
+                    let id = self.register(picture)?;
+                    xml += &layout.replace('\x01', &id.to_string());
+                }
                 reuse::Piece::Link(to) => {
                     let id = self.links.len();
                     self.links += &format!(
@@ -546,12 +586,16 @@ impl Parts {
         out
     }
 
-    /// A picture among the words of a paragraph.
-    fn drawing(&mut self, picture: &Picture) -> Result<String, Error> {
+    fn register(&mut self, picture: &Picture) -> Result<usize, Error> {
         let file = picture.bytes.0.clone().ok_or(Error::Unreadable)?;
         self.pictures.insert(picture.asset.clone(), file);
         self.drawings += 1;
-        let id = self.drawings;
+        Ok(self.drawings)
+    }
+
+    /// A picture among the words of a paragraph.
+    fn drawing(&mut self, picture: &Picture) -> Result<String, Error> {
+        let id = self.register(picture)?;
         let (name, alt) = (&picture.asset[..40], escape(&picture.alt));
         let (w, h) = (
             u32::from(picture.width) * 635,
@@ -1306,7 +1350,28 @@ fn track(
     }
     let mut body = String::new();
     let count = steps.len();
-    for (i, (step, end)) in steps.iter().zip(ends).enumerate() {
+    let mut resume = 0;
+    for (i, (step, end)) in steps.iter().zip(ends.iter().copied()).enumerate() {
+        if i < resume {
+            continue;
+        }
+        if let Step::Keep(_, first) = step {
+            let following = steps[i..]
+                .iter()
+                .zip(&ends[i..])
+                .map_while(|(step, end)| match step {
+                    Step::Keep(a, b) if *end == Kind::Same && a == b => Some(*b),
+                    _ => None,
+                });
+            if let Some((xml, len)) = parts.group(first, following)? {
+                body += &xml;
+                if body.len() > docx::LIMIT {
+                    return Err(Error::TooLarge);
+                }
+                resume = i + len;
+                continue;
+            }
+        }
         let (block, own) = match step {
             Step::Keep(_, b) => (b, Kind::Same),
             Step::Del(b) => (b, Kind::Del),
@@ -1635,7 +1700,7 @@ pub(crate) fn from_original(
         match result {
             Ok(None) => return Ok((None, tally)),
             Ok(file) => {
-                tally.settled = own.settled(blocks);
+                own.finish(blocks, &mut tally);
                 return Ok((file, tally));
             }
             Err(Error::TooLarge) => break,
@@ -1681,7 +1746,17 @@ fn write_copy(
         parts.remark(blocks, remarks);
     }
     let mut body = String::new();
-    for block in blocks {
+    let mut remaining = blocks.iter();
+    while let Some(block) = remaining.clone().next() {
+        if let Some((xml, len)) = parts.group(block, remaining.clone())? {
+            body += &xml;
+            if body.len() > docx::LIMIT {
+                return Err(Error::TooLarge);
+            }
+            remaining.nth(len - 1);
+            continue;
+        }
+        remaining.next();
         let mut known = parts.untouched(block)?;
         if known.is_none() && block.style == Style::Table && !wide {
             known = parts.edited(block, block)?;
