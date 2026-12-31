@@ -115,7 +115,7 @@ An edited passage must keep its properties too. In this order:
 3. Bookmarks and live cross-references.
 4. Text boxes, equations, drawings and embedded objects: shown as a marked block that can be moved or deleted whole, and not edited.
 
-DocGit **keeps** these properties. It gets no new tool to edit them, except for choosing among the named styles of the document. Decide before coding how 0.2 reads a project that has them: it must refuse to write rather than drop them.
+DocGit **keeps** these properties. It gets no new tool to edit them, except for choosing among the named styles of the document. The owner decided on 31 December 2026 that 0.2 does not need to read or protect such projects, as the app has no real users yet.
 
 ### 3. Review what comes back
 
