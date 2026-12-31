@@ -23,6 +23,8 @@ export function drawStored(
   root: HTMLElement,
   projects: Stored[],
   french: boolean,
+  /** Leave them in the order that they come in. */
+  ordered = false,
 ) {
   const t = (en: string, fr: string) => (french ? fr : en);
   // A line that was unfolded stays so, and the focus stays where it was.
@@ -35,7 +37,8 @@ export function drawStored(
     "#storedList details",
   )?.dataset.file;
   // The largest first, because they matter most when room is short.
-  const sorted = [...projects].sort((a, b) => (b.size ?? -1) - (a.size ?? -1));
+  const sorted = [...projects];
+  if (!ordered) sorted.sort((a, b) => (b.size ?? -1) - (a.size ?? -1));
   root.replaceChildren(
     ...sorted.map((project) => {
       const part = document.createElement("details");
@@ -82,6 +85,10 @@ export function drawStored(
 }
 
 export type Backup = {
+  /** It belongs to the project on the page, or to another file of the same project. */
+  same: boolean;
+  /** Its file was deleted. A copy on a drive that is away is only unavailable. */
+  gone: boolean;
   key: string;
   project: string;
   title: string;
@@ -175,8 +182,17 @@ export function drawBackups(
               },
             },
           ]
-        : [],
+        : c.gone
+          ? [
+              {
+                label: t("Remove from the list", "Retirer de la liste"),
+                run: () => act("backupDelete", { key: c.key }),
+              },
+            ]
+          : [],
     })),
     french,
+    // The newest first.
+    true,
   );
 }

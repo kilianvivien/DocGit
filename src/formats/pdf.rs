@@ -411,7 +411,7 @@ pub fn write_language(pages: &mut Pages, title: &str, language: &str) -> Option<
         &format!("<</Type/Pages/Count {}/Kids[{list}]>>", kids.len()),
     );
 
-    let tagged = Tree::new(pages, &marks, &areas, words);
+    let tagged = Tree::new(pages, &marks, &areas, words, language);
     let mut elements = Vec::new();
     let (document, places, led) = tagged.write(
         structure,

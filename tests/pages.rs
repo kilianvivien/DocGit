@@ -812,3 +812,21 @@ fn a_link_is_read_with_its_words() {
     let words = long.split(' ').count();
     assert!(areas > 5 && areas < words / 3, "{areas}");
 }
+
+#[test]
+fn a_paragraph_in_the_other_language_says_so() {
+    let p = |text: &str| block("paragraph", json!([[text]]));
+    let english = "The text of the note is in the annex, and that is all.";
+    let french = "La suite est dans le texte de la note, et dans les annexes.";
+    let doc = document(
+        json!([p(english), p(french), p("Annexe 2")]),
+        Page::default(),
+    );
+    for (language, french, english) in [("en", 1, 1), ("fr", 1, 1), ("", 1, 1)] {
+        let file = pdf::write_language(&mut layout(&doc), "Test", language).unwrap();
+        let file = String::from_utf8_lossy(&file).into_owned();
+        // The document says its language once. Then only what differs from it says its own.
+        assert_eq!(file.matches("/Lang(fr)").count(), french, "{language}");
+        assert_eq!(file.matches("/Lang(en)").count(), english, "{language}");
+    }
+}

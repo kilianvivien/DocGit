@@ -5321,9 +5321,9 @@ el("maintenance").onclick = () => {
   erase.type = "checkbox";
   const update = async (goal: Goal, confirm?: string) => {
     if (native && !confirm && (goal.literal || goal.passage)) {
-      const listed = await send("backups");
+      const listed = await send("backups", { file });
       if (listed.error) return listed;
-      backups = listed.copies.filter((c: Backup) => c.project === file);
+      backups = listed.copies.filter((c: Backup) => c.same && !c.gone);
       erase.checked = false;
     }
     const prune = !goal.literal && !goal.passage;

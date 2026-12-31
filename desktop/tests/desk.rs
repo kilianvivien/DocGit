@@ -1031,3 +1031,50 @@ fn what_a_stopped_app_left_is_removed_after_a_day() {
     others.sort();
     assert_eq!(place.names(), others);
 }
+
+fn backups(desk: &mut Desk, file: &Value) -> Vec<Value> {
+    let list = send(desk, 1, json!({"action": "backups", "file": file}), None);
+    list["copies"].as_array().unwrap().clone()
+}
+
+#[test]
+fn a_project_knows_the_backups_of_its_other_files() {
+    let place = Place::new();
+    let mut desk = place.desk();
+    let state = create(&mut desk, 1, &place.at("First.docgit"));
+    let other = stamp(json!({"title": "Other", "text": "Three", "message": "First"}));
+    let other = json!({"action": "create", "request": other});
+    send(&mut desk, 1, other, Some(&place.at("Other.docgit")));
+    let all = backups(&mut desk, &state["file"]);
+    let own = |c: &&Value| c["same"] == json!(true);
+    assert_eq!((all.len(), all.iter().filter(own).count()), (2, 1));
+    // The project that comes from a copy has the same words, so the copy counts for it as well.
+    let key = &all.iter().find(own).unwrap()["key"];
+    let restore = json!({"action": "backupRestore", "key": key});
+    let file = send(&mut desk, 1, restore, None)["file"].clone();
+    assert_ne!(file, state["file"]);
+    send(&mut desk, 1, run(&file, json!({"do": "state"})), None);
+    let all = backups(&mut desk, &file);
+    let mine: Vec<_> = all.iter().filter(own).collect();
+    assert_eq!(mine.len(), 1);
+    assert_eq!(&mine[0]["key"], key);
+}
+
+#[test]
+fn a_backup_whose_file_is_gone_leaves_the_list_but_not_while_its_drive_is_away() {
+    let place = Place::new();
+    let mut desk = place.desk();
+    let state = create(&mut desk, 1, &place.at("First.docgit"));
+    let folder = place.0.join("app/Backups");
+    let away = place.0.join("away");
+    let key = backups(&mut desk, &state["file"])[0]["key"].clone();
+    let delete = json!({"action": "backupDelete", "key": key});
+    fs::rename(&folder, &away).unwrap();
+    assert_eq!(backups(&mut desk, &state["file"])[0]["gone"], false);
+    assert!(attempt(&mut desk, 1, delete.clone(), None)["error"].is_string());
+    fs::rename(&away, &folder).unwrap();
+    fs::remove_file(folder.join(format!("{}.docgit", key.as_str().unwrap()))).unwrap();
+    assert_eq!(backups(&mut desk, &state["file"])[0]["gone"], true);
+    send(&mut desk, 1, delete, None);
+    assert!(backups(&mut desk, &state["file"]).is_empty());
+}

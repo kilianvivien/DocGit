@@ -27,6 +27,29 @@ pub struct Tree {
     nodes: Vec<Node>,
 }
 
+/// The language of a passage by its small words, or nothing when that is not clear.
+fn tongue(text: &str) -> Option<&'static str> {
+    const EN: [&str; 14] = [
+        "the", "of", "and", "to", "in", "is", "for", "that", "shall", "with", "by", "on", "are",
+        "be",
+    ];
+    const FR: [&str; 18] = [
+        "le", "la", "les", "des", "du", "et", "est", "une", "dans", "pour", "que", "au", "aux",
+        "par", "de", "un", "sont", "qui",
+    ];
+    let (mut en, mut fr) = (0, 0);
+    for word in text.split(|c: char| !c.is_alphabetic()).take(4000) {
+        let word = word.to_lowercase();
+        en += usize::from(EN.contains(&word.as_str()));
+        fr += usize::from(FR.contains(&word.as_str()));
+    }
+    match (en, fr) {
+        _ if en >= 3 && en > 2 * fr => Some("en"),
+        _ if fr >= 3 && fr > 2 * en => Some("fr"),
+        _ => None,
+    }
+}
+
 impl Tree {
     fn add(&mut self, parent: usize, role: impl Into<String>, more: String) -> usize {
         let at = self.nodes.len();
@@ -78,11 +101,13 @@ impl Tree {
         self.nodes[node].kids.extend(own);
     }
 
+    /// `language` is the one of the document. A paragraph in another one says so.
     pub fn new(
         pages: &Pages,
         marks: &Marks,
         areas: &Areas,
         words: impl Fn(&str) -> String,
+        language: &str,
     ) -> Self {
         let marks = (marks, areas);
         let mut tree = Self {
@@ -108,10 +133,11 @@ impl Tree {
             if !matches!(block.style, Style::Item { .. }) {
                 lists.clear();
             }
+            let own = tongue(&block.text).filter(|own| *own != language);
+            let speaks = own.map_or(String::new(), |own| format!("/Lang({own})"));
             let holder = match &block.style {
                 Style::Heading { level, .. } => {
-                    let node =
-                        tree.add(0, format!("H{}", (*level as u8).clamp(1, 6)), String::new());
+                    let node = tree.add(0, format!("H{}", (*level as u8).clamp(1, 6)), speaks);
                     tree.fill(node, marks, &tag);
                     node
                 }
@@ -131,14 +157,14 @@ impl Tree {
                     let item = tree.add(list.1, "LI", String::new());
                     let name = tree.add(item, "Lbl", String::new());
                     tree.fill(name, marks, &label);
-                    let body = tree.add(item, "LBody", String::new());
+                    let body = tree.add(item, "LBody", speaks);
                     list.2 = body;
                     tree.fill(body, marks, &tag);
                     body
                 }
                 Style::Quote => {
                     let quote = tree.add(0, "BlockQuote", String::new());
-                    let node = tree.add(quote, "P", String::new());
+                    let node = tree.add(quote, "P", speaks);
                     tree.fill(node, marks, &tag);
                     node
                 }
@@ -203,7 +229,7 @@ impl Tree {
                     0
                 }
                 Style::Object(_) | Style::Paragraph | Style::Cell { .. } | Style::Note => {
-                    let node = tree.add(0, "P", String::new());
+                    let node = tree.add(0, "P", speaks);
                     tree.fill(node, marks, &tag);
                     node
                 }

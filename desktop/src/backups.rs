@@ -25,6 +25,15 @@ struct Copy {
     time: u64,
     size: u64,
     branches: Vec<String>,
+    /// The first version of the project. Another file of the same project has it too.
+    #[serde(default)]
+    origin: String,
+}
+/// The first version of a project, or nothing when it cannot be read.
+fn origin(project: &Project<Sqlite>) -> String {
+    let all = project.store().operations().unwrap_or_default();
+    let first = all.into_iter().flat_map(|o| o.moves).find_map(|m| m.after);
+    first.map(|id| id.to_string()).unwrap_or_default()
 }
 
 fn verified(path: &Path) -> Result<Project<Sqlite>, &'static str> {
@@ -68,7 +77,15 @@ impl Copy {
         {
             return Err("unknown");
         }
+        if self.gone() {
+            return Ok(());
+        }
         fs::remove_file(&self.path).map_err(disk)
+    }
+    /// Its folder is there without it. When a drive is away, the folder is missing too.
+    fn gone(&self) -> bool {
+        self.path.try_exists().is_ok_and(|there| !there)
+            && self.path.parent().is_some_and(Path::is_dir)
     }
 }
 
@@ -153,7 +170,9 @@ impl Desk {
         files::sweep(&root);
         let key = library::random();
         let path = root.join(format!("{key}.docgit"));
-        let store = self.open.get(id).ok_or("unknown")?.project.store();
+        let project = &self.open.get(id).ok_or("unknown")?.project;
+        let origin = origin(project);
+        let store = project.store();
         let branches = store.branches().map_err(short)?;
         files::place(&path, |temp| {
             store.backend().copy_to(temp).map_err(short)?;
@@ -171,6 +190,7 @@ impl Desk {
             time,
             size,
             branches: branches.into_keys().collect(),
+            origin,
         });
         if let Err(e) = book.save(&self.folder) {
             let _ = fs::remove_file(path);
@@ -234,6 +254,16 @@ impl Desk {
                 }
             }
             _ => {
+                // The copies that may hold the words of the project on the page: its own, and those
+                // of the file that it was restored or imported from. Masking changes the versions,
+                // so its own earlier copies say what it began with.
+                let id = message["file"].as_str().unwrap_or_default();
+                let mut origins: BTreeSet<String> = (book.copies.iter())
+                    .filter(|c| c.project == id)
+                    .map(|c| c.origin.clone())
+                    .collect();
+                origins.extend(self.open.get(id).map(|open| origin(&open.project)));
+                origins.remove("");
                 let copies: Vec<_> = book
                     .copies
                     .iter()
@@ -241,7 +271,8 @@ impl Desk {
                     .map(|c| {
                         json!({
                             "key":c.key,"project":c.project,"title":c.title,"time":c.time,
-                            "size":c.size,"branches":c.branches,"available":c.path.is_file()
+                            "size":c.size,"branches":c.branches,"available":c.path.is_file(),"gone":c.gone(),
+                            "same":c.project==id||origins.contains(&c.origin)
                         })
                     })
                     .collect();
