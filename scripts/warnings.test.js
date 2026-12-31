@@ -17,7 +17,7 @@ test("every loss that a reader names has its sentence in English and French", ()
     ))
       kinds.add(kind);
   assert.ok(kinds.size > 20, "the readers were not understood");
-  const parts = read("web/projects.ts")
+  const parts = read("web/project-words.ts")
     .split(/^ {2}found: \{$/m)
     .slice(1);
   assert.equal(parts.length, 2);
