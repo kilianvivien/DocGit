@@ -8,8 +8,11 @@ use std::collections::BTreeMap;
 
 /// The pieces of each part, in the order of reading: the page, and the number on that page.
 pub type Marks = BTreeMap<Tag, Vec<(usize, usize)>>;
+/// The areas of each link: the page, the object, and its number among all areas.
+pub type Areas = BTreeMap<Tag, Vec<(usize, usize, usize)>>;
 
 enum Kid {
+    Area(usize, usize, usize),
     Node(usize),
     Mark(usize, usize),
 }
@@ -35,13 +38,53 @@ impl Tree {
         self.nodes[parent].kids.push(Kid::Node(at));
         at
     }
-    fn fill(&mut self, node: usize, marks: &Marks, tag: &Tag) {
-        let own = marks.get(tag).into_iter().flatten();
-        let own = own.map(|(page, id)| Kid::Mark(*page, *id));
+    /// The words of a part, with its links where they stand among them.
+    fn fill(&mut self, node: usize, (marks, areas): (&Marks, &Areas), tag: &Tag) {
+        let last = Tag {
+            link: usize::MAX,
+            ..*tag
+        };
+        let mut own: Vec<_> = (marks.range(*tag..=last))
+            .flat_map(|(tag, all)| all.iter().map(|(page, id)| (*page, *id, tag.link)))
+            .collect();
+        own.sort_unstable();
+        let mut open: Option<(usize, usize)> = None;
+        let mut met = Vec::new();
+        for (page, id, link) in own {
+            if link == 0 {
+                open = None;
+                self.nodes[node].kids.push(Kid::Mark(page, id));
+                continue;
+            }
+            let at = match open {
+                Some((same, at)) if same == link => at,
+                _ => {
+                    let at = self.add(node, "Link", String::new());
+                    // Its areas belong to it once, also if other words stand in between.
+                    if !met.contains(&link) {
+                        met.push(link);
+                        self.lead(at, areas, &Tag { link, ..*tag });
+                    }
+                    at
+                }
+            };
+            open = Some((link, at));
+            self.nodes[at].kids.push(Kid::Mark(page, id));
+        }
+    }
+    fn lead(&mut self, node: usize, areas: &Areas, tag: &Tag) {
+        let own = areas.get(tag).into_iter().flatten();
+        let own = own.map(|(page, id, n)| Kid::Area(*page, *id, *n));
         self.nodes[node].kids.extend(own);
     }
 
-    pub fn new(pages: &Pages, marks: &Marks, words: impl Fn(&str) -> String) -> Self {
+    pub fn new(
+        pages: &Pages,
+        marks: &Marks,
+        areas: &Areas,
+        words: impl Fn(&str) -> String,
+    ) -> Self {
+        let marks = (marks, areas);
         let mut tree = Self {
             nodes: vec![Node {
                 role: "Document".into(),
@@ -109,7 +152,9 @@ impl Tree {
                     let node = tree.add(0, "TOC", String::new());
                     for row in 0..pages.outline.len() {
                         let entry = tree.add(node, "TOCI", String::new());
-                        tree.fill(entry, marks, &Tag { row, ..tag });
+                        let link = tree.add(entry, "Link", String::new());
+                        tree.lead(link, areas, &Tag { row, ..tag });
+                        tree.fill(link, marks, &Tag { row, ..tag });
                     }
                     0
                 }
@@ -186,21 +231,25 @@ impl Tree {
         matches!(node.role.as_str(), "Document" | "TR" | "TH" | "TD")
             || node.kids.iter().any(|kid| match kid {
                 Kid::Mark(..) => true,
+                // An area without words says nothing.
+                Kid::Area(..) => false,
                 Kid::Node(at) => self.full(*at),
             })
     }
 
-    /// The dictionaries, for the numbers that `add` gives, and the element of each piece by page.
+    /// The dictionaries, for the numbers that `add` gives, and the element of each piece by page
+    /// and of each area by its number.
     pub fn write(
         &self,
         root: usize,
         numbers: &[usize],
         mut reserve: impl FnMut() -> usize,
         mut put: impl FnMut(usize, String),
-    ) -> (usize, Vec<BTreeMap<usize, usize>>) {
+    ) -> (usize, Vec<BTreeMap<usize, usize>>, BTreeMap<usize, usize>) {
         let ids: Vec<usize> = self.nodes.iter().map(|_| reserve()).collect();
         let mut parents = vec![0; self.nodes.len()];
         let mut places = vec![BTreeMap::new(); numbers.len()];
+        let mut led = BTreeMap::new();
         for (at, node) in self.nodes.iter().enumerate() {
             let mut kids = String::new();
             for kid in &node.kids {
@@ -209,6 +258,11 @@ impl Tree {
                     Kid::Node(kid) => {
                         parents[*kid] = at;
                         kids += &format!("{} 0 R ", ids[*kid]);
+                    }
+                    Kid::Area(page, id, n) => {
+                        led.insert(*n, ids[at]);
+                        let page = numbers[*page];
+                        kids += &format!("<</Type/OBJR/Pg {page} 0 R/Obj {id} 0 R>>");
                     }
                     Kid::Mark(page, id) => {
                         places[*page].insert(*id, ids[at]);
@@ -236,6 +290,6 @@ impl Tree {
                 format!("<</Type/StructElem/S/{role}/P {parent} 0 R/K[{kids}]{more}>>"),
             );
         }
-        (ids[0], places)
+        (ids[0], places, led)
     }
 }

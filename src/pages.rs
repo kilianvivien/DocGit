@@ -32,6 +32,8 @@ pub struct Tag {
     /// The cell of a table, or the line of the table of contents.
     pub row: usize,
     pub column: usize,
+    /// The words of one link share a number, over lines and pages. Zero outside links.
+    pub link: usize,
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Part {
@@ -67,6 +69,7 @@ pub enum Item {
         color: u32,
     },
     Link {
+        tag: Tag,
         x: f32,
         y: f32,
         w: f32,
@@ -83,6 +86,7 @@ pub enum Item {
     },
     /// A line of the table of contents, which leads to a heading by its place in the outline.
     Entry {
+        tag: Tag,
         x: f32,
         y: f32,
         w: f32,
@@ -94,8 +98,11 @@ pub enum Item {
 impl Item {
     fn tag(&mut self) -> Option<&mut Tag> {
         match self {
-            Self::Text { tag, .. } | Self::Picture { tag, .. } => Some(tag),
-            _ => None,
+            Self::Text { tag, .. }
+            | Self::Picture { tag, .. }
+            | Self::Link { tag, .. }
+            | Self::Entry { tag, .. } => Some(tag),
+            Self::Rect { .. } => None,
         }
     }
 
@@ -199,6 +206,8 @@ struct Look {
     strike: bool,
     back: Option<u32>,
     link: Option<String>,
+    /// The number of that link in the document.
+    place: usize,
     /// In capitals, and whether in small ones.
     caps: Option<bool>,
     /// A paragraph of a cell starts after it.
@@ -297,6 +306,8 @@ struct Setter {
     /// Between the header and the footer.
     room: f32,
     notes: Vec<Vec<Line>>,
+    /// How many links there are so far.
+    links: usize,
 }
 
 impl Setter {
@@ -368,7 +379,14 @@ impl Setter {
         macro_rules! end {
             () => {
                 if let Some((marks, text)) = run.take() {
-                    runs.push((Rc::new(self.look(marks, size, bold)), text, None));
+                    let mut look = self.look(marks, size, bold);
+                    // A link goes on where only the look of its words changes.
+                    if look.link.is_some() {
+                        let before = runs.last().and_then(|(l, ..)| l.link.as_ref());
+                        self.links += usize::from(look.link.as_ref() != before);
+                        look.place = self.links;
+                    }
+                    runs.push((Rc::new(look), text, None));
                 }
             };
         }
@@ -873,6 +891,11 @@ fn line(glyphs: &[Glyph], shape: &Shape, first: f32, last: bool) -> Line {
         };
         let text: String = glyphs[from..i].iter().map(|g| g.c).collect();
         let whole = width + gap;
+        let tag = Tag {
+            part: Part::Text,
+            link: look.place,
+            ..Tag::default()
+        };
         let mut rule = |y: f32| {
             rules.push(Item::Rect {
                 x,
@@ -898,21 +921,25 @@ fn line(glyphs: &[Glyph], shape: &Shape, first: f32, last: bool) -> Line {
             });
         }
         if let Some(to) = &look.link {
-            let (y, h) = (base - up, up + down);
-            let to = to.clone();
-            rules.push(Item::Link {
-                x,
-                y,
-                w: whole,
-                h,
-                to,
+            // One area for each line of a link, whatever its words look like.
+            let open = rules.iter_mut().rev().find_map(|item| match item {
+                Item::Link { tag: own, w, x, .. } => Some((*own == tag, *x, w)),
+                _ => None,
             });
+            match open {
+                Some((true, start, w)) => *w = x + whole - start,
+                _ => rules.push(Item::Link {
+                    tag,
+                    x,
+                    y: base - up,
+                    w: whole,
+                    h: up + down,
+                    to: to.clone(),
+                }),
+            }
         }
         texts.push(Item::Text {
-            tag: Tag {
-                part: Part::Text,
-                ..Tag::default()
-            },
+            tag,
             x,
             y: base - look.rise,
             size: look.size,
@@ -1121,6 +1148,10 @@ fn contents(setter: &mut Setter, named: &[(String, u8, String)], id: &str) -> Ve
         for line in &mut lines {
             line.block = id.to_owned();
             line.items.push(Item::Entry {
+                tag: Tag {
+                    part: Part::Text,
+                    ..Tag::default()
+                },
                 x: 0.0,
                 y: 0.0,
                 w: setter.width,
@@ -1186,6 +1217,7 @@ pub fn layout(doc: &Document) -> Pages {
         width,
         room,
         notes: Vec::new(),
+        links: 0,
     };
     let lines = lines(&mut setter, &doc.blocks);
     let plain = setter.look(&BTreeSet::new(), setter.body, false);

@@ -1,8 +1,8 @@
 //! A PDF drawn from the same pages as the screen. Its fonts are inside, and its text can be
 //! searched and copied. The same document always gives the same file.
 use crate::{
-    formats::tags::{Marks, Tree},
-    pages::{Item, Pages, Part},
+    formats::tags::{Areas, Marks, Tree},
+    pages::{self, Item, Pages, Part},
     picture,
 };
 use miniz_oxide::deflate::compress_to_vec_zlib;
@@ -154,6 +154,8 @@ pub fn write_language(pages: &mut Pages, title: &str, language: &str) -> Option<
     let shared = file.reserve();
     let structure = file.reserve();
     let mut marks = Marks::new();
+    let mut areas = Areas::new();
+    let mut count_areas = 0;
     type Used = (GlyphRemapper, BTreeMap<u16, (char, f32)>);
     let mut used: Vec<Used> = (pages.fonts.all.iter())
         .map(|_| (GlyphRemapper::new(), BTreeMap::new()))
@@ -166,7 +168,23 @@ pub fn write_language(pages: &mut Pages, title: &str, language: &str) -> Option<
 
     for (sheet, number) in pages.sheets.iter().zip(&numbers) {
         let mut out = String::new();
-        let mut links = Vec::new();
+        let mut links = String::new();
+        // A screen reader finds the area of a link through the words that it belongs to.
+        let mut area = |file: &mut File, page: usize, tag: &pages::Tag, body: String| {
+            let id = file.reserve();
+            let mut more = String::new();
+            if tag.part != Part::Aside {
+                more = format!("/StructParent {}", numbers.len() + count_areas);
+                let own = areas.entry(*tag).or_default();
+                own.push((page, id, count_areas));
+                count_areas += 1;
+            }
+            file.put(
+                id,
+                &format!("<</Type/Annot/Subtype/Link/Border[0 0 0]{more}{body}>>"),
+            );
+            links += &format!("{id} 0 R ");
+        };
         let mut count = 0;
         // What is being written now. Pieces that follow each other in the same part are one.
         let mut open = None;
@@ -239,15 +257,37 @@ pub fn write_language(pages: &mut Pages, title: &str, language: &str) -> Option<
                     let bottom = height - y - h;
                     out += &format!("q {w:.2} 0 0 {h:.2} {x:.2} {bottom:.2} cm /P{id} Do Q\n");
                 }
-                Item::Entry { x, y, w, h, to } => {
+                Item::Entry {
+                    tag,
+                    x,
+                    y,
+                    w,
+                    h,
+                    to,
+                } => {
                     if let Some(entry) = pages.outline.get(*to) {
                         let (low, high, right) = (height - y - h, height - y, x + w);
                         let page = numbers[entry.page];
                         let top = height - entry.y + 6.0;
-                        links.push(format!("<</Type/Annot/Subtype/Link/Border[0 0 0]/Rect[{x:.2} {low:.2} {right:.2} {high:.2}]/Dest[{page} 0 R/XYZ 0 {top:.2} null]>>"));
+                        let name = words(&entry.text);
+                        area(
+                            &mut file,
+                            index,
+                            tag,
+                            format!(
+                                "/Contents {name}/Rect[{x:.2} {low:.2} {right:.2} {high:.2}]/Dest[{page} 0 R/XYZ 0 {top:.2} null]"
+                            ),
+                        );
                     }
                 }
-                Item::Link { x, y, w, h, to } => {
+                Item::Link {
+                    tag,
+                    x,
+                    y,
+                    w,
+                    h,
+                    to,
+                } => {
                     let (low, high, right) = (height - y - h, height - y, x + w);
                     let name = words(to);
                     let to = to
@@ -260,7 +300,14 @@ pub fn write_language(pages: &mut Pages, title: &str, language: &str) -> Option<
                             false => c.to_string().bytes().map(|b| format!("%{b:02X}")).collect(),
                         })
                         .collect();
-                    links.push(format!("<</Type/Annot/Subtype/Link/Border[0 0 0]/Contents {name}/Rect[{x:.2} {low:.2} {right:.2} {high:.2}]/A<</S/URI/URI({to})>>>>"));
+                    area(
+                        &mut file,
+                        index,
+                        tag,
+                        format!(
+                            "/Contents {name}/Rect[{x:.2} {low:.2} {right:.2} {high:.2}]/A<</S/URI/URI({to})>>"
+                        ),
+                    );
                 }
             }
         }
@@ -272,7 +319,7 @@ pub fn write_language(pages: &mut Pages, title: &str, language: &str) -> Option<
         file.put(*number, &format!(
             "<</Type/Page/StructParents {index}/Tabs/S/Parent {tree} 0 R/MediaBox[0 0 {:.2} {height:.2}]/Resources {shared} 0 R/Contents {content} 0 R/Annots[{}]>>",
             pages.width,
-            links.concat()
+            links.trim_end()
         ));
     }
 
@@ -364,9 +411,9 @@ pub fn write_language(pages: &mut Pages, title: &str, language: &str) -> Option<
         &format!("<</Type/Pages/Count {}/Kids[{list}]>>", kids.len()),
     );
 
-    let tagged = Tree::new(pages, &marks, words);
+    let tagged = Tree::new(pages, &marks, &areas, words);
     let mut elements = Vec::new();
-    let (document, places) = tagged.write(
+    let (document, places, led) = tagged.write(
         structure,
         &numbers,
         || file.reserve(),
@@ -380,6 +427,7 @@ pub fn write_language(pages: &mut Pages, title: &str, language: &str) -> Option<
             let own: String = own.values().map(|id| format!("{id} 0 R ")).collect();
             format!("{page} [{own}] ")
         })
+        .chain((led.iter()).map(|(n, id)| format!("{} {id} 0 R ", numbers.len() + n)))
         .collect();
     file.put(
         structure,
