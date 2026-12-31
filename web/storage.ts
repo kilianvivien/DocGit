@@ -33,9 +33,9 @@ export function drawStored(
       (part) => part.dataset.file,
     ),
   );
-  const used = document.activeElement?.closest<HTMLElement>(
-    "#storedList details",
-  )?.dataset.file;
+  const used = root.contains(document.activeElement)
+    ? document.activeElement?.closest<HTMLElement>("details")?.dataset.file
+    : undefined;
   // The largest first, because they matter most when room is short.
   const sorted = [...projects];
   if (!ordered) sorted.sort((a, b) => (b.size ?? -1) - (a.size ?? -1));
@@ -105,11 +105,17 @@ export function drawBackups(
   act: (action: string, args: object) => void,
 ) {
   const t = (en: string, fr: string) => (french ? fr : en);
-  root.replaceChildren();
+  // Keep the list attached while updating the controls. drawStored reads
+  // the open rows and keyboard focus before it replaces their contents.
+  const list =
+    root.querySelector<HTMLElement>(":scope > div") ??
+    document.createElement("div");
+  for (const child of [...root.children]) if (child !== list) child.remove();
+  if (!data) list.remove();
   const text = (tag: string, value: string) => {
     const element = document.createElement(tag);
     element.textContent = value;
-    root.append(element);
+    root.insertBefore(element, root.contains(list) ? list : null);
     return element;
   };
   if (!data) {
@@ -144,8 +150,9 @@ export function drawBackups(
   button(t("Change folder…", "Changer de dossier…"), () =>
     act("backupFolder", {}),
   );
+  if (!root.contains(list)) root.append(list);
   drawStored(
-    text("div", ""),
+    list,
     data.copies.map((c) => ({
       file: c.key,
       name: [

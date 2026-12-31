@@ -830,3 +830,23 @@ fn a_paragraph_in_the_other_language_says_so() {
         assert_eq!(file.matches("/Lang(en)").count(), english, "{language}");
     }
 }
+
+#[test]
+fn cells_and_notes_can_switch_language() {
+    let en = "The words of the note are in the annex.";
+    let fr = "Le texte de la note est dans les annexes.";
+    for (language, main, other, code) in [("en", en, fr, "fr"), ("fr", fr, en, "en")] {
+        let note = block("note", json!([[main]]));
+        let doc = document(
+            json!([
+                cells(json!([[main, other]])),
+                block("paragraph", json!([[other],{"note":note}]))
+            ]),
+            Page::default(),
+        );
+        let file = pdf::write_language(&mut layout(&doc), "Test", language).unwrap();
+        let data = String::from_utf8_lossy(&file);
+        assert_eq!(data.matches(&format!("/Lang({code})")).count(), 2);
+        assert!(data.contains(&format!("/ID(note1)/Lang({language})")));
+    }
+}

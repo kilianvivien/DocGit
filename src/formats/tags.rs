@@ -120,6 +120,11 @@ impl Tree {
         // The lists that are open, the last one inside the others: its level and kind,
         // itself, and its last body.
         let mut lists: Vec<((u8, bool), usize, usize)> = Vec::new();
+        let lang = |text: &str, parent: &str| {
+            tongue(text)
+                .filter(|own| *own != parent)
+                .map_or(String::new(), |own| format!("/Lang({own})"))
+        };
         for (i, block) in pages.blocks.iter().enumerate() {
             let tag = Tag {
                 part: Part::Text,
@@ -133,8 +138,7 @@ impl Tree {
             if !matches!(block.style, Style::Item { .. }) {
                 lists.clear();
             }
-            let own = tongue(&block.text).filter(|own| *own != language);
-            let speaks = own.map_or(String::new(), |own| format!("/Lang({own})"));
+            let speaks = lang(&block.text, language);
             let holder = match &block.style {
                 Style::Heading { level, .. } => {
                     let node = tree.add(0, format!("H{}", (*level as u8).clamp(1, 6)), speaks);
@@ -208,7 +212,11 @@ impl Tree {
                                     "/Scope/Row"
                                 };
                             }
-                            let cell = tree.add(row, role, more + ">>");
+                            let cell = tree.add(
+                                row,
+                                role,
+                                more + ">>" + &lang(&block.rows[r][c].text, language),
+                            );
                             let (row, column) = (r, c);
                             for (i, picture) in block.rows[r][c].style.pictures().iter().enumerate()
                             {
@@ -241,7 +249,14 @@ impl Tree {
                     block: n,
                     ..Tag::default()
                 };
-                let note = tree.add(holder, "Note", format!("/ID(note{})", n + 1));
+                // A note inherits the language of its enclosing paragraph.
+                let parent = if holder == 0 {
+                    language
+                } else {
+                    tongue(&block.text).unwrap_or(language)
+                };
+                let own = lang(&pages.note_texts[n], parent);
+                let note = tree.add(holder, "Note", format!("/ID(note{}){own}", n + 1));
                 let name = tree.add(note, "Lbl", String::new());
                 tree.fill(name, marks, &Tag { row: 1, ..tag });
                 tree.fill(note, marks, &tag);

@@ -31,7 +31,9 @@ const list = (page) => page.locator("#backupList");
 async function unfold(page, count) {
   const rows = list(page).locator("details");
   await expect(rows).toHaveCount(count);
-  for (const row of await rows.all()) await row.locator("summary").click();
+  for (const row of await rows.all())
+    if (!(await row.evaluate((el) => el.open)))
+      await row.locator("summary").click();
 }
 const files = (desk) =>
   fs
@@ -63,6 +65,8 @@ test("a backup is restored, and one whose file is gone leaves the list", async (
   await expect(page.locator("#storedNote")).toHaveText(
     "Restored as a separate project.",
   );
+  await expect(restore).toHaveCount(2);
+  await expect(list(page).locator("summary").last()).toBeFocused();
   await expect(page.locator("#projectList button")).toHaveCount(2);
 
   for (const name of files(desk))
@@ -75,6 +79,7 @@ test("a backup is restored, and one whose file is gone leaves the list", async (
   await expect(remove).toHaveCount(2);
   await remove.first().click();
   await expect(list(page).locator("details")).toHaveCount(1);
+  await expect(remove).toHaveCount(1);
   // The project of today is as it was.
   await page.keyboard.press("Escape");
   await expectText(page, "Aim\nShips sail.");

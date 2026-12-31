@@ -169,6 +169,7 @@ pub struct Pages {
     /// The document, and the block that leads to each footnote.
     pub blocks: Vec<Block>,
     pub notes: Vec<usize>,
+    pub(crate) note_texts: Vec<String>,
     pub fonts: Fonts,
 }
 
@@ -306,6 +307,7 @@ struct Setter {
     /// Between the header and the footer.
     room: f32,
     notes: Vec<Vec<Line>>,
+    note_texts: Vec<String>,
     /// How many links there are so far.
     links: usize,
 }
@@ -398,6 +400,7 @@ impl Setter {
                 };
                 let at = self.notes.len();
                 self.notes.push(Vec::new());
+                self.note_texts.push(body.text.clone());
                 let number = (at + 1).to_string();
                 let raised = self.look(&BTreeSet::from([Mark::Super]), size, false);
                 runs.push((Rc::new(raised), number.clone(), Some(at)));
@@ -1217,6 +1220,7 @@ pub fn layout(doc: &Document) -> Pages {
         width,
         room,
         notes: Vec::new(),
+        note_texts: Vec::new(),
         links: 0,
     };
     let lines = lines(&mut setter, &doc.blocks);
@@ -1436,6 +1440,7 @@ pub fn layout(doc: &Document) -> Pages {
         outline,
         blocks: doc.blocks.clone(),
         notes: owners,
+        note_texts: setter.note_texts,
         fonts,
     }
 }
