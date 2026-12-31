@@ -124,7 +124,7 @@ try {
       const node = document.querySelector("#writing " + at);
       node.scrollIntoView({ block: "center" });
       document.querySelector("#writing .text").focus({ preventScroll: true });
-      getSelection().selectAllChildren(node);
+      getSelection().selectAllChildren(node.querySelector("p") ?? node);
       getSelection().collapseToEnd();
     }, block(n));
     await page.waitForTimeout(300);
@@ -155,7 +155,10 @@ try {
   const phrase = " la clé de voûte reçoit déjà un même maïs très élevé";
   const places = {};
   const cell = await page.evaluate(() =>
-    parseInt(document.querySelectorAll("#writing td p")[202].dataset.id, 16),
+    parseInt(
+      document.querySelectorAll("#writing td .inner")[202].dataset.id,
+      16,
+    ),
   );
   for (const [place, n] of Object.entries({
     start: 2,

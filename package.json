@@ -14,6 +14,7 @@
     "verify:release": "node scripts/verify-release.js",
     "test": "node --test scripts/*.test.js && python3 fixtures/generate.py --check && python3 -B docs/experiments/test_docx_roundtrip.py && python3 -B docs/experiments/removal_model.py && prettier --check web bench scripts tests/*.js playwright.config.js && cargo fmt --all --check && cargo clippy --workspace --locked --all-targets -- -D warnings && cargo test --workspace --locked && npm run build && playwright test",
     "bench:storage": "npm run build && cargo build --locked --release --example storage --target wasm32-unknown-unknown && node bench/check-git.js && node bench/run.js",
+    "bench:measure": "npm run build && node bench/measure.js",
     "bench:typing": "npm run build && node bench/typing.js"
   },
   "devDependencies": {

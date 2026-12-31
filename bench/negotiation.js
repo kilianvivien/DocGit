@@ -114,11 +114,15 @@ try {
   });
   await measure("Table", async () => {
     await click("Table");
-    await expect(pane.locator("tbody tr[data-point]")).toHaveCount(200, {
+    await expect(
+      pane.locator("section.board .line:not(.boardHead)"),
+    ).toHaveCount(200, {
       timeout: 30000,
     });
     for (let i = 1; i <= 6; i++)
-      await expect(pane.locator("thead")).toContainText("source-" + i);
+      await expect(pane.locator("section.board .boardHead")).toContainText(
+        "source-" + i,
+      );
   });
   await measure("Session", async () => {
     await click("Session");

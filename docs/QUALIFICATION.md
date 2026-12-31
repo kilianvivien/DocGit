@@ -80,3 +80,9 @@ The [core scenarios](../tests/points.rs) exercise three sessions with a late man
 **English.** Use public or fictional documents and keep your originals. Projects are unencrypted and may include deleted wording, comments and original files. Protect backups with device encryption. Before sharing, export a clean document and open it in the recipient’s editor. Check comments, tracked changes, layout and missing fonts. Keep private notes separately. Masking cannot guarantee permanent removal.
 
 **Français.** Utilisez des documents publics ou fictifs et conservez les originaux. Les projets ne sont pas chiffrés et peuvent contenir du texte supprimé, des commentaires et les fichiers d’origine. Protégez les sauvegardes en chiffrant le disque. Avant tout envoi, exportez une copie propre et ouvrez-la dans le logiciel du destinataire. Vérifiez les commentaires, le suivi des modifications, la mise en page et les polices manquantes. Conservez les notes privées séparément. Le masquage ne garantit pas la suppression définitive.
+
+## 0.3.0 checks in progress
+
+Run `npm run bench:measure` for the compressed sizes and the two Chromium measurements in sequence. A size over 105% of the rounded baseline or typing over budget fails the command. These are browser observations only. The Mac measurements still need 30 runs on the reference machine.
+
+On a Mac with Word closed, run `python3 bench/word.py FOLDER` on a folder of fictional DOCX specimens. This untested AppleScript driver records the Word version and works on new copies for save, accept and reject. Inspect repair prompts, compare each PDF and check the words, comments and revisions against the expected result by hand. Record a failed automation step and perform it manually on a fresh copy. The twenty Word-authored specimens and real Word results are still outstanding.
