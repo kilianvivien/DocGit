@@ -139,7 +139,7 @@ Writer files must not get worse. They gain the properties of part 2 where the fo
 | Opening and comparing | The [budgets of the PRD](PRD.md#proposed-performance-budgets) |
 | Memory | The same budgets, and no growth after 20 cycles of opening and closing |
 
-1. **Find the weight first.** List what fills the program by package. The reader of other files is the largest part in the browser, so decide with the owner whether [`anydoc`](HANDOVER.md#built-last) stays, is reduced or is replaced. Optimizing at link time is not enough: a trial made the compressed core only 3% smaller and the reader 4%.
+1. **Find the weight first.** List what fills the program by package. The reader of other files is the largest part in the browser. The owner decided on 31 December 2026 that [`anydoc`](HANDOVER.md#built-last) stays, so that DocGit opens almost any file. Look for the weight elsewhere, and measure its share to know whether the target of the app still holds. Optimizing at link time is not enough: a trial made the compressed core only 3% smaller and the reader 4%.
 2. **Load later.** The agent, the guide and its animations, the comparison table, reports and settings do not have to load with the first page.
 3. **Do less.** Profile the slowest actions of M1. Recompute only what an edit touched in Points, Changes, Tracks and the comparison table.
 4. **Stay quiet.** No work in a window that is hidden or idle, apart from saving, watched folders and backups.
@@ -251,7 +251,7 @@ The [older proposals](archive/PLAN_TO_0.2.md#proposed-feature-milestones-after-v
 |---|---|---|
 | M1 | Who provides real Word layouts to imitate, and which matter most? | The owner names five typical documents. Rebuild them with fictional text |
 | M3, after the five files | Can untouched passages be kept safely? | Continue only if the filter finds every private marker |
-| M4 | Does `anydoc` stay? | Decide from its measured weight and from how often people open such files |
+| M4 | Does `anydoc` stay? | **Decided on 31 December 2026: yes**, as the layer that opens almost any file |
 | M7 | Does an agent that fails its task delay the release? | No. It keeps the word **Experimental** |
 
 ## Rules for each change

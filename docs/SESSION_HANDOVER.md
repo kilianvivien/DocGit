@@ -8,15 +8,15 @@ Read this first to go on with the work. Last changed on 31 December 2026.
 
 The [plan](IMPLEMENTATION_PLAN.md) has the full scope. The [handover](HANDOVER.md#state-by-theme) has the details of what is built.
 
-| Milestone          | Built                                                                          | Still to do                                                                                   |
-| ------------------ | ------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------- |
-| M1 Measure         | Benchmarks, a size check, projects of 0.1.0 and 0.2.1, a script for Word       | The 20 files made in Word, the script on a Mac, and measurements of the Mac app               |
-| M2 Never lose work | Backups, approvals that are asked again, tests that stop each write            | Backups and their dialogs in the real Mac app                                                 |
-| M3 Word files      | Untouched passages, references, pictures, marked objects, review of formatting | The six promises in Microsoft Word, which has opened none of these copies                     |
-| M4 Light and fast  | The page starts with 181 KB compressed, from 289 KB. The rest loads after it   | Decide on `anydoc`, profile slow actions, split `projects.ts` (7,653 lines), measure on a Mac |
-| M5 Agent           | Replacements as one set, table tools, briefing, contributions                  | Other kinds of edits in the same set, then real accounts                                      |
-| M6 Polish          | PDF for screen readers in part, plainer words                                  | The three walkthroughs, VoiceOver, a French reader                                            |
-| M7 Release         | Nothing                                                                        | Everything                                                                                    |
+| Milestone          | Built                                                                          | Still to do                                                                     |
+| ------------------ | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------- |
+| M1 Measure         | Benchmarks, a size check, projects of 0.1.0 and 0.2.1, a script for Word       | The 20 files made in Word, the script on a Mac, and measurements of the Mac app |
+| M2 Never lose work | Backups, approvals that are asked again, tests that stop each write            | Backups and their dialogs in the real Mac app                                   |
+| M3 Word files      | Untouched passages, references, pictures, marked objects, review of formatting | The six promises in Microsoft Word, which has opened none of these copies       |
+| M4 Light and fast  | The page starts with 181 KB compressed, from 289 KB. The rest loads after it   | Profile slow actions, split `projects.ts` (7,653 lines), measure on a Mac       |
+| M5 Agent           | Replacements as one set, table tools, briefing, contributions                  | Other kinds of edits in the same set, then real accounts                        |
+| M6 Polish          | PDF for screen readers in part, plainer words                                  | The three walkthroughs, VoiceOver, a French reader                              |
+| M7 Release         | Nothing                                                                        | Everything                                                                      |
 
 ## Next, without a Mac
 
@@ -42,7 +42,7 @@ In this order. Each can be done and tested on Linux.
 - **Decided: Albert API stays in the desktop apps.** It refuses calls from web pages, and the web demo gets no relay.
 - **Recommended, for the owner to decide:** no [embeddings](PROJECT_CONTEXT.md#embeddings) for now. Nothing was downloaded and no dependency was added.
 - **Decided: the project context and the default agent are part of 0.2.0.** The [notes](releases/v0.2.0.md) have them.
-- **Open for the owner:** **`anydoc`** as the reader of other files. It is young and its version is fixed. With files saved by LibreOffice it keeps deleted words beside inserted ones in tracked `.doc` and `.rtf` files, and joined two rows of a table in a PDF. The import warns of both.
+- **Decided on 31 December 2026: `anydoc` stays**, as the layer that lets DocGit open almost any file. It is young and its version is fixed. With files saved by LibreOffice it keeps deleted words beside inserted ones in tracked `.doc` and `.rtf` files, and joined two rows of a table in a PDF. The import warns of both.
 
 ## Good to know
 
