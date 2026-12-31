@@ -368,6 +368,139 @@ export function createAgentPane(host: Host) {
   }
   function draught(entry: Entry): HTMLElement {
     switch (entry.kind) {
+      case "briefing": {
+        const box = node("section", "answer");
+        const plain = [];
+        for (const { statement, commit, passage, quote } of entry.lines) {
+          const source =
+            commit && passage
+              ? commit.slice(0, 10) + " · " + passage
+              : french
+                ? "Source non vérifiée"
+                : "Unverified source";
+          box.append(node("p", "", statement));
+          if (commit && passage) {
+            box.append(
+              node("blockquote", "", quote ?? ""),
+              button(
+                source,
+                () => void host.desk.jump(commit, passage),
+                "plain",
+              ),
+            );
+          } else box.append(node("strong", "why", source));
+          plain.push(
+            statement + "\n" + source + (commit ? " “" + quote + "”" : ""),
+          );
+        }
+        const text = plain.join("\n\n");
+        box.append(
+          button(
+            french ? "Copier le compte rendu" : "Copy briefing",
+            () =>
+              void navigator.clipboard
+                .writeText(text)
+                .catch(() => box.append(node("pre", "", text))),
+            "plain",
+          ),
+        );
+        return box;
+      }
+      case "proposals": {
+        const tr = (en: string, fr: string) => (french ? fr : en);
+        const work = chat ?? link;
+        const box = node(
+          "section",
+          "wish proposals",
+          node(
+            "strong",
+            "",
+            tr("Proposed edits", "Modifications proposées") +
+              " · " +
+              entry.branch,
+          ),
+        );
+        if (entry.problem)
+          box.append(
+            node(
+              "p",
+              "why",
+              entry.state
+                ? tr("Check the save status.", "Vérifiez l’enregistrement.")
+                : tr(
+                    "Check the branch and permission, or exclude conflicting passages.",
+                    "Vérifiez la branche et les autorisations ou excluez les passages en conflit.",
+                  ),
+            ),
+          );
+        for (const item of entry.items) {
+          const check = node("input");
+          check.type = "checkbox";
+          check.checked = !item.skip;
+          check.disabled = !!entry.state || !work;
+          check.onchange = () => {
+            item.skip = !check.checked;
+            void store();
+          };
+          box.append(
+            node(
+              "label",
+              "",
+              check,
+              ...changesOf([{ del: item.words, ins: item.after }]),
+            ),
+          );
+          if (item.changed && !entry.state)
+            box.append(
+              node(
+                "p",
+                "why",
+                tr(
+                  "Passage changed. Review it again.",
+                  "Passage modifié. Vérifiez-le à nouveau.",
+                ),
+              ),
+            );
+        }
+        if (entry.state)
+          box.append(
+            node(
+              "small",
+              "",
+              entry.state === "applied"
+                ? tr("Applied selection", "Sélection appliquée")
+                : tr("Discarded", "Abandonné"),
+            ),
+          );
+        else if (work)
+          box.append(
+            node(
+              "div",
+              "pointTools",
+              button(
+                tr("Apply selected", "Appliquer la sélection"),
+                () => void work.decide(entry, true),
+                "prime",
+              ),
+              button(
+                tr("Discard all", "Tout abandonner"),
+                () => void work.decide(entry, false),
+              ),
+            ),
+          );
+        else
+          box.append(
+            node(
+              "small",
+              "",
+              tr(
+                "Resume the conversation to review.",
+                "Reprenez la conversation pour examiner les propositions.",
+              ),
+            ),
+          );
+        return box;
+      }
       case "you": {
         const said = node("div", "you", node("p", "", entry.text));
         if (entry.about)
@@ -1245,6 +1378,12 @@ export function createAgentPane(host: Host) {
       void look();
     },
     pickProgram,
+    /** The import dialog cannot host the consent screen or an outside agent's window. */
+    connected() {
+      return chat && chat.state !== "ended"
+        ? agents[chat.agent].name
+        : undefined;
+    },
     /** The name of the agent that would do a new task, if one can. */
     usual() {
       const one = (chat ?? link)?.agent ?? chosenAgent();

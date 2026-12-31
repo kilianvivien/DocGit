@@ -680,3 +680,91 @@ test("a default agent that is gone is said, and none takes its place", async ({
   await page.getByRole("button", { name: "Start", exact: true }).click();
   await expect(field(page)).toBeVisible();
 });
+
+test("replacement drafts group dependent changes and undo the selection once", async ({
+  page,
+  desk,
+}) => {
+  await start(page, desk, "Aim\nShips wait.\nBoats sail.");
+  const edits = [
+    { passage: "@Ships", old: "wait", new: "move" },
+    { passage: "@Ships", old: "move", new: "leave" },
+    { passage: "@Boats", old: "sail", new: "wait" },
+    { passage: "@Aim", old: "Aim", new: "Plan" },
+  ];
+  await ask(page, "call docgit_replace_text " + JSON.stringify({ edits }));
+  const box = page.locator(".proposals").last();
+  await expect(box.locator("input")).toHaveCount(3);
+  await still(page);
+  await expectText(page, "Aim\nShips wait.\nBoats sail.");
+  await ask(page, "call docgit_read");
+  await expect(log(page).locator(".answer").last()).toContainText(
+    "Ships leave.",
+  );
+  await box.locator("input").nth(1).uncheck();
+  await box.getByText("Apply selected").click();
+  await expectText(page, "Plan\nShips leave.\nBoats sail.");
+  await page.locator("#quickUndo").click();
+  await expectText(page, "Aim\nShips wait.\nBoats sail.");
+});
+
+test("briefing checks a quote against its committed passage", async ({
+  page,
+  desk,
+}) => {
+  await start(page, desk);
+  const statements = ["Ships wait.", "Ships sail."].map((quote) => ({
+    statement: "A claim",
+    passage: "@Ships",
+    version: "last",
+    quote,
+  }));
+  await ask(page, "call docgit_briefing " + JSON.stringify({ statements }));
+  await expect(log(page).locator("blockquote")).toHaveText("Ships wait.");
+  await expect(log(page)).toContainText("Unverified source");
+  await expectText(page, "Aim\nShips wait.");
+});
+
+test("twenty replacements survive a resumed conversation, with five refusals and two changed passages", async ({
+  page,
+  desk,
+}) => {
+  const lines = Array.from(
+    { length: 20 },
+    (_, i) => "Item " + (100 + i) + " waits.",
+  );
+  await start(page, desk, lines.join("\n"));
+  const edits = lines.map((line) => ({
+    passage: "@" + line,
+    old: "waits",
+    new: "moves",
+  }));
+  await ask(page, "call docgit_replace_text " + JSON.stringify({ edits }));
+  const box = page.locator(".proposals").last();
+  await expect(box.locator("input")).toHaveCount(20, { timeout: 30000 });
+  await still(page);
+  for (const i of [1, 3]) {
+    await page.locator("#writing .text p").nth(i).click();
+    await page.keyboard.press("End");
+    await page.keyboard.type(" Revised");
+    lines[i] += " Revised";
+  }
+  await page.getByRole("button", { name: "New conversation" }).click();
+  await page.getByRole("button", { name: "Earlier conversations" }).click();
+  await page.locator(".pastRow").click();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(box.locator("input")).toHaveCount(20);
+  for (let i = 15; i < 20; i++) await box.locator("input").nth(i).uncheck();
+  await box.getByText("Apply selected").click();
+  await expect(box.getByText("Passage changed. Review it again.")).toHaveCount(
+    2,
+  );
+  await expectText(page, lines.join("\n"));
+  await box.getByText("Apply selected").click();
+  await expectText(
+    page,
+    lines.map((l, i) => (i < 15 ? l.replace("waits", "moves") : l)).join("\n"),
+  );
+  await page.locator("#quickUndo").click();
+  await expectText(page, lines.join("\n"));
+});

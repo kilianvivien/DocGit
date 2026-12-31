@@ -2179,8 +2179,90 @@ export function createBoard(host: Host) {
     void addFiles(all);
   };
 
+  // An agent sees a row as it was read. A change to another row does not
+  // invalidate its choice. Tokens are local to this open comparison.
+  const seenRows = new Map<string, { token: string; state: string }>();
+  const rowState = (row: Row) =>
+    JSON.stringify([
+      live.map((c) => c.id),
+      row.cells,
+      table!.picks[row.key],
+      table!.rows[row.key],
+    ]);
+  async function agent(args: {
+    from?: number;
+    order?: string[];
+    row?: string;
+    token?: string;
+    text?: string;
+    reason?: string;
+  }) {
+    let result: unknown;
+    await run(async () => {
+      await saving;
+      if (!table) await reload();
+      else await compare();
+      if (!data || !table || closed) return;
+      if (args.order) {
+        const order = args.order;
+        if (
+          order.length !== live.length ||
+          live.length !== table.columns.length ||
+          order[0] !== live[0]?.id ||
+          new Set(order).size !== live.length ||
+          live.some((c) => !order.includes(c.id))
+        )
+          return;
+        change(() => {
+          table!.columns = order.map((id) => live.find((c) => c.id === id)!);
+        });
+        await compare();
+        result = { arranged: true };
+      } else if (args.row !== undefined) {
+        const row = data.rows.find((r) => r.key === args.row);
+        const seen = seenRows.get(args.row);
+        if (
+          !row ||
+          !seen ||
+          seen.token !== args.token ||
+          seen.state !== rowState(row) ||
+          row.cells[last()]?.fixed ||
+          !args.text?.trim() ||
+          !args.reason?.trim()
+        )
+          return;
+        await write(row, args.text);
+        result = { chosen: true, committed: false };
+      } else {
+        const from = Math.max(0, args.from ?? 0);
+        const rows = data.rows.slice(from, from + 10).map((row) => {
+          const state = rowState(row);
+          const old = seenRows.get(row.key);
+          const token = old?.state === state ? old.token : crypto.randomUUID();
+          seenRows.set(row.key, { token, state });
+          return {
+            row: row.key,
+            token,
+            cells: row.cells.map((c) => c?.text ?? null),
+            choice: table!.picks[row.key],
+            ...table!.rows[row.key],
+          };
+        });
+        result = {
+          columns: live.map((c) => ({ id: c.id, name: title(c) })),
+          final: finalTitle(),
+          rows,
+          next:
+            from + rows.length < data.rows.length ? from + rows.length : null,
+        };
+      }
+    });
+    return result;
+  }
+
   return {
     element,
+    agent,
     /** The project is now in this state. */
     refresh(state: string) {
       if (wanted === state) return;

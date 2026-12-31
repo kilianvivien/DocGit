@@ -554,6 +554,14 @@ const wishes: Record<string, [string, string]> = {
   docgit_delete_branch: ["delete a branch", "supprimer une branche"],
   docgit_tag: ["change a tag", "modifier une étiquette"],
   docgit_restore: ["restore a version", "restaurer une version"],
+  docgit_arrange_columns: [
+    "reorder the comparison columns",
+    "réorganiser les colonnes du tableau",
+  ],
+  docgit_propose_row: [
+    "propose final text for a row",
+    "proposer le texte final d’une ligne",
+  ],
   docgit_merge: ["merge branches", "fusionner des branches"],
   docgit_decide_point: ["decide a point", "décider d’un point"],
   docgit_undo: ["undo or redo", "annuler ou rétablir"],

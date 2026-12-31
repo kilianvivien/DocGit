@@ -160,3 +160,10 @@ The way to find and start each agent comes from [Calqo](https://github.com/kilia
 ### Pending approvals
 
 DocGit checks the editor document and the project state displayed to the agent again when you allow a tool, including after a timeout. If they differ, the card shows the current branch and refreshed preview. Review it again or refuse it. Even an unrelated edit can trigger this conservative check. An outdated answer cannot grant permission for subsequent changes.
+
+### Review tools on the 0.3.0 branch
+
+- Under **Ask before changes**, multiple replacements or a call to `docgit_replace_text` with `draft: true` start a local proposal set. Read and find use the draft. Replacements in one passage stay together. Uncheck unwanted passages, then apply the selection as one undo step, or discard all. Pending sets travel with saved conversations. Other kinds of edits still use individual approvals.
+- `docgit_table` reads rows in groups of ten. `docgit_arrange_columns` and `docgit_propose_row` require approval. The latter checks a row token and fills a final cell. Commit the table yourself.
+- `docgit_briefing` checks quoted words against a passage in a commit and marks statements without a verified quotation. Check the interpretation yourself. The briefing stays in the conversation.
+- Start a conversation in DocGit before opening the contribution review. The sharing button invites that agent to use `docgit_contribution`. Check the proposed placements and reasons before committing. Cancelling the review forgets the placements. An agent may retain what it read.
