@@ -982,3 +982,52 @@ fn backups_survive_damage_and_restore_beside_the_original() {
         1
     );
 }
+
+#[test]
+fn what_a_stopped_app_left_is_removed_after_a_day() {
+    let place = Place::new();
+    let mut desk = place.desk();
+    let path = place.at("Plan.docgit");
+    let state = create(&mut desk, 1, &path);
+    drop(desk);
+    let key = "0123456789abcdef".repeat(2);
+    let mut others = vec![
+        format!(".docgit-{}", "f".repeat(32)),
+        ".docgit-mine".into(),
+        format!("docgit-{key}"),
+        format!(".docgit-{key}.docx"),
+    ];
+    let mut gone = Vec::new();
+    for folder in ["files", "app", "app/Backups"].map(|f| place.0.join(f)) {
+        for name in [format!(".docgit-{key}"), format!(".docgit-{key}-journal")] {
+            gone.push(folder.join(name));
+        }
+        for name in &others {
+            fs::write(folder.join(name), b"kept").unwrap();
+        }
+    }
+    let old = std::time::SystemTime::now() - std::time::Duration::from_secs(2 * 86400);
+    let age = |path: &Path| {
+        let file = fs::File::options().write(true).open(path).unwrap();
+        file.set_modified(old).unwrap();
+    };
+    for path in &gone {
+        fs::write(path, b"half").unwrap();
+        age(path);
+    }
+    // The first of the others has such a name, but it is new. The rest are old.
+    for name in &others[1..] {
+        age(&place.at(name));
+    }
+    let mut desk = place.desk();
+    send(
+        &mut desk,
+        1,
+        run(&state["file"], json!({"do": "state"})),
+        None,
+    );
+    assert!(gone.iter().all(|path| !path.exists()), "{gone:?}");
+    others.push("Plan.docgit".into());
+    others.sort();
+    assert_eq!(place.names(), others);
+}

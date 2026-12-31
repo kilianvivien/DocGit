@@ -74,6 +74,9 @@ impl Desk {
         std::fs::create_dir_all(folder)?;
         fonts::offer();
         agent::sweep(folder);
+        for own in ["", "Backups", "Drafts", "Samples", "Recovered"] {
+            files::sweep(&folder.join(own));
+        }
         Ok(Self {
             folder: folder.to_owned(),
             library: Library::read(folder)?,
@@ -542,6 +545,9 @@ impl Desk {
             let path = entry.path.clone();
             let project = (Sqlite::hold(&path).and_then(Project::open)).map_err(short)?;
             self.release(window);
+            if let Some(folder) = path.parent() {
+                files::sweep(folder);
+            }
             let seen = Seen::of(&path);
             let open = Open {
                 window,

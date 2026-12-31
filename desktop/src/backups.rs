@@ -150,6 +150,7 @@ impl Desk {
         }
         let root = book.root(&self.folder);
         fs::create_dir_all(&root).map_err(disk)?;
+        files::sweep(&root);
         let key = library::random();
         let path = root.join(format!("{key}.docgit"));
         let store = self.open.get(id).ok_or("unknown")?.project.store();

@@ -229,7 +229,7 @@ cargo test --locked -p docgit-desktop --test interrupted -- --ignored
 - The faults are a program stopped just before the call, a disk that is full from then on, and a drive that is gone from then on, for reading too.
 - The core test covers a storage upgrade and the copy made before it. The desktop tests cover a save, a commit with its backup, a restored backup and the save of an ordinary file.
 - After each fault, the project opens, all its objects are checked, and the text is the old or the new one. An action that said it worked did work. Every backup in the list opens. The same action then succeeds.
-- A stopped program can leave a hidden `.docgit-…` file. A project replaced by a synced folder is in `desktop/tests/desk.rs`. Loss of power during a write of the disk itself is not covered.
+- A stopped program can leave a hidden `.docgit-…` file. `sweep` in `desktop/src/files.rs` removes it after a day, from the folders of the app at the start and from the folder of a project when it opens. A project replaced by a synced folder is in `desktop/tests/desk.rs`. Loss of power during a write of the disk itself is not covered.
 
 The shared part is [`tests/strace/mod.rs`](../tests/strace/mod.rs). The tests are ignored by default, because other systems do not have `strace`.
 
