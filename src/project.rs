@@ -1250,6 +1250,7 @@ impl<B: Backend> Project<B> {
                 }
                 answer["from"] = json!(from.map(|id| id.to_string()));
                 answer["reason"] = json!(reason);
+                answer["sha256"] = json!(digest);
                 answer["sources"] = json!(self.sources()?);
                 self.received = Some(new);
                 return Ok(answer);

@@ -541,3 +541,157 @@ test("the export of a Word copy says what it keeps, in both languages", async ({
   await expect(facts).toContainText("mise en page de DocGit");
   await expect(facts).not.toContainText(/fichier Word d’origine/);
 });
+
+test("an unfinished contribution goes on where it was closed", async ({
+  page,
+}) => {
+  const md = (name, body) => ({
+    name,
+    mimeType: "text/markdown",
+    buffer: Buffer.from(body),
+  });
+  await start(
+    page,
+    md("plan.md", "# Energy\n\nExisting\n\n# Transport\n\nTrains"),
+  );
+  // Twelve passages that no title claims, over two pages of the list.
+  const words = Array.from({ length: 12 }, (_, i) => `Passage ${i + 1} xyz`);
+  const chapter = md("chapter.md", words.join("\n\n"));
+  const places = page.locator("#incomingList select");
+  const begin = async () => {
+    await receive(page, chapter);
+    await expect(page.locator("#incoming")).toBeVisible();
+  };
+  await begin();
+  await page.locator("#importKind").selectOption("chapter");
+  await expect(places).toHaveCount(10);
+  await expect(page.locator("#resumed")).toBeHidden();
+  await places.nth(0).selectOption("2");
+  await places.nth(1).selectOption("omit");
+  await page.locator("#nextPage").click();
+  await expect(places).toHaveCount(2);
+  await places.nth(1).selectOption("4");
+  await page.locator("#source").fill("Energy team");
+  await page.locator("#incomingCancel").click();
+  await expect(page.locator("#incoming")).toBeHidden();
+  await expect(page.locator("body")).toContainText(
+    "Your answers are kept on this device.",
+  );
+  // The device holds the answers, and neither the name nor the words of the file.
+  const kept = await page.evaluate(() => JSON.stringify({ ...localStorage }));
+  expect(kept).toContain("unfinished");
+  expect(kept).not.toContain("xyz");
+  expect(kept).not.toContain("chapter.md");
+
+  await page.reload();
+  await page.locator("#projectList button").first().click();
+  await expect(page.locator("#importDocument")).toBeEnabled();
+  await begin();
+  await expect(page.locator("#resumed")).toContainText(
+    "Your earlier answers for this file are back.",
+  );
+  await expect(page.locator("#importKind")).toHaveValue("chapter");
+  await expect(page.locator("#source")).toHaveValue("Energy team");
+  await expect(page.locator("#newName")).toHaveValue("energy-team");
+  await expect(places).toHaveCount(2);
+  await expect(places.nth(0)).toHaveValue("");
+  await expect(places.nth(1)).toHaveValue("4");
+  await expect(page.locator("#incomingOk")).toBeDisabled();
+  await places.nth(0).selectOption("omit");
+  await page.locator("#previousPage").click();
+  await expect(places).toHaveCount(10);
+  await expect(places.nth(0)).toHaveValue("2");
+  await expect(places.nth(1)).toHaveValue("omit");
+  for (let i = 2; i < 10; i++) await places.nth(i).selectOption("omit");
+  await page.locator("#incomingOk").click();
+  await expect(page.locator("#incoming")).toBeHidden();
+  await page
+    .locator("#branchList button")
+    .filter({ hasText: "energy-team" })
+    .click();
+  await expectText(
+    page,
+    "Energy\nExisting\nPassage 1 xyz\nTransport\nTrains\nPassage 12 xyz",
+  );
+  // What is taken in is no longer unfinished.
+  const left = await page.evaluate(() => JSON.stringify({ ...localStorage }));
+  expect(left).toContain('\\"unfinished\\":[]');
+});
+
+test("earlier answers for a file can be dropped, in French too", async ({
+  page,
+}) => {
+  await start(page, path("terms.md"));
+  await useFrench(page);
+  const file = {
+    name: "texte.md",
+    mimeType: "text/markdown",
+    buffer: Buffer.from("Texte indépendant."),
+  };
+  const place = page.locator("#incomingList select");
+  await receive(page, file);
+  await page.locator("#importKind").selectOption("chapter");
+  await place.selectOption("0");
+  await page.keyboard.press("Escape");
+  await expect(page.locator("body")).toContainText(
+    "Vos réponses restent sur cet appareil.",
+  );
+  await receive(page, file);
+  await expect(page.locator("#resumed")).toContainText("de retour");
+  await expect(place).toHaveValue("0");
+  await page.getByRole("button", { name: "Recommencer" }).click();
+  await expect(place).toHaveValue("");
+  await expect(page.locator("#resumed")).toBeHidden();
+  await page.keyboard.press("Escape");
+  await receive(page, file);
+  await expect(page.locator("#importKind")).toHaveValue("return");
+  await expect(page.locator("#resumed")).toBeHidden();
+});
+
+test("five contributions are closed halfway and all come in", async ({
+  page,
+}) => {
+  const teams = ["Transport", "Housing", "Energy", "Finance", "Nature"];
+  const md = (name, body) => ({
+    name,
+    mimeType: "text/markdown",
+    buffer: Buffer.from(body),
+  });
+  const body = (team) =>
+    `${team} one xyz\n\n${team} two xyz\n\n${team} three xyz`;
+  await start(page, md("plan.md", "# Aims\n\nExisting\n\n# Means\n\nBudget"));
+  const places = page.locator("#incomingList select");
+  for (const team of teams) {
+    await receive(page, md(team + ".md", body(team)));
+    await page.locator("#importKind").selectOption("chapter");
+    await expect(places).toHaveCount(3);
+    await places.nth(0).selectOption(team === "Nature" ? "omit" : "2");
+    await page.locator("#incomingCancel").click();
+    await expect(page.locator("#incoming")).toBeHidden();
+  }
+  await page.reload();
+  await page.locator("#projectList button").first().click();
+  for (const team of teams) {
+    await expect(page.locator("#importDocument")).toBeEnabled();
+    await receive(page, md(team + ".md", body(team)));
+    await expect(page.locator("#resumed")).toBeVisible();
+    // What was not answered is still asked, so nothing is dropped in silence.
+    await expect(places.nth(0)).toHaveValue(team === "Nature" ? "omit" : "2");
+    await expect(places.nth(1)).toHaveValue("");
+    await expect(page.locator("#incomingOk")).toBeDisabled();
+    await places.nth(1).selectOption("4");
+    await places.nth(2).selectOption("4");
+    await page.locator("#source").fill(team);
+    await page.locator("#incomingOk").click();
+    await expect(page.locator("#incoming")).toBeHidden();
+    const branches = page.locator("#branchList button");
+    await branches.filter({ hasText: team.toLowerCase() }).click();
+    const first = team === "Nature" ? "" : `${team} one xyz\n`;
+    await expectText(
+      page,
+      `Aims\nExisting\n${first}Means\nBudget\n${team} two xyz\n${team} three xyz`,
+    );
+    await branches.filter({ hasText: "main" }).click();
+  }
+  await expect(page.locator("#branchList button")).toHaveCount(6);
+});

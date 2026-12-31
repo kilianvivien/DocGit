@@ -4,7 +4,13 @@ import { accepted, other } from "./files.js";
 import { longest, lookForModel, modelState } from "./helper.js";
 import type * as Model from "./model.js";
 import { drag } from "./drag.js";
-import { forgetLocal, renameLocal } from "./local.js";
+import {
+  forgetLocal,
+  keepUnfinished,
+  renameLocal,
+  type Unfinished,
+  unfinishedOf,
+} from "./local.js";
 import {
   type Filters,
   keepReview,
@@ -222,6 +228,11 @@ const en = {
   placeHint:
     "Choose a place for each passage. The original and the assembled text go to a new branch.",
   receivedMessage: "As received",
+  resumed: "Your earlier answers for this file are back.",
+  startAgain: "Start again",
+  answersKept:
+    "Your answers are kept on this device. Choose the same file again to go on.",
+  answersLost: "This device could not keep your answers.",
   placements: "Place passages",
   omit: "Leave out",
   duplicate: "Already in the text",
@@ -797,6 +808,11 @@ const fr: typeof en = {
   placeHint:
     "Choisissez où placer chaque passage. Le fichier reçu et le texte assemblé vont sur une nouvelle branche.",
   receivedMessage: "Tel que reçu",
+  resumed: "Vos réponses précédentes pour ce fichier sont de retour.",
+  startAgain: "Recommencer",
+  answersKept:
+    "Vos réponses restent sur cet appareil. Choisissez de nouveau le même fichier pour continuer.",
+  answersLost: "Cet appareil n’a pas pu garder vos réponses.",
   placements: "Placer les passages",
   omit: "Écarter",
   duplicate: "Déjà dans le texte",
@@ -1285,6 +1301,13 @@ type Described = {
 };
 type Incoming = Omit<Described, "doc"> & {
   name: string;
+  /** The SHA-256 of the file. */
+  sha256: string;
+  /** Answers of an earlier time, until they are in place. */
+  resume?: Unfinished;
+  resumed?: boolean;
+  /** Something was answered here, so it is kept when the sheet closes. */
+  touched?: boolean;
   from: string | null;
   reason: string;
   sources: { branch: string; source: string }[];
@@ -3184,6 +3207,8 @@ const agentDesk: Desk = {
       choices[index] = slot === -1 ? null : slot;
       rows[index].reason = reason;
     }
+    incoming!.touched = true;
+    keepAnswers();
     renderIncoming();
     return { placed: args.placements.length, committed: false };
   },
@@ -3857,12 +3882,65 @@ async function receive(chosen: File) {
     ...(found.from ? [] : [new Option(copy.chooseVersion, "")]),
     ...[...versions].map(([value, text]) => new Option(text, value)),
   );
+  const earlier = unfinishedOf(file!, found.sha256);
+  // Its version can be gone, for example after a text was removed for good.
+  if (earlier && (!earlier.from || versions.has(earlier.from))) resume(earlier);
   started.value = found.from ?? "";
   renderIncoming();
   sheet.showModal();
   el(found.from ? "source" : "started").focus();
   await reviewIncoming();
 }
+
+/** Go on with the answers that were given before the sheet was closed. */
+function resume(earlier: Unfinished) {
+  const now = incoming!;
+  now.originalFrom = now.from;
+  now.originalReason = now.reason;
+  now.from = earlier.from;
+  now.reason = earlier.reason;
+  now.answers = new Map(earlier.answers);
+  now.resume = earlier;
+  now.resumed = now.touched = true;
+  el<HTMLSelectElement>("importKind").value = earlier.kind;
+  const where = el<HTMLSelectElement>("onto");
+  where.value = earlier.onto;
+  // That branch can be gone too.
+  if (where.selectedIndex < 0) where.value = "";
+  el<HTMLInputElement>("source").value = earlier.source;
+  el<HTMLInputElement>("newName").value = earlier.branch;
+  named = !!earlier.branch;
+  // The name of the branch follows that of the source.
+  el("source").dispatchEvent(new Event("input"));
+}
+/** Nothing of the file itself is kept: neither its name, nor its words. */
+function keepAnswers() {
+  if (!incoming?.touched || !file) return true;
+  const { sha256, from, reason, answers, outline } = incoming;
+  const field = (id: string) =>
+    el<HTMLInputElement | HTMLSelectElement>(id).value;
+  return keepUnfinished(file, sha256, {
+    ...{ file: sha256, kind: field("importKind"), from, reason },
+    ...{ onto: field("onto"), source: field("source") },
+    branch: named ? field("newName") : "",
+    answers: [...answers],
+    places: outline
+      ? outline.choices.map((slot) => (slot === undefined ? "" : slot))
+      : incoming.resume?.places,
+    manual: [...(outline?.manual ?? incoming.resume?.manual ?? [])],
+    page: outline?.page ?? incoming.resume?.page ?? 0,
+  });
+}
+el("startAgain").onclick = () => {
+  if (!incoming || working) return;
+  keepUnfinished(file!, incoming.sha256);
+  incoming.touched = incoming.resumed = false;
+  incoming.resume = undefined;
+  incoming.answers.clear();
+  el("incomingList").replaceChildren();
+  void reviewIncoming();
+  el("started").focus();
+};
 
 /** The person has given the new branch a name of its own. */
 let named = false;
@@ -3871,6 +3949,8 @@ const onto = () => el<HTMLSelectElement>("onto").value.slice(1) || null;
 const chapter = () => el<HTMLSelectElement>("importKind").value === "chapter";
 el("importKind").onchange = () => {
   if (!incoming) return;
+  incoming.resumed = false;
+  incoming.resume = undefined;
   if (chapter()) {
     incoming.originalFrom = incoming.from;
     incoming.originalReason = incoming.reason;
@@ -3929,6 +4009,7 @@ function renderPlacements() {
     button.textContent = previous ? copy.previous : copy.next;
     button.onclick = () => {
       outline.page += previous ? -1 : 1;
+      keepAnswers();
       renderPlacements();
       el("incomingList").scrollTop = 0;
       el("incomingList").querySelector("select")?.focus();
@@ -3976,6 +4057,8 @@ function renderPlacements() {
             : select.value === "omit"
               ? null
               : Number(select.value);
+        incoming!.touched = true;
+        keepAnswers();
         refresh();
       };
       block.append(select);
@@ -4010,6 +4093,23 @@ async function reviewIncoming() {
             row.duplicate ? null : (row.slot ?? undefined),
         ),
       };
+      const outline = sheetNow.outline!;
+      const { resume } = sheetNow;
+      // Another version of DocGit could read the file in other passages.
+      if (resume?.places?.length === outline.rows.length) {
+        const slots = [0, outline.end, ...outline.chapters.map(([at]) => at)];
+        outline.choices = resume.places.map((slot) =>
+          slot === "" || (slot !== null && !slots.includes(slot))
+            ? undefined
+            : slot,
+        );
+        outline.manual = new Set(resume.manual);
+        outline.page = Math.min(
+          resume.page,
+          Math.floor((outline.rows.length - 1) / pageSize),
+        );
+      } else if (resume) sheetNow.resumed = false;
+      sheetNow.resume = undefined;
     }
     renderIncoming();
     return;
@@ -4063,6 +4163,9 @@ function renderIncoming() {
   };
   set(el("incomingTitle"), separate ? copy.chapter : copy.incomingTitle);
   set(el("kindLabel"), copy.kindLabel);
+  el("resumed").hidden = !incoming.resumed;
+  el("resumed").firstElementChild!.textContent = copy.resumed;
+  set(el("startAgain"), copy.startAgain);
   const kind = el<HTMLSelectElement>("importKind");
   kind.options[0].textContent = copy.returned;
   kind.options[1].textContent = copy.chapter;
@@ -4173,6 +4276,8 @@ function incomingChange(change: Found) {
   choice.onchange = () => {
     if (choice.value === "") answers.delete(at);
     else answers.set(at, Number(choice.value) < 0 ? null : +choice.value);
+    incoming!.touched = true;
+    keepAnswers();
     reviewIncoming();
   };
   label.append(text, choice);
@@ -4187,6 +4292,8 @@ el("started").onchange = () => {
   incoming.reason = "chosen";
   // Answers were about the passages of the other version.
   incoming.answers.clear();
+  incoming.resumed = false;
+  incoming.resume = undefined;
   reviewIncoming();
 };
 el("onto").onchange = () => {
@@ -4228,6 +4335,8 @@ sheet.querySelector("form")!.onsubmit = async (event) => {
     };
     const reply = await send("run", { file, request });
     if (reply.error) return reply.error;
+    keepUnfinished(file!, reviewed.sha256);
+    reviewed.touched = false;
     remember(who);
     show(reply);
     reading = undefined;
@@ -4243,7 +4352,12 @@ sheet.querySelector("form")!.onsubmit = async (event) => {
 };
 el("incomingCancel").onclick = () => sheet.close();
 sheet.onclose = () => {
-  // Leave nothing of the document behind, here or in the core.
+  // Leave nothing of the document behind, here or in the core. Only the answers are kept.
+  if (incoming?.touched) {
+    const said = keepAnswers() ? "answersKept" : "answersLost";
+    notice = () => copy[said];
+    render();
+  }
   incoming = undefined;
   reviews++;
   el("incomingList").replaceChildren();
