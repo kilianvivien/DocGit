@@ -216,6 +216,37 @@ fn a_file_replaced_by_a_sync_service_keeps_both_versions() {
 
 #[test]
 #[cfg(unix)]
+fn a_commit_and_a_restore_survive_a_replaced_file() {
+    let place = Place::new();
+    let mut desk = place.desk();
+    let path = place.at("Plan.docgit");
+    let state = create(&mut desk, 1, &path);
+    let theirs = place.at("incoming");
+    let export = json!({"action": "export", "file": state["file"]});
+    send(&mut desk, 1, export, Some(&theirs));
+    let was = fs::read(&theirs).unwrap();
+    edit(&mut desk, 1, &state, "Ours");
+    fs::rename(&theirs, &path).unwrap();
+    // The commit and its backup go to the copy beside it.
+    let prepare = run(&state["file"], json!({"do": "prepare", "branch": "main"}));
+    let ready = desk.call(1, &prepare, None);
+    assert_eq!(ready["conflict"], "Plan (DocGit).docgit");
+    let commit =
+        json!({"do": "commit", "branch": "main", "message": "Next", "seed": "f".repeat(32)});
+    let done = send(&mut desk, 1, run(&state["file"], commit), None);
+    assert_eq!(done["backupFailed"], Value::Null);
+    // A restored copy never lands on either of them.
+    let list = send(&mut desk, 1, json!({"action": "backups"}), None);
+    let restore = json!({"action": "backupRestore", "key": list["copies"][0]["key"]});
+    send(&mut desk, 1, restore, None);
+    desk.leave(1);
+    assert_eq!(fs::read(&path).unwrap(), was);
+    assert!(text(&place.at("Plan (DocGit).docgit")).contains("Ours"));
+    assert_eq!(place.names().len(), 3, "{:?}", place.names());
+}
+
+#[test]
+#[cfg(unix)]
 fn a_file_overwritten_in_place_is_never_written_again() {
     let place = Place::new();
     let mut desk = place.desk();

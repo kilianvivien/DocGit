@@ -22,7 +22,7 @@ To try a round trip, open [terms.md](../fixtures/documents/terms.md). Choose **E
 
 Select or drop several Word or Markdown files into an open project to review them in any order. Closing the list clears the waiting files. Cancelling a review discards that review. The waiting list stays in memory.
 
-Choose **Separate contribution** for an independent chapter. Check the target version. Choose the beginning, a section end or **Leave out** for each passage. Commit creates a new branch with two commits in one transaction. The first preserves the original and the second places the selected blocks in source order. The current branch stays as it was.
+Choose **Separate contribution** for an independent chapter. Check the target version. Choose the beginning, a section end or **Leave out** for each passage. Commit creates a new branch with two commits in one transaction. The first preserves the original and the second places the selected blocks in source order. The current branch stays as it was. A review closed halfway goes on when you choose the same file again on this device.
 
 The two arrows beside DocGit undo and redo project actions. Hover or focus to identify the action. The ⋯ menu provides the same commands. Repeated clicks go back or forward in order. A new history action clears redo. Undoing a commit keeps edits on the page. Undoing an import removes its effect in one step. The editor’s own undo applies to typing.
 
@@ -54,7 +54,7 @@ Pour essayer un aller-retour, ouvrez [terms.md](../fixtures/documents/terms.md).
 
 **Importer des documents**, en bas du volet latéral, ouvre une vérification. Vous pouvez aussi déposer le fichier sur la fenêtre. Elle indique la version de départ et la raison de ce choix, les changements, et ce que le fichier contient sans que DocGit le lise. Choisissez une autre version si nécessaire. Quand un passage n’est pas reconnu avec certitude, **Quel passage était-ce ?** permet de le relier à l’original ou de confirmer qu’il est nouveau. **Valider sur** place le document sur la branche de sa source. La branche affichée ne change pas. **Annuler l’import**, dans le menu ⋯, revient en arrière. Dans **Pistes**, **Enregistrer une copie** rend le fichier d’origine.
 
-Sélectionnez ou déposez plusieurs fichiers Word ou Markdown dans un projet ouvert. Vous pouvez les examiner dans l’ordre souhaité. Fermer la liste retire les fichiers en attente. Pour un chapitre indépendant, choisissez **Contribution distincte** et vérifiez la version de destination. Placez chaque passage au début ou en fin de section, ou choisissez **Écarter**. La validation crée une branche avec deux commits, le document reçu puis le texte assemblé. La branche active reste intacte.
+Sélectionnez ou déposez plusieurs fichiers Word ou Markdown dans un projet ouvert. Vous pouvez les examiner dans l’ordre souhaité. Fermer la liste retire les fichiers en attente. Pour un chapitre indépendant, choisissez **Contribution distincte** et vérifiez la version de destination. Placez chaque passage au début ou en fin de section, ou choisissez **Écarter**. La validation crée une branche avec deux commits, le document reçu puis le texte assemblé. La branche active reste intacte. Si vous fermez l’examen en cours de route, choisissez de nouveau le même fichier sur cet appareil pour continuer.
 
 Les flèches à côté de DocGit et le menu ⋯ permettent d’annuler et de rétablir les actions du projet dans l’ordre. Une nouvelle action sur l’historique efface la liste des actions à rétablir. Annuler un commit conserve le texte sur la page. Une annulation suffit pour revenir sur un import entier. L’éditeur garde sa propre commande d’annulation pour la saisie.
 
@@ -165,6 +165,11 @@ The [reference pages](../fixtures/pages/README.md) are the pages expected for th
 - **Projects imported before the editor existed** hold plain paragraphs. Their original file is still inside. Start a new project from it to get the structure.
 - **An automatic match cannot be corrected yet** in the review. Only doubtful and new passages can.
 - [Separate contributions](../src/contribution.rs) use words unique to one heading to suggest a section. A matched heading guides the following paragraphs. Identical visible text is flagged and initially omitted. The comparison ignores styling and footnotes, so check such passages before committing. Each table moves as a whole. A section ends at the next heading, regardless of level.
+
+### Unfinished reviews of received files
+
+Closing the review of a received file keeps the answers given so far, and choosing the same file again brings them back. [`web/local.ts`](../web/local.ts) keeps them on this device only, for the last 10 files of a project. It holds the SHA-256 of the file, the starting version, the places and answers as numbers, and the source and branch names that the person typed. The name of the file, its words and the reasons of an agent are not kept, so the file has to be chosen again. **Start again** drops the answers. They also go when the file is committed or the project is deleted. If the starting version is gone, or the file is now read in another number of passages, the review starts afresh.
+
 - Chronological version series and reuse of original Word XML on export are still planned.
 
 `cargo test --test documents` covers reading, hostile files, the starting version, identities, answers and undo. It also cuts a file at every byte and changes every byte in turn. [`fixtures/import.json`](../fixtures/import.json) lists requests and answers that memory, native SQLite and the browser must all give. `tests/documents.spec.js` covers the review itself.
@@ -210,7 +215,23 @@ The edit experiment only changes one unique text node in the generated XML. It c
 - Damaging an object names exactly the commits that need it. The others still open.
 - A project with a newer format opens read-only and its file is not modified.
 
-`cargo test --test versions` opens [one project from each published release](../fixtures/projects/README.md), written by that release, and carries on in it. The [browser test](../tests/join.spec.js) opens the same files and finds the same commit IDs. The storage format has had one version so far, so no upgrade has been written or tested.
+`cargo test --test versions` opens [one project from each published release](../fixtures/projects/README.md), written by that release, and carries on in it. The [browser test](../tests/join.spec.js) opens the same files and finds the same commit IDs. The storage format has had one version so far, so no real upgrade has been written. The steps are tested with an invented next version.
+
+### Interruptions
+
+On Linux with `strace`, these tests do one thing again and again, with a fault at each call that writes, syncs, renames or removes:
+
+```bash
+cargo test --locked -p docgit-core --lib -- --ignored
+cargo test --locked -p docgit-desktop --test interrupted -- --ignored
+```
+
+- The faults are a program stopped just before the call, a disk that is full from then on, and a drive that is gone from then on, for reading too.
+- The core test covers a storage upgrade and the copy made before it. The desktop tests cover a save, a commit with its backup, a restored backup and the save of an ordinary file.
+- After each fault, the project opens, all its objects are checked, and the text is the old or the new one. An action that said it worked did work. Every backup in the list opens. The same action then succeeds.
+- A stopped program can leave a hidden `.docgit-…` file. A project replaced by a synced folder is in `desktop/tests/desk.rs`. Loss of power during a write of the disk itself is not covered.
+
+The shared part is [`tests/strace/mod.rs`](../tests/strace/mod.rs). The tests are ignored by default, because other systems do not have `strace`.
 
 `cargo test --test join` checks how two copies of a project come together:
 

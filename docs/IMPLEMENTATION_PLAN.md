@@ -1,6 +1,6 @@
 # Plan for DocGit 0.3.0
 
-**Status, 31 December 2026.** Work is under way on `feature/0.3.0`, based on `a70d4a0` after 0.2.1. The baseline and acceptance criteria below describe the original plan. See the [handover](HANDOVER.md#work-towards-030) for current scope and remaining checks. No milestone is closed yet.
+**Status, 31 December 2026.** Work is under way on `feature/0.3.0`, based on `a70d4a0` after 0.2.1. The baseline and acceptance criteria below describe the original plan. See the [handover](HANDOVER.md#work-towards-030) for current scope and remaining checks. Resuming a contribution review (M5), tagged links (M6) and the interruption tests (M2) are written and pass on Linux. No milestone is closed yet.
 
 DocGit does enough. Version 0.3.0 makes what is there **polished, light, fast and reliable**, and makes **Microsoft Word** files come back as they left. The one area that grows is the **agent**.
 
