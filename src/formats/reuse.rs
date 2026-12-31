@@ -7,8 +7,9 @@
 use super::docx::{self, Word, inside, links, parse};
 use super::{export::escape, zip::Package};
 use crate::document::{Align, Block, Mark, NOTE, Page, Style};
-use roxmltree::Node;
-use std::collections::{BTreeMap, BTreeSet};
+use roxmltree::{Node, NodeId};
+use std::cell::Cell as Told;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 const W: &str = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const A: &str = "http://schemas.openxmlformats.org/drawingml/2006/main";
@@ -24,6 +25,229 @@ pub(super) enum Piece {
     Note(String),
     /// What stands in a cell of a table, by its row and column.
     Cell(usize, usize, Cell),
+    /// A part of a live reference, or an edge of what one leads to.
+    Live(Live),
+}
+
+/// References keep working only while what they lead to is in the copy. That is known at the end,
+/// so each part waits between marks that no XML can hold. See `Kept::settle`.
+#[derive(Clone)]
+pub(super) struct Live {
+    role: Role,
+    number: usize,
+    xml: String,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Role {
+    /// The edges of a bookmark.
+    Open,
+    Close,
+    /// The first part of a reference, and the others.
+    First,
+    Rest,
+}
+
+impl Live {
+    pub(super) fn waiting(&self) -> String {
+        let role = match self.role {
+            Role::Open => 'o',
+            Role::Close => 'c',
+            Role::First => 'f',
+            Role::Rest => 'r',
+        };
+        format!("\u{2}{role}{}\u{3}{}\u{4}", self.number, self.xml)
+    }
+}
+
+/// Instead of the number of a target: the reference needs none, or has none.
+const ALONE: usize = usize::MAX;
+const NOWHERE: usize = usize::MAX - 1;
+
+/// What a reference leads to.
+struct Target {
+    /// The block of the text that holds it.
+    block: String,
+    /// It can go around the whole paragraph when somebody edits the words.
+    loose: bool,
+    /// Word shows its name.
+    named: bool,
+}
+
+impl Target {
+    /// Names can hold those of people, so a copy has its own.
+    fn name(&self, number: usize) -> String {
+        match self.named {
+            true => format!("Bookmark{}", number + 1),
+            false => format!("_Ref{:09}", number + 1),
+        }
+    }
+
+    fn edge(&self, number: usize, role: Role) -> Live {
+        let id = 1_000_000 + number;
+        let xml = match role {
+            Role::Open => format!(
+                r#"<w:bookmarkStart w:id="{id}" w:name="{}"/>"#,
+                self.name(number)
+            ),
+            _ => format!(r#"<w:bookmarkEnd w:id="{id}"/>"#),
+        };
+        Live { role, number, xml }
+    }
+}
+
+/// The parts of the live references of a file, by the element where they stand.
+#[derive(Default)]
+struct References {
+    parts: HashMap<NodeId, Live>,
+    /// Edges that stand outside the paragraph they belong to.
+    heads: HashMap<NodeId, Vec<Live>>,
+    tails: HashMap<NodeId, Vec<Live>>,
+}
+
+/// What a field that refers to a bookmark asks: its name, the instruction around the name, and
+/// whether it shows the words of the bookmark rather than its number or its page.
+fn refers(instruction: &str) -> Option<(String, [String; 2], bool)> {
+    let mut words = instruction.split_whitespace().peekable();
+    let kind = words.next()?.to_ascii_uppercase();
+    if !among("REF PAGEREF NOTEREF HYPERLINK", &kind) {
+        return None;
+    }
+    let mut start = format!(" {kind} ");
+    if kind == "HYPERLINK" {
+        words.next_if(|w| w.eq_ignore_ascii_case("\\l"))?;
+        start += "\\l ";
+    }
+    let name = words.next()?.trim_matches('"');
+    if name.is_empty() || name.contains(['\\', '"']) {
+        return None;
+    }
+    let mut rest = String::from(" ");
+    let mut place = matches!(kind.as_str(), "PAGEREF" | "HYPERLINK");
+    while let Some(word) = words.next() {
+        let word = word.to_ascii_lowercase();
+        match word.as_str() {
+            "\\r" | "\\n" | "\\w" | "\\p" if kind == "REF" => place = true,
+            "\\h" | "\\p" | "\\t" | "\\f" => {}
+            "\\*" => {
+                let form = words.next()?;
+                if !shaping(form) {
+                    return None;
+                }
+                rest += &format!("\\* {form} ");
+                continue;
+            }
+            _ => return None,
+        }
+        rest += &(word + " ");
+    }
+    Some((name.to_lowercase(), [start, rest], !place))
+}
+
+/// How a field writes its result.
+fn shaping(word: &str) -> bool {
+    among(
+        "MERGEFORMAT CHARFORMAT ARABIC ROMAN ALPHABETIC ORDINAL UPPER LOWER CAPS FIRSTCAP",
+        &word.to_ascii_uppercase(),
+    )
+}
+
+/// The number of a figure or a table counts by a name. It passes when the reader sees the name.
+fn sequence(instruction: &str, seen: &str) -> Option<String> {
+    let mut words = instruction.split_whitespace();
+    let named = words.next()?.eq_ignore_ascii_case("SEQ");
+    let name = words.next().filter(|_| named)?;
+    let shown = name.replace('_', " ").to_lowercase();
+    if name.contains(['\\', '"']) || !seen.to_lowercase().contains(&shown) {
+        return None;
+    }
+    let mut out = format!(" SEQ {name} ");
+    while let Some(word) = words.next() {
+        match word {
+            "\\*" => out += &format!("\\* {} ", words.next().filter(|w| shaping(w))?),
+            "\\n" | "\\c" | "\\h" => out += &format!("{word} "),
+            _ => return None,
+        }
+    }
+    Some(out)
+}
+
+/// A field in a paragraph: its elements, the first and the last being its edges, and what it asks.
+struct Field<'a, 'i> {
+    nodes: Vec<Node<'a, 'i>>,
+    asks: String,
+}
+
+/// The fields of a paragraph that end in it, one after the other. `None` when they are nested or
+/// go on in the next one.
+fn fields<'a, 'i>(paragraph: Node<'a, 'i>) -> Option<Vec<Field<'a, 'i>>> {
+    let gone = |n: Node| {
+        n.ancestors()
+            .any(|a| among("del moveFrom", a.tag_name().name()))
+    };
+    let mut out = Vec::new();
+    let mut open: Option<(Field, bool)> = None;
+    for node in paragraph.descendants().filter(|n| !gone(*n)) {
+        let kind = node.attribute((W, "fldCharType"));
+        match (node.tag_name().name(), kind) {
+            ("fldSimple", _) => {
+                if open.is_some() {
+                    return None;
+                }
+                out.push(Field {
+                    nodes: vec![node],
+                    asks: node.attribute((W, "instr")).unwrap_or_default().into(),
+                });
+            }
+            ("fldChar", Some("begin")) => {
+                // The result of a simple field can hold another one.
+                if open.is_some()
+                    || (node.ancestors()).any(|a| a.tag_name().name() == "fldSimple")
+                    || node.has_children()
+                {
+                    return None;
+                }
+                let nodes = vec![node];
+                let asks = String::new();
+                open = Some((Field { nodes, asks }, true));
+            }
+            ("fldChar", kind) => {
+                let (field, asking) = open.as_mut()?;
+                field.nodes.push(node);
+                *asking = false;
+                if kind == Some("end") {
+                    out.push(open.take()?.0);
+                }
+            }
+            ("instrText", _) => {
+                let (field, true) = open.as_mut()? else {
+                    return None;
+                };
+                field.nodes.push(node);
+                field.asks += node.text().unwrap_or_default();
+            }
+            _ => {}
+        }
+    }
+    open.is_none().then_some(out)
+}
+
+/// How many live fields and named bookmarks a passage has.
+fn counts(node: Node) -> [usize; 2] {
+    let all = |test: &dyn Fn(Node) -> bool| node.descendants().filter(|n| test(*n)).count();
+    [
+        all(&|n| {
+            n.has_tag_name((W, "fldSimple"))
+                || n.attribute((W, "fldCharType")) == Some("begin")
+                || (n.has_attribute((W, "anchor")) && !n.has_attribute((R, "id")))
+        }),
+        all(&|n| n.has_tag_name((W, "bookmarkStart")) && shown(n)),
+    ]
+}
+
+/// The names of Word itself start with a line.
+fn shown(bookmark: Node) -> bool {
+    (bookmark.attribute((W, "name"))).is_some_and(|name| !name.starts_with('_'))
 }
 
 #[derive(Clone, Default)]
@@ -91,6 +315,9 @@ pub struct Tally {
     pub shaped: usize,
     /// Those that take only the styles of the file.
     pub made: usize,
+    /// Live fields, such as references, that became plain text. Then the named bookmarks that
+    /// went.
+    pub settled: [usize; 2],
 }
 
 #[derive(Default)]
@@ -112,13 +339,28 @@ pub(super) struct Kept {
     pub(super) settings: String,
     /// The setup of the last section, when the pages are still those of the file.
     pub(super) section: Option<String>,
+    /// The same when it stands alone and has to name the headers of the sections before it.
+    lone: Option<String>,
     /// The headers and footers by the name of their relationship: the kind and the XML.
     pub(super) around: BTreeMap<String, (&'static str, String)>,
+    targets: Vec<Target>,
+    /// How many live fields and named bookmarks each passage had, and how many the copy has.
+    alive: BTreeMap<String, [usize; 2]>,
+    left: Told<[usize; 2]>,
     /// What the words that name no size or font must say, where the file has another one.
     pub(super) size: Option<u16>,
     pub(super) font: Option<String>,
     /// Losses that the import named.
     pub(super) found: docx::Found,
+    /// The file only lends its look to another text, and who numbers the headings of that text.
+    pub(super) lends: Option<Numbering>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Numbering {
+    /// The styles of the file, where they do.
+    Theirs,
+    Ours,
 }
 
 pub(super) fn escaped(name: &str) -> String {
@@ -347,6 +589,7 @@ struct Filter<'a, 'i> {
     /// In a definition, what is not listed goes. In a passage, the passage is made anew.
     lenient: bool,
     fields: bool,
+    live: Option<&'a References>,
     out: Vec<Piece>,
     /// How many tables are open, and the place of the cell.
     deep: usize,
@@ -367,6 +610,7 @@ impl<'a, 'i> Filter<'a, 'i> {
             even: false,
             lenient: false,
             fields: false,
+            live: None,
             out: Vec::new(),
             deep: 0,
             row: 0,
@@ -445,6 +689,13 @@ impl<'a, 'i> Filter<'a, 'i> {
         }
     }
 
+    /// Write the part of a live reference that stands here.
+    fn alive(&mut self, node: Node) -> bool {
+        let live = self.live.and_then(|all| all.parts.get(&node.id()));
+        self.out.extend(live.cloned().map(Piece::Live));
+        live.is_some()
+    }
+
     /// The elements in another one, as far as they pass.
     fn children(&mut self, parent: Node<'a, 'i>) -> Option<()> {
         let of = parent.tag_name().name();
@@ -460,6 +711,10 @@ impl<'a, 'i> Filter<'a, 'i> {
                     continue;
                 }
                 return None;
+            }
+            if tag.starts_with("bookmark") {
+                self.alive(node);
+                continue;
             }
             let (from, length) = self.length();
             let done = match act(of, tag) {
@@ -515,9 +770,12 @@ impl<'a, 'i> Filter<'a, 'i> {
                 if let Some(to) = to {
                     self.out.push(Piece::Link(escape(to)));
                 }
+                let inner = to.is_none() && self.alive(node);
                 self.children(node)?;
                 if to.is_some() {
                     self.write("</w:hyperlink>");
+                } else if inner {
+                    self.shut(node, "</w:hyperlink>");
                 }
                 return Some(());
             }
@@ -541,6 +799,12 @@ impl<'a, 'i> Filter<'a, 'i> {
                 self.out.push(Piece::Note(flat(inner.out)?));
                 return Some(());
             }
+            "fldSimple" if self.alive(node) => {
+                self.children(node)?;
+                self.shut(node, "</w:fldSimple>");
+                return Some(());
+            }
+            "fldChar" | "instrText" if self.alive(node) => return Some(()),
             "fldSimple" => {
                 let instruction = value("instr").unwrap_or_default();
                 if !self.fields || !counting(instruction) {
@@ -609,6 +873,18 @@ impl<'a, 'i> Filter<'a, 'i> {
         Some(())
     }
 
+    /// The end of an element that is a live reference.
+    fn shut(&mut self, node: Node, end: &str) {
+        let first = self.live.and_then(|all| all.parts.get(&node.id()));
+        self.out.extend(first.map(|first| {
+            Piece::Live(Live {
+                role: Role::Rest,
+                number: first.number,
+                xml: end.into(),
+            })
+        }));
+    }
+
     fn cell(&mut self, node: Node<'a, 'i>) -> Option<()> {
         let properties = node.children().find(|n| n.has_tag_name((W, "tcPr")));
         let span = properties
@@ -642,12 +918,22 @@ impl<'a, 'i> Filter<'a, 'i> {
 
     /// What stands in a paragraph beside its properties.
     fn words(&mut self, paragraph: Node<'a, 'i>) -> Option<()> {
+        let edges = |all: &HashMap<NodeId, Vec<Live>>| -> Vec<_> {
+            let own = all.get(&paragraph.id()).into_iter().flatten();
+            own.cloned().map(Piece::Live).collect()
+        };
+        self.out
+            .extend(self.live.map(|l| edges(&l.heads)).unwrap_or_default());
         for node in paragraph.children().filter(Node::is_element) {
             if node.has_tag_name((W, "pPr")) {
                 continue;
             }
             if node.tag_name().namespace() != Some(W) {
                 return None;
+            }
+            if node.tag_name().name().starts_with("bookmark") {
+                self.alive(node);
+                continue;
             }
             match act("p", node.tag_name().name()) {
                 Act::Keep => self.element(node)?,
@@ -656,6 +942,8 @@ impl<'a, 'i> Filter<'a, 'i> {
                 Act::Refuse => return None,
             }
         }
+        self.out
+            .extend(self.live.map(|l| edges(&l.tails)).unwrap_or_default());
         Some(())
     }
 
@@ -682,7 +970,7 @@ impl<'a, 'i> Filter<'a, 'i> {
                     self.lenient = lenient;
                     done.filter(|_| !gone)
                 }
-                "sectPr" => self.section(node).map(|xml| shape.section = xml),
+                "sectPr" => self.section(node, &[]).map(|xml| shape.section = xml),
                 _ => match act("pPr", tag) {
                     Act::Keep => self.element(node),
                     Act::Drop => Some(()),
@@ -698,14 +986,17 @@ impl<'a, 'i> Filter<'a, 'i> {
         Some(shape)
     }
 
-    fn section(&mut self, node: Node<'a, 'i>) -> Option<String> {
+    /// The setup of a section. A header that it does not name is that of the last one in `earlier`.
+    fn section(&mut self, node: Node<'a, 'i>, earlier: &[Node<'a, 'i>]) -> Option<String> {
         let before = std::mem::take(&mut self.out);
         let cover = node.children().any(|n| {
             n.has_tag_name((W, "titlePg"))
                 && !matches!(n.attribute((W, "val")), Some("0" | "false" | "off"))
         });
         let mut xml = String::from("<w:sectPr>");
-        for n in node.children().filter(|n| n.is_element()) {
+        let mut named = BTreeSet::new();
+        let all = [node].into_iter().chain(earlier.iter().rev().copied());
+        for n in all.flat_map(|n| n.children()).filter(Node::is_element) {
             let tag = n.tag_name().name();
             let kind = match tag {
                 "headerReference" => "header",
@@ -713,6 +1004,9 @@ impl<'a, 'i> Filter<'a, 'i> {
                 _ => continue,
             };
             let which = n.attribute((W, "type")).unwrap_or("default");
+            if !named.insert((kind, which)) {
+                continue;
+            }
             // Headers that no page shows would leave unseen.
             let seen = match which {
                 "default" => true,
@@ -748,6 +1042,8 @@ fn flat(pieces: Vec<Piece>) -> Option<String> {
             Piece::Xml(own) => xml += &own,
             Piece::Cell(_, _, cell) => xml += &flat(cell.inner)?,
             Piece::Link(_) | Piece::Note(_) => return None,
+            // In a note, a reference is plain text.
+            Piece::Live(_) => {}
         }
     }
     Some(xml)
@@ -934,6 +1230,24 @@ impl Kept {
         let places: BTreeMap<usize, _> = (word.sources.iter())
             .map(|(at, range)| (range.start, *at))
             .collect();
+        let blocks: Vec<_> = (root.descendants())
+            .filter(|n| n.has_tag_name((W, "p")) || n.has_tag_name((W, "tbl")))
+            .filter_map(|n| Some((n, &original[*places.get(&n.range().start)?])))
+            .filter(|(_, block)| block.style != Style::Contents)
+            .collect();
+        let live = kept.references(root, &blocks);
+        for (node, block) in &blocks {
+            let mut all = counts(*node);
+            for id in (node.descendants())
+                .filter(|n| n.has_tag_name((W, "footnoteReference")))
+                .filter_map(|n| foot.get(n.attribute((W, "id"))?))
+            {
+                all[0] += counts(*id)[0];
+            }
+            if all != [0, 0] {
+                kept.alive.insert(block.id.clone(), all);
+            }
+        }
         for node in root.descendants() {
             let Some(at) = places.get(&node.range().start) else {
                 continue;
@@ -950,6 +1264,7 @@ impl Kept {
             }
             let mut filter = Filter::new(&out, &around);
             filter.notes = foot.clone();
+            filter.live = Some(&live);
             filter.even = even;
             let shape = if table {
                 Shape::default()
@@ -978,7 +1293,12 @@ impl Kept {
         if let Some(last) = last {
             let mut filter = Filter::new(&out, &around);
             filter.even = even;
-            kept.section = filter.section(last);
+            kept.section = filter.section(last, &[]);
+            let mut earlier: Vec<_> = (root.descendants())
+                .filter(|n| n.has_tag_name((W, "sectPr")))
+                .collect();
+            earlier.retain(|n| n.range().start < last.range().start);
+            kept.lone = filter.section(last, &earlier);
         }
         kept.around = around;
 
@@ -990,6 +1310,292 @@ impl Kept {
         let font = font.unwrap_or(OWN);
         kept.font = (word.usual.1.as_deref().unwrap_or(OWN) != font).then(|| font.to_owned());
         Some(kept)
+    }
+
+    /// Take only the look of a file: its styles, lists, headers and pages, and none of its words.
+    pub(super) fn template(file: &[u8], word: &Word) -> Option<Self> {
+        let mut kept = Self::read(file, &word.blocks, &word.page)?;
+        kept.passages.clear();
+        kept.targets.clear();
+        kept.alive.clear();
+        (kept.size, kept.font) = (None, None);
+        kept.section = kept.lone.take();
+        kept.lends = Some(Numbering::Theirs);
+        Some(kept)
+    }
+
+    /// Let DocGit number the headings when the styles of a template count another way.
+    pub(super) fn count_ourselves(&mut self) {
+        self.lends = Some(Numbering::Ours);
+        for style in self.styles.values_mut() {
+            let rest = &mut style.xml[1];
+            while let Some(from) = rest.find("<w:numPr>") {
+                let Some(to) = rest[from..].find("</w:numPr>") else {
+                    break;
+                };
+                rest.replace_range(from..from + to + "</w:numPr>".len(), "");
+            }
+        }
+    }
+
+    /// Whether one of our styles brings numbers of its own in the template.
+    pub(super) fn numbers(&self, ours: &str) -> bool {
+        let mut id = self.style(ours);
+        // A damaged file can have styles in a circle.
+        for _ in 0..20 {
+            let Some(style) = self.styles.get(&id) else {
+                return false;
+            };
+            if style.xml[1].contains("<w:numPr>") {
+                return true;
+            }
+            let below = style.xml[0].split(r#"<w:basedOn w:val=""#).nth(1);
+            let Some(below) = below.and_then(|s| s.split('"').next()) else {
+                return false;
+            };
+            let next = self.styles.keys().find(|id| escape(id) == below);
+            let Some(next) = next else { return false };
+            id = next.clone();
+        }
+        false
+    }
+
+    /// Find the references of a text that can go on working in a copy, and what they lead to.
+    fn references(&mut self, root: Node, blocks: &[(Node, &Block)]) -> References {
+        let mut all = References::default();
+        // The references by the name they ask for: where each part stands, and what it says.
+        type Part = (NodeId, Role, [String; 2]);
+        let mut asked: BTreeMap<String, (bool, Vec<Part>)> = BTreeMap::new();
+        let mut alone = |node: Node, role, xml: String| {
+            let number = ALONE;
+            all.parts.insert(node.id(), Live { role, number, xml });
+        };
+        let paragraphs = |node: Node<'_, '_>| -> Vec<NodeId> {
+            (node.descendants().filter(|n| n.has_tag_name((W, "p"))))
+                .map(|n| n.id())
+                .collect()
+        };
+        let document = root.document();
+        let get = |id: NodeId| document.get_node(id).expect("it comes from this document");
+        for paragraph in blocks
+            .iter()
+            .flat_map(|(node, _)| paragraphs(*node))
+            .map(get)
+        {
+            for link in (paragraph.descendants())
+                .filter(|n| n.has_tag_name((W, "hyperlink")) && !n.has_attribute((R, "id")))
+            {
+                if let Some(name) = link.attribute((W, "anchor")) {
+                    let xml = [r#"<w:hyperlink w:anchor=""#, r#"">"#].map(str::to_owned);
+                    let part = (link.id(), Role::First, xml);
+                    asked.entry(name.to_lowercase()).or_default().1.push(part);
+                }
+            }
+            let seen = || -> String {
+                (paragraph.descendants().filter(|n| n.has_tag_name((W, "t"))))
+                    .filter_map(|n| n.text())
+                    .collect()
+            };
+            for field in fields(paragraph).into_iter().flatten() {
+                let (first, simple) = (field.nodes[0], field.nodes.len() == 1);
+                let around = |[start, end]: [String; 2]| -> [String; 2] {
+                    let (start, end) = (escape(&start), escape(&end));
+                    match simple {
+                        true => [
+                            format!(r#"<w:fldSimple w:instr="{start}"#),
+                            format!(r#"{end}">"#),
+                        ],
+                        false => [
+                            format!(r#"<w:instrText xml:space="preserve">{start}"#),
+                            format!("{end}</w:instrText>"),
+                        ],
+                    }
+                };
+                let edge = |n: Node| {
+                    let kind = n.attribute((W, "fldCharType"));
+                    kind.filter(|k| among("begin separate end", k))
+                        .map(|kind| format!(r#"<w:fldChar w:fldCharType="{kind}"/>"#))
+                };
+                let mut said = false;
+                if let Some((name, words, text)) = refers(&field.asks) {
+                    let (shows, parts) = asked.entry(name).or_default();
+                    *shows |= text;
+                    let words = around(words);
+                    for node in &field.nodes {
+                        let role = if *node == first {
+                            Role::First
+                        } else {
+                            Role::Rest
+                        };
+                        let xml = match edge(*node) {
+                            Some(edge) => [edge, String::new()],
+                            None if said => Default::default(),
+                            None => words.clone(),
+                        };
+                        said |= edge(*node).is_none();
+                        parts.push((node.id(), role, xml));
+                    }
+                } else if let Some(words) = sequence(&field.asks, &seen()) {
+                    let words = around([words, String::new()]).concat();
+                    for node in &field.nodes {
+                        let xml = match edge(*node) {
+                            Some(edge) => edge,
+                            None if said => String::new(),
+                            None => words.clone(),
+                        };
+                        said |= edge(*node).is_none();
+                        let role = if *node == first {
+                            Role::First
+                        } else {
+                            Role::Rest
+                        };
+                        alone(*node, role, xml);
+                    }
+                }
+            }
+        }
+
+        let lines: Vec<Node> = (root.descendants())
+            .filter(|n| n.has_tag_name((W, "p")))
+            .collect();
+        let mut starts: BTreeMap<String, Vec<Node>> = BTreeMap::new();
+        let mut ends = BTreeMap::new();
+        for node in root.descendants() {
+            if node.has_tag_name((W, "bookmarkStart"))
+                && let Some(name) = node.attribute((W, "name"))
+            {
+                starts.entry(name.to_lowercase()).or_default().push(node);
+            } else if node.has_tag_name((W, "bookmarkEnd")) {
+                ends.entry(node.attribute((W, "id"))).or_insert(node);
+            }
+        }
+        let runs: Vec<usize> = (root.descendants())
+            .filter(|n| n.has_tag_name((W, "r")))
+            .map(|n| n.range().start)
+            .collect();
+        fn line<'a, 'i>(node: Node<'a, 'i>) -> Option<Node<'a, 'i>> {
+            node.ancestors().find(|a| a.has_tag_name((W, "p")))
+        }
+        for (name, (shows, parts)) in asked {
+            let place = || {
+                let [start] = starts.get(&name)?[..] else {
+                    return None;
+                };
+                let end = *ends.get(&start.attribute((W, "id")))?;
+                let (from, to) = (start.range().start, end.range().start);
+                // An edge can stand between two paragraphs, or at the start of the next one.
+                let next = lines.partition_point(|p| p.range().start < from);
+                let own = line(start).or_else(|| lines.get(next).copied())?;
+                let last = own.range().end;
+                let between = |from: usize, to: usize| {
+                    runs.partition_point(|at| *at < to) > runs.partition_point(|at| *at < from)
+                };
+                if to < from || (to > last && between(last, to)) {
+                    return None;
+                }
+                let wide = !between(own.range().start, from) && !between(to, last);
+                let block = (blocks.iter()).find(|(node, _)| {
+                    node.range().start <= own.range().start && own.range().end <= node.range().end
+                })?;
+                Some((
+                    start,
+                    end,
+                    own,
+                    Target {
+                        block: block.1.id.clone(),
+                        loose: block.1.style != Style::Table && (wide || !shows),
+                        named: shown(start),
+                    },
+                ))
+            };
+            let Some((start, end, own, target)) = place() else {
+                // It leads nowhere already. Only its words go on.
+                for (at, role, _) in parts {
+                    let (number, xml) = (NOWHERE, String::new());
+                    all.parts.insert(at, Live { role, number, xml });
+                }
+                continue;
+            };
+            let number = self.targets.len();
+            let called = target.name(number);
+            for (at, role, [before, after]) in parts {
+                let link = !before.is_empty() && !after.is_empty();
+                let xml = match link {
+                    true => before + &called + &after,
+                    false => before,
+                };
+                all.parts.insert(at, Live { role, number, xml });
+            }
+            let inside = |node: Node| line(node) == Some(own);
+            let [open, close] = [Role::Open, Role::Close].map(|role| target.edge(number, role));
+            match inside(start) {
+                true => drop(all.parts.insert(start.id(), open)),
+                false => all.heads.entry(own.id()).or_default().push(open),
+            }
+            match inside(end) {
+                true => drop(all.parts.insert(end.id(), close)),
+                false => all.tails.entry(own.id()).or_default().push(close),
+            }
+            self.targets.push(target);
+        }
+        all
+    }
+
+    /// What stands around the words of an edited paragraph that references lead to.
+    pub(super) fn edges(&self, block: &Block) -> [String; 2] {
+        let own = (self.targets.iter().enumerate())
+            .filter(|(_, target)| target.loose && target.block == block.id);
+        let mut out = [String::new(), String::new()];
+        for (number, target) in own {
+            out[0] += &target.edge(number, Role::Open).waiting();
+            out[1] += &target.edge(number, Role::Close).waiting();
+        }
+        out
+    }
+
+    /// Write the references whose place is in this copy, and only the words of the others.
+    pub(super) fn settle(&self, body: &str) -> String {
+        let read = |part: &str| -> Option<(char, usize)> {
+            let role = part.chars().next()?;
+            Some((role, part.get(1..)?.split('\u{3}').next()?.parse().ok()?))
+        };
+        let waiting = || body.split('\u{2}').skip(1).filter_map(read);
+        let edges =
+            |role| -> BTreeSet<usize> { waiting().filter(|w| w.0 == role).map(|w| w.1).collect() };
+        let placed: BTreeSet<usize> = &edges('o') & &edges('c');
+        let (mut opened, mut closed) = (placed.clone(), placed.clone());
+        let mut left = [0, 0];
+        let mut parts = body.split('\u{2}');
+        let mut out = parts.next().unwrap_or_default().to_owned();
+        for part in parts {
+            let (held, rest) = part.split_once('\u{4}').unwrap_or((part, ""));
+            let (role, number) = read(held).unwrap_or(('?', 0));
+            let fits = match role {
+                // Each name stands once.
+                'o' => opened.remove(&number),
+                'c' => closed.remove(&number),
+                _ => number == ALONE || placed.contains(&number),
+            };
+            if fits {
+                out += held.split_once('\u{3}').map_or("", |held| held.1);
+                left[0] += usize::from(role == 'f');
+                left[1] += usize::from(role == 'o' && self.targets[number].named);
+            }
+            out += rest;
+        }
+        self.left.set(left);
+        out
+    }
+
+    /// The live fields and named bookmarks of these passages that the copy does not have.
+    pub(super) fn settled(&self, blocks: &[Block]) -> [usize; 2] {
+        let mut all = [0, 0];
+        for own in blocks.iter().filter_map(|b| self.alive.get(&b.id)) {
+            all[0] += own[0];
+            all[1] += own[1];
+        }
+        let left = self.left.get();
+        [0, 1].map(|i| usize::saturating_sub(all[i], left[i]))
     }
 
     fn styles(&mut self, xml: &str) -> Option<()> {

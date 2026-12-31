@@ -823,6 +823,11 @@ impl Block {
         inner.for_each(|block| block.unmark(mark));
     }
 
+    /// Take away the marks that do not pass, only here.
+    pub(crate) fn only(&mut self, passes: impl Fn(&Mark) -> bool) {
+        self.spans.retain(|span| passes(&span.mark));
+    }
+
     /// Give this mark to the words that have none of its kind, here and in the cells.
     pub(crate) fn fill(&mut self, mark: &Mark, kind: &impl Fn(&Mark) -> bool) {
         let mut marks = self.marks();

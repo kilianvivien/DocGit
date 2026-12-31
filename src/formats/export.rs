@@ -6,8 +6,8 @@ use super::{Error, Remark, docx};
 use crate::{
     compare,
     document::{
-        Align, BREAK, Block, Document, Form, Join, Mark, NOTE, Page, Para, Paragraph, SIDES, Stand,
-        Style, leaves,
+        Align, BREAK, Block, Document, Form, Join, Layout, Mark, NOTE, Page, Para, Paragraph,
+        SIDES, Stand, Style, leaves,
     },
     numbers::{Number, Numbers},
     pages,
@@ -366,6 +366,7 @@ impl Parts {
                     xml += &format!(r#"<w:footnoteReference w:id="{id}"/>"#);
                 }
                 reuse::Piece::Cell(_, _, cell) => xml += &self.pieces(&cell.inner)?,
+                reuse::Piece::Live(live) => xml += &live.waiting(),
             }
             if xml.len() + self.links.len() + self.notes.len() > docx::LIMIT {
                 return Err(Error::TooLarge);
@@ -737,9 +738,18 @@ impl Parts {
             Style::Heading { level, numbered } => {
                 let style = self.style(&format!("Heading{level}"));
                 xml += &format!(r#"<w:pStyle w:val="{style}"/>{page}"#);
-                if let (true, Some(number)) = (numbered, number) {
-                    let (id, at) = self.place(&number, level);
-                    xml += &list(id, at);
+                let lends = kept.as_ref().and_then(|kept| kept.lends);
+                let theirs = lends == Some(reuse::Numbering::Theirs)
+                    && (kept.as_ref()).is_some_and(|kept| kept.numbers(&format!("Heading{level}")));
+                match number.filter(|_| numbered) {
+                    Some(_) if theirs => {}
+                    Some(number) => {
+                        let (id, at) = self.place(&number, level);
+                        xml += &list(id, at);
+                    }
+                    // The words may have a number already.
+                    None if theirs => xml += r#"<w:numPr><w:numId w:val="0"/></w:numPr>"#,
+                    None => {}
                 }
             }
             Style::Item { level, .. } => {
@@ -791,6 +801,12 @@ impl Parts {
             xml = self.part(first, &mut counts);
         }
         xml += &self.anchor(block);
+        // What refers to these words goes on leading here.
+        let [open, close] = kept
+            .as_ref()
+            .map(|kept| kept.edges(block))
+            .unwrap_or_default();
+        xml += &open;
         // Word itself never raises the number of a note.
         let raised = match kept.as_ref().is_some_and(|kept| kept.has("NoteNumber")) {
             true => format!(r#"<w:rStyle w:val="{}"/>"#, self.style("NoteNumber")),
@@ -960,7 +976,7 @@ impl Parts {
             }
         }
         xml += &Self::edge(&mut edges, usize::MAX);
-        Ok(xml + "</w:p>")
+        Ok(xml + &close + "</w:p>")
     }
 
     /// `places` says which cells of the row are there, and `ups` which ones go on from above.
@@ -1360,8 +1376,8 @@ fn track(
     let lines: Vec<_> = leaves(old).map(Block::bare).collect();
     differ(new, &check.blocks, misses);
     let heard = heard(remarks, &check.remarks) && counted(kept.as_deref(), &check.found);
-    match same(new, &check.blocks) && check.rejected == Some(lines) && check.page == *page && heard
-    {
+    let returned = returned(kept.as_deref(), (new, page), (&check.blocks, &check.page));
+    match returned && check.rejected == Some(lines) && heard {
         true => Ok(Some(file)),
         false => Err(Error::Unreadable),
     }
@@ -1381,7 +1397,176 @@ fn differ(written: &[Block], read: &[Block], misses: &mut BTreeSet<String>) {
 
 /// Whether the lists of a copy count as before.
 fn counted(kept: Option<&Kept>, found: &docx::Found) -> bool {
-    kept.is_none_or(|kept| kept.found.contains("numbering") || !found.contains("numbering"))
+    kept.is_none_or(|kept| {
+        (kept.lends.is_none() && kept.found.contains("numbering")) || !found.contains("numbering")
+    })
+}
+
+/// Whether a copy reads as it was written. One in the look of a template has the same words,
+/// structure and emphasis, and may look otherwise.
+fn returned(kept: Option<&Kept>, written: (&[Block], &Page), read: (&[Block], &Page)) -> bool {
+    if kept.is_none_or(|kept| kept.lends.is_none()) {
+        return same(written.0, read.0) && written.1 == read.1;
+    }
+    let paper = |page: &Page| Page {
+        text: 0,
+        font: String::new(),
+        ..page.clone()
+    };
+    alike(written.0, read.0) && paper(written.1) == paper(read.1)
+}
+
+/// The same words, structure, links, notes and emphasis.
+fn alike(written: &[Block], read: &[Block]) -> bool {
+    // What a style adds is the look of the template. What the text says itself has to be there.
+    let said = |b: &Block| -> Vec<BTreeSet<Mark>> {
+        let says = |m: &Mark| {
+            matches!(
+                m,
+                Mark::Strong
+                    | Mark::Em
+                    | Mark::Underline
+                    | Mark::Strike
+                    | Mark::Super
+                    | Mark::Sub
+                    | Mark::Highlight(_)
+            )
+        };
+        let marks = b.marks().into_iter();
+        marks
+            .map(|m| m.into_iter().filter(says).collect())
+            .collect()
+    };
+    let links = |b: &Block| -> Vec<Vec<Mark>> {
+        let marks = b.marks().into_iter();
+        marks
+            .map(|m| {
+                (m.into_iter())
+                    .filter(|m| matches!(m, Mark::Link(_)))
+                    .collect()
+            })
+            .collect()
+    };
+    let items = |b: &Block| -> Vec<_> { b.paragraphs().iter().map(|p| p.item).collect() };
+    written.len() == read.len()
+        && written.iter().zip(read).all(|(a, b)| {
+            a.text == b.text
+                && a.style == b.style
+                && a.layout.form == b.layout.form
+                && a.layout.join == b.layout.join
+                && (!a.layout.page || b.layout.page)
+                && items(a) == items(b)
+                && links(a) == links(b)
+                && said(a).iter().zip(&said(b)).all(|(a, b)| a.is_subset(b))
+                && alike(&a.notes, &b.notes)
+                && a.rows.len() == b.rows.len()
+                && a.rows.iter().zip(&b.rows).all(|(l, r)| alike(l, r))
+        })
+}
+
+/// A block without the look that a template decides: sizes, fonts and spaces, and in a heading
+/// also colours and capitals.
+fn undressed(block: &Block) -> Block {
+    let mut block = block.clone();
+    let heading = matches!(block.style, Style::Heading { .. });
+    block.only(|m| match m {
+        Mark::Size(_) | Mark::Font(_) => false,
+        Mark::Color(_) | Mark::Caps | Mark::SmallCaps => !heading,
+        _ => true,
+    });
+    let layout = &mut block.layout;
+    (layout.indent, layout.first) = (0, 0);
+    (layout.before, layout.after, layout.line) = (None, None, None);
+    if layout.align == Align::Justify {
+        layout.align = Align::Start;
+    }
+    block.notes = block.notes.iter().map(undressed).collect();
+    for cell in block.rows.iter_mut().flatten() {
+        *cell = undressed(cell);
+    }
+    block
+}
+
+/// Only the words and the structure, to compare a copy that has the look of a template.
+pub(crate) fn plain(blocks: &[Block]) -> Vec<Block> {
+    let plain = |block: &Block| {
+        let mut block = block.clone();
+        block.only(|m| matches!(m, Mark::Link(_) | Mark::Para(_)));
+        block.layout = Layout {
+            form: block.layout.form,
+            join: block.layout.join,
+            item: block.layout.item,
+            ..Layout::default()
+        };
+        block.notes = plain(&block.notes);
+        block.rows = block.rows.iter().map(|row| plain(row)).collect();
+        block
+    };
+    blocks.iter().map(plain).collect()
+}
+
+/// A copy in the look of another file. Its styles, lists, headers, margins and settings are taken,
+/// and none of its words. It is refused rather than written another way.
+pub(crate) fn from_template(
+    earlier: Earlier,
+    blocks: &[Block],
+    page: &Page,
+    remarks: &[Remark],
+    template: &[u8],
+) -> Result<Option<Vec<u8>>, Error> {
+    let word = docx::read(template)?;
+    let mut kept = Kept::template(template, &word).ok_or(Error::Unreadable)?;
+    let mut paper = word.page.clone();
+    // Headers of the project stay when the template has none.
+    let empty = |page: &Page| {
+        [&page.header, &page.footer]
+            .into_iter()
+            .flatten()
+            .all(String::is_empty)
+            && ([&page.header_pictures, &page.footer_pictures].into_iter())
+                .flatten()
+                .all(Option::is_none)
+    };
+    if empty(&paper) && !empty(page) {
+        paper.header.clone_from(&page.header);
+        paper.footer.clone_from(&page.footer);
+        paper.header_pictures.clone_from(&page.header_pictures);
+        paper.footer_pictures.clone_from(&page.footer_pictures);
+        paper.cover = page.cover;
+    }
+    if paper != word.page || paper != paper.fitted() {
+        kept.repaginate();
+    }
+    let undress = |blocks: &[Block]| -> Vec<_> { blocks.iter().map(undressed).collect() };
+    let blocks = undress(blocks);
+    let earlier = earlier.map(|(old, stamp, edits)| (undress(old), stamp, edits));
+    let mut kept = Rc::new(kept);
+    for again in [true, false] {
+        let own = Some(kept.clone());
+        let mut misses = BTreeSet::new();
+        let result = match &earlier {
+            Some((old, stamp, edits)) => {
+                let (stamp, edits) = (stamp.clone(), edits.clone());
+                track(
+                    old,
+                    &blocks,
+                    &paper,
+                    stamp,
+                    remarks,
+                    edits,
+                    own,
+                    &mut misses,
+                )
+            }
+            None => write_copy(&blocks, &paper, remarks, false, own, &mut misses).map(Some),
+        };
+        match result {
+            Err(Error::Unreadable) if again => {}
+            result => return result,
+        }
+        (Rc::get_mut(&mut kept).ok_or(Error::Unreadable)?).count_ourselves();
+    }
+    Err(Error::Unreadable)
 }
 
 pub fn clean(blocks: &[Block], page: &Page) -> Result<Vec<u8>, Error> {
@@ -1430,7 +1615,7 @@ pub(crate) fn from_original(
     for _ in 0..3 {
         let Some(own) = &mut kept else { break };
         let plan = Rc::get_mut(own).expect("nothing else holds it between two rounds");
-        let tally = plan.plan(blocks, old);
+        let mut tally = plan.plan(blocks, old);
         let mut misses = BTreeSet::new();
         let result = match &earlier {
             Some((old, stamp, edits)) => track(
@@ -1449,7 +1634,10 @@ pub(crate) fn from_original(
         };
         match result {
             Ok(None) => return Ok((None, tally)),
-            Ok(file) => return Ok((file, tally)),
+            Ok(file) => {
+                tally.settled = own.settled(blocks);
+                return Ok((file, tally));
+            }
             Err(Error::TooLarge) => break,
             Err(_) => {}
         }
@@ -1526,7 +1714,7 @@ fn write_copy(
     let heard = heard(remarks, &check.remarks)
         && check.rejected.is_none()
         && counted(kept.as_deref(), &check.found);
-    match heard && same(&blocks, &read) && check.page == page {
+    match heard && returned(kept.as_deref(), (&blocks, &page), (&read, &check.page)) {
         true => Ok(file),
         false => Err(Error::Unreadable),
     }
@@ -1709,6 +1897,8 @@ fn section(page: &Page, all: &mut Parts, spaces: &str) -> Result<Section, Error>
 fn package(content: &str, mut parts: Parts, page: &Page) -> Result<Vec<u8>, Error> {
     let spaces = spaces();
     let kept = parts.kept.clone();
+    let settled = kept.as_ref().map(|kept| kept.settle(content));
+    let content = settled.as_deref().unwrap_or(content);
     let mut body = format!(r#"<w:document {spaces}><w:body>{content}"#);
     let (setup, mut around) = section(page, &mut parts, &spaces)?;
     body += kept

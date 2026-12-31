@@ -6351,6 +6351,25 @@ body.projection {
   }
 }
 
+/* The look of a copy: what it is now, and how to choose another one. */
+#askFields > .look {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-top: 12px;
+}
+#askFields > .look > span:first-child {
+  font-weight: 600;
+}
+#askFields > .look > [role="status"] {
+  flex: 1 1 60%;
+  color: var(--dim);
+  overflow-wrap: anywhere;
+}
+#askFields > .look > button {
+  margin: 0;
+}
 #askFields > label:first-child {
   margin-top: 0;
 }

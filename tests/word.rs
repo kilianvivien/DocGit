@@ -571,3 +571,375 @@ fn what_a_returned_file_changed_beside_the_words_is_named() {
     assert_eq!(rows.as_array().unwrap().len(), 1, "{rows}");
     assert_ne!(rows[0]["was"]["fill"], rows[0]["style"]["fill"]);
 }
+
+/// The parts of a live field with its result.
+fn field(asks: &str, shows: &str) -> String {
+    let edge = |kind: &str| format!(r#"<w:r><w:fldChar w:fldCharType="{kind}"/></w:r>"#);
+    format!(
+        r#"{}<w:r><w:instrText xml:space="preserve"> {asks} </w:instrText></w:r>{}<w:r><w:t>{shows}</w:t></w:r>{}"#,
+        edge("begin"),
+        edge("separate"),
+        edge("end")
+    )
+}
+fn paragraph(inner: &str) -> String {
+    format!("<w:p>{inner}</w:p>")
+}
+fn run(words: &str) -> String {
+    format!(r#"<w:r><w:t xml:space="preserve">{words}</w:t></w:r>"#)
+}
+fn bookmark(id: usize, name: &str, inner: &str) -> String {
+    format!(r#"<w:bookmarkStart w:id="{id}" w:name="{name}"/>{inner}<w:bookmarkEnd w:id="{id}"/>"#)
+}
+/// The names that a text gives to places, and those that it asks for.
+fn names_in(body: &str) -> (Vec<String>, Vec<String>) {
+    let after = |sign: &str| -> Vec<String> {
+        (body.split(sign).skip(1))
+            .map(|s| s.split(['"', ' ']).next().unwrap().to_owned())
+            .collect()
+    };
+    let mut asked = after(" REF ");
+    for sign in [" PAGEREF ", " NOTEREF ", r#"w:anchor=""#] {
+        asked.extend(after(sign));
+    }
+    let named = body.split("<w:bookmarkStart ").skip(1);
+    let named = named
+        .map(|s| s.split(r#"w:name=""#).nth(1).unwrap())
+        .map(|s| s.split('"').next().unwrap().to_owned())
+        .collect();
+    (named, asked)
+}
+
+#[test]
+fn references_go_on_working_while_their_place_is_there() {
+    let title = HEADING.replace(
+        "<w:r><w:t>Scope</w:t></w:r>",
+        &bookmark(1, "_Ref5EC4E7", &run("Scope")),
+    );
+    let part =
+        paragraph(&(run("Pay ") + &bookmark(2, "SECRET", &run("thirty euros")) + &run(" now.")));
+    let away = paragraph(&bookmark(3, "_Ref777", &run("An annex")));
+    let uses = paragraph(
+        &[
+            run("See Article "),
+            field(r"REF _Ref5EC4E7 \r \h", "1"),
+            run(", "),
+            field(r"REF secret \h  \* MERGEFORMAT", "thirty euros"),
+            run(" and "),
+            format!(
+                r#"<w:hyperlink w:anchor="_Ref777" w:tooltip="SECRET">{}</w:hyperlink>"#,
+                run("the annex")
+            ),
+            run(" on page "),
+            format!(
+                r#"<w:fldSimple w:instr=" PAGEREF _Ref777 \h ">{}</w:fldSimple>"#,
+                run("3")
+            ),
+            run("."),
+        ]
+        .concat(),
+    );
+    let figure = paragraph(&(run("Figure ") + &field(r"SEQ Figure \* ARABIC", "1")));
+    let lost = paragraph(&(run("Nowhere: ") + &field(r"REF _RefGone \h", "12")));
+    let file = contract(
+        &[&title, CLAUSE, &part, &away, &uses, &figure, &lost]
+            .map(|s| s as &str)
+            .concat(),
+    );
+    let mut p = start(&file);
+    let from = p.run(&json!({"do": "state", "branch": "main"}))["history"][0]["id"].clone();
+
+    let out = copy(&mut p, json!({}));
+    let body = unpacked(&out, "word/document.xml");
+    let (named, asked) = names_in(&body);
+    assert_eq!((named.len(), asked.len()), (3, 4), "{body}");
+    assert!(asked.iter().all(|name| named.contains(name)), "{body}");
+    assert!(
+        body.contains(r"\r \h ") && body.contains(r"\h \* MERGEFORMAT"),
+        "{body}"
+    );
+    assert!(body.contains(r" SEQ Figure \* ARABIC "));
+    let all = everything(&out);
+    for secret in ["SECRET", "secret", "5EC4E7", "RefGone"] {
+        assert!(!all.contains(secret), "{secret}");
+    }
+    assert_eq!(read(&out).unwrap().blocks, read(&file).unwrap().blocks);
+    let seen = plan(&mut p, json!({}));
+    // One led nowhere already.
+    assert_eq!(
+        (&seen["kept"], &seen["lost"]),
+        (&json!(7), &json!(["fields"]))
+    );
+
+    // The number of an edited title and the page of an edited passage are still theirs. A part of
+    // edited words is not known any more.
+    commit(&mut p, |doc| {
+        for (was, now) in [
+            ("Scope", "Extent"),
+            ("An annex", "The annex"),
+            ("Pay thirty euros now.", "Pay forty euros now."),
+        ] {
+            let at = find(doc, was);
+            doc[at]["runs"] = json!([[now]]);
+        }
+    });
+    for more in [json!({}), json!({"since": from})] {
+        let out = copy(&mut p, more);
+        let body = unpacked(&out, "word/document.xml");
+        let (named, asked) = names_in(&body);
+        assert_eq!((named.len(), asked.len()), (2, 3), "{body}");
+        assert!(asked.iter().all(|name| named.contains(name)), "{body}");
+        let lines = read(&out).unwrap().lines;
+        assert!(
+            lines.contains(&"See Article 1, thirty euros and the annex on page 3.".to_owned()),
+            "{lines:?}"
+        );
+    }
+
+    // Without their place, they are words.
+    commit(&mut p, |doc| {
+        let at = find(doc, "The annex");
+        doc.remove(at);
+    });
+    let body = unpacked(&copy(&mut p, json!({})), "word/document.xml");
+    let (named, asked) = names_in(&body);
+    assert_eq!((named.len(), asked.len()), (1, 1), "{body}");
+    assert!(
+        !body.contains("w:hyperlink") && body.contains("the annex"),
+        "{body}"
+    );
+    assert_eq!(
+        plan(&mut p, json!({}))["lost"],
+        json!(["bookmarks", "fields"])
+    );
+}
+
+#[test]
+fn odd_references_are_only_words() {
+    let edge = |kind: &str| format!(r#"<w:r><w:fldChar w:fldCharType="{kind}"/></w:r>"#);
+    let odd = [
+        // It is not closed, it stands in another one, or it goes on in the next paragraph.
+        edge("begin") + &run("Open 1"),
+        field(
+            r"REF one \h",
+            &("</w:t></w:r>".to_owned() + &field("REF one", "Open 2") + "<w:r><w:t>"),
+        ),
+        edge("begin") + &run("Open 3") + "</w:p><w:p>" + &edge("end") + &run("Open 4"),
+        // An address, an unknown switch, and the name of a file.
+        field(r#"HYPERLINK "https://SECRET.example""#, "Open 5"),
+        field(r#"REF one \d "SECRET""#, "Open 6"),
+        field(r"SEQ SECRET \* ARABIC", "Open 7"),
+        // Names that stand twice, end before they start, or hold several paragraphs.
+        field(r"REF twice \h", "Open 8"),
+        field(r"REF long \h", "Open 9"),
+        bookmark(4, "twice", &run("Place 1")),
+        bookmark(5, "twice", &run("Place 2")),
+        r#"<w:bookmarkStart w:id="6" w:name="long"/>"#.to_owned() + &run("Place 3"),
+        run("Place 4") + r#"<w:bookmarkEnd w:id="6"/>"#,
+        bookmark(7, "one", &run("Place 5")),
+    ];
+    let mut p = start(&contract(&odd.map(|inner| paragraph(&inner)).concat()));
+    let out = copy(&mut p, json!({}));
+    let body = unpacked(&out, "word/document.xml");
+    assert!(
+        !body.contains("fldChar") && !body.contains("w:bookmarkStart"),
+        "{body}"
+    );
+    assert!(!everything(&out).contains("SECRET"));
+    let lines = read(&out).unwrap().lines.join("\n");
+    for i in 1..=9 {
+        assert!(lines.contains(&format!("Open {i}")), "{lines}");
+    }
+}
+
+/// Word often puts an edge between two paragraphs, or at the start of the next one.
+#[test]
+fn a_place_in_a_table_and_one_with_loose_edges_are_found() {
+    let table = TABLE.replace(
+        "<w:r><w:t>12 euros</w:t></w:r>",
+        &bookmark(1, "_Ref1", &run("12 euros")),
+    );
+    let title = format!(
+        r#"<w:bookmarkStart w:id="2" w:name="_Ref2"/>{HEADING}<w:p><w:bookmarkEnd w:id="2"/>{}</w:p>"#,
+        run("After it")
+    );
+    let uses = paragraph(&(field(r"REF _Ref1 \h", "12 euros") + &field(r"REF _Ref2 \h", "Scope")));
+    let mut p = start(&contract(&[table, title, uses].concat()));
+    let body = unpacked(&copy(&mut p, json!({})), "word/document.xml");
+    let (named, asked) = names_in(&body);
+    assert_eq!((named.len(), asked.len()), (2, 2), "{body}");
+    assert_eq!(body.matches("<w:bookmarkEnd ").count(), 2, "{body}");
+    assert_eq!(plan(&mut p, json!({}))["lost"], json!([]));
+    // Other words in that cell, and the reference to them is plain.
+    commit(&mut p, |doc| {
+        let table = doc.iter_mut().find(|b| b["kind"] == "table").unwrap();
+        table["rows"][0][1]["runs"] = json!([["14 euros"]]);
+    });
+    let body = unpacked(&copy(&mut p, json!({})), "word/document.xml");
+    let (named, asked) = names_in(&body);
+    assert_eq!((named.len(), asked.len()), (1, 1), "{body}");
+}
+
+/// A text that another program wrote, with a look of its own.
+fn letter() -> Project<Memory> {
+    let text = "# Scope\n\nPlain and **strong** words with [a link](https://example.com/a).\n\n1. First\n2. Second\n\n> Quoted\n\n## Details\n\n| Adult | 12 euros |\n| --- | --- |\n| Child | 6 euros |\n";
+    let first = json!({"title": "Letter", "file": "letter.md", "message": "First version"});
+    let mut p =
+        Project::from_document(Memory::default(), &request(first), text.as_bytes()).unwrap();
+    commit(&mut p, |doc| {
+        let at = find(doc, "Plain and strong words with a link.");
+        doc[at]["align"] = json!("center");
+        doc[at]["before"] = json!(700);
+        doc[at]["runs"][0] = json!(["Plain and ", "size:40", "font:Arial"]);
+        doc.push(json!({"id": common::fresh(), "kind": "paragraph", "runs": [["Pay in 30 days"], {"note": {"id": common::fresh(), "kind": "note", "runs": [["Working days."]]}}]}));
+    });
+    p
+}
+fn dressed(p: &mut Project<Memory>, template: &[u8], more: Value) -> Result<Vec<u8>, String> {
+    let mut ask = json!({"branch": "main", "format": "docx"});
+    ask.as_object_mut()
+        .unwrap()
+        .extend(more.as_object().unwrap().clone());
+    let copy = p.export_with(&request(ask), template);
+    copy.map_err(|e| docgit_core::project::code(&e).to_owned())
+}
+
+#[test]
+fn a_template_lends_its_look_and_none_of_its_words() {
+    let private = paragraph(&bookmark(1, "SECRET", &run("SECRET sample text")));
+    let template = contract(&format!("{HEADING}{private}{TABLE}{CLAUSE}"));
+    let mut p = letter();
+    let before = p.run(&json!({"do": "state", "branch": "main"}))["doc"].clone();
+    let from = p.run(&json!({"do": "state", "branch": "main"}))["history"][1]["id"].clone();
+    let out = dressed(&mut p, &template, json!({})).unwrap();
+    let all = everything(&out);
+    for gone in ["SECRET", "The ferry sails", "Arial"] {
+        assert!(!all.contains(gone), "{gone}");
+    }
+    let body = unpacked(&out, "word/document.xml");
+    assert!(body.contains(r#"<w:pStyle w:val="Titre1"/>"#), "{body}");
+    assert!(!body.contains(r#"w:before="700""#) && !body.contains(r#"w:val="40""#));
+    assert!(body.contains(r#"<w:jc w:val="center"/>"#) && body.contains("<w:b/>"));
+    // Its headings count, and those of this text do not.
+    assert!(
+        body.contains(r#"<w:numPr><w:numId w:val="0"/></w:numPr>"#),
+        "{body}"
+    );
+    assert!(all.contains("Ferry agreement") && all.contains("Cambria"));
+    let word = read(&out).unwrap();
+    assert_eq!(word.page.margins, read(&template).unwrap().page.margins);
+    let lines = [
+        "Scope",
+        "Plain and strong words with a link.",
+        "First",
+        "Second",
+        "Quoted",
+        "Details",
+    ];
+    assert_eq!(word.lines[..6], lines);
+    assert_eq!(
+        p.run_with(&json!({"do": "rehearse", "branch": "main"}), &template),
+        json!({"template": true, "lost": []})
+    );
+    // The project itself is as it was, and the template is not in it.
+    assert_eq!(
+        p.run(&json!({"do": "state", "branch": "main"}))["doc"],
+        before
+    );
+
+    // A section takes over the header of the one before it, such as that of a cover page.
+    let covered = common::edited(&template, "word/document.xml", |xml| {
+        let (start, last) = xml.rsplit_once("<w:sectPr").unwrap();
+        let last = last.replace("Reference", "Other");
+        let first = section("");
+        format!("{start}<w:p><w:pPr>{first}</w:pPr></w:p><w:sectPr{last}")
+    });
+    let below = dressed(&mut p, &covered, json!({})).unwrap();
+    assert!(everything(&below).contains("Ferry agreement"));
+
+    // Changes show in it too.
+    let tracked = dressed(&mut p, &template, json!({"since": from})).unwrap();
+    let word = read(&tracked).unwrap();
+    assert!(word.rejected.is_some() && !everything(&tracked).contains("SECRET"));
+
+    // When the copy comes back, its look is no change, and the words of a note are one.
+    let head = json!(p.store().branches().unwrap()["main"].to_string());
+    let mut look = |file: &[u8]| {
+        let ask = json!({"do": "receive", "branch": "main", "file": "returned.docx"});
+        let found = p.run_with(&ask, file);
+        assert!(found["error"].is_null(), "{found}");
+        let seen = p.run(&request(
+            json!({"do": "review", "from": head, "answers": []}),
+        ));
+        assert_eq!(seen["changes"], json!([]), "{seen}");
+        assert_eq!(seen["template"], json!(true));
+        seen["beyond"].clone()
+    };
+    assert_eq!(look(&out), Value::Null);
+    let note = common::edited(&out, "word/footnotes.xml", |xml| {
+        xml.replace("Working", "Calendar")
+    });
+    assert_eq!(look(&note).as_array().unwrap().len(), 1);
+}
+
+#[test]
+fn numbered_headings_count_with_the_template_or_as_before() {
+    let mut p = letter();
+    commit(&mut p, |doc| {
+        for words in ["Scope", "Details"] {
+            let at = find(doc, words);
+            doc[at]["numbered"] = json!(true);
+            doc[at]["level"] = json!(1);
+        }
+    });
+    let template = contract(CLAUSE);
+    let out = dressed(&mut p, &template, json!({})).unwrap();
+    let body = unpacked(&out, "word/document.xml");
+    assert_eq!(
+        body.matches(r#"<w:pStyle w:val="Titre1"/></w:pPr>"#)
+            .count(),
+        2,
+        "{body}"
+    );
+    assert!(unpacked(&out, "word/numbering.xml").contains("Article %1"));
+    // One that starts at another number is not followed.
+    let odd = common::edited(&template, "word/numbering.xml", |xml| {
+        xml.replace(r#"<w:start w:val="1"/>"#, r#"<w:start w:val="5"/>"#)
+    });
+    let out = dressed(&mut p, &odd, json!({})).unwrap();
+    let body = unpacked(&out, "word/document.xml");
+    assert_eq!(body.matches("<w:numPr>").count(), 4, "{body}");
+    let styles = unpacked(&out, "word/styles.xml");
+    assert!(styles.contains(r#"w:styleId="Titre1""#) && !styles.contains("<w:numPr>"));
+}
+
+#[test]
+fn a_file_that_cannot_be_a_template_makes_no_copy() {
+    let mut p = letter();
+    let strict = common::edited(&contract(CLAUSE), "word/document.xml", |xml| {
+        xml.replace(W, "http://purl.oclc.org/ooxml/wordprocessingml/main")
+    });
+    for file in [b"not a file".to_vec(), strict] {
+        assert_eq!(dressed(&mut p, &file, json!({})), Err("template".into()));
+        let seen = p.run_with(&json!({"do": "rehearse", "branch": "main"}), &file);
+        assert_eq!(seen["error"], "template");
+    }
+    // It is only for Word.
+    for format in ["odt", "pdf", "md"] {
+        let made = dressed(&mut p, &contract(CLAUSE), json!({"format": format}));
+        assert_eq!(made, Err("unsupported".into()));
+    }
+    // Without a header of its own, the one of the project stays.
+    let page = json!({"paper": "a4", "landscape": false, "margins": [1417, 1417, 1417, 1417], "header": ["Our header", "", ""], "footer": ["", "", ""], "cover": false, "font": "", "text": 22});
+    let done = p.run(&request(
+        json!({"do": "page", "branch": "main", "page": page}),
+    ));
+    assert!(done["error"].is_null(), "{done}");
+    commit(&mut p, |_| {});
+    let bare = common::edited(&contract(CLAUSE), "word/document.xml", |xml| {
+        let start = xml.find("<w:sectPr").unwrap();
+        xml[..start].to_owned() + "<w:sectPr/></w:body></w:document>"
+    });
+    let out = dressed(&mut p, &bare, json!({})).unwrap();
+    assert!(everything(&out).contains("Our header"));
+}

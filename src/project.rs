@@ -153,6 +153,7 @@ pub fn code(error: &Error) -> &'static str {
         Error::Unknown(key) if key == "tableEdit" => "tableEdit",
         Error::Unknown(key) if key == "originals" => "originals",
         Error::Unknown(key) if key == "unused" => "unused",
+        Error::Unknown(key) if key == "template" => "template",
         Error::Unknown(key) if key == "fixed" => "fixed",
         Error::Unknown(key) if key == "overlap" => "overlap",
         Error::Unknown(key) if key == "anchor" => "anchor",
@@ -348,6 +349,15 @@ impl<B: Backend> Project<B> {
 
     /// Only a stable, committed version can be identified later by a receipt.
     pub fn export(&mut self, request: &Value) -> Result<Vec<u8>> {
+        self.export_with(request, &[])
+    }
+
+    /// The same for a Word copy that takes the look of another file. That file is not kept.
+    pub fn export_with(&mut self, request: &Value, template: &[u8]) -> Result<Vec<u8>> {
+        let word = matches!(request["format"].as_str(), None | Some("docx"));
+        if !template.is_empty() && (!word || request["columns"].is_object()) {
+            return Err(Error::Unsupported);
+        }
         if request["format"] == "git" {
             return self.store.git_archive(text(request, "branch")?);
         }
@@ -470,7 +480,7 @@ impl<B: Backend> Project<B> {
                 )
             } else {
                 let before = std::mem::replace(&mut doc.blocks, proposed);
-                let copy = self.word(id, Some((&before, None, edits)), &doc, &[])?;
+                let copy = self.word(id, Some((&before, None, edits)), &doc, &[], template)?;
                 doc.blocks = before;
                 copy.map(|(copy, _)| copy)
             };
@@ -489,8 +499,14 @@ impl<B: Backend> Project<B> {
             let copy = if writer {
                 formats::odt::write(&doc.blocks, &doc.page, &talk, Some((&old, &stamp)))
             } else {
-                self.word(id, Some((&old, Some(stamp), BTreeMap::new())), &doc, &talk)?
-                    .map(|(copy, _)| copy)
+                self.word(
+                    id,
+                    Some((&old, Some(stamp), BTreeMap::new())),
+                    &doc,
+                    &talk,
+                    template,
+                )?
+                .map(|(copy, _)| copy)
             };
             let copy = copy.map_err(Error::Document)?;
             (Ok(copy.ok_or(Error::NothingToCommit)?), marked)
@@ -546,7 +562,7 @@ impl<B: Backend> Project<B> {
                 )
                 .ok_or(formats::Error::Unreadable),
                 false if writer => writer_copy(&doc, &talk),
-                false => (self.word(id, None, &doc, &talk)?)
+                false => (self.word(id, None, &doc, &talk, template)?)
                     .and_then(|(copy, _)| copy.ok_or(formats::Error::Unreadable)),
             };
             (copy, marked)
@@ -559,9 +575,23 @@ impl<B: Backend> Project<B> {
         if since.is_object() {
             receipt["tracked"] = since;
         }
+        if !template.is_empty() {
+            // When the copy comes back, its look is not that of the project.
+            receipt["template"] = json!(true);
+        }
         self.store
             .receipt(receipt.to_string().into_bytes(), &who(request)?)?;
         Ok(file)
+    }
+
+    /// The first commit before this one, and the Word file that it began with.
+    fn begun(&self, id: Id) -> Result<(Id, Option<Vec<u8>>)> {
+        let mut root = id;
+        while let Some(parent) = self.store.commit_at(root)?.parents.first() {
+            root = *parent;
+        }
+        let file = self.store.file(root, &format!("{ONCE}/original.docx"))?;
+        Ok((root, file))
     }
 
     /// A Word copy that keeps what it can of the document that the project began with.
@@ -571,12 +601,18 @@ impl<B: Backend> Project<B> {
         earlier: formats::export::Earlier,
         doc: &Document,
         talk: &[formats::Remark],
+        template: &[u8],
     ) -> Result<WordCopy> {
-        let mut root = id;
-        while let Some(parent) = self.store.commit_at(root)?.parents.first() {
-            root = *parent;
+        if !template.is_empty() {
+            let copy =
+                formats::export::from_template(earlier, &doc.blocks, &doc.page, talk, template);
+            return match copy {
+                Ok(copy) => Ok(Ok((copy, None))),
+                Err(_) => Err(Error::Unknown("template".into())),
+            };
         }
-        let Some(file) = self.store.file(root, &format!("{ONCE}/original.docx"))? else {
+        let (root, file) = self.begun(id)?;
+        let Some(file) = file else {
             let copy = match earlier {
                 Some((old, stamp, edits)) => {
                     formats::export::tracked_with(old, &doc.blocks, &doc.page, stamp, talk, edits)
@@ -597,7 +633,7 @@ impl<B: Backend> Project<B> {
 
     /// What a Word copy would keep of the original file, and what the import had to leave out
     /// that the copy does not have either. Nothing is written.
-    fn rehearse(&self, request: &Value) -> Result<Value> {
+    fn rehearse(&self, request: &Value, template: &[u8]) -> Result<Value> {
         let id = match &request["commit"] {
             Value::Null => self.head(text(request, "branch")?)?,
             id => commit(id)?,
@@ -618,14 +654,33 @@ impl<B: Backend> Project<B> {
             Some(old) => Some((&old[..], Some(self.stamp(id)?), BTreeMap::new())),
             None => None,
         };
-        let (copy, kept) = (self.word(id, earlier, &doc, &talk)?).map_err(Error::Document)?;
+        let (copy, kept) =
+            (self.word(id, earlier, &doc, &talk, template)?).map_err(Error::Document)?;
+        let read = |file: &[u8]| docx::read(file).map(|word| word.found);
+        if !template.is_empty() {
+            // The look of the original goes with the choice of a template. The rest is named.
+            let look = "effects frames tabs flow styles columns cells spacing shades paper headers";
+            let before = self.begun(id)?.1;
+            let before = before.map_or(Ok(BTreeSet::new()), |file| read(&file));
+            let after = copy.map_or(Ok(BTreeSet::new()), |file| read(&file));
+            let after = after.map_err(Error::Document)?;
+            let lost: Vec<_> = (before.map_err(Error::Document)?.into_iter())
+                .filter(|kind| !after.contains(kind) && !look.split(' ').any(|l| l == *kind))
+                .collect();
+            return Ok(json!({"template": true, "lost": lost}));
+        }
         let (Some(copy), Some((tally, original))) = (copy, kept) else {
             return Ok(json!({"original": false}));
         };
-        let read = |file: &[u8]| docx::read(file).map(|word| word.found);
         let after = read(&copy).map_err(Error::Document)?;
         let before = read(&original).map_err(Error::Document)?;
-        let lost: Vec<_> = before.difference(&after).collect();
+        let mut lost: BTreeSet<_> = before.difference(&after).copied().collect();
+        // Some of them can work in the copy, and others not.
+        for (kind, count) in ["fields", "bookmarks"].into_iter().zip(tally.settled) {
+            if count > 0 {
+                lost.insert(kind);
+            }
+        }
         Ok(
             json!({"original": true, "kept": tally.kept, "shaped": tally.shaped,
             "made": tally.made, "lost": lost}),
@@ -654,7 +709,7 @@ impl<B: Backend> Project<B> {
         } else if odt(name) {
             writer_copy(&doc, &[]).and_then(|file| formats::odt::read(&file))
         } else {
-            (self.word(id, None, &doc, &[])?)
+            (self.word(id, None, &doc, &[], &[])?)
                 .and_then(|(copy, _)| copy.ok_or(formats::Error::Unreadable))
                 .and_then(|file| docx::read(&file))
         };
@@ -823,7 +878,7 @@ impl<B: Backend> Project<B> {
             "md" => formats::markdown::write(&doc.blocks),
             "txt" => formats::text::write(&doc.blocks),
             // Saved over the file it came from, it keeps what nobody changed there.
-            _ => (self.word(self.head(branch)?, None, &doc, &talk)?)
+            _ => (self.word(self.head(branch)?, None, &doc, &talk, &[])?)
                 .and_then(|(copy, _)| copy.ok_or(formats::Error::Unreadable)),
         };
         written.map_err(Error::Document)
@@ -1116,7 +1171,7 @@ impl<B: Backend> Project<B> {
                 }
             }
             "tracking" => return self.tracking(request),
-            "rehearse" => return self.rehearse(request),
+            "rehearse" => return self.rehearse(request, file),
             "losses" => {
                 let files = self.store.files(commit(&request["commit"])?)?;
                 let mut doc = Document::read(&files)?;
@@ -1713,6 +1768,18 @@ impl<B: Backend> Project<B> {
         })
     }
 
+    /// Whether a Word copy of this version was made in the look of a template.
+    fn templated(&self, from: Id) -> Result<bool> {
+        for receipt in self.store.receipts()? {
+            let Some(data) = receipt? else { continue };
+            let record: Value = serde_json::from_slice(&data).unwrap_or_default();
+            if record["template"] == true && record["commit"] == from.to_string() {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
     /// Compare the received document with the version it started from, and prepare its commit.
     fn review(&mut self, request: &Value) -> Result<Value> {
         let from = commit(&request["from"])?;
@@ -1770,9 +1837,18 @@ impl<B: Backend> Project<B> {
             &mut ids,
         )
         .ok_or_else(|| Error::Unknown("line".into()));
+        let templated = new.name.to_lowercase().ends_with(".docx") && self.templated(from)?;
         // What it changed beyond the words is not taken in, so it is named.
         let compared = if marked { &sent } else { &start };
         let beyond = match &found {
+            // The look of a template is not that of the project. Its words are compared.
+            Ok(found) if templated && !landscape => {
+                let plain = formats::export::plain;
+                let page = &new.word.page;
+                let copy = (plain(&compared.blocks), page.clone());
+                let read = (&plain(&new.word.blocks)[..], page);
+                Ok(received::beyond(compared, &copy, read, &found.lines))
+            }
             Ok(found) if !landscape => {
                 let known = new.given.take().filter(|g| (g.0, g.1) == (from, marked));
                 let copy = match known {
@@ -1781,7 +1857,8 @@ impl<B: Backend> Project<B> {
                 };
                 copy.map(|copy| {
                     let rows = copy.as_ref().map_or_else(Vec::new, |copy| {
-                        received::beyond(compared, copy, &new.word, &found.lines)
+                        let read = (&new.word.blocks[..], &new.word.page);
+                        received::beyond(compared, copy, read, &found.lines)
                     });
                     new.given = Some((from, marked, copy));
                     rows
@@ -1881,6 +1958,9 @@ impl<B: Backend> Project<B> {
                 }
                 if comments > 0 {
                     result["comments"] = json!(comments);
+                }
+                if templated {
+                    result["template"] = json!(true);
                 }
                 if !beyond.is_empty() {
                     result["beyond"] = json!(beyond);

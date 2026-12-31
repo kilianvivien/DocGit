@@ -548,6 +548,59 @@ test("the export of a Word copy says what it keeps, in both languages", async ({
   await expect(facts).not.toContainText(/fichier Word d’origine/);
 });
 
+test("a Word copy takes the look of a file that the person chooses", async ({
+  page,
+}) => {
+  await start(page, {
+    name: "note.md",
+    mimeType: "text/markdown",
+    buffer: Buffer.from("# Scope\n\nThe ferry sails **daily**."),
+  });
+  const open = async () => {
+    await page.locator("#more").click();
+    await page.locator("#exportMenu > summary").click();
+    await page.locator("#exportWord").click();
+  };
+  const lend = (name, file) =>
+    choose(page, page.getByRole("button", { name }), file);
+  const pick = "Use the look of a Word file…";
+  await open();
+  const facts = page.locator("#preflight");
+  await expect(facts).toContainText("DocGit’s own layout");
+  // A file that cannot be used is named, and nothing can be made with it.
+  await lend(pick, {
+    name: "broken.docx",
+    mimeType: "application/octet-stream",
+    buffer: Buffer.from("not a document"),
+  });
+  await expect(facts).toContainText("Choose another Word file");
+  await expect(page.locator("#askOk")).toBeDisabled();
+  await page.getByRole("button", { name: "Back to the usual look" }).click();
+  await expect(facts).toContainText("DocGit’s own layout");
+  await lend(pick, path("en-mixed.docx"));
+  await expect(page.locator(".look [role=status]")).toHaveText("en-mixed.docx");
+  await expect(facts).toContainText("With the look of the chosen file");
+  await expect(page.locator("#askPreview")).toContainText("none of its text");
+  const [file] = await Promise.all([
+    page.waitForEvent("download"),
+    page.locator("#askOk").click(),
+  ]);
+  const copy = await file.path();
+  // Back in the project, its look is not taken for a change of the text.
+  await receive(page, {
+    name: "back.docx",
+    mimeType: "application/octet-stream",
+    buffer: readFileSync(copy),
+  });
+  await expect(page.locator("#openHint")).toContainText("look of another file");
+  await expect(page.locator("#beyond")).toBeHidden();
+  await page.keyboard.press("Escape");
+  await useFrench(page);
+  await open();
+  await lend("Prendre celle d’un fichier Word…", path("en-mixed.docx"));
+  await expect(facts).toContainText("Avec l’apparence du fichier choisi");
+});
+
 test("an unfinished contribution goes on where it was closed", async ({
   page,
 }) => {

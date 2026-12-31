@@ -1547,6 +1547,10 @@ impl<'a> Reader<'a> {
                 }
                 "hyperlink" => {
                     let to = value(node, "id").and_then(|id| self.links.get(id));
+                    if value(node, "id").is_none() && value(node, "anchor").is_some() {
+                        // It leads to a place in the text.
+                        self.found.insert("fields");
+                    }
                     let above = std::mem::replace(&mut self.link, to.cloned());
                     self.inline(node, look.clone());
                     self.link = above;

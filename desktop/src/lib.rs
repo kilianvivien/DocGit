@@ -213,10 +213,12 @@ impl Desk {
                     "original" | "font" | "asset" => {
                         encoded(open.project.original(request).map_err(short)?)
                     }
-                    "export" => encoded(open.project.export(request).map_err(|e| match e {
-                        Error::Document(_) => "exportFailed",
-                        error => code(&error),
-                    })?),
+                    "export" => encoded(open.project.export_with(request, &bytes).map_err(
+                        |e| match e {
+                            Error::Document(_) => "exportFailed",
+                            error => code(&error),
+                        },
+                    )?),
                     // These would start another project over this one.
                     "create" | "open" => return Err("unknown"),
                     _ => open.project.run_with(request, &bytes),

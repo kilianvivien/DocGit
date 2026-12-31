@@ -280,7 +280,7 @@ Objects are already in Git’s encoding, so export copies them. Branches, tags a
 
 Readers and writers live in the core. Each reader returns blocks, a list of what it could not represent, and two texts when the file has tracked changes: one with them accepted, one with them rejected.
 
-**For DOCX, the steps below are built on `feature/0.3.0`**, in [`reuse.rs`](../src/formats/reuse.rs) and [`export.rs`](../src/formats/export.rs), from the document the project began with. A template picked by the user is planned. ODT copies are still written from nothing.
+**For DOCX, the steps below are built on `feature/0.3.0`**, in [`reuse.rs`](../src/formats/reuse.rs) and [`export.rs`](../src/formats/export.rs), from the document the project began with. ODT copies are still written from nothing.
 
 **DOCX and ODT are zipped XML, and most of what they hold is not text.** To avoid damaging what DocGit does not understand:
 
@@ -289,7 +289,11 @@ Readers and writers live in the core. Each reader returns blocks, a list of what
 3. A block that has not changed since that package was read is written back with its original XML. Only changed blocks are generated.
 4. A block from another file is generated with the styles of the target. Its own XML may refer to things the target does not have.
 
-**Only listed elements and attributes pass** from the original. Comments, authors, tracked and hidden words, custom data, session IDs and unused styles stay behind. A passage that holds something else, such as a drawing or a live cross-reference, is made anew. So is one that reads differently in the finished copy. After three such rounds, the copy is written without the original. `rehearse` in [`project.rs`](../src/project.rs) counts what is kept, for the export dialog.
+**Only listed elements and attributes pass** from the original. Comments, authors, tracked and hidden words, custom data, session IDs and unused styles stay behind. A passage that holds something else, such as a drawing or an automatic date, is made anew. So is one that reads differently in the finished copy. After three such rounds, the copy is written without the original. `rehearse` in [`project.rs`](../src/project.rs) counts what is kept, for the export dialog.
+
+**References stay live while their place is in the copy.** Untouched passages keep `REF`, `PAGEREF` and `NOTEREF` fields, links inside the text and the numbers of figures. Bookmarks get new names, because their own can hold those of people. Only those that a kept reference uses stay. A bookmark around a whole paragraph follows its new words, and one around a part of it goes when that paragraph is edited. The parts of a reference wait in the text until the copy is complete: `settle` then writes them, or only their words when the place is missing. The export dialog names that loss.
+
+**A template lends only its look.** The person picks a Word file in the export dialog. The copy takes its styles, lists, theme, headers, margins and settings, through the same list, and none of its words. Sizes, fonts and spaces set in DocGit are left out, and so are colours and capitals in headings. A header of the project stays when the template has none. Headings follow the numbers of the template when they count as in DocGit, and otherwise keep those of DocGit. The finished copy must read with the same words, structure, links, notes and emphasis, or nothing is written. The template is not stored. The receipt says that there was one, so that the review of the returned file compares words, notes and tables, but not the look.
 
 Every export is read again before it is saved. If the text differs from the intended one, the export fails and the old file stays. The receipt comes from this second reading.
 

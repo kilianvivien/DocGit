@@ -7,6 +7,7 @@ export { drawSettings } from "./agent/settings.js";
 export { words as agentWords } from "./agent/words.js";
 export { drawAbout } from "./about.js";
 export { createBoard } from "./board.js";
+export { preflight } from "./checks.js";
 export { Clip } from "./clip.js";
 export * as model from "./model.js";
 export { openCommands } from "./commands.js";

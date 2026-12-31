@@ -1,4 +1,5 @@
-import { preflight, type Rehearsal, textFormat } from "./preflight.js";
+import type { Rehearsal } from "./checks.js";
+import { textFormat } from "./preflight.js";
 import { figureNames, figureKinds, type Figure } from "./figures.js";
 import { accepted, other } from "./files.js";
 import { longest, lookForModel, modelState } from "./helper.js";
@@ -336,7 +337,7 @@ const en = {
     styles:
       "The file’s own style names are lost. Their look is kept where DocGit can show it.",
     bookmarks:
-      "Bookmarks and cross-references become plain text. They no longer update.",
+      "Some bookmarks and cross-references become plain text. They no longer update.",
     columns:
       "Text in columns becomes one column. All pages have the same direction.",
     cells:
@@ -370,7 +371,7 @@ const en = {
     boxes: "Text boxes are left out. Check them in the file.",
     equations: "Equations are left out. Check them in the file.",
     fields:
-      "Automatic dates and references are now plain text, as last shown in the file.",
+      "Some automatic dates and references become plain text, as last shown in the file.",
     breaks:
       "Page breaks inside a paragraph or before a table are moved or left out.",
     numbering:
@@ -472,6 +473,14 @@ const en = {
   exportOdt: "Download .odt",
   trackSince: "Show the changes since",
   trackNothing: "None, a plain copy",
+  template: "Look",
+  templateNone: "Usual",
+  templatePick: "Use the look of a Word file…",
+  templateDrop: "Back to the usual look",
+  templateHint:
+    "The copy takes the styles, margins, headers and footers of this file, but none of its text. Sizes, fonts and spacing set in DocGit are not used.",
+  templateBack:
+    "A copy of this version was made with the look of another file, so changes to the look are not listed.",
   tracked: "Tracked changes",
   trackedName: "(changes)",
   untrackedKinds: {
@@ -586,6 +595,8 @@ const en = {
     "This browser may delete your projects to free space. Download a copy.",
   errors: {
     cancelled: "",
+    template:
+      "DocGit cannot use the look of this file. Choose another Word file.",
     unrelated:
       "This file is not a copy of the open project. Use Open project to open it.",
     removed:
@@ -927,7 +938,7 @@ const fr: typeof en = {
     styles:
       "Les noms des styles du fichier sont perdus. Leur aspect est gardé quand DocGit peut l’afficher.",
     bookmarks:
-      "Les signets et les renvois deviennent du texte simple. Ils ne se mettent plus à jour.",
+      "Certains signets et renvois deviennent du texte simple. Ils ne se mettent plus à jour.",
     columns:
       "Le texte en colonnes passe sur une seule colonne. Toutes les pages ont la même orientation.",
     cells:
@@ -962,7 +973,7 @@ const fr: typeof en = {
     boxes: "Les zones de texte sont omises. Vérifiez-les dans le fichier.",
     equations: "Les équations sont omises. Vérifiez-les dans le fichier.",
     fields:
-      "Les dates et renvois automatiques sont devenus du texte simple, tel que le fichier les affichait.",
+      "Certaines dates et certains renvois automatiques deviennent du texte simple, tel que le fichier les affichait.",
     breaks:
       "Les sauts de page dans un paragraphe ou avant un tableau sont déplacés ou omis.",
     numbering:
@@ -1068,6 +1079,14 @@ const fr: typeof en = {
   exportOdt: "Télécharger le .odt",
   trackSince: "Montrer les modifications depuis",
   trackNothing: "Aucune, une copie simple",
+  template: "Apparence",
+  templateNone: "Habituelle",
+  templatePick: "Prendre celle d’un fichier Word…",
+  templateDrop: "Revenir à l’habituelle",
+  templateHint:
+    "La copie prend les styles, les marges, les en-têtes et les pieds de page de ce fichier, mais pas son texte. Les tailles, polices et espacements choisis dans DocGit ne sont pas utilisés.",
+  templateBack:
+    "Une copie de cette version a été faite avec l’apparence d’un autre fichier. Les changements d’apparence ne sont donc pas listés.",
   tracked: "Modifications suivies",
   trackedName: "(modifications)",
   untrackedKinds: {
@@ -1184,6 +1203,8 @@ const fr: typeof en = {
     "Ce navigateur peut supprimer vos projets pour libérer de la place. Téléchargez une copie.",
   errors: {
     cancelled: "",
+    template:
+      "DocGit ne peut pas utiliser l’apparence de ce fichier. Choisissez un autre fichier Word.",
     unrelated:
       "Ce fichier n’est pas une copie du projet ouvert. Utilisez Ouvrir un projet pour l’ouvrir.",
     removed:
@@ -1354,6 +1375,8 @@ type Incoming = Omit<Described, "doc"> & {
     open: number;
     brackets?: boolean;
     pictures?: boolean;
+    /** Its look can be that of a template. */
+    template?: boolean;
     /** How many messages the file adds. */
     comments?: number;
     /** Formatting, notes, tables and page setup that are not taken in. */
@@ -2401,6 +2424,7 @@ function dialog(
           input.add(new Option(text, value));
         input.onchange = () => field.change?.(input.value);
       }
+      input.name = field.key;
       input.value = field.value ?? "";
       inputs.set(field.key, input);
       label.append(text, input);
@@ -4243,6 +4267,7 @@ function renderIncoming() {
     !review?.open &&
     !review?.brackets &&
     !review?.pictures &&
+    !review?.template &&
     !review?.comments;
   set(
     el("openHint"),
@@ -4251,6 +4276,7 @@ function renderIncoming() {
         `${copy.questions}: ${review.open}. ${copy.questionsHint}`,
       review?.brackets && copy.brackets,
       review?.pictures && copy.otherPictures,
+      review?.template && copy.templateBack,
       review?.comments &&
         `${copy.commentsNew}${copy === fr ? "\u00a0" : ""}: ${review.comments}.`,
     ]
@@ -5081,7 +5107,8 @@ el("print").onclick = () => {
   );
 };
 
-el("exportPdf").onclick = () => {
+el("exportPdf").onclick = () => later(exportPages);
+function exportPages({ preflight }: Later) {
   if (!state) return;
   const { branch, title, ordinary } = state;
   const commit = reading?.id;
@@ -5160,8 +5187,9 @@ el("exportPdf").onclick = () => {
     el("askFeedback").textContent = missing.join(" ");
     void finish?.(!!missing.length, false, 0, sheets.error);
   });
-};
-el("exportText").onclick = () => {
+}
+el("exportText").onclick = () => later(exportPlain);
+function exportPlain({ preflight }: Later) {
   if (!state) return;
   const { branch, title } = state;
   const commit = reading?.id;
@@ -5248,7 +5276,7 @@ el("exportText").onclick = () => {
     errorText,
   );
   void describe(textFormat());
-};
+}
 /** Exports are made of a commit, so that a returned file can be recognised. */
 function commitFirst(what: string) {
   dialog(
@@ -5685,15 +5713,17 @@ el("exportGit").onclick = () => {
   );
 };
 const odtType = "application/vnd.oasis.opendocument.text";
-el("exportWord").onclick = () => exportOffice(false);
-el("exportWriter").onclick = () => exportOffice(true);
-function exportOffice(writer: boolean) {
+el("exportWord").onclick = () => later((parts) => exportOffice(false, parts));
+el("exportWriter").onclick = () => later((parts) => exportOffice(true, parts));
+function exportOffice(writer: boolean, { preflight }: Later) {
   if (!state) return;
   const label = writer ? copy.exportWriter : copy.exportWord;
   const { branch, title } = state;
   const commit = reading?.id;
   if (!commit && (dirty() || state.uncommitted)) return commitFirst(label);
   const at = commit ?? state.history[0].id;
+  /** The file whose look the copy takes. It is read for this and not kept. */
+  let template: { name: string; bytes: ArrayBuffer } | undefined;
   const download = async (since: string, bracketed?: boolean) => {
     const request = {
       ...stamp(),
@@ -5709,7 +5739,7 @@ function exportOffice(writer: boolean) {
       comments: (!since.startsWith("suggest:") && talks()) || undefined,
       french: copy === fr,
     };
-    const reply = await send("run", { file, request });
+    const reply = await send("run", { file, request, bytes: template?.bytes });
     if (reply.error === "nothing") return "untracked";
     if (reply.error) return reply.error;
     const name = check.name(title) + (since ? ` ${copy.trackedName}` : "");
@@ -5732,7 +5762,7 @@ function exportOffice(writer: boolean) {
   /** What Word will show, and what it cannot, before the file is written. */
   const describe = async (since: string) => {
     const suggestions = since.startsWith("suggest:");
-    const comments = el("askFields").querySelectorAll("select")[1];
+    const comments = choice("comments");
     if (comments) comments.disabled = suggestions;
     const finish = check.check(writer ? "odt" : "docx");
     const generation = dialogGeneration;
@@ -5743,22 +5773,28 @@ function exportOffice(writer: boolean) {
     // The copy is made once without being saved, to say what it keeps and what it cannot.
     const word: Rehearsal | undefined = writer
       ? undefined
-      : await askCore({
-          do: "rehearse",
-          commit: at,
-          since: suggestions ? undefined : since || undefined,
-          comments: (!suggestions && talks()) || undefined,
+      : await send("run", {
+          file,
+          request: {
+            do: "rehearse",
+            branch,
+            commit: at,
+            since: suggestions ? undefined : since || undefined,
+            comments: (!suggestions && talks()) || undefined,
+          },
+          bytes: template?.bytes,
         });
     if (generation !== dialogGeneration || turn !== asked || !ask.open) return;
     const lost = (word?.lost ?? []).map((kind) =>
       paragraph(copy.found[kind] ?? kind),
     );
+    if (template) lost.unshift(paragraph(copy.templateHint));
     if (!since) {
       about.replaceChildren(...lost);
       return finish(false, talks(), 0, word?.error, word);
     }
     if (since === "suggest:all") {
-      void finish(false, false, eligible.length);
+      void finish(false, false, eligible.length, word?.error, word);
       about.replaceChildren(
         paragraph(
           copy === fr
@@ -5771,7 +5807,7 @@ function exportOffice(writer: boolean) {
       return;
     }
     if (since.startsWith("suggest:")) {
-      void finish(false, false, 1);
+      void finish(false, false, 1, word?.error, word);
       about.replaceChildren(
         paragraph(
           copy === fr
@@ -5785,7 +5821,8 @@ function exportOffice(writer: boolean) {
     const request = { do: "tracking", commit: at, since };
     const reply = await send("run", { file, request });
     if (generation !== dialogGeneration || turn !== asked || !ask.open) return;
-    void finish(!!reply.untracked?.length, talks(), 0, reply.error, word);
+    const failed = reply.error || word?.error;
+    void finish(!!reply.untracked?.length, talks(), 0, failed, word);
     if (reply.error) {
       el("askFeedback").textContent = errorText(reply.error);
       return;
@@ -5803,13 +5840,57 @@ function exportOffice(writer: boolean) {
     about.replaceChildren(...lines.map(paragraph), ...lost);
   };
   const has = !!state.hasPoints || !!reading;
-  const since = () => el("askFields").querySelector("select")!.value;
+  const choice = (key: string) =>
+    el("askFields").querySelector<HTMLSelectElement>(`[name="${key}"]`);
+  const since = () => choice("since")!.value;
   const open = (state.comments ?? []).filter((t) => t.state === "open");
   const eligible = commit
     ? []
     : open.filter((t) => t.instead !== undefined && !t.lost && !t.changed);
-  const talks = () =>
-    !commit && el("askFields").querySelectorAll("select")[1]?.value === "open";
+  const talks = () => !commit && choice("comments")?.value === "open";
+  /** Choose the file whose look the copy takes, or none. */
+  const looks = () => {
+    const row = document.createElement("div");
+    row.className = "look";
+    const [name, status] = [0, 1].map(() => document.createElement("span"));
+    name.textContent = copy.template;
+    status.textContent = copy.templateNone;
+    status.setAttribute("role", "status");
+    const button = (label: string, run: () => void) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "plain";
+      button.textContent = label;
+      button.onclick = run;
+      return button;
+    };
+    const wear = (next: typeof template) => {
+      template = next;
+      status.textContent = next?.name ?? copy.templateNone;
+      if (!next && document.activeElement === usual) pick.focus();
+      usual.hidden = !next;
+      void describe(since());
+    };
+    const pick = button(copy.templatePick, () => {
+      const picker = document.createElement("input");
+      picker.type = "file";
+      picker.accept = ".docx,.dotx,.docm,.dotm";
+      picker.onchange = async () => {
+        const [file] = picker.files ?? [];
+        if (!file) return;
+        const bytes = await file.arrayBuffer().catch(() => undefined);
+        // The dialog may be another one by now.
+        if (!ask.open || !row.isConnected) return;
+        if (bytes) wear({ name: file.name, bytes });
+        else el("askFeedback").textContent = errorText("template");
+      };
+      picker.click();
+    });
+    const usual = button(copy.templateDrop, () => wear(undefined));
+    usual.hidden = true;
+    row.append(name, status, pick, usual);
+    return row;
+  };
   dialog(
     {
       title: label.replace("…", "") + " · " + (reading?.title ?? branch),
@@ -5882,6 +5963,7 @@ function exportOffice(writer: boolean) {
     askCore({ do: "snapshot", kind: "preflight", commit: at }),
     errorText,
   );
+  if (!writer) el("askFields").append(looks());
   void describe("");
 }
 const original = (commit: string, name: string) =>

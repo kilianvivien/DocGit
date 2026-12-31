@@ -54,6 +54,21 @@ test("projects are files, and nothing is stored in the browser", async ({
   await desk.command("exportWord");
   await page.locator("#askOk").click();
   await expect.poll(() => fs.existsSync(desk.at("out.docx"))).toBe(true);
+  // The same in the look of another file.
+  desk.choices.push(desk.at("look.docx"));
+  await desk.command("exportWord");
+  const [chooser] = await Promise.all([
+    page.waitForEvent("filechooser"),
+    page.getByRole("button", { name: "Use the look of a Word file…" }).click(),
+  ]);
+  await chooser.setFiles(
+    new URL("../fixtures/documents/en-mixed.docx", import.meta.url).pathname,
+  );
+  await expect(page.locator("#preflight")).toContainText(
+    "With the look of the chosen file",
+  );
+  await page.locator("#askOk").click();
+  await expect.poll(() => fs.existsSync(desk.at("look.docx"))).toBe(true);
   expect(
     await page.evaluate(async () => {
       const root = await navigator.storage.getDirectory();

@@ -295,7 +295,7 @@ pub fn review(
 pub fn beyond(
     sent: &Document,
     copy: &(Vec<Block>, Page),
-    word: &Word,
+    (read, now): (&[Block], &Page),
     lines: &[String],
 ) -> Vec<Value> {
     let (mut before, page) = (copy.0.clone(), &copy.1);
@@ -307,7 +307,7 @@ pub fn beyond(
         }
     }
     let ids: Vec<String> = sent.lines().iter().map(|l| l.0.to_owned()).collect();
-    let mut after = word.blocks.clone();
+    let mut after = read.to_vec();
     name(&mut before, &ids, &owners);
     name(&mut after, lines, &owners);
     let old: HashMap<&str, &Block> = leaves(&before).map(|b| (b.id.as_str(), b)).collect();
@@ -386,7 +386,7 @@ pub fn beyond(
     // Words come first, then tables. One new font can touch every passage.
     out.sort_by_key(|row| (row["of"].is_null(), row["size"].is_null()));
     // A text that names no font gets one from the program that saves it.
-    let mut now = word.page.clone();
+    let mut now = now.clone();
     if page.font.is_empty() {
         now.font = page.font.clone();
     }
