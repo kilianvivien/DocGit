@@ -739,3 +739,15 @@ fn a_table_is_closed_where_a_page_cuts_it() {
     let bare = across(table(60, json!({"bare": true})));
     assert!(bare.iter().all(Vec::is_empty), "{bare:?}");
 }
+
+#[test]
+fn pdf_language_uses_only_the_chosen_values() {
+    for language in ["fr", "en", "untrusted"] {
+        let file = pdf::write_language(&mut layout(&contract()), "Test", language).unwrap();
+        let data = String::from_utf8_lossy(&file);
+        assert_eq!(
+            data.contains(&format!("/Lang({language})")),
+            language != "untrusted"
+        );
+    }
+}

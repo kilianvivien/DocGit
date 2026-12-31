@@ -345,8 +345,12 @@ impl<B: Backend> Project<B> {
             let (docs, columns, _) = self.columns(&request["table"])?;
             let mut doc = crate::table::sheet(&docs, &columns, &request["table"])?;
             return match request["format"].as_str() {
-                Some("pdf") => formats::pdf::write(&mut layout(&doc), &doc.title)
-                    .ok_or(formats::Error::Unreadable),
+                Some("pdf") => formats::pdf::write_language(
+                    &mut layout(&doc),
+                    &doc.title,
+                    request["language"].as_str().unwrap_or_default(),
+                )
+                .ok_or(formats::Error::Unreadable),
                 Some("docx") => {
                     self.fill(&mut doc)?;
                     formats::export::table(&doc.blocks, &doc.page)
@@ -359,8 +363,12 @@ impl<B: Backend> Project<B> {
             // An ordinary file has no commits.
             let mut doc = Document::read(&self.store.current(text(request, "branch")?)?)?;
             self.fill(&mut doc)?;
-            return formats::pdf::write(&mut layout(&doc), &doc.title)
-                .ok_or(Error::Document(formats::Error::Unreadable));
+            return formats::pdf::write_language(
+                &mut layout(&doc),
+                &doc.title,
+                request["language"].as_str().unwrap_or_default(),
+            )
+            .ok_or(Error::Document(formats::Error::Unreadable));
         }
         let id = if request["commit"].is_string() {
             commit(&request["commit"])?
@@ -505,16 +513,24 @@ impl<B: Backend> Project<B> {
                 }
             }
             let copy = match pdf {
-                true => formats::pdf::write(&mut layout(&doc), &doc.title)
-                    .ok_or(formats::Error::Unreadable),
+                true => formats::pdf::write_language(
+                    &mut layout(&doc),
+                    &doc.title,
+                    request["language"].as_str().unwrap_or_default(),
+                )
+                .ok_or(formats::Error::Unreadable),
                 false => formats::export::table(&doc.blocks, &doc.page),
             };
             (copy, true)
         } else {
             let marked = crate::points::export(&files, &mut doc, request["bracketed"] == true)?;
             let copy = match pdf {
-                true => formats::pdf::write(&mut layout(&doc), &doc.title)
-                    .ok_or(formats::Error::Unreadable),
+                true => formats::pdf::write_language(
+                    &mut layout(&doc),
+                    &doc.title,
+                    request["language"].as_str().unwrap_or_default(),
+                )
+                .ok_or(formats::Error::Unreadable),
                 false if writer => writer_copy(&doc, &talk),
                 false if talk.is_empty() && !marked => {
                     let mut root = id;
@@ -983,7 +999,7 @@ impl<B: Backend> Project<B> {
                         let suggestions = open.clone().filter(|t| t["instead"].is_string()).count();
                         let lost = crate::comments::remarks(&files, &doc, false, false)?.1;
                         return Ok(
-                            json!({"open":open.count(),"suggestions":suggestions,"lost":lost}),
+                            json!({"open":open.count(),"suggestions":suggestions,"lost":lost,"missingAlt":doc.pictures().enumerate().filter_map(|(i,p)|p.alt.trim().is_empty().then_some(i+1)).collect::<Vec<_>>()}),
                         );
                     }
                     "passages" => {

@@ -26,6 +26,7 @@ type Review = {
   open: number;
   lost: number;
   suggestions: number;
+  missingAlt?: number[];
   error?: string;
 };
 export function preflight(
@@ -80,6 +81,11 @@ export function preflight(
       const lost = omits || included < data.open || tracked < data.suggestions;
       summary.textContent = [
         format.toUpperCase() + " · " + at.slice(0, 10),
+        format === "pdf" && data.missingAlt?.length
+          ? t("Pictures without descriptions", "Images sans description") +
+            " · " +
+            data.missingAlt.join(", ")
+          : "",
         format === "docx"
           ? t(
               "Word copies rebuild the layout. Custom styles, sections, fields, embedded objects and prior revisions may be lost. Only simple unchanged paragraphs can retain their original XML in a clean copy.",

@@ -4866,6 +4866,7 @@ el("exportPdf").onclick = () => {
   const commit = reading?.id;
   if (!ordinary && !commit && (dirty() || state.uncommitted))
     return commitFirst(copy.exportPdf);
+  let language = copy === fr ? "fr" : "en";
   let check: ReturnType<typeof preflight> | undefined;
   const download = async (bracketed?: boolean) => {
     const what = {
@@ -4874,7 +4875,13 @@ el("exportPdf").onclick = () => {
       bracketed,
       draft: !!ordinary,
     };
-    const request = { ...stamp(), do: "export", format: "pdf", ...what };
+    const request = {
+      ...stamp(),
+      do: "export",
+      format: "pdf",
+      language,
+      ...what,
+    };
     const reply = await send("run", { file, request });
     if (reply.error) return reply.error as string;
     const name = (check?.name(title) ?? title) + (bracketed ? " []" : "");
@@ -4887,6 +4894,21 @@ el("exportPdf").onclick = () => {
         copy.exportPdf.replace("…", "") + " · " + (reading?.title ?? branch),
       hint: copy.pdfHint + (has ? "\n" + copy.bracketHint : ""),
       ok: copy.pdfOk,
+      fields: [
+        {
+          key: "language",
+          label: copy === fr ? "Langue du document" : "Document language",
+          value: language,
+          options: [
+            ["en", "English"],
+            ["fr", "Français"],
+            ["und", copy === fr ? "Autre" : "Other"],
+          ],
+          change: (value) => {
+            language = value;
+          },
+        },
+      ],
       extra: has
         ? {
             label: copy.bracketed,

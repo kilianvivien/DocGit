@@ -136,6 +136,16 @@ fn paint(color: u32) -> String {
 
 /// `None` when a font of this computer or a picture cannot be put in.
 pub fn write(pages: &mut Pages, title: &str) -> Option<Vec<u8>> {
+    write_language(pages, title, "")
+}
+
+/// Use a language selected for this copy. Never interpolate unchecked strings into PDF.
+pub fn write_language(pages: &mut Pages, title: &str, language: &str) -> Option<Vec<u8>> {
+    let lang = match language {
+        "en" => "/Lang(en)",
+        "fr" => "/Lang(fr)",
+        _ => "",
+    };
     let mut file = File::default();
     file.data
         .extend(b"%PDF-1.7\n%\xe2\xe3\xcf\xd3\n".iter().copied());
@@ -382,7 +392,7 @@ pub fn write(pages: &mut Pages, title: &str) -> Option<Vec<u8>> {
     file.put(
         catalog,
         &format!(
-            "<</Type/Catalog/MarkInfo<</Marked true>>/StructTreeRoot {structure} 0 R/Pages {tree} 0 R/ViewerPreferences<</DisplayDocTitle true>>{outline}>>"
+            "<</Type/Catalog{lang}/MarkInfo<</Marked true>>/StructTreeRoot {structure} 0 R/Pages {tree} 0 R/ViewerPreferences<</DisplayDocTitle true>>{outline}>>"
         ),
     );
     let info = file.add(&format!(
