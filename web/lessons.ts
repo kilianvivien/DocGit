@@ -25,25 +25,25 @@ const en: Lesson[] = [
     id: "commit",
     title: "Keep a version",
     about:
-      "A commit gives the text of this moment a name, and keeps it for good.",
+      "A commit saves the text as it is now, with a name. You can always come back to it.",
     steps: [
       "Press **Commit** when a step is done.",
       "Check the message that DocGit proposes, or write your own.",
       "Go on writing. The bar beside a paragraph shows what changed since.",
     ],
-    tip: "Commit often. A version takes almost no room, and you can always come back to it.",
+    tip: "Commit often. A version takes almost no space.",
   },
   {
     id: "branch",
     title: "Try another wording",
     about:
-      "A branch is a separate line of work. The other one stays as it was.",
+      "A branch is a separate copy of the text. The other one does not change.",
     steps: [
       "Open the ⋯ menu and choose **New branch**.",
       "Name it after a person or an idea, such as “Council”.",
       "Write and commit there. Click a branch in the sidebar to change to it.",
     ],
-    tip: "Give each contributor a branch, and nobody overwrites anybody.",
+    tip: "Give each person a branch, so nobody overwrites anyone else’s work.",
   },
   {
     id: "receive",
@@ -84,7 +84,7 @@ const en: Lesson[] = [
     id: "comment",
     title: "Comment and propose",
     about:
-      "Discuss a few words, or propose others. The text waits until someone accepts.",
+      "Comment on a few words, or suggest others. The text changes only when someone accepts.",
     steps: [
       "Select words and press **Comment**.",
       "Right-click them and choose **Suggest new wording…** to propose other words.",
@@ -107,13 +107,13 @@ const en: Lesson[] = [
   {
     id: "history",
     title: "Find an earlier version",
-    about: "Tracks draws every version and every branch. Nothing is lost.",
+    about: "Tracks shows every version and every branch. Nothing is lost.",
     steps: [
       "Open **Tracks** and choose a version to see what changed in it.",
       "Open it to read the whole text as it was.",
       "**Restore** brings it back as a new version. The later ones stay.",
     ],
-    tip: "**Explore…** searches earlier wordings, and follows a clause through time.",
+    tip: "**Explore…** finds earlier wording and shows how a clause has changed.",
   },
   {
     id: "context",
@@ -156,25 +156,24 @@ const fr: Lesson[] = [
     id: "commit",
     title: "Garder une version",
     about:
-      "Valider donne un nom au texte tel qu’il est, et le garde pour de bon.",
+      "Valider enregistre le texte tel qu’il est, avec un nom. Vous pourrez toujours y revenir.",
     steps: [
       "Appuyez sur **Valider** quand une étape est terminée.",
       "Relisez le message que DocGit propose, ou écrivez le vôtre.",
       "Continuez à écrire. Le trait à côté d’un paragraphe signale ce qui a changé depuis.",
     ],
-    tip: "Validez souvent. Une version ne prend presque pas de place, et vous pourrez toujours y revenir.",
+    tip: "Validez souvent. Une version ne prend presque pas de place.",
   },
   {
     id: "branch",
     title: "Essayer une autre rédaction",
-    about:
-      "Une branche est une piste de travail à part. L’autre reste comme elle était.",
+    about: "Une branche est une copie du texte à part. L’autre ne change pas.",
     steps: [
       "Ouvrez le menu ⋯ et choisissez **Nouvelle branche**.",
       "Donnez-lui le nom d’une personne ou d’une idée, par exemple « Conseil ».",
       "Écrivez et validez-y. Cliquez sur une branche dans le volet latéral pour en changer.",
     ],
-    tip: "Donnez une branche à chaque contributeur, et personne n’écrase le travail des autres.",
+    tip: "Donnez une branche à chaque personne : personne n’effacera le travail des autres.",
   },
   {
     id: "receive",
@@ -215,7 +214,7 @@ const fr: Lesson[] = [
     id: "comment",
     title: "Commenter et proposer",
     about:
-      "Discutez quelques mots, ou proposez-en d’autres. Le texte attend que quelqu’un accepte.",
+      "Commentez quelques mots, ou proposez-en d’autres. Le texte ne change que si quelqu’un accepte.",
     steps: [
       "Sélectionnez des mots, puis **Commenter**.",
       "Faites un clic droit et choisissez **Proposer une rédaction…** pour suggérer d’autres mots.",
@@ -239,13 +238,13 @@ const fr: Lesson[] = [
     id: "history",
     title: "Retrouver une version",
     about:
-      "Pistes dessine toutes les versions et toutes les branches. Rien n’est perdu.",
+      "Pistes montre toutes les versions et toutes les branches. Rien n’est perdu.",
     steps: [
       "Ouvrez **Pistes** et choisissez une version pour voir ce qui y a changé.",
       "Ouvrez-la pour relire tout le texte tel qu’il était.",
       "**Restaurer** la ramène comme nouvelle version. Les suivantes restent.",
     ],
-    tip: "**Explorer…** retrouve d’anciennes formulations et suit une clause dans le temps.",
+    tip: "**Explorer…** retrouve d’anciennes formulations et montre comment une clause a changé.",
   },
   {
     id: "context",

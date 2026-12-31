@@ -480,6 +480,9 @@ fn a_file_saved_again_by_writer_reports_no_change() {
     assert_eq!(found["reason"], "same");
     let seen = review(&mut p, &found["from"], None, json!([]));
     assert_eq!(seen["changes"], json!([]));
+    // The original says nothing of its paper, and Writer chose one. Nothing else is named.
+    let beyond = seen["beyond"].as_array().unwrap();
+    assert_eq!((beyond.len(), &beyond[0]["id"]), (1, &json!("page")));
 }
 
 #[test]
@@ -628,12 +631,7 @@ fn answers_are_used_once_and_can_be_changed() {
     assert_eq!(all[0][2], json!(["ins", case["inserted"]]));
     assert_eq!(all[1], json!([["ins", case["after"][1]]]));
     assert_eq!(seen["left"][0]["line"], 0);
-    for wrong in [
-        json!([[0, 1], [1, 1]]),
-        json!([[0, 9]]),
-        json!([[9, 0]]),
-        json!([[2, 0]]),
-    ] {
+    for wrong in [json!([[0, 1], [1, 1]]), json!([[0, 9]]), json!([[9, 0]])] {
         let refused = review(&mut p, &first, None, wrong);
         assert_eq!(refused, json!({"error": "unknown"}));
         // What was reviewed before must not be committed in its place.
@@ -641,6 +639,108 @@ fn answers_are_used_once_and_can_be_changed() {
     }
     let again = review(&mut p, &first, None, json!([]));
     assert_eq!(nameless(again), nameless(open));
+}
+
+/// A match that was found by itself can be wrong. The person can undo it.
+#[test]
+fn an_automatic_match_can_be_corrected() {
+    let old = "Fees are due on Monday.\nThe school yard opens at noon.\nEnd.";
+    let new = "Fees are due on Friday.\nThe school yard opens at ten.\nEnd.";
+    let mut p = start(&word(old));
+    let first = head(&p, "main");
+    receive(&mut p, &word(new));
+    let auto = review(&mut p, &first, None, json!([]));
+    assert_eq!((&auto["open"], &auto["left"]), (&json!(0), &json!([])));
+
+    // Not the same passage: the old one is gone and this one is new.
+    let seen = review(&mut p, &first, None, json!([[0, null]]));
+    let row = &seen["changes"][0];
+    assert_eq!(row["runs"], json!([["ins", "Fees are due on Friday."]]));
+    assert_eq!(
+        (&row["answer"], &row["corrected"]),
+        (&json!(-1), &json!(true))
+    );
+    assert_eq!(seen["left"][0]["text"], "Fees are due on Monday.");
+
+    // Both the other way round.
+    let seen = review(&mut p, &first, None, json!([[0, 1], [1, 0]]));
+    assert_eq!((&seen["open"], &seen["left"]), (&json!(0), &json!([])));
+    assert_eq!(seen["changes"].as_array().unwrap().len(), 2, "{seen}");
+
+    // The line that loses its original becomes a question. Nothing is guessed.
+    let seen = review(&mut p, &first, None, json!([[0, 1]]));
+    assert_eq!(seen["open"], 1);
+    let other = (seen["changes"].as_array().unwrap().iter()).find(|c| c["line"] == 1);
+    assert_eq!(other.unwrap()["ask"], true);
+
+    // Without the answer, all is as before.
+    assert_eq!(
+        nameless(review(&mut p, &first, None, json!([]))),
+        nameless(auto)
+    );
+    review(&mut p, &first, None, json!([[0, null]]));
+    assert!(import(&mut p, "council")["error"].is_null());
+    let state = p.run(&json!({"do": "state", "branch": "council"}));
+    assert_eq!(common::text(&state), new);
+}
+
+/// The words are compared and taken in. What else the file changed is named.
+#[test]
+fn formatting_and_tables_of_a_returned_file_are_named() {
+    let old = "# Rules\n\nPay in **30** days.\n\nKeep the *receipt*.\n\n| A | B |\n| - | - |\n| 1 | 2 |\n";
+    let first = json!({"title": "Draft", "file": "draft.md", "message": "First version"});
+    let mut p = Project::from_document(Memory::default(), &request(first), old.as_bytes()).unwrap();
+    let first = head(&p, "main");
+    let ask = json!({"branch": "main", "format": "docx"});
+    let sent = p.export(&request(ask)).unwrap();
+    let mut look = |file: &[u8], name: &str| {
+        let ask = json!({"do": "receive", "branch": "main", "file": name});
+        assert!(p.run_with(&ask, file)["error"].is_null());
+        let seen = review(&mut p, &first, None, json!([]));
+        p.run(&json!({"do": "forget"}));
+        seen
+    };
+    let touch = |from: &str, to: &str| {
+        common::edited(&sent, "word/document.xml", |xml| {
+            assert!(xml.contains(from), "{xml}");
+            xml.replacen(from, to, 1)
+        })
+    };
+    // Another file with the same content has nothing to name.
+    let same = look(&touch("<w:body>", "<w:body><!-- saved again -->"), "a.docx");
+    assert_eq!(same, json!({"changes": [], "left": [], "open": 0}));
+
+    let seen = look(
+        &touch(
+            "Keep the ",
+            r#"Keep</w:t></w:r><w:r><w:rPr><w:b/></w:rPr><w:t xml:space="preserve"> the "#,
+        ),
+        "a.docx",
+    );
+    assert_eq!(seen["changes"], json!([]));
+    let rows = seen["beyond"].as_array().unwrap();
+    assert_eq!(rows.len(), 1, "{seen}");
+    assert_eq!(rows[0]["marks"], json!([["add", "strong", " the "]]));
+    assert_eq!(rows[0]["runs"], json!([["same", "Keep the receipt."]]));
+
+    // Markdown: a row more, another kind of paragraph, and edited words beside it.
+    let new = "# Rules\n\nPay in **45** days.\n\n- Keep the *receipt*.\n\n| A | B |\n| - | - |\n| 1 | 2 |\n| 3 | 4 |\n";
+    let seen = look(new.as_bytes(), "a.md");
+    let rows = seen["beyond"].as_array().unwrap();
+    assert_eq!(rows.len(), 3, "{seen}");
+    // The new number is bold in the file, and will not be here.
+    assert_eq!(rows[1]["marks"], json!([["add", "strong", "45"]]));
+    assert_eq!(rows[0]["size"], json!([[2, 2], [3, 2]]));
+    assert_eq!(
+        (&rows[2]["was"]["kind"], &rows[2]["style"]["kind"]),
+        (&json!("paragraph"), &json!("item"))
+    );
+    // Plain text has no formatting to compare.
+    let seen = look(
+        b"Rules\nPay in 30 days.\nKeep the receipt.\nA\nB\n1\n2",
+        "a.txt",
+    );
+    assert!(seen["beyond"].is_null(), "{seen}");
 }
 
 #[test]

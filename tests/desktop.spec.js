@@ -242,7 +242,7 @@ test("a changed project file keeps both versions and says so", async ({
   await page.locator("#more").click();
   await page.locator("#joinCopy").click();
   expect(desk.asked.at(-1)).toEqual({ kind: "open", name: "docgit" });
-  await expect(page.locator("#askHint")).toContainText("already here");
+  await expect(page.locator("#askHint")).toContainText("already have");
   await page.locator("#askCancel").click();
   expect(fs.readFileSync(path).equals(bytes)).toBe(true);
 });
@@ -416,3 +416,52 @@ test("desktop history search jumps to the same committed wording as the web app"
   await page.locator("#write").click();
   await expectText(page, "Price 45 €\nDelivery");
 });
+
+for (const fr of [false, true])
+  test(`the app says nothing of a browser or a prototype, french = ${fr}`, async ({
+    page,
+    desk,
+  }) => {
+    if (fr) await useFrench(page);
+    const web = /prototype|browser|navigateur|fictional|fictifs|preview only/i;
+    const clean = async (where) =>
+      expect(await page.locator("body").innerText(), where).not.toMatch(web);
+    await clean("welcome");
+    await expect(page.locator("#publicOnly")).toBeHidden();
+    await page.locator("#startNew").click();
+    await clean("new project");
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#ask")).toBeHidden();
+    const plan = {
+      name: "plan.md",
+      mimeType: "text/markdown",
+      buffer: Buffer.from("# Plan\n\nText"),
+    };
+    await page.evaluate(
+      ([name, text]) => {
+        const data = new DataTransfer();
+        data.items.add(new File([text], name, { type: "text/markdown" }));
+        dispatchEvent(
+          new DragEvent("drop", { dataTransfer: data, cancelable: true }),
+        );
+      },
+      [plan.name, "# Plan\n\nText"],
+    );
+    await expect(page.locator("#ask input").first()).toHaveValue("plan");
+    await clean("a document");
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#ask")).toBeHidden();
+    await page.locator("#river").click();
+    await expect(page.locator("#projectTitle")).toContainText("Marel");
+    await clean("a project");
+    // The dialogs of the menus.
+    for (const id of ["examples", "resetSample", "compareFiles"]) {
+      const there = await page.locator("#" + id).count();
+      if (!there) continue;
+      await page.locator("#" + id).evaluate((button) => button.click());
+      await expect(page.locator("#ask")).toBeVisible();
+      await clean(id);
+      await page.keyboard.press("Escape");
+      await expect(page.locator("#ask")).toBeHidden();
+    }
+  });

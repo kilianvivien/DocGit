@@ -155,9 +155,9 @@ test("storage says when the browser refuses it", async ({ page }) => {
   });
   await page.route("**/*.wasm", (route) => route.abort());
   await page.goto("/");
-  await expect(page.locator("#projectsNote")).toContainText("cannot store");
+  await expect(page.locator("#projectsNote")).toContainText("cannot save");
   await openStorage(page);
-  await expect(page.locator("#storedNote")).toContainText("cannot store");
+  await expect(page.locator("#storedNote")).toContainText("cannot save");
   await expect(page.locator("#storedList details")).toHaveCount(0);
 });
 
@@ -237,7 +237,9 @@ desktop(
     await page.locator("#projectList button").last().click();
     await expect(page.locator("#projectTitle")).toHaveText("Treaty");
     await openStorage(page);
-    await expect(page.locator("#storage")).toContainText("files on this");
+    await expect(page.locator("#storage")).toContainText(
+      "files on your computer",
+    );
     await expect(line(page, "Harbour")).toContainText("Size unknown");
     await unfold(page, "Harbour");
     await expect(line(page, "Harbour").getByRole("button")).toHaveText([
@@ -269,7 +271,9 @@ desktop(
     await openStorage(page);
     await unfold(page, "Treaty");
     await act(page, "Treaty", "Remove from the list…");
-    await expect(page.locator("#askHint")).toContainText("stays where it is");
+    await expect(page.locator("#askHint")).toContainText(
+      "stay on your computer",
+    );
     await page.locator("#askOk").click();
     await expect(page.locator("#storedNote")).toContainText("still there");
     await page.keyboard.press("Escape");

@@ -143,7 +143,7 @@ for (const late of [false, true])
       await page.keyboard.press("End");
       await page.keyboard.type(" Revised");
       await allow(page);
-      await expect(card(page)).toContainText("Review this request again");
+      await expect(card(page)).toContainText("Read this request again");
       await expect(card(page).locator("del")).toHaveText("Ships wait. Revised");
       await expectText(page, "Aim\nShips wait. Revised");
       await allow(page);
@@ -254,7 +254,7 @@ test("the settings hold the agent, in French and with the keyboard", async ({
   for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowDown");
   await expect(page.locator("#tab-agent")).toBeFocused();
   await expect(page.locator("#agentSettings")).toContainText(
-    "Un service avec une clé d’API",
+    "service dont vous utilisez la clé",
   );
   const vibe = page.locator('.agentList [data-agent="vibe"]');
   await expect(vibe).toContainText("Installé");
@@ -476,8 +476,8 @@ async function connect(page, desk) {
   await page.getByRole("button", { name: "Agent", exact: true }).click();
   await page.locator('[data-agent="claude"]').click();
   await page.getByRole("button", { name: "Connect", exact: true }).click();
-  await expect(log(page)).toContainText("go to Anthropic");
-  await expect(log(page)).toContainText("DocGit does not see them");
+  await expect(log(page)).toContainText("is sent to Anthropic");
+  await expect(log(page)).toContainText("DocGit cannot see or control them");
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   return outsider(page);
 }
@@ -608,7 +608,7 @@ test("the agent that was chosen starts by itself, and a menu leads to the others
   await expect(pick).toBeFocused();
   await pick.click();
   await menu.getByRole("menuitemradio", { name: /Antigravity/ }).click();
-  await expect(log(page)).toContainText("Two commands in a terminal");
+  await expect(log(page)).toContainText("Run these two commands in a terminal");
   await expect(field(page)).toBeHidden();
   const usual = () =>
     page.evaluate(() => localStorage.getItem("docgit-agent-usual"));
@@ -674,7 +674,9 @@ test("a default agent that is gone is said, and none takes its place", async ({
   await page.locator("#askOk").click();
   await page.locator("#openPoints").click();
   await page.getByRole("button", { name: "Agent", exact: true }).click();
-  await expect(log(page)).toContainText("Antigravity is your default agent");
+  await expect(log(page)).toContainText(
+    "cannot find Antigravity, your default agent",
+  );
   await expect(field(page)).toBeHidden();
   await page.locator('.agentCard[data-agent="vibe"]').click();
   await page.getByRole("button", { name: "Start", exact: true }).click();

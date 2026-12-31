@@ -174,7 +174,7 @@ test.describe("with a signed release", () => {
     await settings(page, "updates");
     await page.locator("#appUpdatesNow").click();
     await expect(page.locator("#appUpdateStatus")).toContainText(
-      "could not be verified",
+      "could not be checked",
     );
     await expect(page.locator(".newVersion")).toHaveCount(0);
     await expect(page.locator("#appUpdatesNow")).toBeEnabled();

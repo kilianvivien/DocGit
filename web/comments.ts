@@ -273,8 +273,8 @@ export function createTalk(host: Host) {
     reject: tr("Declined", "Refusé"),
     place: tr("Placed again", "Repositionné"),
     differ: tr(
-      "Closed on one branch, still discussed on another.",
-      "Clos sur une branche, encore discuté sur une autre.",
+      "Closed on one branch, still open on another.",
+      "Clos sur une branche, encore ouvert sur une autre.",
     ),
   };
   function message(event: Event) {
@@ -308,12 +308,12 @@ export function createTalk(host: Host) {
           "state",
           thread.instead === undefined
             ? tr(
-                "Needs placement. These words are gone, or cannot be told apart.",
-                "À repositionner. Ces mots ont disparu ou ne se distinguent plus.",
+                "Choose a new place. These words were deleted, or appear more than once.",
+                "Choisissez un nouvel emplacement. Ces mots ont été supprimés, ou apparaissent plusieurs fois.",
               )
             : tr(
-                "Needs placement. The words it changes are no longer there.",
-                "À repositionner. Les mots qu’elle modifie ne sont plus là.",
+                "Choose a new place. The words it changes were deleted.",
+                "Choisissez un nouvel emplacement. Les mots qu’elle modifie ont été supprimés.",
               ),
         ),
       );

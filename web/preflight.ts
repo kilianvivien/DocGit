@@ -99,8 +99,8 @@ export function preflight(
         word?.original
           ? [
               t(
-                `Kept exactly as in the original Word file: ${word.kept}`,
-                `Gardés tels quels du fichier Word d’origine : ${word.kept}`,
+                `Unchanged from the original Word file: ${word.kept}`,
+                `Inchangés depuis le fichier Word d’origine : ${word.kept}`,
               ),
               word.shaped
                 ? t(
@@ -130,7 +130,10 @@ export function preflight(
             )
           : t("No comments", "Sans commentaires"),
         comments && data.lost
-          ? t(`Unplaced: ${data.lost}`, `Sans emplacement : ${data.lost}`)
+          ? t(
+              `Comments with no place: ${data.lost}`,
+              `Commentaires sans emplacement : ${data.lost}`,
+            )
           : "",
         data.suggestions
           ? t(

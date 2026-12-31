@@ -76,7 +76,7 @@ test("a returned document is reviewed, committed on its branch and undone", asyn
   await receive(page, returned);
   const sheet = page.locator("#incoming");
   await expect(sheet).toBeVisible();
-  await expect(page.locator("#reason")).toContainText("most passages");
+  await expect(page.locator("#reason")).toContainText("closest to the file");
   await expect(page.locator("#started option")).toHaveCount(1);
   const rows = page.locator("#incomingList > div");
   await expect(rows).toHaveCount(7);
@@ -84,8 +84,10 @@ test("a returned document is reviewed, committed on its branch and undone", asyn
   await expect(row("durée de prêt").locator("del")).toHaveText("trente");
   await expect(row("durée de prêt").locator("ins")).toHaveText("quinze");
   // One edit was tracked and the other was not.
-  await expect(row("durée de prêt")).not.toContainText("Not marked");
-  await expect(row("dotation")).toContainText("Not marked");
+  await expect(row("durée de prêt")).not.toContainText(
+    "Not tracked in the file",
+  );
+  await expect(row("dotation")).toContainText("Not tracked in the file");
 
   // The doubtful passage can be linked to its original, or not, and changed again.
   const question = page.getByLabel("Which passage was it?");
@@ -158,8 +160,10 @@ test("the version is asked for when nothing points to one", async ({
   await expect(page.locator("#incomingOk")).toBeDisabled();
   await expect(page.locator("#started")).toBeFocused();
   // What is not read is said.
-  await expect(page.locator("#content")).toContainText("footnotes are not");
-  await expect(page.locator("#content")).toContainText("pictures");
+  await expect(page.locator("#content")).toContainText(
+    "Check formatting, tables and footnotes",
+  );
+  await expect(page.locator("#content")).toContainText(/pictures/i);
   const first = page.locator("#started option", { hasText: "First version" });
   await page
     .locator("#started")
@@ -186,7 +190,9 @@ test("a second document goes to the same source, in French", async ({
   await page.getByRole("button", { name: "Valider sur operator" }).click();
   await expect(page.locator("#incoming")).toBeHidden();
   await receive(page, path("en-ferry-writer.docx"));
-  await expect(page.locator("#reason")).toContainText("exactement");
+  await expect(page.locator("#reason")).toContainText(
+    "est le même que dans cette version",
+  );
   await expect(page.locator("#incomingChanges")).toHaveText(
     "Aucun changement dans le texte.",
   );
@@ -219,7 +225,7 @@ test("a dropped file is received, and a wrong one is refused", async ({
   await expect(page.locator("#startDocument")).toBeEnabled();
   await drop("notes.docx", Buffer.from("Hello"));
   await expect(page.locator("#projectsNote")).toContainText(
-    "does not match its name",
+    "name does not match its content",
   );
   await drop("draft.docx", readFileSync(original));
   await expect(page.locator("#askPreview")).toContainText("trente jours");
@@ -227,7 +233,7 @@ test("a dropped file is received, and a wrong one is refused", async ({
   await page.locator("#askOk").click();
   await expect(page.locator("#ask")).toBeHidden();
   for (const [bytes, message] of [
-    [Buffer.from("Hello"), "does not match its name"],
+    [Buffer.from("Hello"), "name does not match its content"],
     [Buffer.from([0xd0, 0xcf, 0x11, 0xe0]), "password"],
     [readFileSync(returned).subarray(0, 500), "damaged"],
     [Buffer.alloc(20 * 2 ** 20 + 1), "20 MB"],
@@ -298,7 +304,7 @@ test("Markdown starts a project and its verified Word copy comes back", async ({
   await page.locator("#more").click();
   await page.locator("#exportMenu > summary").click();
   await page.locator("#exportWord").click();
-  await expect(page.locator("#askHint")).toContainText("footnotes");
+  await expect(page.locator("#askHint")).toContainText("without the history");
   const [copy] = await Promise.all([
     page.waitForEvent("download"),
     page.locator("#askOk").click(),
@@ -310,7 +316,7 @@ test("Markdown starts a project and its verified Word copy comes back", async ({
   await page.locator("#projectList button").click();
   await receive(page, output);
   await expect(page.locator("#reason")).toContainText(
-    "exported from this commit",
+    /copy of this version|exported this file/,
   );
   await expect(page.locator("#incomingList > div")).toHaveCount(0);
   await page.keyboard.press("Escape");
@@ -357,7 +363,7 @@ test("a Word copy shows the changes since a version, and says what it cannot", a
   // Our own changes come back as part of what was sent, not as changes of a reviewer.
   await receive(page, output);
   await expect(page.locator("#reason")).toContainText(
-    "exported from this commit",
+    /copy of this version|exported this file/,
   );
   await expect(page.locator("#incomingList > div")).toHaveCount(0);
   await page.keyboard.press("Escape");
@@ -380,7 +386,7 @@ test("a Word copy shows the changes since a version, and says what it cannot", a
   );
   await page.locator("#askOk").click();
   await expect(page.locator("#askFeedback")).toHaveText(
-    "Rien ici ne peut être montré comme une modification suivie.",
+    "Aucune de ces modifications ne peut être montrée comme modification suivie.",
   );
 });
 
@@ -466,7 +472,7 @@ test("the French queue allows skipping a bad file and cancelling a contribution"
   ]);
   await page.getByRole("button", { name: "Examiner a.docx" }).click();
   await expect(page.locator("#queueFeedback")).toContainText(
-    "ne correspond pas à son nom",
+    "nom ne correspond pas à son contenu",
   );
   await page.getByRole("button", { name: "Examiner texte.md" }).click();
   await page
@@ -517,7 +523,7 @@ test("the export of a Word copy says what it keeps, in both languages", async ({
   };
   await open();
   const facts = page.locator("#preflight");
-  await expect(facts).toContainText(/Kept exactly as in the original.*: \d/);
+  await expect(facts).toContainText(/Unchanged from the original.*: \d/);
   await expect(page.locator("#askPreview p").first()).toBeVisible();
   const lost = await page.locator("#askPreview p").count();
   const [file] = await Promise.all([
@@ -527,7 +533,7 @@ test("the export of a Word copy says what it keeps, in both languages", async ({
   expect(file.suggestedFilename()).toBe("en-mixed.docx");
   await useFrench(page);
   await open();
-  await expect(facts).toContainText(/Gardés tels quels du fichier Word.* : \d/);
+  await expect(facts).toContainText(/Inchangés depuis le fichier Word.* : \d/);
   await expect(page.locator("#askPreview p")).toHaveCount(lost);
   await page.keyboard.press("Escape");
   // A text that never was a Word file has nothing to keep.
@@ -575,7 +581,7 @@ test("an unfinished contribution goes on where it was closed", async ({
   await page.locator("#incomingCancel").click();
   await expect(page.locator("#incoming")).toBeHidden();
   await expect(page.locator("body")).toContainText(
-    "Your answers are kept on this device.",
+    "Your answers are saved on this device.",
   );
   // The device holds the answers, and neither the name nor the words of the file.
   const kept = await page.evaluate(() => JSON.stringify({ ...localStorage }));
@@ -588,7 +594,7 @@ test("an unfinished contribution goes on where it was closed", async ({
   await expect(page.locator("#importDocument")).toBeEnabled();
   await begin();
   await expect(page.locator("#resumed")).toContainText(
-    "Your earlier answers for this file are back.",
+    "Your earlier answers for this file were kept.",
   );
   await expect(page.locator("#importKind")).toHaveValue("chapter");
   await expect(page.locator("#source")).toHaveValue("Energy team");
@@ -634,10 +640,10 @@ test("earlier answers for a file can be dropped, in French too", async ({
   await place.selectOption("0");
   await page.keyboard.press("Escape");
   await expect(page.locator("body")).toContainText(
-    "Vos réponses restent sur cet appareil.",
+    "Vos réponses sont enregistrées sur cet appareil.",
   );
   await receive(page, file);
-  await expect(page.locator("#resumed")).toContainText("de retour");
+  await expect(page.locator("#resumed")).toContainText("ont été gardées");
   await expect(place).toHaveValue("0");
   await page.getByRole("button", { name: "Recommencer" }).click();
   await expect(place).toHaveValue("");
@@ -694,4 +700,79 @@ test("five contributions are closed halfway and all come in", async ({
     await branches.filter({ hasText: "main" }).click();
   }
   await expect(page.locator("#branchList button")).toHaveCount(6);
+});
+
+for (const french of [false, true])
+  test(`what a returned file changed beside its words is named, french = ${french}`, async ({
+    page,
+  }) => {
+    const md = (name, body) => ({
+      name,
+      mimeType: "text/markdown",
+      buffer: Buffer.from(body),
+    });
+    const text = (days, more, receipt) =>
+      `# Rules\n\nPay in ${days} days.\n\n${receipt}\n\n| A | B |\n| - | - |\n| 1 | 2 |\n${more}`;
+    await start(page, md("rules.md", text(30, "", "Keep the receipt.")));
+    if (french) await useFrench(page);
+    const beyond = page.locator("#beyond");
+    // Nothing to name: nothing on screen.
+    await receive(page, md("rules.md", text(45, "", "Keep the receipt.")));
+    await expect(page.locator("#incomingList del")).toHaveText("30");
+    await expect(beyond).toBeHidden();
+    await page.locator("#incomingCancel").click();
+
+    await receive(
+      page,
+      md("rules.md", text(45, "| 3 | 4 |\n", "Keep the **receipt**.")),
+    );
+    await expect(beyond.locator("summary")).toHaveText(
+      french
+        ? "Autres changements du fichier, non ajoutés (2)"
+        : "Other changes in the file, not added (2)",
+    );
+    // A table changed, so the list is open.
+    await expect(beyond.locator("div")).toContainText("2 × 2 → 3 × 2");
+    await expect(beyond.locator("div")).toContainText("Keep the receipt.");
+    await expect(beyond.locator("div")).toContainText(
+      french ? "Ajouté : gras" : "Added: bold",
+      { ignoreCase: true },
+    );
+    // By the keyboard too.
+    await beyond.locator("summary").focus();
+    await page.keyboard.press("Enter");
+    await expect(beyond.locator("div")).toBeHidden();
+  });
+
+test("a match that DocGit found can be corrected and put back", async ({
+  page,
+}) => {
+  const md = (name, body) => ({
+    name,
+    mimeType: "text/markdown",
+    buffer: Buffer.from(body),
+  });
+  await start(page, md("a.md", "Fees are due on Monday.\n\nEnd."));
+  await receive(page, md("a.md", "Fees are due on Friday.\n\nEnd."));
+  const list = page.locator("#incomingList");
+  const choice = list.locator("select");
+  await expect(choice).toHaveCount(0);
+  await list.getByRole("button", { name: "Not the same passage?" }).click();
+  await expect(choice).toBeFocused();
+  await expect(choice.locator("option:checked")).toHaveText(
+    "As matched by DocGit",
+  );
+  await choice.selectOption("-1");
+  await expect(list.locator("ins")).toHaveText("Fees are due on Friday.");
+  await expect(list.locator("del")).toHaveText("Fees are due on Monday.");
+  await choice.selectOption("");
+  await expect(list.locator("del")).toHaveText("Monday");
+  await choice.selectOption("-1");
+  await expect(list.locator("ins")).toHaveText("Fees are due on Friday.");
+  await page.locator("#source").fill("Council");
+  await page.locator("#incomingOk").click();
+  await expect(page.locator("#incoming")).toBeHidden();
+  await expect(page.locator("#changed del")).toHaveText(
+    "Fees are due on Monday.",
+  );
 });

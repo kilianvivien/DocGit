@@ -1846,6 +1846,11 @@ pub fn differences(old: Option<&Document>, new: &Document) -> Vec<Value> {
 }
 
 impl Change {
+    /// Whether more than its words and its place changed.
+    pub fn reshaped(&self) -> bool {
+        self.was.is_some() || self.size.is_some() || !self.marks.is_empty()
+    }
+
     pub fn json(&self) -> Value {
         let mut out = json!({"id": self.id, "moved": self.moved, "runs": self.runs});
         if self.style != Style::Paragraph || self.layout != Layout::default() {

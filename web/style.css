@@ -1723,6 +1723,7 @@ del + ins {
   margin-left: 0.2em;
 }
 #incomingList small,
+#beyond small,
 #changed small,
 #askPreview small {
   display: block;
@@ -1734,7 +1735,8 @@ del + ins {
   margin-left: 18px;
 }
 #changed [data-kind="heading"],
-#incomingList [data-kind="heading"] {
+#incomingList [data-kind="heading"],
+#beyond [data-kind="heading"] {
   font-weight: 600;
 }
 .spacing {
@@ -2020,6 +2022,37 @@ dialog textarea,
   font: 16px/1.5 var(--serif);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+#incomingList > div > button {
+  padding: 0;
+  background: none;
+  color: var(--dim);
+  font-size: 13px;
+  text-decoration: underline;
+}
+#beyond {
+  margin-top: 14px;
+}
+#beyond summary {
+  font: 600 15px/1.5 var(--ui);
+  cursor: pointer;
+}
+#beyond > div {
+  max-height: 30vh;
+  overflow: auto;
+  border-radius: 12px;
+  background: var(--paper);
+  box-shadow: 0 0 0 1px var(--line);
+}
+#beyond > div > p {
+  margin: 0;
+  padding: 8px 14px;
+  color: inherit;
+  font: 16px/1.5 var(--serif);
+  overflow-wrap: anywhere;
+}
+#beyond > div > p + p {
+  border-top: 1px solid var(--line);
 }
 #incoming .do {
   position: sticky;

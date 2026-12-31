@@ -41,7 +41,11 @@ struct Received {
     word: Word,
     /// Exactly what the review shows.
     candidate: Option<Candidate>,
+    /// The text it started from, as such a file gives it back. Each answer compares with it again.
+    given: Option<(Id, bool, GivenBack)>,
 }
+/// Nothing for the kinds that DocGit only reads.
+type GivenBack = Option<(Vec<Block>, Page)>;
 
 fn odt(name: &str) -> bool {
     name.to_ascii_lowercase().ends_with(".odt")
@@ -93,6 +97,7 @@ fn received(request: &Value, file: &[u8]) -> Result<Received> {
         file: file.to_vec(),
         word,
         candidate: None,
+        given: None,
     })
 }
 
@@ -634,6 +639,34 @@ impl<B: Backend> Project<B> {
         crate::points::export(&files, &mut doc, true)?;
         self.fill(&mut doc)?;
         Ok(doc)
+    }
+
+    /// A text as a file of this kind gives it back, before anybody has changed it. Nothing for the
+    /// kinds that DocGit only reads: their formatting is not that of the text.
+    fn given_back(&self, id: Id, doc: &Document, name: &str) -> Result<GivenBack> {
+        if formats::other::ending(name).is_some() || plain(name) {
+            return Ok(None);
+        }
+        let mut doc = doc.with(doc.blocks.clone());
+        self.fill(&mut doc)?;
+        let read = if markdown(name) {
+            formats::markdown::write(&doc.blocks).and_then(|file| formats::markdown::read(&file))
+        } else if odt(name) {
+            writer_copy(&doc, &[]).and_then(|file| formats::odt::read(&file))
+        } else {
+            (self.word(id, None, &doc, &[])?)
+                .and_then(|(copy, _)| copy.ok_or(formats::Error::Unreadable))
+                .and_then(|file| docx::read(&file))
+        };
+        // A text that cannot be written was not sent like this. It is compared as it is.
+        let same = |word: &Word| {
+            let lines = doc.lines();
+            word.lines.iter().eq(lines.iter().map(|(_, line)| line))
+        };
+        Ok(Some(match read {
+            Ok(word) if same(&word) => (word.blocks, word.page),
+            _ => (doc.blocks, doc.page),
+        }))
     }
 
     /// Bring the pictures of a document that is about to be written as a file.
@@ -1737,7 +1770,27 @@ impl<B: Backend> Project<B> {
             &mut ids,
         )
         .ok_or_else(|| Error::Unknown("line".into()));
+        // What it changed beyond the words is not taken in, so it is named.
+        let compared = if marked { &sent } else { &start };
+        let beyond = match &found {
+            Ok(found) if !landscape => {
+                let known = new.given.take().filter(|g| (g.0, g.1) == (from, marked));
+                let copy = match known {
+                    Some((.., copy)) => Ok(copy),
+                    None => self.given_back(from, compared, &new.name),
+                };
+                copy.map(|copy| {
+                    let rows = copy.as_ref().map_or_else(Vec::new, |copy| {
+                        received::beyond(compared, copy, &new.word, &found.lines)
+                    });
+                    new.given = Some((from, marked, copy));
+                    rows
+                })
+            }
+            _ => Ok(Vec::new()),
+        };
         let ready = found.and_then(|found| {
+            let beyond = beyond?;
             let answered: Vec<_> = answers.iter().map(|(i, j)| json!([i, j])).collect();
             let mut text = found.text;
             // The setup of the pages is not compared. The branch keeps its own.
@@ -1811,23 +1864,30 @@ impl<B: Backend> Project<B> {
             let next = self.store.arrival(onto, from, &files)?;
             Ok((
                 (found.changes, found.left, found.open, pictures, comments),
-                next,
+                (next, beyond),
             ))
         });
-        let ready = ready.map(|((changes, left, open, pictures, comments), next)| {
-            new.candidate = Some(next);
-            let mut result = json!({"changes": changes, "left": left, "open": open});
-            if !changes.is_empty() && new.word.lines.iter().any(|line| line.contains(['[', ']'])) {
-                result["brackets"] = json!(true);
-            }
-            if pictures {
-                result["pictures"] = json!(true);
-            }
-            if comments > 0 {
-                result["comments"] = json!(comments);
-            }
-            result
-        });
+        let ready = ready.map(
+            |((changes, left, open, pictures, comments), (next, beyond))| {
+                new.candidate = Some(next);
+                let mut result = json!({"changes": changes, "left": left, "open": open});
+                if !changes.is_empty()
+                    && new.word.lines.iter().any(|line| line.contains(['[', ']']))
+                {
+                    result["brackets"] = json!(true);
+                }
+                if pictures {
+                    result["pictures"] = json!(true);
+                }
+                if comments > 0 {
+                    result["comments"] = json!(comments);
+                }
+                if !beyond.is_empty() {
+                    result["beyond"] = json!(beyond);
+                }
+                result
+            },
+        );
         self.received = Some(new);
         ready
     }

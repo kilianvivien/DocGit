@@ -109,8 +109,8 @@ export function drawBackups(
     text(
       "p",
       t(
-        "Browser storage can be cleared. Download a backup after important changes.",
-        "Le navigateur peut effacer les données. Téléchargez une sauvegarde après toute modification importante.",
+        "Your browser can delete its data. Download a copy after important changes.",
+        "Votre navigateur peut effacer ses données. Téléchargez une copie après les modifications importantes.",
       ),
     );
     return;
@@ -119,8 +119,8 @@ export function drawBackups(
   text(
     "p",
     t(
-      "Backups include deleted text and all branches. New copies go to ",
-      "Les sauvegardes incluent les textes supprimés et toutes les branches. Dossier des nouvelles copies : ",
+      "Backups contain all branches, and deleted text too. They are saved in ",
+      "Les sauvegardes contiennent toutes les branches, et aussi les textes supprimés. Dossier : ",
     ) + data.folder,
   );
   const button = (label: string, run: () => void) => {

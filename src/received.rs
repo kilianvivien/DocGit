@@ -1,6 +1,6 @@
 //! A document that came back: which passage is which, and what its author changed.
 use crate::{
-    document::{Block, Document, Ids, Style, changes, leaves},
+    document::{Block, Document, Ids, NOTE, Page, Style, changes, leaves},
     formats::docx::{Found, Word},
     matching::{Match, key, pair},
 };
@@ -150,6 +150,8 @@ fn silent(from: &[Line], rejected: &[&str], returned: &[(String, String)]) -> BT
 
 /// Compare a file with the version it started from. `last` is the previous text of the same
 /// source: a passage it had already added is the same passage now.
+/// An answer can also correct a match that was found. The original it takes from another line
+/// leaves that line as a question.
 /// `None` when an answer does not fit, for example an original used twice.
 pub fn review(
     word: &Word,
@@ -163,25 +165,29 @@ pub fn review(
     let new: Vec<_> = word.lines.iter().map(String::as_str).collect();
     let mut found = matches(&old, &new);
     cells(from, &word.blocks, &mut found);
-    let mut used = vec![false; old.len()];
-    for m in &found {
-        if let Match::Pair(j) = m {
-            used[*j] = true;
-        }
-    }
+    let mut corrected = BTreeSet::new();
+    let mut taken = BTreeSet::new();
     for (&i, answer) in answers {
-        // Only a question or an addition can be answered.
         if matches!(found.get(i)?, Match::Pair(_)) {
-            return None;
+            corrected.insert(i);
         }
         found[i] = match *answer {
-            Some(j) if used.get(j) == Some(&false) => {
-                used[j] = true;
-                Match::Pair(j)
-            }
+            Some(j) if j < old.len() && taken.insert(j) => Match::Pair(j),
             Some(_) => return None,
             None => Match::Added,
         };
+    }
+    let mut used = vec![false; old.len()];
+    for (i, m) in found.iter_mut().enumerate() {
+        if let Match::Pair(j) = *m {
+            if taken.contains(&j) && !answers.contains_key(&i) {
+                *m = match new[i].trim().is_empty() {
+                    true => Match::Added,
+                    false => Match::Review,
+                };
+            }
+            used[j] = true;
+        }
     }
 
     let known: BTreeSet<_> = start.iter().map(|b| b.0).collect();
@@ -245,6 +251,9 @@ pub fn review(
             row["line"] = i.into();
             if let Some(answer) = answers.get(&i) {
                 row["answer"] = json!(answer.map_or(-1, |j| j as i64));
+                if corrected.contains(&i) {
+                    row["corrected"] = true.into();
+                }
             }
             match found[i] {
                 Match::Review => row["ask"] = true.into(),
@@ -258,9 +267,12 @@ pub fn review(
     for (&i, answer) in answers {
         if let (Some(j), false) = (answer, listed.iter().any(|r| r["line"] == i)) {
             let runs = [("same", new[i])];
-            listed.push(
-                json!({"id": named[i].0, "moved": false, "runs": runs, "line": i, "answer": j}),
-            );
+            let mut row =
+                json!({"id": named[i].0, "moved": false, "runs": runs, "line": i, "answer": j});
+            if corrected.contains(&i) {
+                row["corrected"] = true.into();
+            }
+            listed.push(row);
         }
     }
     let left = (0..old.len())
@@ -275,6 +287,138 @@ pub fn review(
         unmarked,
         lines: given,
     })
+}
+
+/// What the file changed beyond its words: formatting, footnotes, tables and the page. None of it
+/// is taken in. `sent` is the text it started from, `copy` the same as a file of that kind gives
+/// it back, so that what the format itself cannot hold is not called a change.
+pub fn beyond(
+    sent: &Document,
+    copy: &(Vec<Block>, Page),
+    word: &Word,
+    lines: &[String],
+) -> Vec<Value> {
+    let (mut before, page) = (copy.0.clone(), &copy.1);
+    // Each table by the ID of its cells.
+    let mut owners: HashMap<&str, &str> = HashMap::new();
+    for table in &sent.blocks {
+        for cell in table.rows.iter().flatten() {
+            owners.insert(&cell.id, &table.id);
+        }
+    }
+    let ids: Vec<String> = sent.lines().iter().map(|l| l.0.to_owned()).collect();
+    let mut after = word.blocks.clone();
+    name(&mut before, &ids, &owners);
+    name(&mut after, lines, &owners);
+    let old: HashMap<&str, &Block> = leaves(&before).map(|b| (b.id.as_str(), b)).collect();
+    let mine = |i: usize, id: &str| format!("{id}#{i}");
+    // The footnotes of a passage are paired by their words, then by their order.
+    for block in after.iter_mut().flat_map(|block| match block.style {
+        Style::Table => block.rows.iter_mut().flatten().collect(),
+        _ => vec![block],
+    }) {
+        let was = (old.get(block.id.as_str())).map_or(&[][..], |b| &b.notes[..]);
+        let texts = |notes: &[Block]| notes.iter().map(|n| n.text.clone()).collect::<Vec<_>>();
+        let (from, to) = (texts(was), texts(&block.notes));
+        let mut next = was.len();
+        for op in capture_diff_slices(Algorithm::Myers, &from, &to) {
+            let left = op.old_range();
+            for (k, i) in op.new_range().enumerate() {
+                let same = Some(left.start + k).filter(|j| left.contains(j));
+                block.notes[i].id = mine(
+                    same.unwrap_or_else(|| {
+                        next += 1;
+                        next - 1
+                    }),
+                    &block.id,
+                );
+            }
+        }
+    }
+    for block in before.iter_mut().flat_map(|block| match block.style {
+        Style::Table => block.rows.iter_mut().flatten().collect(),
+        _ => vec![block],
+    }) {
+        for (i, note) in block.notes.iter_mut().enumerate() {
+            note.id = mine(i, &block.id);
+        }
+    }
+    let known: BTreeSet<String> = (leaves(&before).chain(&before))
+        .map(|b| b.id.clone())
+        .collect();
+    let here: BTreeSet<String> = (leaves(&after).chain(&after))
+        .map(|b| b.id.clone())
+        .collect();
+    // Programs write the width of each column again when they save, and nobody asked for it.
+    let widths: HashMap<_, _> =
+        (leaves(&before).map(|b| (b.id.clone(), b.layout.column))).collect();
+    for cell in after.iter_mut().flat_map(|b| b.rows.iter_mut().flatten()) {
+        if let Some(column) = widths.get(&cell.id) {
+            cell.layout.column = *column;
+        }
+    }
+    let (before, after) = (sent.with(before), sent.with(after));
+    let mut out = Vec::new();
+    for mut change in changes(Some(&before), &after) {
+        let note = change.id.split_once('#');
+        // A passage that is new or gone is listed with the words.
+        let owner = note.map_or(change.id.as_str(), |(owner, _)| owner);
+        if !known.contains(owner) || !here.contains(owner) {
+            continue;
+        }
+        change.moved = false;
+        change.count = 1;
+        if note.is_none() {
+            if !change.reshaped() {
+                continue;
+            }
+            // The words are listed on their own. Here they only say which passage it is.
+            let words = change.runs.iter().filter(|(kind, _)| *kind != "del");
+            let words: String = words.map(|(_, words)| words.replace(NOTE, "")).collect();
+            change.runs = vec![("same", words)];
+        }
+        let mut row = change.json();
+        if note.is_some() {
+            row["of"] = json!(owner);
+        }
+        out.push(row);
+    }
+    // Words come first, then tables. One new font can touch every passage.
+    out.sort_by_key(|row| (row["of"].is_null(), row["size"].is_null()));
+    // A text that names no font gets one from the program that saves it.
+    let mut now = word.page.clone();
+    if page.font.is_empty() {
+        now.font = page.font.clone();
+    }
+    if *page != now {
+        let page = json!({"was": page.json(), "now": now.json()});
+        out.push(json!({"id": "page", "moved": false, "runs": [], "page": page}));
+    }
+    out
+}
+
+/// Give the lines of a file their IDs, and each table that of the known one it continues.
+fn name(blocks: &mut [Block], ids: &[String], owners: &HashMap<&str, &str>) {
+    let mut ids = ids.iter();
+    let mut given = BTreeSet::new();
+    for (n, block) in blocks.iter_mut().enumerate() {
+        if block.style != Style::Table {
+            block.id = ids.next().cloned().unwrap_or_default();
+            continue;
+        }
+        let mut votes: BTreeMap<&str, usize> = BTreeMap::new();
+        for cell in block.rows.iter_mut().flatten() {
+            cell.id = ids.next().cloned().unwrap_or_default();
+            if let Some(owner) = owners.get(cell.id.as_str()) {
+                *votes.entry(owner).or_default() += 1;
+            }
+        }
+        let best = votes.into_iter().max_by_key(|(_, n)| *n).map(|(id, _)| id);
+        block.id = match best.filter(|id| given.insert(*id)) {
+            Some(id) => id.to_owned(),
+            None => format!("table {n}"),
+        };
+    }
 }
 
 /// How much of the text two versions share, from 0 to 1, by lines that are identical apart from

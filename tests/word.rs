@@ -503,3 +503,71 @@ fn a_suggestion_and_an_ordinary_file_start_from_the_original_too() {
         assert!(!everything(&out).contains("SECRET"));
     }
 }
+
+/// Notes, headers and paper are not taken in from a returned file, so they are named.
+#[test]
+fn what_a_returned_file_changed_beside_the_words_is_named() {
+    let note = r#"<w:p><w:r><w:t>Pay in 30 days</w:t></w:r><w:r><w:footnoteReference w:id="1"/></w:r><w:r><w:t>.</w:t></w:r></w:p>"#;
+    let mut p = start(&contract(&format!(
+        "{HEADING}{CLAUSE}{note}{TABLE}{CLAUSE}"
+    )));
+    let from = json!(p.store().branches().unwrap()["main"].to_string());
+    let sent = copy(&mut p, json!({}));
+    let mut look = |file: &[u8]| {
+        let ask = json!({"do": "receive", "branch": "main", "file": "returned.docx"});
+        let found = p.run_with(&ask, file);
+        assert!(found["error"].is_null(), "{found}");
+        let ask = json!({"do": "review", "from": from, "answers": []});
+        let seen = p.run(&request(ask));
+        assert_eq!(seen["changes"], json!([]), "{seen}");
+        seen["beyond"].clone()
+    };
+    let change = |part: &str, from: &str, to: &str| {
+        common::edited(&sent, part, |xml| {
+            assert!(xml.contains(from), "{xml}");
+            xml.replacen(from, to, 1)
+        })
+    };
+    // The same words in another package, and the original that somebody sends back.
+    assert_eq!(
+        look(&change("word/document.xml", "<w:body>", "<w:body><!-- -->")),
+        Value::Null
+    );
+
+    let rows = look(&change("word/footnotes.xml", "Working", "Calendar"));
+    assert_eq!(rows.as_array().unwrap().len(), 1, "{rows}");
+    assert_eq!(rows[0]["style"]["kind"], "note");
+    let runs = json!([
+        ["del", "Working"],
+        ["ins", "Calendar"],
+        ["same", " days only."]
+    ]);
+    assert_eq!(rows[0]["runs"], runs);
+
+    let none = change(
+        "word/document.xml",
+        r#"<w:footnoteReference w:id="1"/>"#,
+        "",
+    );
+    let rows = look(&none);
+    assert_eq!(rows.as_array().unwrap().len(), 1, "{rows}");
+    assert_eq!(rows[0]["runs"], json!([["del", "Working days only."]]));
+
+    let header = names(&sent).into_iter();
+    let header = header.filter(|name| name.ends_with(".xml"));
+    let mut header = header.filter(|name| unpacked(&sent, name).contains("Ferry agreement"));
+    let rows = look(&change(
+        &header.next().unwrap(),
+        "Ferry agreement",
+        "Boat agreement",
+    ));
+    assert_eq!(
+        rows[0]["page"]["now"]["header"],
+        json!(["Boat agreement", "", ""]),
+        "{rows}"
+    );
+
+    let rows = look(&change("word/document.xml", "DEEAF6", "FFFF00"));
+    assert_eq!(rows.as_array().unwrap().len(), 1, "{rows}");
+    assert_ne!(rows[0]["was"]["fill"], rows[0]["style"]["fill"]);
+}

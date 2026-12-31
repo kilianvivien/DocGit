@@ -87,7 +87,11 @@ async function call(name, words) {
   });
   if (outcome.optionId !== "yes") return say(`[${name}] not allowed`);
   const [text, failed] = await use(name, JSON.parse(words || "{}"));
-  update({ sessionUpdate: "tool_call_update", toolCallId, status: "completed" });
+  update({
+    sessionUpdate: "tool_call_update",
+    toolCallId,
+    status: "completed",
+  });
   say(`\n\n[${name}] ${failed ? "failed: " : ""}${text}\n\n`);
 }
 /** Reads to the end, as an agent does with a long text. */
@@ -107,7 +111,9 @@ async function all(name, words, place) {
     next = answer.next;
   }
   const small = largest < 40_000 ? "small" : `large: ${largest}`;
-  say(`[${name}] ${items} items, ${passages.size} apart, ${small}, ${parts} parts`);
+  say(
+    `[${name}] ${items} items, ${passages.size} apart, ${small}, ${parts} parts`,
+  );
 }
 async function prompt(text, now) {
   for (const line of text.split("\n")) {
@@ -131,7 +137,12 @@ async function prompt(text, now) {
       const toolCallId = "own" + ++count;
       // The name of the server in a command proves nothing.
       const title = `bash: ${rest} # mcp_${server.name}.docgit_read`;
-      update({ sessionUpdate: "tool_call", toolCallId, title, kind: "execute" });
+      update({
+        sessionUpdate: "tool_call",
+        toolCallId,
+        title,
+        kind: "execute",
+      });
       const { outcome } = await ask("session/request_permission", {
         sessionId: "one",
         toolCall: { toolCallId, title },

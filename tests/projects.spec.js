@@ -321,12 +321,12 @@ test("text stays on screen when the browser has no room for it", async ({
   const large = lines.join("\n");
   await write(page, large);
   await expect(page.locator("#saved")).toHaveText("Not saved");
-  await expect(page.locator("#notice")).toContainText("out of space");
+  await expect(page.locator("#notice")).toContainText("may be full");
   // Leaving the branch or the project would lose the text, so it is refused.
   await more(page, "New branch");
   await page.getByLabel("Branch name").fill("other");
   await page.getByRole("button", { name: "Create" }).click();
-  await expect(page.locator("#askFeedback")).toContainText("out of space");
+  await expect(page.locator("#askFeedback")).toContainText("may be full");
   await page.keyboard.press("Escape");
   await expectText(page, large);
   await quota(undefined);
@@ -415,7 +415,7 @@ test("project files move between the browser and the desktop", async ({
   damage.run(found[0].id);
   file.close();
   await openFile(other, damaged);
-  await expect(other.locator("#notice")).toContainText("Damaged items");
+  await expect(other.locator("#notice")).toContainText("Damaged parts");
   await expectText(other, text);
   await context.close();
 });
@@ -799,7 +799,9 @@ test("Points preserve a decision, show origins and block clean copies while open
   await page.locator("#openPoints").click();
   await more(page, "Export Word copy");
   await page.locator("#askOk").click();
-  await expect(page.locator("#askFeedback")).toContainText("bracketed");
+  await expect(page.locator("#askFeedback")).toContainText(
+    "copy with brackets",
+  );
   const [copy] = await Promise.all([
     page.waitForEvent("download"),
     page.locator("#askExtra").click(),
@@ -1335,7 +1337,9 @@ test("permanent masking requires review and survives reopening", async ({
   await more(page, "Project maintenance");
   await page.getByRole("textbox", { name: "Exact text" }).fill("nowhere");
   await page.locator("#askOk").click();
-  await expect(page.locator("#askFeedback")).toContainText("nowhere in");
+  await expect(page.locator("#askFeedback")).toContainText(
+    "is not in the project",
+  );
   await page.getByRole("textbox", { name: "Exact text" }).fill("synthetic");
   await page.locator("#askOk").click();
   await expect(page.locator("#askPreview")).toContainText("text");
@@ -1494,7 +1498,7 @@ test("the text can be edited before the rest of the page arrives, or without it"
   expect(told).toEqual([]);
   await page.locator("#quickGuide").click();
   await expect.poll(() => told.length).toBeGreaterThan(0);
-  expect(told.at(-1)).toContain("could not be loaded");
+  expect(told.at(-1)).toContain("did not load");
   await expect(page.locator("#handbook")).toBeHidden();
   // The connection is back.
   await page.unroute("**/later.js");
@@ -1524,5 +1528,5 @@ test("parts of another build are not run", async ({ page }) => {
   );
   await start(page);
   await page.locator("#quickGuide").click();
-  expect(await told).toContain("could not be loaded");
+  expect(await told).toContain("did not load");
 });

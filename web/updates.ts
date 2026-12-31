@@ -25,7 +25,7 @@ const en = {
   auto: "Check for updates of the desktop app",
   now: "Check now",
   this: (version: string) => `This is DocGit ${version}.`,
-  hint: "DocGit asks GitHub for the list of versions, and sends nothing about you or your documents. You decide when to download and when to install.",
+  hint: "DocGit checks GitHub for new versions. It sends nothing about you or your documents. You choose when to install.",
   soon: "Not available yet. New versions are on GitHub.",
   browser: "Only in the desktop app. New versions are on GitHub.",
   checking: "Looking for a new version…",
@@ -34,27 +34,25 @@ const en = {
   download: "Download",
   downloading: "Downloading…",
   stop: "Cancel",
-  ready:
-    "Ready. DocGit saves your work, closes its windows and opens them again.",
+  ready: "Ready. DocGit will save your work and restart.",
   password: "The system asks for your password.",
   restart: "Restart and update",
   drafts:
-    "A comment or a point is not finished, and would be lost. Restart anyway?",
+    "You have an unfinished comment or point. It will be lost if you restart. Restart anyway?",
   anyway: "Restart anyway",
   github: "Open GitHub",
   failed: (version: string) =>
-    `Version ${version} could not be installed or did not start. DocGit is back at this version. Your projects have not changed.`,
+    `Version ${version} could not be installed. You still have the previous one. Your projects have not changed.`,
   found: (version: string) => `DocGit ${version} is available.`,
   show: "What’s new",
   later: "Later",
   errors: {
     offline:
-      "The new version could not be fetched. Check the connection, then try again.",
-    invalid:
-      "This version could not be verified, so DocGit did not install it.",
-    storage: "There is not enough room, or the disk cannot be written.",
+      "The new version could not be downloaded. Check your connection and try again.",
+    invalid: "This download could not be checked, so it was not installed.",
+    storage: "The disk is full, or DocGit cannot write to it.",
     manual:
-      "DocGit cannot replace itself here. Download the new version from GitHub.",
+      "DocGit cannot update itself here. Download the new version from GitHub.",
     busy: "DocGit could not save your work. Finish it, then try again.",
   } as Record<string, string>,
 };
@@ -63,7 +61,7 @@ const fr: typeof en = {
   auto: "Rechercher les mises à jour de l’application de bureau",
   now: "Rechercher maintenant",
   this: (version) => `Vous utilisez DocGit ${version}.`,
-  hint: "DocGit demande à GitHub la liste des versions, et n’envoie rien sur vous ni sur vos documents. Vous décidez quand télécharger et quand installer.",
+  hint: "DocGit cherche les nouvelles versions sur GitHub. Il n’envoie rien sur vous ni sur vos documents. Vous choisissez quand installer.",
   soon: "Pas encore disponible. Les nouvelles versions sont sur GitHub.",
   browser:
     "Seulement dans l’application de bureau. Les nouvelles versions sont sur GitHub.",
@@ -73,27 +71,26 @@ const fr: typeof en = {
   download: "Télécharger",
   downloading: "Téléchargement…",
   stop: "Annuler",
-  ready:
-    "Prêt. DocGit enregistre votre travail, ferme ses fenêtres et les rouvre.",
+  ready: "Prêt. DocGit enregistrera votre travail et redémarrera.",
   password: "Le système demande votre mot de passe.",
   restart: "Redémarrer et mettre à jour",
   drafts:
-    "Un commentaire ou un point n’est pas terminé et serait perdu. Redémarrer quand même ?",
+    "Un commentaire ou un point n’est pas terminé. Il sera perdu si vous redémarrez. Redémarrer quand même ?",
   anyway: "Redémarrer quand même",
   github: "Ouvrir GitHub",
   failed: (version) =>
-    `La version ${version} n’a pas pu être installée ou n’a pas démarré. DocGit est revenu à cette version-ci. Vos projets n’ont pas changé.`,
+    `La version ${version} n’a pas pu être installée. Vous avez toujours la précédente. Vos projets n’ont pas changé.`,
   found: (version) => `DocGit ${version} est disponible.`,
   show: "Nouveautés",
   later: "Plus tard",
   errors: {
     offline:
-      "La nouvelle version n’a pas pu être récupérée. Vérifiez la connexion, puis réessayez.",
+      "La nouvelle version n’a pas pu être téléchargée. Vérifiez votre connexion et réessayez.",
     invalid:
-      "Cette version n’a pas pu être vérifiée : DocGit ne l’a pas installée.",
-    storage: "La place manque, ou le disque est protégé en écriture.",
+      "Ce téléchargement n’a pas pu être vérifié : il n’a pas été installé.",
+    storage: "Le disque est plein, ou DocGit ne peut pas y écrire.",
     manual:
-      "DocGit ne peut pas se remplacer à cet endroit. Téléchargez la nouvelle version sur GitHub.",
+      "DocGit ne peut pas se mettre à jour ici. Téléchargez la nouvelle version sur GitHub.",
     busy: "DocGit n’a pas pu enregistrer votre travail. Terminez-le, puis réessayez.",
   },
 };

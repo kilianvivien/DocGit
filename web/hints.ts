@@ -2,7 +2,8 @@
 import { native } from "./native.js";
 
 const en = {
-  warning: "Web prototype · Use only fictional or public texts.",
+  /** Only on the welcome page of the browser. The apps do not say it. */
+  warning: "This is a web prototype: use fictional or public texts.",
   samples: "Try a sample",
   river: "River Marel agreement",
   riverTask: "Compare two mandates and settle the reporting deadline.",
@@ -19,7 +20,8 @@ const en = {
   backup: "Download backup",
 };
 const fr: typeof en = {
-  warning: "Prototype web · Utilisez uniquement des textes fictifs ou publics.",
+  warning:
+    "Ceci est un prototype web : utilisez des textes fictifs ou publics.",
   samples: "Essayer un exemple",
   river: "Accord sur la rivière Marel",
   riverTask: "Comparez deux mandats et fixez le délai de publication.",
@@ -38,11 +40,11 @@ const fr: typeof en = {
 };
 if (native) {
   Object.assign(en, {
-    warning: "Preview · Use only fictional or public texts.",
+    warning: "",
     backup: "Save a copy",
   });
   Object.assign(fr, {
-    warning: "Aperçu · Utilisez uniquement des textes fictifs ou publics.",
+    warning: "",
     backup: "Enregistrer une copie",
   });
 }

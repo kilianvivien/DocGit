@@ -827,8 +827,8 @@ export function createBoard(host: Host) {
           tag(
             tr("Moved", "Déplacé"),
             tr(
-              "It stands elsewhere in this version. The final text keeps its own order.",
-              "Ce passage est ailleurs dans cette version. Le texte final garde son ordre.",
+              "This passage is in another place in this version. The final text keeps its own order.",
+              "Ce passage est à un autre endroit dans cette version. Le texte final garde son ordre.",
             ),
           ),
         );
@@ -888,7 +888,7 @@ export function createBoard(host: Host) {
             near(1),
           ],
           [
-            tr("Give it a row of its own", "Lui donner sa propre ligne"),
+            tr("Move to its own row", "Lui donner sa propre ligne"),
             "plus",
             source(row) ? () => align(column, cell, null) : undefined,
           ],
@@ -955,8 +955,8 @@ export function createBoard(host: Host) {
       const text = cell?.text.replace(BREAK, "\n") ?? "";
       const writing = button("write", [body], () => edit(part, row, text));
       writing.title = tr(
-        "Click to write. Enter keeps it, Escape leaves it as it was.",
-        "Cliquez pour rédiger. Entrée conserve le texte, Échap le laisse tel quel.",
+        "Click to write. Press Enter to keep it, or Escape to cancel.",
+        "Cliquez pour rédiger. Entrée garde le texte, Échap annule.",
       );
       writing.setAttribute(
         "aria-label",
@@ -1951,8 +1951,8 @@ export function createBoard(host: Host) {
         "p",
         "hint",
         tr(
-          "What you do not choose or write stays as it is in this version.",
-          "Ce que vous ne choisissez pas et ne rédigez pas reste comme dans cette version.",
+          "Passages you do not change stay as in this version.",
+          "Les passages que vous ne changez pas restent comme dans cette version.",
         ),
       ),
     );

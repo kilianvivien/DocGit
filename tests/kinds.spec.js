@@ -26,7 +26,7 @@ test("other kinds of documents start projects, and their reader is loaded only t
     if (kind !== "doc") await page.goto("/");
     await choose(page, page.locator("#startDocument"), path("orchard." + kind));
     await expect(page.locator("#ask")).toContainText(
-      "This kind of file is converted",
+      "DocGit converts this file",
     );
     await page.getByLabel("Your name").fill("Chair");
     await page.locator("#askOk").click();
@@ -53,7 +53,7 @@ test("a returned .doc is reviewed against its version, with its risks in French"
   await expect(page.locator("#ask")).toBeHidden();
   await choose(page, page.locator("#importDocument"), path("tracked.doc"));
   const sheet = page.locator("dialog[open]");
-  await expect(sheet).toContainText("des mots supprimés et insérés");
+  await expect(sheet).toContainText("des mots supprimés peuvent rester");
   await expect(sheet).toContainText("dixquinze");
 });
 
@@ -63,7 +63,7 @@ test("a file that cannot be read says why and starts nothing", async ({
   await page.goto("/");
   for (const [name, text, error] of [
     ["empty.rtf", "{\\rtf1 }", "There is no text in this file."],
-    ["odd.doc", "nothing of the kind", "damaged or cannot be read safely"],
+    ["odd.doc", "nothing of the kind", "cannot read this document safely"],
   ]) {
     await choose(page, page.locator("#startDocument"), {
       name,
@@ -77,7 +77,9 @@ test("a file that cannot be read says why and starts nothing", async ({
   await page.context().route("**/docgit_reader.wasm", (route) => route.abort());
   await page.reload();
   await choose(page, page.locator("#startDocument"), file("orchard.csv"));
-  await expect(page.locator("body")).toContainText("could not be loaded");
+  await expect(page.locator("body")).toContainText(
+    "could not load what it needs",
+  );
   await page.context().unroute("**/docgit_reader.wasm");
   await choose(page, page.locator("#startDocument"), file("orchard.csv"));
   await expect(page.locator("#ask")).toContainText("Septembre");

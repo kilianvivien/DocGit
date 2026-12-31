@@ -340,7 +340,7 @@ test("a page from the web or Word is pasted with its structure and nothing else"
   await expect(text.locator("ol.item")).toHaveAttribute("data-level", "2");
   await expect(text.locator("td")).toHaveCount(4);
   await expect(text.locator("[style*=color], [onclick], img")).toHaveCount(0);
-  await expect(page.locator("#notice")).toContainText("pictures");
+  await expect(page.locator("#notice")).toContainText("Pictures");
   await saved(page);
   expect(requests).toEqual([]);
 });

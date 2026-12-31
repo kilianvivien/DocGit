@@ -15,7 +15,7 @@ const english = {
   sources: "Add positions from other branches",
   take: "Take in positions",
   merge: "Merge branches",
-  hint: "Take in keeps every position for review. Merge applies the edits that do not compete.",
+  hint: "Take in adds every position for you to review. Merge applies the changes that do not conflict.",
   region: "Points and lens",
   detail: "Add a reason or condition",
   filter: "Filter",
@@ -73,7 +73,7 @@ const french: typeof english = {
   sources: "Ajouter les positions d’autres branches",
   take: "Intégrer les positions",
   merge: "Fusionner les branches",
-  hint: "Intégrer garde chaque position à examiner. Fusionner applique les modifications qui ne se contredisent pas.",
+  hint: "Intégrer ajoute chaque position, à examiner. Fusionner applique les modifications qui ne se contredisent pas.",
   region: "Points et loupe",
   detail: "Ajouter un motif ou une condition",
   filter: "Filtrer",
@@ -561,8 +561,8 @@ export function createPoints(root: HTMLElement, host: Host) {
               node(
                 "p",
                 tr(
-                  "Both versions change the page setup. This branch keeps its own where they differ.",
-                  "Les deux versions changent la mise en page. Cette branche garde la sienne là où elles diffèrent.",
+                  "Both versions change the page setup. This branch keeps its own.",
+                  "Les deux versions changent la mise en page. Cette branche garde la sienne.",
                 ),
               ),
             ]
@@ -1009,8 +1009,8 @@ export function createPoints(root: HTMLElement, host: Host) {
       node(
         "p",
         tr(
-          "If the screen is unplugged, it comes back empty. Show the wording again when you are ready.",
-          "Si l’écran est débranché, il revient vide. Projetez de nouveau le texte quand vous êtes prêt.",
+          "If you unplug the screen, it is empty when it comes back. Show the text again when you are ready.",
+          "Si vous débranchez l’écran, il est vide à son retour. Projetez de nouveau le texte quand vous le voulez.",
         ),
         "pointHint",
       ),
@@ -1612,8 +1612,8 @@ export function createPoints(root: HTMLElement, host: Host) {
       return lead(
         tr("One version so far", "Une seule version pour l’instant"),
         tr(
-          "DocGit shows where versions differ, side by side. Add a second one: a branch for another wording, or a copy that someone sent back.",
-          "DocGit montre côte à côte ce qui sépare des versions. Ajoutez-en une deuxième\u00a0: une branche pour une autre rédaction, ou une copie que quelqu’un vous a renvoyée.",
+          "Add a second version to compare: a new branch, or a copy someone sent back.",
+          "Ajoutez une deuxième version à comparer\u00a0: une nouvelle branche, ou une copie que l’on vous a renvoyée.",
         ),
         button(
           tr("New branch", "Nouvelle branche"),
@@ -1637,8 +1637,8 @@ export function createPoints(root: HTMLElement, host: Host) {
       return lead(
         tr("The branches have the same text", "Les branches ont le même texte"),
         tr(
-          "Edit and commit on one of them. The passages that differ then show here.",
-          "Modifiez l’une d’elles, puis validez. Les passages différents apparaîtront ici.",
+          "Edit one of them, then commit. The differences will appear here.",
+          "Modifiez l’une d’elles, puis validez. Les différences apparaîtront ici.",
         ),
         button(tr("Write", "Rédiger"), host.leave, true),
       );
@@ -1666,8 +1666,8 @@ export function createPoints(root: HTMLElement, host: Host) {
         ? host.locked()
           ? t.uncommitted
           : tr(
-              "Nothing is decided yet. Settling makes a point of each passage, to choose or write a wording.",
-              "Rien n’est encore décidé. Trancher fait un point de chaque passage, pour choisir ou écrire une formulation.",
+              "Nothing is decided yet. Settle the differences to choose or write the text of each passage.",
+              "Rien n’est encore décidé. Tranchez pour choisir ou écrire le texte de chaque passage.",
             )
         : tr(
             `Only ${host.branch} has changed. Go to ${target} to choose what it takes in.`,

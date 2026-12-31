@@ -63,6 +63,13 @@ for (const fr of [false, true]) {
       await expect(page.locator("#publicOnly")).toContainText(
         fr ? "fictifs" : "fictional",
       );
+      // Said once. The dialogs do not repeat it.
+      await page.locator("#startNew").click();
+      await expect(page.locator("#ask")).toBeVisible();
+      await expect(page.locator("#ask")).not.toContainText(
+        /prototype|fictifs|fictional/i,
+      );
+      await page.keyboard.press("Escape");
       await page.locator("#river").click();
       await expect(page.locator("#projectTitle")).toContainText("Marel");
       await expect(page.locator("#orientation")).toBeVisible();
@@ -269,7 +276,7 @@ test("keyboard help lists both language editions and preserves a sample across a
   await page.locator("#guide-words").press("Enter");
   const help = page.locator(".handbookPart.words");
   await expect(help).toBeVisible();
-  await expect(help).toContainText("32 MiB");
+  await expect(help).toContainText("up to 20 MB");
   await expect(help).toContainText("Working copy");
   await page.keyboard.press("Escape");
   await page.locator("#plan").press("Enter");
@@ -279,7 +286,7 @@ test("keyboard help lists both language editions and preserves a sample across a
   await page.locator("#quickGuide").press("Enter");
   await expect(lessons).toContainText("Recevoir une copie");
   await expect(help).toContainText("Copie de travail");
-  await expect(help).toContainText("32 Mio");
+  await expect(help).toContainText("jusqu’à 20 Mo");
   await page.keyboard.press("Escape");
   expect(await read(page)).toBe(original);
 });

@@ -123,24 +123,25 @@ const en = {
   lossyTitle: "Save changes to the file?",
   lossyHint: "Before the first save, DocGit keeps the original beside it.",
   notLoaded:
-    "A part of DocGit could not be loaded. Check the connection, or reopen DocGit, and try again.",
+    "Part of DocGit did not load. Check your connection and try again.",
   wordKeeps:
-    "What is simpler on this screen, such as styles, sections and tab stops, comes back in Word copies wherever a passage was not changed.",
+    "Some formatting looks simpler here. Word copies keep the original look wherever you did not change the text.",
   lossyWord: "Drawings and text boxes are not in the new file.",
-  lossyMarkdown: "The way Markdown is typed may change. The text does not.",
+  lossyMarkdown:
+    "The Markdown code may be written differently. The text stays the same.",
   lossyTracked:
-    "The original has tracked changes. They are accepted in the new file.",
+    "The original has tracked changes. The new file accepts them all.",
   keptComments:
-    "Its comments stay in the file. To see them, keep its history in a project.",
+    "The comments stay in the file. To see them here, make a project from it.",
   externalTitle: "The file has changed",
   externalHint:
-    "Another program saved it after you opened it. Save your text under another name, or read the file again. Your text then stays in the list of projects.",
+    "Another program saved this file while you had it open. Save your text under another name, or read the file again. If you read it again, your text stays in the project list.",
   reload: "Read the file again",
   recovered: "recovered text",
   unlist: "Remove from the list",
   unlistThis: (name: string) => `Remove “${name}” from the list?`,
   unlistHint:
-    "The file stays where it is, with its history. Open project brings it back. Conversations with the agent about it are deleted.",
+    "The file and its history stay on your computer. Use Open project to bring it back. Agent conversations about it are deleted.",
   unlisted: "Removed from the list. The file is still there.",
   noProjects: "No projects yet.",
   noSizes: "The sizes could not be read.",
@@ -152,29 +153,29 @@ const en = {
   review: "Review",
   dismiss: "Not now",
   conflict:
-    "Another program or computer changed the project file, and nothing was merged. To bring the two together, choose Join another copy… in the ⋯ menu. Your version is now in this file beside it:",
+    "Another program or computer changed this project. Nothing was lost or merged. To combine both versions, choose Join another copy… in the ⋯ menu. Yours is saved here:",
   projects: "My projects",
   project: "Project",
   newProject: "New project",
   openProject: "Open project",
   working: "Working…",
-  busy: "Projects are open in another DocGit tab. Close it to use them here.",
+  busy: "Your projects are open in another DocGit tab. Close that tab to use them here.",
   unavailable:
-    "This browser cannot store projects here. Private windows often prevent it. Reload the page to try again.",
+    "DocGit cannot save projects in this browser. Try a normal window instead of a private one, then reload the page.",
   loading: "Loading projects…",
   unreadable: "Unreadable project",
   branch: "Branch",
   workingBranches: "Branches",
   welcome: "Keep every version of your text",
   welcomeLead:
-    "See what each person changed, settle every wording, and find any earlier one again.",
+    "See who changed what, agree on the wording, and find any earlier version.",
   welcomeText:
-    "Projects stay in this browser. Clearing its data erases them, so download a copy of what matters.",
+    "Projects are saved in this browser. If you clear its data, they are deleted, so download a copy.",
   startNew: "Write a new text",
   startDocument: "Start from a document",
   discover: "Discover DocGit",
   tourGuide: "Introduction and guide",
-  tourGuideAbout: "A 16-second clip, the first steps and a glossary.",
+  tourGuideAbout: "A short clip, the first steps and a glossary.",
   sampleOf: "Sample",
   startFormats: "Word, PDF, slides, sheets and more",
   startNewAbout: "On a blank page",
@@ -198,11 +199,11 @@ const en = {
   notShown: "hidden",
   fromReview: "New branch from this review…",
   fromReviewHint:
-    "The branch starts at the first version, with the changes you keep. Neither version changes.",
+    "This makes a branch from the first version, with the changes you keep. Both versions stay as they are.",
   fromReviewDone: "Branch created with the chosen changes.",
   compareFiles: "Compare two files",
   compareHint:
-    "They open side by side in a comparison table, the earlier one as the source. The later one gets a branch of its own. Neither file is changed.",
+    "See both files side by side in a table. Your files are not changed.",
   earlier: "Earlier file",
   later: "Later file",
   chooseFile: "Choose…",
@@ -215,24 +216,29 @@ const en = {
   undoSession: "Undo point action",
   bracketed: "With brackets",
   bracketHint:
-    "The copy with brackets keeps the open points, with every alternative.",
+    "The copy with brackets shows every option for the points still open.",
   importDocument: "Import documents",
   queueTitle: "Documents to review",
-  queueInfo: "Closing this list clears the files that are waiting.",
+  queueInfo: "Closing this list removes the waiting files from it.",
   reviewFile: "Review",
   removeFile: "Remove",
   kindLabel: "Kind of document",
   returned: "Returned copy",
   chapter: "Separate contribution",
   base: "Place in this version",
-  placeHint:
-    "Choose a place for each passage. The original and the assembled text go to a new branch.",
+  placeHint: "Choose where each passage goes. The result goes on a new branch.",
   receivedMessage: "As received",
-  resumed: "Your earlier answers for this file are back.",
+  resumed: "Your earlier answers for this file were kept.",
   startAgain: "Start again",
+  correct: "Not the same passage?",
+  automatic: "As matched by DocGit",
+  beyond: "Other changes in the file, not added",
+  beyondHint:
+    "DocGit only adds changes to the words. Make the changes below yourself if you want them. The received file stays in the project.",
+  beyondMore: "More",
   answersKept:
-    "Your answers are kept on this device. Choose the same file again to go on.",
-  answersLost: "This device could not keep your answers.",
+    "Your answers are saved on this device. Open the same file again to continue.",
+  answersLost: "Your answers could not be saved on this device.",
   placements: "Place passages",
   omit: "Leave out",
   duplicate: "Already in the text",
@@ -256,7 +262,7 @@ const en = {
     },
   },
   undoFurther: ": choose it in the ⋯ menu.",
-  tooLate: "Someone has written in this discussion since. It stays as it is.",
+  tooLate: "Someone has replied since, so this cannot be undone.",
   redoActions: {
     merge: "Redo merge",
     join: "Redo joining the copy",
@@ -275,106 +281,106 @@ const en = {
   undoImport: "Undo import",
   fromDocument: "From a document…",
   incomingTitle: "A returned copy of your document",
-  asItIs: "The original file is kept as it is.",
+  asItIs: "Your original file is not changed.",
   started: "Started from",
   chooseVersion: "Choose a version",
   sourceLabel: "Received from",
   ontoLabel: "Commit to",
   newBranchOption: "A new branch",
   reasons: {
-    sent: "The starting text matches a Word copy exported from this commit.",
-    receipt: "This file matches the Word copy exported from this commit.",
-    signed:
-      "Tracked changes in this file come from a copy exported from this commit.",
-    same: "Its text is exactly this version.",
+    sent: "This file was made from a copy of this version.",
+    receipt: "DocGit exported this file from this version. It has not changed.",
+    signed: "The tracked changes come from a copy of this version.",
+    same: "The text is the same as in this version.",
     marked:
-      "With its tracked changes rejected, its text is exactly this version.",
-    close: "This version has the most passages in common with the file.",
-    tie: "Several versions match equally well. Choose the one its author had.",
-    far: "No version is close enough to tell. Choose the one its author had.",
+      "Without its tracked changes, the text is the same as in this version.",
+    close: "This is the version closest to the file.",
+    tie: "Several versions are equally close. Choose the one the author worked from.",
+    far: "No version is close to this file. Choose the one the author worked from.",
     chosen: "You chose this version.",
   } as Record<string, string>,
   isTracked: "The file has tracked changes.",
-  allMarked: "Every change below is one of them.",
-  someSilent: "Changes that are not among them carry a note.",
+  allMarked: "All the changes below are tracked in the file.",
+  someSilent: "Other changes, not tracked in the file, have a note.",
   notTracked:
-    "The file has no tracked changes. DocGit found these by comparing the texts.",
-  unmarked: "Not marked as a change in the file",
+    "The file has no tracked changes. DocGit compared the texts to find these.",
+  unmarked: "Not tracked in the file",
   questions: "Passages to identify",
   otherPictures:
-    "This file has other pictures. They are not taken in: put them in by hand.",
+    "The file has other pictures. They are not added: insert them yourself.",
   brackets:
-    "Passages containing square brackets will not update this source’s positions.",
+    "Passages with square brackets do not change what this source asks for.",
   questionsHint:
-    "Without an answer, they are committed as new passages, and the original wording as deleted.",
+    "If you do not answer, the passage is added as new and the old one is deleted.",
   whichOne: "Which passage was it?",
   noAnswer: "Not answered",
   newPassage: "A new passage",
   content: "What is in the file",
   onlyText:
-    "Only the text is compared. Changes to formatting, tables and footnotes are not listed. Check them in the file.",
+    "Only the text is compared. Check formatting, tables and footnotes in the file.",
   markdownStructure:
-    "Headings, quotes, lists, pipe tables, emphasis and web or email links become editable. The original keeps the Markdown source.",
+    "You can edit headings, quotes, lists, tables, bold, italics and links.",
   structure:
-    "The text is kept with its styles, numbers, tables, footnotes, links, fonts, colours, spacing and page setup.",
-  accepted: "The project starts with its tracked changes accepted.",
+    "The text keeps its styles, numbers, tables, footnotes, links, fonts, colours, spacing and page setup.",
+  accepted: "The project starts with them accepted.",
   found: {
     converted:
-      "This kind of file is converted: its words, titles, lists, tables, bold and italics become editable. Its page setup, headers, comments and other formatting are not taken. DocGit writes the text as Word, Writer, PDF, Markdown or plain text.",
-    pdf: "A PDF does not say where paragraphs and tables start, so they are guessed. Check them against the file, above all the rows of tables.",
+      "DocGit converts this file. Text, headings, lists, tables, bold and italics are kept. Page setup, headers, comments and other formatting are not.",
+    pdf: "DocGit has to guess the paragraphs and tables of a PDF. Check them against the file, especially the tables.",
     effects:
-      "Some effects on letters are not taken: double underline, shadow, outline, letter spacing or a line around words.",
-    frames: "Lines and colours around paragraphs are not taken. The words are.",
-    tabs: "Tab stops are not taken, so words that they lined up can move.",
-    flow: "“Keep with next” and “keep lines together” are not taken, so pages can break elsewhere.",
+      "Some text effects are lost: double underline, shadow, outline, letter spacing or borders around words.",
+    frames:
+      "Borders and background colours of paragraphs are lost. The text is kept.",
+    tabs: "Tab stops are lost, so aligned words may move.",
+    flow: "“Keep with next” and “Keep lines together” are lost, so pages may break elsewhere.",
     styles:
-      "The names of the file’s own styles are not kept. The look that DocGit knows is.",
+      "The file’s own style names are lost. Their look is kept where DocGit can show it.",
     bookmarks:
-      "Bookmarks and references to them become plain text. Their numbers no longer follow the text.",
+      "Bookmarks and cross-references become plain text. They no longer update.",
     columns:
-      "Text in columns becomes one column, and every page has the same direction.",
+      "Text in columns becomes one column. All pages have the same direction.",
     cells:
-      "Some lines or spacing in tables are simpler here: thin and in one colour, without diagonals or turned words.",
+      "Some table borders and spacing are simpler here. Diagonal lines and rotated text are lost.",
     revisions:
-      "Tracked changes are not recognised in this kind of file: deleted and inserted words can both be in the text, side by side. If it has some, save it as .docx in Word first.",
+      "DocGit cannot see tracked changes in this kind of file, so deleted words may still be in the text. If it has some, first save it as .docx in Word.",
     formulas:
-      "Cells hold the last value that was computed, without the formula. One that was never computed is empty.",
+      "Cells show their last result, without the formula. Cells never calculated are empty.",
     formula: "Equations are written as LaTeX code.",
     pictures: "Pictures are not taken from this kind of file.",
     skipped:
-      "Some parts of the file could not be read and are missing. Compare the text with the file.",
-    metadata: "Front matter stays in the original Markdown file.",
-    unsafeLink:
-      "Some links were kept as text. Only web and email links are active.",
-    html: "Raw HTML and horizontal rules are omitted.",
+      "Parts of the file could not be read and are missing. Compare the text with the file.",
+    metadata:
+      "The settings at the top of the Markdown file (front matter) are not in the text. They stay in the original.",
+    unsafeLink: "Some links became plain text. Only web and email links work.",
+    html: "HTML code and horizontal lines are left out.",
     code: "Code is shown as ordinary text.",
-    levels: "Headings stop at level three and lists at level four.",
+    levels:
+      "DocGit has three levels of headings and four levels of lists. Deeper ones are moved up.",
     merged:
-      "Some tables are too complex: tables inside tables become text, and some merged cells are split. Check them.",
-    images: "Some pictures are not read: those in notes, and drawings.",
+      "Some tables were too complex. Tables inside tables became text, and some merged cells were split. Check them.",
+    images: "Drawings and pictures in footnotes are left out.",
     inline:
-      "Pictures stand on a line of their own here, whole and without effects. In a table, they come above the words of their cell.",
-    notes: "Endnotes appear as footnotes.",
-    lost: "Some footnotes have no text in the file and are left out.",
-    comments: "Some comments cannot be read.",
+      "Each picture gets its own line, uncropped and without effects. In tables, it goes above the text of its cell.",
+    notes: "Endnotes become footnotes.",
+    lost: "Some footnotes are empty in the file and are left out.",
+    comments: "Some comments could not be read.",
     headers:
-      "A header or a footer is simpler here: one line of plain text and three pictures at most, no higher than the margin, the same on every page.",
-    paper:
-      "This page size, or a change of page size, is replaced by A4 or Letter throughout.",
-    boxes: "Text boxes are not read. Check them in the file.",
-    equations: "Equations are not read. Check them in the file.",
+      "Headers and footers are simpler: one line of plain text and up to three small pictures, the same on every page.",
+    paper: "All pages become A4 or Letter.",
+    boxes: "Text boxes are left out. Check them in the file.",
+    equations: "Equations are left out. Check them in the file.",
     fields:
-      "Dates and references are read as the file last showed them. A word processor may have updated them by itself.",
+      "Automatic dates and references are now plain text, as last shown in the file.",
     breaks:
-      "A page break inside a paragraph or before a table is moved or left out.",
+      "Page breaks inside a paragraph or before a table are moved or left out.",
     numbering:
-      "Some numbers are written or counted in another way here. Check the numbered lists against the file.",
-    spacing: "Fixed line spacing follows the size of the text here.",
-    shades: "Some highlight colours are replaced by the nearest one here.",
-    hidden: "Hidden text is shown here like any other text.",
-    symbols: "Some symbols cannot be shown. They appear as \ufffd.",
-    objects: "Embedded objects and files are not read.",
-    format: "Tracked formatting changes are not listed.",
+      "Some numbers may look different here. Check numbered lists against the file.",
+    spacing: "Fixed line spacing now adapts to the text size.",
+    shades: "Some highlight colours change to the closest one available.",
+    hidden: "Hidden text is visible here.",
+    symbols: "Some symbols cannot be shown. You see � instead.",
+    objects: "Embedded files and objects are left out.",
+    format: "Tracked formatting changes are not shown.",
   } as Record<string, string>,
   importDone: "Document committed. This branch did not change:",
   notChanged: "This branch does not change:",
@@ -407,12 +413,12 @@ const en = {
   joinCopy: "Join another copy…",
   joinTitle: "Join another copy of this project",
   joinHint:
-    "These branches will appear beside yours. Nothing of yours changes and nothing is merged. Undo takes them away again.",
-  joinNothing: "Everything in that copy is already here.",
+    "These branches will be added next to yours. Your own work does not change. You can undo this.",
+  joinNothing: "You already have everything in that copy.",
   joinOk: "Add",
   joinSuffix: "copy",
   joinDone:
-    "Added from the other copy. Open Compare to read the differences, or Points to merge a branch.",
+    "Added. Open Compare to see the differences, or Points to merge a branch.",
   joinCommits: (n: number) => (n === 1 ? "1 new commit" : `${n} new commits`),
   joinTyped: "text not committed yet",
   joinTag: "Tag",
@@ -432,9 +438,9 @@ const en = {
   exportText: "Export text copy…",
   textFormat: "Format",
   textPlain: "Plain text (.txt)",
-  textHint: "The committed text, without its page setup.",
+  textHint: "Contains your last commit, without the page setup.",
   textLost: "Left out or changed",
-  textWhole: "No formatting losses detected.",
+  textWhole: "No loss found.",
   textOk: native ? "Save…" : "Download",
   zipOk: native ? "Save .zip…" : "Download .zip",
   losses: {
@@ -449,14 +455,14 @@ const en = {
   print: "Print…",
   exportPdf: "Export PDF…",
   pdfHint:
-    "The committed text, as in the page view. No history, comment or author is inside.",
+    "Contains your last commit, laid out in pages. History, comments and author names are left out.",
   pdfOk: native ? "Save .pdf…" : "Download .pdf",
   pageSetup: "Page setup…",
   asText: "Continuous text",
   asPages: "Pages",
   asPairs: "Two pages",
   exportHint:
-    "The copy has the committed text, links, footnotes and page setup. The history is left out. Numbering and styles may change.",
+    "Contains your last commit, without the history. Numbers and styles may look a little different.",
   commentsIn: "Comments",
   commentsOut: "Left out",
   commentsOpen: "Open ones included",
@@ -490,20 +496,20 @@ const en = {
   deleteProject: "Delete project",
   deleteThis: (name: string) => `Delete “${name}”?`,
   deleteHint:
-    "The text, its branches and its history are erased from this browser for good. Download the project first to keep a copy.",
+    "This deletes the text, its branches and its history for good. To keep a copy, download the project first.",
   remove: "Delete",
   projectDeleted: "Project deleted",
   tag: "Tag",
   tagTitle: "Tag this commit",
   tagName: "Tag name",
-  tagHint: "A tag is a fixed name for a commit, such as proposal or session-2.",
+  tagHint: "A tag is a name for a version, such as proposal or session-2.",
   untag: "Remove tag",
   restore: "Restore",
   restoreOn: "Restore on",
   restoreHint:
-    "It comes back as a new commit. Later commits stay in the history.",
+    "This version comes back as a new commit. Later ones stay in the history.",
   restored: "Restored",
-  already: "The branch already has this text.",
+  already: "This branch already has this text.",
   writing: "Document text",
   startWriting: "Start writing",
   linkTitle: "Link",
@@ -512,7 +518,7 @@ const en = {
   unlink: "Remove link",
   apply: "Apply",
   pictures:
-    "The pictures in the copied text were left out. Copy or drop them one by one.",
+    "Pictures were not pasted with the text. Copy or drop them one by one.",
   image: {
     title: "Image",
     alt: "Description",
@@ -544,8 +550,7 @@ const en = {
   parent: "Parent",
   noParent: "None, first commit",
   tags: "Tags",
-  workingHint:
-    "What you write on this branch is saved here. A commit adds it to the history.",
+  workingHint: "Your writing is saved here. Commit to add it to the history.",
   differences: "Changes",
   from: "From",
   to: "To",
@@ -556,83 +561,86 @@ const en = {
   uncommitted: "Saved, not committed",
   unsaved: "Not saved",
   readonly:
-    "A newer version of DocGit made this project. You can read and download it.",
+    "This project was made with a newer version of DocGit. You can only read or download it.",
   committed: "Changes committed.",
   deleted: "Branch deleted. Undo in the ⋯ menu brings it back.",
-  damagedCommits: "Damaged items in this project",
-  damagedHint: "Commits that need them cannot be read. The others still open.",
+  damagedCommits: "Damaged parts of this project",
+  damagedHint:
+    "Versions that need them cannot be opened. The others still can.",
   title: "Title",
   text: "Text",
   name: "Your name",
-  nameHint: "Your name is recorded with each commit.",
+  nameHint: "Your name is saved with each commit.",
   message: "What changed?",
   first: "First version",
   branchName: "Branch name",
   branchHint:
-    "The branch starts from the last commit. Uncommitted changes stay where they are.",
+    "The branch starts from your last commit. Changes not yet committed stay on this branch.",
   create: "Create",
   cancel: "Cancel",
   close: "Close",
   someone: "Unknown",
   used: "Storage used by DocGit",
-  kept: "The browser has agreed to keep your projects.",
+  kept: "This browser will keep your projects.",
   clearable:
-    "The browser may clear your projects. Download them to keep a copy.",
+    "This browser may delete your projects to free space. Download a copy.",
   errors: {
     cancelled: "",
     unrelated:
-      "This file is not a copy of the open project: they have no commit in common. Use Open project to see it.",
+      "This file is not a copy of the open project. Use Open project to open it.",
     removed:
-      "A text was permanently removed from one of the two copies. Joining them would bring it back, so nothing was added.",
+      "Some text was permanently removed from one of the copies. Joining them would bring it back, so nothing was added.",
     elsewhere: "This project is open in another window.",
     locked:
-      "Another program or computer has this project open. Close it there first.",
+      "This project is open in another program or on another computer. Close it there first.",
     missing:
-      "The file is no longer at its place. Its disk may be away, or it was moved. Use Open project to show where it is now.",
+      "DocGit cannot find this file. It may have been moved, or its disk is not connected. Use Open project to find it.",
     replaced:
-      "The project file was changed or is out of reach. Your text is still on this page. Copy it before closing the window.",
+      "The project file was changed or cannot be reached. Your text is still on this page: copy it before you close the window.",
     markdownSave:
-      "Markdown cannot hold everything in this text, such as underlined words, footnotes or numbered articles. Nothing was written. Save it as a .docx file, or keep it in a project.",
+      "Nothing was saved. Markdown cannot keep underlined words, footnotes or numbered articles. Save as .docx, or make a project.",
     damaged: "Part of this project is damaged. Nothing was changed.",
     picture: "This image cannot be read. Try a PNG or a JPEG.",
     large: "This image is too large. The limit is 10 MB.",
     width: "Enter a width in centimetres.",
     unknown: "This item no longer exists.",
     exists: "This name is already used.",
-    name: "Check the fields. Names of branches and tags cannot contain spaces or special characters such as : ? * ~ ^.",
-    moved: "The project has changed since the preview. Try again.",
+    name: "Check the fields. Branch and tag names cannot have spaces or characters such as : ? * ~ ^.",
+    moved: "The project has just changed. Try again.",
     nothing: "There is nothing to commit.",
     tableEdit:
-      "Edit only one cell per wording row. Review structural changes separately.",
-    untracked: "Nothing here can be shown as a tracked change.",
-    unresolved: "Resolve the open points or export a bracketed copy.",
-    nowhere: "This text is nowhere in the project.",
+      "Edit only one cell in each row. Do other changes to the table separately.",
+    untracked: "None of these changes can be shown as tracked changes.",
+    unresolved: "Settle the open points first, or export a copy with brackets.",
+    nowhere: "This text is not in the project.",
     fixed:
-      "This text is also in the name of a branch, a tag or a person, or in the data of a picture. It cannot be masked there, so nothing was changed.",
+      "Nothing was changed. This text is also in a name (branch, tag or person) or in a picture, where it cannot be hidden.",
     overlap: "These suggestions overlap. Export them separately.",
     anchor:
-      "The place for this passage no longer exists. Review the order first.",
+      "The place for this passage no longer exists. Check the order first.",
     uncommitted: "Commit your changes first.",
     last: "A project needs at least one branch.",
     undo: "This action cannot be undone now.",
     readonly: "This project is read-only.",
     project: "This file is not a DocGit project.",
     unsupported:
-      "This version cannot show the content of this project. You can download it.",
+      "This version of DocGit cannot show this project. You can download it.",
     limit: "The text is too long. The limit is 2 MB.",
-    markdown: "Choose a nonempty UTF-8 Markdown file up to 2 MB.",
-    text: "Choose a nonempty UTF-8 text file up to 2 MB.",
+    markdown:
+      "This Markdown file is empty, larger than 2 MB, or not saved as UTF-8.",
+    text: "This text file is empty, larger than 2 MB, or not saved as UTF-8.",
     textSave:
-      "A plain text file cannot hold formatting, tables or footnotes. Nothing was written. Save it as a .docx file, or keep it in a project.",
-    exportFailed: "DocGit could not verify this copy. No file was downloaded.",
+      "Nothing was saved. A text file cannot keep formatting, tables or footnotes. Save as .docx, or make a project.",
+    exportFailed:
+      "The copy was not correct, so DocGit did not create the file. Try again.",
     document:
-      "DocGit cannot read this kind of file, or its content does not match its name.",
+      "DocGit cannot read this file. Its type is not supported, or its name does not match its content.",
     protected:
-      "This document is protected by a password, or is an old .doc file with another name. Save a copy without a password, as .docx if it is a text.",
+      "This document has a password, or is an old .doc file. Save a copy without a password, as .docx if it is a text.",
     broken:
-      "This document is damaged or cannot be read safely. Open it in its own application and save it again.",
+      "DocGit cannot read this document safely. It may be damaged. Open it in its own application, save it again, then retry.",
     scanned:
-      "Some pages of this PDF are only pictures, so their words cannot be read. Recognise the text (OCR) in another application first.",
+      "Some pages of this PDF are scanned pictures, so their text cannot be read. First use text recognition (OCR) in another application.",
     empty: "There is no text in this file.",
     context: "This document is no longer in the context.",
     modelLong: "This passage is too long for Apple’s model. Select less.",
@@ -641,10 +649,10 @@ const en = {
     modelAway: "Apple’s model is not available now.",
     modelFailed: "The model gave no answer. Try again.",
     reader:
-      "The reader for this kind of file could not be loaded. Check the connection and try again.",
+      "DocGit could not load what it needs to read this file. Check your connection and try again.",
     file: "This file is too large. The limit is 20 MB.",
     storage:
-      "The browser could not store or read the project. It may be out of space. Copy your text before leaving.",
+      "DocGit could not save or read the project. Your device may be full. Copy your text before you leave this page.",
   } as Record<string, string>,
 };
 const fr: typeof en = {
@@ -700,27 +708,27 @@ const fr: typeof en = {
   lossyTitle: "Enregistrer les modifications dans le fichier\u00a0?",
   lossyHint: "Avant le premier enregistrement, DocGit garde l’original à côté.",
   notLoaded:
-    "Une partie de DocGit n’a pas pu être chargée. Vérifiez la connexion, ou rouvrez DocGit, puis réessayez.",
+    "Une partie de DocGit n’a pas pu se charger. Vérifiez votre connexion et réessayez.",
   wordKeeps:
-    "Ce qui est plus simple à l’écran, comme les styles, les sections et les taquets, revient dans les copies Word partout où un passage n’a pas été modifié.",
+    "Une partie de la mise en forme est simplifiée à l’écran. Les copies Word gardent l’aspect d’origine là où vous n’avez rien changé.",
   lossyWord:
     "Les dessins et zones de texte ne sont pas dans le nouveau fichier.",
   lossyMarkdown:
-    "La façon dont le Markdown est saisi peut changer. Le texte ne change pas.",
+    "Le code Markdown peut être écrit autrement. Le texte reste le même.",
   lossyTracked:
-    "L’original contient des modifications suivies. Elles sont acceptées dans le nouveau fichier.",
+    "L’original contient des modifications suivies. Le nouveau fichier les accepte toutes.",
   keptComments:
-    "Ses commentaires restent dans le fichier. Pour les voir, gardez son historique dans un projet.",
+    "Les commentaires restent dans le fichier. Pour les voir ici, créez un projet.",
   externalTitle: "Le fichier a changé",
   externalHint:
-    "Un autre programme l’a enregistré après son ouverture ici. Enregistrez votre texte sous un autre nom, ou relisez le fichier. Votre texte reste alors dans la liste des projets.",
+    "Un autre programme a enregistré ce fichier pendant que vous l’aviez ouvert. Enregistrez votre texte sous un autre nom, ou relisez le fichier. Dans ce cas, votre texte reste dans la liste des projets.",
   reload: "Relire le fichier",
   recovered: "texte récupéré",
   unlist: "Retirer de la liste",
   unlistThis: (name: string) =>
     `Retirer «\u00a0${name}\u00a0» de la liste\u00a0?`,
   unlistHint:
-    "Le fichier reste à sa place, avec son historique. Ouvrir un projet permet de le retrouver. Les conversations avec l’agent à son sujet sont supprimées.",
+    "Le fichier et son historique restent sur votre ordinateur. Pour le retrouver, utilisez Ouvrir un projet. Les conversations avec l’agent à son sujet sont supprimées.",
   unlisted: "Retiré de la liste. Le fichier est toujours là.",
   noProjects: "Aucun projet pour l’instant.",
   noSizes: "Les tailles n’ont pas pu être lues.",
@@ -732,7 +740,7 @@ const fr: typeof en = {
   review: "Examiner",
   dismiss: "Plus tard",
   conflict:
-    "Un autre programme ou ordinateur a changé le fichier du projet, et rien n’a été fusionné. Pour réunir les deux, choisissez Réunir avec une autre copie… dans le menu ⋯. Votre version est maintenant dans ce fichier voisin\u00a0:",
+    "Un autre programme ou ordinateur a modifié ce projet. Rien n’est perdu ni fusionné. Pour réunir les deux versions, choisissez Réunir avec une autre copie… dans le menu ⋯. La vôtre est enregistrée ici\u00a0:",
   projects: "Mes projets",
   project: "Projet",
   newProject: "Nouveau projet",
@@ -740,21 +748,21 @@ const fr: typeof en = {
   working: "Un instant…",
   busy: "Vos projets sont ouverts dans un autre onglet DocGit. Fermez-le pour les utiliser ici.",
   unavailable:
-    "Ce navigateur ne peut pas enregistrer de projets ici. C’est souvent le cas en navigation privée. Rechargez la page pour réessayer.",
+    "DocGit ne peut pas enregistrer de projets dans ce navigateur. Essayez hors navigation privée, puis rechargez la page.",
   loading: "Chargement des projets…",
   unreadable: "Projet illisible",
   branch: "Branche",
   workingBranches: "Branches",
   welcome: "Gardez chaque version de votre texte",
   welcomeLead:
-    "Voyez ce que chacun a changé, fixez chaque formulation et retrouvez les précédentes.",
+    "Voyez qui a changé quoi, décidez de la rédaction et retrouvez toute version précédente.",
   welcomeText:
-    "Les projets restent dans ce navigateur. Effacer ses données les supprime : téléchargez une copie de ce qui compte.",
+    "Les projets sont enregistrés dans ce navigateur. Si vous effacez ses données, ils sont supprimés\u00a0: téléchargez une copie.",
   startNew: "Écrire un nouveau texte",
   startDocument: "Partir d’un document",
   discover: "Découvrir DocGit",
   tourGuide: "Introduction et guide",
-  tourGuideAbout: "Un clip de 16 secondes, les premiers pas et un glossaire.",
+  tourGuideAbout: "Un court clip, les premiers pas et un glossaire.",
   sampleOf: "Exemple",
   startFormats: "Word, PDF, diapos, tableurs et plus",
   startNewAbout: "Sur une page blanche",
@@ -778,11 +786,11 @@ const fr: typeof en = {
   notShown: "masquées",
   fromReview: "Nouvelle branche depuis cette comparaison…",
   fromReviewHint:
-    "La branche part de la première version, avec les modifications que vous gardez. Aucune des deux versions ne change.",
+    "Crée une branche à partir de la première version, avec les modifications que vous gardez. Les deux versions restent telles quelles.",
   fromReviewDone: "Branche créée avec les modifications choisies.",
   compareFiles: "Comparer deux fichiers",
   compareHint:
-    "Ils s’ouvrent côte à côte dans un tableau comparatif, le plus ancien comme source. Le plus récent reçoit sa propre branche. Aucun des deux n’est modifié.",
+    "Voyez les deux fichiers côte à côte dans un tableau. Vos fichiers ne sont pas modifiés.",
   earlier: "Fichier ancien",
   later: "Fichier récent",
   chooseFile: "Choisir…",
@@ -795,10 +803,10 @@ const fr: typeof en = {
   undoSession: "Annuler la modification du point",
   bracketed: "Avec crochets",
   bracketHint:
-    "La copie avec crochets garde les points à régler, avec toutes les variantes.",
+    "La copie avec crochets montre toutes les variantes des points encore ouverts.",
   importDocument: "Importer des documents",
   queueTitle: "Documents à examiner",
-  queueInfo: "Fermer cette liste retire les fichiers en attente.",
+  queueInfo: "Fermer cette liste en retire les fichiers en attente.",
   reviewFile: "Examiner",
   removeFile: "Retirer",
   kindLabel: "Type de document",
@@ -806,13 +814,19 @@ const fr: typeof en = {
   chapter: "Contribution distincte",
   base: "Insérer dans cette version",
   placeHint:
-    "Choisissez où placer chaque passage. Le fichier reçu et le texte assemblé vont sur une nouvelle branche.",
+    "Choisissez où va chaque passage. Le résultat va sur une nouvelle branche.",
   receivedMessage: "Tel que reçu",
-  resumed: "Vos réponses précédentes pour ce fichier sont de retour.",
+  resumed: "Vos réponses précédentes pour ce fichier ont été gardées.",
   startAgain: "Recommencer",
+  correct: "Pas le même passage ?",
+  automatic: "Selon DocGit",
+  beyond: "Autres changements du fichier, non ajoutés",
+  beyondHint:
+    "DocGit n’ajoute que les changements de mots. Refaites vous-même ceux ci-dessous si vous les voulez. Le fichier reçu reste dans le projet.",
+  beyondMore: "Suite",
   answersKept:
-    "Vos réponses restent sur cet appareil. Choisissez de nouveau le même fichier pour continuer.",
-  answersLost: "Cet appareil n’a pas pu garder vos réponses.",
+    "Vos réponses sont enregistrées sur cet appareil. Ouvrez de nouveau le même fichier pour continuer.",
+  answersLost: "Vos réponses n’ont pas pu être enregistrées sur cet appareil.",
   placements: "Placer les passages",
   omit: "Écarter",
   duplicate: "Déjà dans le texte",
@@ -837,7 +851,7 @@ const fr: typeof en = {
   },
   undoFurther: "\u00a0: choisissez-le dans le menu ⋯.",
   tooLate:
-    "Quelqu’un a écrit dans cette discussion depuis. Elle reste telle quelle.",
+    "Quelqu’un a répondu depuis\u00a0: cette action ne peut plus être annulée.",
   redoActions: {
     merge: "Rétablir la fusion",
     join: "Rétablir la réunion des copies",
@@ -856,112 +870,111 @@ const fr: typeof en = {
   undoImport: "Annuler l’import",
   fromDocument: "À partir d’un document…",
   incomingTitle: "Une copie renvoyée de votre document",
-  asItIs: "Le fichier d’origine est conservé tel quel.",
+  asItIs: "Votre fichier d’origine n’est pas modifié.",
   started: "Version de départ",
   chooseVersion: "Choisir une version",
   sourceLabel: "Reçu de",
   ontoLabel: "Valider sur",
   newBranchOption: "Une nouvelle branche",
   reasons: {
-    sent: "Le texte de départ correspond à la copie Word exportée depuis ce commit.",
+    sent: "Ce fichier a été fait à partir d’une copie de cette version.",
     receipt:
-      "Ce fichier est identique à la copie Word exportée depuis ce commit.",
-    signed:
-      "Des modifications suivies de ce fichier viennent d’une copie exportée depuis ce commit.",
-    same: "Son texte est exactement celui de cette version.",
+      "DocGit a exporté ce fichier depuis cette version. Il n’a pas changé.",
+    signed: "Les modifications suivies viennent d’une copie de cette version.",
+    same: "Le texte est le même que dans cette version.",
     marked:
-      "Une fois ses modifications suivies refusées, son texte est exactement celui de cette version.",
-    close:
-      "C’est la version qui a le plus de passages en commun avec le fichier.",
-    tie: "Plusieurs versions correspondent aussi bien. Choisissez celle que l’auteur avait reçue.",
-    far: "Aucune version n’est assez proche pour conclure. Choisissez celle que l’auteur avait reçue.",
+      "Sans ses modifications suivies, le texte est le même que dans cette version.",
+    close: "C’est la version la plus proche du fichier.",
+    tie: "Plusieurs versions sont aussi proches. Choisissez celle dont l’auteur est parti.",
+    far: "Aucune version n’est proche de ce fichier. Choisissez celle dont l’auteur est parti.",
     chosen: "Vous avez choisi cette version.",
   },
   isTracked: "Le fichier contient des modifications suivies.",
-  allMarked: "Tous les changements ci-dessous en font partie.",
-  someSilent: "Les changements qui n’en font pas partie sont signalés.",
+  allMarked: "Tous les changements ci-dessous sont suivis dans le fichier.",
+  someSilent:
+    "Les autres changements, non suivis dans le fichier, portent une note.",
   notTracked:
-    "Le fichier ne contient pas de modifications suivies. DocGit a trouvé ces changements en comparant les textes.",
-  unmarked: "Non signalé comme modification dans le fichier",
+    "Le fichier n’a pas de modifications suivies. DocGit a comparé les textes pour trouver celles-ci.",
+  unmarked: "Non suivi dans le fichier",
   questions: "Passages à identifier",
   otherPictures:
-    "Ce fichier contient d’autres images. Elles ne sont pas reprises : insérez-les à la main.",
+    "Le fichier contient d’autres images. Elles ne sont pas ajoutées\u00a0: insérez-les vous-même.",
   brackets:
-    "Les passages contenant des crochets ne modifieront pas les positions de cette source.",
+    "Les passages entre crochets ne changent pas ce que demande cette source.",
   questionsHint:
-    "Sans réponse, ils sont validés comme nouveaux passages, et le texte d’origine comme supprimé.",
+    "Sans réponse, le passage est ajouté comme nouveau et l’ancien est supprimé.",
   whichOne: "Quel passage était-ce\u00a0?",
   noAnswer: "Sans réponse",
   newPassage: "Un nouveau passage",
   content: "Contenu du fichier",
   onlyText:
-    "Seul le texte est comparé. Les changements de mise en forme, de tableaux et de notes ne sont pas listés. Vérifiez-les dans le fichier.",
+    "Seul le texte est comparé. Vérifiez la mise en forme, les tableaux et les notes dans le fichier.",
   markdownStructure:
-    "Les titres, citations, listes, tableaux, mises en valeur et liens web ou de courriel sont modifiables. Le fichier d’origine conserve le code Markdown.",
+    "Vous pouvez modifier les titres, citations, listes, tableaux, gras, italiques et liens.",
   structure:
-    "Le texte est conservé avec ses styles, numéros, tableaux, notes, liens, polices, couleurs, espacements et sa mise en page.",
-  accepted: "Le projet commence avec ses modifications suivies acceptées.",
+    "Le texte garde ses styles, numéros, tableaux, notes, liens, polices, couleurs, espacements et sa mise en page.",
+  accepted: "Le projet commence avec ces modifications acceptées.",
   found: {
     converted:
-      "Ce type de fichier est converti\u00a0: ses mots, titres, listes, tableaux, gras et italiques deviennent modifiables. Sa mise en page, ses en-têtes, ses commentaires et le reste de sa mise en forme ne sont pas repris. DocGit écrit le texte en Word, Writer, PDF, Markdown ou texte brut.",
-    pdf: "Un PDF ne dit pas où commencent les paragraphes et les tableaux\u00a0: ils sont devinés. Comparez-les avec le fichier, surtout les lignes des tableaux.",
+      "DocGit convertit ce fichier. Le texte, les titres, les listes, les tableaux, le gras et l’italique sont gardés. La mise en page, les en-têtes, les commentaires et le reste de la mise en forme ne le sont pas.",
+    pdf: "DocGit doit deviner les paragraphes et les tableaux d’un PDF. Comparez-les avec le fichier, surtout les tableaux.",
     effects:
-      "Certains effets de lettres ne sont pas repris\u00a0: soulignement double, ombre, contour, espacement des lettres ou trait autour des mots.",
+      "Certains effets de texte sont perdus\u00a0: double soulignement, ombre, contour, espacement des lettres ou bordure autour des mots.",
     frames:
-      "Les traits et les couleurs autour des paragraphes ne sont pas repris. Les mots le sont.",
-    tabs: "Les taquets de tabulation ne sont pas repris\u00a0: les mots qu’ils alignaient peuvent se déplacer.",
-    flow: "«\u00a0Paragraphes solidaires\u00a0» et «\u00a0lignes solidaires\u00a0» ne sont pas repris\u00a0: les pages peuvent changer ailleurs.",
+      "Les bordures et les couleurs de fond des paragraphes sont perdues. Le texte est gardé.",
+    tabs: "Les taquets de tabulation sont perdus\u00a0: les mots alignés peuvent bouger.",
+    flow: "«\u00a0Paragraphes solidaires\u00a0» et «\u00a0Lignes solidaires\u00a0» sont perdus\u00a0: les pages peuvent se couper ailleurs.",
     styles:
-      "Les noms des styles propres au fichier ne sont pas gardés. L’apparence que DocGit connaît l’est.",
+      "Les noms des styles du fichier sont perdus. Leur aspect est gardé quand DocGit peut l’afficher.",
     bookmarks:
-      "Les signets et les renvois vers eux deviennent du texte simple. Leurs numéros ne suivent plus le texte.",
+      "Les signets et les renvois deviennent du texte simple. Ils ne se mettent plus à jour.",
     columns:
-      "Le texte en colonnes passe sur une seule colonne, et toutes les pages ont la même orientation.",
+      "Le texte en colonnes passe sur une seule colonne. Toutes les pages ont la même orientation.",
     cells:
-      "Certains traits ou espacements de tableaux sont simplifiés ici\u00a0: fins, d’une seule couleur, sans diagonale ni texte tourné.",
+      "Certaines bordures et certains espacements de tableaux sont simplifiés. Les diagonales et le texte tourné sont perdus.",
     revisions:
-      "Les modifications suivies ne sont pas reconnues dans ce type de fichier\u00a0: des mots supprimés et insérés peuvent se trouver ensemble dans le texte. S’il en a, enregistrez-le d’abord en .docx dans Word.",
+      "DocGit ne voit pas les modifications suivies de ce type de fichier\u00a0: des mots supprimés peuvent rester dans le texte. S’il en contient, enregistrez-le d’abord en .docx dans Word.",
     formulas:
-      "Les cellules contiennent la dernière valeur calculée, sans la formule. Une cellule jamais calculée est vide.",
+      "Les cellules montrent leur dernier résultat, sans la formule. Celles jamais calculées sont vides.",
     formula: "Les équations sont écrites en code LaTeX.",
     pictures: "Les images de ce type de fichier ne sont pas reprises.",
     skipped:
       "Des parties du fichier n’ont pas pu être lues et manquent. Comparez le texte avec le fichier.",
-    metadata: "Les métadonnées restent dans le fichier Markdown d’origine.",
+    metadata:
+      "Les réglages en tête du fichier Markdown (front matter) ne sont pas dans le texte. Ils restent dans l’original.",
     unsafeLink:
-      "Certains liens restent en texte simple. Seuls les liens web et les adresses électroniques sont actifs.",
-    html: "Le HTML brut et les lignes de séparation sont omis.",
+      "Certains liens sont devenus du texte simple. Seuls les liens web et de courriel fonctionnent.",
+    html: "Le code HTML et les lignes horizontales sont omis.",
     code: "Le code apparaît en texte simple.",
-    levels: "Les titres sont limités à trois niveaux et les listes à quatre.",
+    levels:
+      "DocGit a trois niveaux de titres et quatre niveaux de listes. Les niveaux plus profonds sont remontés.",
     merged:
-      "Certains tableaux sont trop complexes : les tableaux imbriqués deviennent du texte et des cellules fusionnées sont séparées. Vérifiez-les.",
-    images:
-      "Certaines images ne sont pas lues : celles des notes, et les dessins.",
+      "Certains tableaux étaient trop complexes. Les tableaux dans des tableaux sont devenus du texte, et des cellules fusionnées ont été séparées. Vérifiez-les.",
+    images: "Les dessins et les images des notes sont omis.",
     inline:
-      "Les images ont ici leur propre ligne, entières et sans effets. Dans un tableau, elles sont au-dessus du texte de leur cellule.",
-    notes: "Les notes de fin apparaissent comme des notes de bas de page.",
-    lost: "Certaines notes n’ont pas de texte dans le fichier et sont omises.",
-    comments: "Certains commentaires ne sont pas lisibles.",
+      "Chaque image a sa propre ligne, entière et sans effets. Dans un tableau, elle passe au-dessus du texte de sa cellule.",
+    notes: "Les notes de fin deviennent des notes de bas de page.",
+    lost: "Certaines notes sont vides dans le fichier et sont omises.",
+    comments: "Certains commentaires n’ont pas pu être lus.",
     headers:
-      "Un en-tête ou un pied de page est simplifié ici : une ligne de texte simple et trois images au plus, pas plus hautes que la marge, les mêmes sur chaque page.",
-    paper:
-      "Ce format de page, ou un changement de format, est remplacé par A4 ou Lettre US partout.",
-    boxes: "Les zones de texte ne sont pas lues. Vérifiez-les dans le fichier.",
-    equations: "Les équations ne sont pas lues. Vérifiez-les dans le fichier.",
+      "Les en-têtes et pieds de page sont simplifiés\u00a0: une ligne de texte simple et trois petites images au plus, les mêmes sur chaque page.",
+    paper: "Toutes les pages passent en A4 ou en Lettre US.",
+    boxes: "Les zones de texte sont omises. Vérifiez-les dans le fichier.",
+    equations: "Les équations sont omises. Vérifiez-les dans le fichier.",
     fields:
-      "Les dates et les renvois sont lus tels que le fichier les affichait. Un traitement de texte peut les avoir mis à jour de lui-même.",
+      "Les dates et renvois automatiques sont devenus du texte simple, tel que le fichier les affichait.",
     breaks:
-      "Un saut de page dans un paragraphe ou avant un tableau est déplacé ou omis.",
+      "Les sauts de page dans un paragraphe ou avant un tableau sont déplacés ou omis.",
     numbering:
-      "Certains numéros sont écrits ou comptés autrement ici. Comparez les listes numérotées avec le fichier.",
-    spacing: "Un interligne fixe suit ici la taille du texte.",
+      "Certains numéros peuvent être différents ici. Comparez les listes numérotées avec le fichier.",
+    spacing: "L’interligne fixe s’adapte maintenant à la taille du texte.",
     shades:
-      "Certaines couleurs de surlignage sont remplacées ici par la plus proche.",
-    hidden: "Le texte masqué est affiché ici comme le reste.",
+      "Certaines couleurs de surlignage sont remplacées par la plus proche.",
+    hidden: "Le texte masqué est visible ici.",
     symbols:
-      "Certains symboles ne peuvent pas être affichés. Ils apparaissent sous la forme \ufffd.",
-    objects: "Les objets et fichiers incorporés ne sont pas lus.",
-    format: "Les modifications de mise en forme suivies ne sont pas listées.",
+      "Certains symboles ne peuvent pas être affichés. Vous voyez � à la place.",
+    objects: "Les fichiers et objets incorporés sont omis.",
+    format: "Les modifications suivies de mise en forme ne sont pas montrées.",
   },
   importDone: "Document validé. Cette branche n’a pas changé :",
   notChanged: "Cette branche ne change pas\u00a0:",
@@ -993,12 +1006,12 @@ const fr: typeof en = {
   joinCopy: "Réunir avec une autre copie…",
   joinTitle: "Réunir avec une autre copie de ce projet",
   joinHint:
-    "Ces branches apparaîtront à côté des vôtres. Rien ne change dans les vôtres et rien n’est fusionné. Annuler les retire.",
-  joinNothing: "Tout ce que contient cette copie est déjà ici.",
+    "Ces branches seront ajoutées à côté des vôtres. Votre travail ne change pas. Vous pouvez annuler.",
+  joinNothing: "Vous avez déjà tout le contenu de cette copie.",
   joinOk: "Ajouter",
   joinSuffix: "copie",
   joinDone:
-    "Ajouté depuis l’autre copie. Ouvrez Comparer pour lire les différences, ou Points pour fusionner une branche.",
+    "Ajouté. Ouvrez Comparer pour voir les différences, ou Points pour fusionner une branche.",
   joinCommits: (n: number) =>
     n < 2 ? `${n} nouveau commit` : `${n} nouveaux commits`,
   joinTyped: "texte pas encore validé",
@@ -1021,9 +1034,9 @@ const fr: typeof en = {
   exportText: "Exporter une copie texte…",
   textFormat: "Format",
   textPlain: "Texte brut (.txt)",
-  textHint: "Le texte validé, sans sa mise en page.",
+  textHint: "Contient votre dernier commit, sans la mise en page.",
   textLost: "Omis ou modifié",
-  textWhole: "Aucune perte de mise en forme détectée.",
+  textWhole: "Aucune perte trouvée.",
   textOk: native ? "Enregistrer…" : "Télécharger",
   zipOk: native ? "Enregistrer le .zip…" : "Télécharger le .zip",
   losses: {
@@ -1038,14 +1051,14 @@ const fr: typeof en = {
   print: "Imprimer…",
   exportPdf: "Exporter en PDF…",
   pdfHint:
-    "Le texte validé, comme dans la vue en pages. Le fichier ne contient ni historique, ni commentaire, ni auteur.",
+    "Contient votre dernier commit, mis en pages. L’historique, les commentaires et les noms d’auteurs sont omis.",
   pdfOk: native ? "Enregistrer le .pdf…" : "Télécharger le .pdf",
   pageSetup: "Mise en page…",
   asText: "Texte continu",
   asPages: "Pages",
   asPairs: "Deux pages",
   exportHint:
-    "La copie contient le texte validé, les liens, les notes et la mise en page. L’historique est omis. La numérotation et les styles peuvent changer.",
+    "Contient votre dernier commit, sans l’historique. Les numéros et les styles peuvent changer un peu.",
   commentsIn: "Commentaires",
   commentsOut: "Omis",
   commentsOpen: "Ouverts, inclus",
@@ -1079,21 +1092,21 @@ const fr: typeof en = {
   deleteProject: "Supprimer le projet",
   deleteThis: (name: string) => `Supprimer «\u00a0${name}\u00a0»\u00a0?`,
   deleteHint:
-    "Le texte, ses branches et son historique seront définitivement effacés de ce navigateur. Téléchargez d’abord le projet pour en garder une copie.",
+    "Le texte, ses branches et son historique seront supprimés pour toujours. Pour en garder une copie, téléchargez d’abord le projet.",
   remove: "Supprimer",
   projectDeleted: "Projet supprimé",
   tag: "Étiqueter",
   tagTitle: "Étiqueter ce commit",
   tagName: "Nom de l’étiquette",
   tagHint:
-    "Une étiquette est un nom fixe donné à un commit, par exemple proposition ou séance-2.",
+    "Une étiquette est un nom donné à une version, par exemple proposition ou séance-2.",
   untag: "Retirer l’étiquette",
   restore: "Restaurer",
   restoreOn: "Restaurer sur",
   restoreHint:
-    "Il revient dans un nouveau commit. Les commits suivants restent dans l’historique.",
+    "Cette version revient dans un nouveau commit. Les suivantes restent dans l’historique.",
   restored: "Restauré",
-  already: "La branche contient déjà ce texte.",
+  already: "Cette branche contient déjà ce texte.",
   writing: "Texte du document",
   startWriting: "Commencez à écrire",
   linkTitle: "Lien",
@@ -1102,7 +1115,7 @@ const fr: typeof en = {
   unlink: "Retirer le lien",
   apply: "Appliquer",
   pictures:
-    "Les images du texte copié n’ont pas été collées. Copiez-les ou déposez-les une par une.",
+    "Les images n’ont pas été collées avec le texte. Copiez-les ou déposez-les une par une.",
   image: {
     title: "Image",
     alt: "Description",
@@ -1135,7 +1148,7 @@ const fr: typeof en = {
   noParent: "Aucun, premier commit",
   tags: "Étiquettes",
   workingHint:
-    "Ce que vous écrivez sur cette branche est enregistré ici. Un commit l’ajoute à l’historique.",
+    "Ce que vous écrivez est enregistré ici. Validez pour l’ajouter à l’historique.",
   differences: "Modifications",
   from: "De",
   to: "À",
@@ -1146,85 +1159,88 @@ const fr: typeof en = {
   uncommitted: "Enregistré, non validé",
   unsaved: "Non enregistré",
   readonly:
-    "Ce projet vient d’une version plus récente de DocGit. Vous pouvez le lire et le télécharger.",
+    "Ce projet a été fait avec une version plus récente de DocGit. Vous pouvez seulement le lire ou le télécharger.",
   committed: "Modifications validées.",
   deleted: "Branche supprimée. Annuler, dans le menu ⋯, la rétablit.",
-  damagedCommits: "Éléments endommagés dans ce projet",
+  damagedCommits: "Parties endommagées de ce projet",
   damagedHint:
-    "Les commits qui en dépendent sont illisibles. Les autres s’ouvrent.",
+    "Les versions qui en ont besoin ne s’ouvrent plus. Les autres s’ouvrent encore.",
   title: "Titre",
   text: "Texte",
   name: "Votre nom",
-  nameHint: "Votre nom est inscrit dans chaque commit.",
+  nameHint: "Votre nom est enregistré avec chaque commit.",
   message: "Qu’est-ce qui change\u00a0?",
   first: "Première version",
   branchName: "Nom de la branche",
   branchHint:
-    "La branche part du dernier commit. Les modifications non validées restent à leur place.",
+    "La nouvelle branche part de votre dernier commit. Les modifications non validées restent sur la branche actuelle.",
   create: "Créer",
   cancel: "Annuler",
   close: "Fermer",
   someone: "Inconnu",
   used: "Espace utilisé par DocGit",
-  kept: "Le navigateur a accepté de conserver vos projets.",
+  kept: "Ce navigateur gardera vos projets.",
   clearable:
-    "Le navigateur peut effacer vos projets. Téléchargez-les pour en garder une copie.",
+    "Ce navigateur peut supprimer vos projets pour libérer de la place. Téléchargez une copie.",
   errors: {
     cancelled: "",
     unrelated:
-      "Ce fichier n’est pas une copie du projet ouvert\u00a0: ils n’ont aucun commit en commun. Utilisez Ouvrir un projet pour le lire.",
+      "Ce fichier n’est pas une copie du projet ouvert. Utilisez Ouvrir un projet pour l’ouvrir.",
     removed:
-      "Un texte a été retiré définitivement de l’une des deux copies. Les réunir le ferait revenir, donc rien n’a été ajouté.",
+      "Un texte a été retiré pour toujours de l’une des copies. Les réunir le ferait revenir\u00a0: rien n’a été ajouté.",
     elsewhere: "Ce projet est ouvert dans une autre fenêtre.",
     locked:
-      "Un autre programme ou ordinateur a ouvert ce projet. Fermez-le d’abord là-bas.",
+      "Ce projet est ouvert dans un autre programme ou sur un autre ordinateur. Fermez-le d’abord là-bas.",
     missing:
-      "Le fichier n’est plus à sa place. Son disque est peut-être absent, ou il a été déplacé. Utilisez Ouvrir un projet pour indiquer où il se trouve.",
+      "DocGit ne trouve pas ce fichier. Il a peut-être été déplacé, ou son disque n’est pas branché. Utilisez Ouvrir un projet pour le retrouver.",
     replaced:
-      "Le fichier du projet a changé ou n’est plus accessible. Votre texte est encore sur cette page. Copiez-le avant de fermer la fenêtre.",
+      "Le fichier du projet a changé ou n’est plus accessible. Votre texte est encore sur cette page\u00a0: copiez-le avant de fermer la fenêtre.",
     markdownSave:
-      "Le Markdown ne peut pas contenir tout ce texte, par exemple les mots soulignés, les notes ou les articles numérotés. Rien n’a été écrit. Enregistrez-le en .docx ou gardez-le dans un projet.",
+      "Rien n’a été enregistré. Le Markdown ne peut pas garder les mots soulignés, les notes ou les articles numérotés. Enregistrez en .docx, ou créez un projet.",
     damaged: "Une partie de ce projet est endommagée. Rien n’a été modifié.",
     picture: "Cette image ne peut pas être lue. Essayez en PNG ou en JPEG.",
     large: "Cette image est trop lourde. La limite est de 10 Mo.",
     width: "Indiquez une largeur en centimètres.",
     unknown: "Cet élément n’existe plus.",
     exists: "Ce nom est déjà utilisé.",
-    name: "Vérifiez les champs. Un nom de branche ou d’étiquette ne peut contenir ni espace ni caractère spécial comme : ? * ~ ^.",
-    moved: "Le projet a changé depuis l’aperçu. Réessayez.",
+    name: "Vérifiez les champs. Un nom de branche ou d’étiquette ne peut contenir ni espace ni caractère comme : ? * ~ ^.",
+    moved: "Le projet vient de changer. Réessayez.",
     nothing: "Il n’y a rien à valider.",
     tableEdit:
-      "Modifiez une seule cellule par ligne de texte. Examinez les changements de structure séparément.",
-    untracked: "Rien ici ne peut être montré comme une modification suivie.",
+      "Modifiez une seule cellule par ligne. Faites les autres changements du tableau séparément.",
+    untracked:
+      "Aucune de ces modifications ne peut être montrée comme modification suivie.",
     unresolved:
-      "Réglez les points ouverts ou exportez une copie avec crochets.",
-    nowhere: "Ce texte n’est nulle part dans le projet.",
+      "Réglez d’abord les points ouverts, ou exportez une copie avec crochets.",
+    nowhere: "Ce texte n’est pas dans le projet.",
     fixed:
-      "Ce texte est aussi dans le nom d’une branche, d’une étiquette ou d’une personne, ou dans les données d’une image. Il ne peut pas y être masqué. Rien n’a donc été changé.",
+      "Rien n’a été changé. Ce texte est aussi dans un nom (branche, étiquette ou personne) ou dans une image, où il ne peut pas être masqué.",
     overlap: "Ces suggestions se chevauchent. Exportez-les séparément.",
-    anchor: "L’emplacement du passage n’existe plus. Vérifiez d’abord l’ordre.",
+    anchor:
+      "L’emplacement de ce passage n’existe plus. Vérifiez d’abord l’ordre.",
     uncommitted: "Validez d’abord vos modifications.",
     last: "Un projet doit garder au moins une branche.",
     undo: "Cette action ne peut pas être annulée maintenant.",
     readonly: "Ce projet est en lecture seule.",
     project: "Ce fichier n’est pas un projet DocGit.",
     unsupported:
-      "Cette version ne peut pas afficher le contenu de ce projet. Vous pouvez le télécharger.",
+      "Cette version de DocGit ne peut pas afficher ce projet. Vous pouvez le télécharger.",
     limit: "Le texte est trop long. La limite est de 2 Mo.",
-    markdown: "Choisissez un fichier Markdown UTF-8 non vide de 2 Mo maximum.",
-    text: "Choisissez un fichier texte UTF-8 non vide de 2 Mo maximum.",
+    markdown:
+      "Ce fichier Markdown est vide, dépasse 2 Mo ou n’est pas enregistré en UTF-8.",
+    text: "Ce fichier texte est vide, dépasse 2 Mo ou n’est pas enregistré en UTF-8.",
     textSave:
-      "Un fichier de texte brut ne peut contenir ni mise en forme, ni tableaux, ni notes. Rien n’a été écrit. Enregistrez-le en .docx ou gardez-le dans un projet.",
+      "Rien n’a été enregistré. Un fichier texte ne peut garder ni mise en forme, ni tableaux, ni notes. Enregistrez en .docx, ou créez un projet.",
     exportFailed:
-      "DocGit n’a pas pu vérifier cette copie. Aucun fichier n’a été téléchargé.",
+      "La copie n’était pas correcte\u00a0: DocGit n’a pas créé le fichier. Réessayez.",
     document:
-      "DocGit ne peut pas lire ce type de fichier, ou son contenu ne correspond pas à son nom.",
+      "DocGit ne peut pas lire ce fichier. Son type n’est pas pris en charge, ou son nom ne correspond pas à son contenu.",
     protected:
-      "Ce document est protégé par un mot de passe, ou c’est un ancien fichier .doc sous un autre nom. Enregistrez-en une copie sans mot de passe, en .docx si c’est un texte.",
+      "Ce document a un mot de passe, ou c’est un ancien fichier .doc. Enregistrez-en une copie sans mot de passe, en .docx si c’est un texte.",
     broken:
-      "Ce document est endommagé ou ne peut pas être lu sans risque. Ouvrez-le dans son application et enregistrez-le de nouveau.",
+      "DocGit ne peut pas lire ce document sans risque. Il est peut-être endommagé. Ouvrez-le dans son application, enregistrez-le de nouveau, puis réessayez.",
     scanned:
-      "Des pages de ce PDF ne sont que des images\u00a0: leurs mots ne peuvent pas être lus. Reconnaissez d’abord le texte (OCR) dans une autre application.",
+      "Des pages de ce PDF sont des images numérisées\u00a0: leur texte ne peut pas être lu. Utilisez d’abord la reconnaissance de texte (OCR) d’une autre application.",
     empty: "Il n’y a pas de texte dans ce fichier.",
     context: "Ce document n’est plus dans le contexte.",
     modelLong:
@@ -1234,10 +1250,10 @@ const fr: typeof en = {
     modelAway: "Le modèle d’Apple n’est pas disponible pour le moment.",
     modelFailed: "Le modèle n’a pas répondu. Réessayez.",
     reader:
-      "Le lecteur de ce type de fichier n’a pas pu être chargé. Vérifiez la connexion et réessayez.",
+      "DocGit n’a pas pu charger ce qu’il faut pour lire ce fichier. Vérifiez votre connexion et réessayez.",
     file: "Ce fichier est trop volumineux. La limite est de 20 Mo.",
     storage:
-      "Le navigateur n’a pas pu enregistrer ou lire le projet. L’espace est peut-être insuffisant. Copiez votre texte avant de quitter la page.",
+      "DocGit n’a pas pu enregistrer ou lire le projet. Votre appareil est peut-être plein. Copiez votre texte avant de quitter cette page.",
   },
 };
 
@@ -1253,8 +1269,8 @@ if (native)
     if (!desktop.hasMenuBar) copy.deleted = desktop.deletedElsewhere[key];
     copy.errors.storage =
       key === "en"
-        ? "DocGit could not write or read the file. The disk may be full or away. Copy your text before closing the window."
-        : "DocGit n’a pas pu écrire ou lire le fichier. Le disque est peut-être plein ou absent. Copiez votre texte avant de fermer la fenêtre.";
+        ? "DocGit could not save or read the file. The disk may be full or not connected. Copy your text before you close the window."
+        : "DocGit n’a pas pu enregistrer ou lire le fichier. Le disque est peut-être plein ou débranché. Copiez votre texte avant de fermer la fenêtre.";
   }
 
 type State = {
@@ -1291,6 +1307,8 @@ type Found = Change & {
   ask?: boolean;
   new?: boolean;
   answer?: number;
+  /** The answer replaces a match that was found by itself. */
+  corrected?: boolean;
 };
 type Described = {
   doc: Block[];
@@ -1338,6 +1356,8 @@ type Incoming = Omit<Described, "doc"> & {
     pictures?: boolean;
     /** How many messages the file adds. */
     comments?: number;
+    /** Formatting, notes, tables and page setup that are not taken in. */
+    beyond?: Change[];
   };
 };
 type Entry = {
@@ -2453,7 +2473,6 @@ el("examples").onclick = () => {
   dialog(
     {
       title: g.samples,
-      hint: g.warning,
       ok: g.river,
       extra: {
         label: g.plan,
@@ -2486,6 +2505,7 @@ function renderGuide(ready: boolean) {
     dismissGuide: g.dismiss,
   }))
     set(el(id), value);
+  el("publicOnly").hidden = !g.warning;
   const tour = el("tourGuide");
   set(tour.querySelector("strong")!, copy.tourGuide);
   set(tour.querySelector("small")!, copy.tourGuideAbout);
@@ -2514,7 +2534,6 @@ el("newProject").onclick = () =>
   dialog(
     {
       title: copy.newProject,
-      hint: hints(copy === fr).warning,
       ok: copy.create,
       fields: [
         { key: "title", label: copy.title },
@@ -3720,7 +3739,6 @@ async function startFrom(chosen: File) {
         preview,
       ],
       hint: [
-        hints(copy === fr).warning,
         copy.asItIs,
         ...(described.tracked ? [`${copy.isTracked} ${copy.accepted}`] : []),
         ...about(
@@ -3788,7 +3806,7 @@ el("compareFiles").onclick = () => {
   dialog(
     {
       title: copy.compareFiles,
-      hint: hints(copy === fr).warning + "\n" + copy.compareHint,
+      hint: copy.compareHint,
       preview: [rows],
       ok: copy.showCompare,
       fields: [{ key: "who", label: copy.name, value: remembered() }],
@@ -4202,10 +4220,14 @@ function renderIncoming() {
     ),
   );
 
-  if (separate) return renderPlacements();
+  if (separate) {
+    renderBeyond([]);
+    return renderPlacements();
+  }
   // While it is compared again, the last result stays, so that nothing jumps.
   const waits = !review && !!incoming.from;
   if (waits && el("incomingList").firstChild) return;
+  renderBeyond(review?.beyond ?? []);
   const changes = review?.changes ?? [];
   el("incomingList").hidden = el("marked").hidden = !changes.length;
   const found = `${copy.differences} (${changes.length})`;
@@ -4243,6 +4265,39 @@ function renderIncoming() {
     sheet.querySelector<HTMLElement>(`select[data-line="${used}"]`)?.focus();
 }
 
+/** What the file changed beside its words. The person has to know, as it is not taken in. */
+function renderBeyond(rows: Change[]) {
+  const box = el<HTMLDetailsElement>("beyond");
+  const [summary, hint, list] = [...box.children] as HTMLElement[];
+  box.hidden = !rows.length;
+  const known = box.dataset.rows ?? "";
+  const now = rows.length ? JSON.stringify(rows) : "";
+  if (known === now) return;
+  box.dataset.rows = now;
+  summary.textContent = `${copy.beyond} (${rows.length})`;
+  hint.textContent = copy.beyondHint;
+  // Notes and tables hold words, so they are in view at once.
+  box.open = rows.some((row) => row.size || row.style?.kind === "note");
+  let shown = 0;
+  const more = document.createElement("button");
+  more.type = "button";
+  more.className = "plain";
+  const next = () => {
+    const part = rows.slice(shown, shown + 50).map((row) => line(row));
+    list.append(...part);
+    shown += part.length;
+    more.textContent = `${copy.beyondMore} (${rows.length - shown})`;
+    more.hidden = shown >= rows.length;
+  };
+  more.onclick = next;
+  list.replaceChildren();
+  next();
+  box.querySelector(":scope > button")?.remove();
+  box.append(more);
+}
+
+/** Matches whose passage the person looks for another original of. */
+const doubted = new Set<number>();
 function incomingChange(change: Found) {
   const { answers, review } = incoming!;
   const row = document.createElement("div");
@@ -4253,15 +4308,32 @@ function incomingChange(change: Found) {
     row.append(note);
   }
   const at = change.line;
+  if (at === undefined) return row;
   const answered = change.answer !== undefined;
   const asks = change.ask || answered || (change.new && review!.left.length);
-  if (at === undefined || !asks) return row;
+  const doubts = !asks && !change.new && doubted.has(at);
+  if (!asks && !doubts) {
+    // A cell is known by its place.
+    if (change.new || change.style?.kind === "cell") return row;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "plain";
+    button.textContent = copy.correct;
+    button.onclick = () => {
+      doubted.add(at);
+      renderIncoming();
+      sheet.querySelector<HTMLElement>(`select[data-line="${at}"]`)?.focus();
+    };
+    row.append(button);
+    return row;
+  }
   const label = document.createElement("label");
   const text = document.createElement("span");
   text.textContent = copy.whichOne;
   const choice = document.createElement("select");
   choice.dataset.line = String(at);
-  if (change.ask || answered) choice.add(new Option(copy.noAnswer, ""));
+  if (doubts || change.corrected) choice.add(new Option(copy.automatic, ""));
+  else if (change.ask || answered) choice.add(new Option(copy.noAnswer, ""));
   choice.add(new Option(copy.newPassage, "-1"));
   const originals = [...review!.left];
   if (answered && change.answer! >= 0) {
@@ -4272,7 +4344,11 @@ function incomingChange(change: Found) {
   }
   for (const { line, text } of originals.sort((a, b) => a.line - b.line))
     choice.add(new Option(`${line + 1} · ${text.slice(0, 100)}`, String(line)));
-  choice.value = answered ? String(change.answer) : change.ask ? "" : "-1";
+  choice.value = answered
+    ? String(change.answer)
+    : change.ask || doubts
+      ? ""
+      : "-1";
   choice.onchange = () => {
     if (choice.value === "") answers.delete(at);
     else answers.set(at, Number(choice.value) < 0 ? null : +choice.value);
@@ -4291,6 +4367,7 @@ el("started").onchange = () => {
   incoming.from = value || null;
   incoming.reason = "chosen";
   // Answers were about the passages of the other version.
+  doubted.clear();
   incoming.answers.clear();
   incoming.resumed = false;
   incoming.resume = undefined;
@@ -4361,6 +4438,9 @@ sheet.onclose = () => {
   incoming = undefined;
   reviews++;
   el("incomingList").replaceChildren();
+  doubted.clear();
+  renderBeyond([]);
+  el("beyond").querySelector("div")!.replaceChildren();
   send("run", { file, request: { do: "forget" } });
   if (view === "tracks") reveal();
   if (pending.length) showQueue();

@@ -427,8 +427,8 @@ export function createAgentPane(host: Host) {
               entry.state
                 ? tr("Check the save status.", "Vérifiez l’enregistrement.")
                 : tr(
-                    "Check the branch and permission, or exclude conflicting passages.",
-                    "Vérifiez la branche et les autorisations ou excluez les passages en conflit.",
+                    "Check the branch and what the agent may do, or leave out the passages that conflict.",
+                    "Vérifiez la branche et ce que l’agent peut faire, ou écartez les passages en conflit.",
                   ),
             ),
           );
@@ -549,8 +549,8 @@ export function createAgentPane(host: Host) {
               "p",
               "why",
               french
-                ? "Le projet a changé. Vérifiez à nouveau cette demande avant de l’autoriser."
-                : "The project changed. Review this request again before allowing it.",
+                ? "Le projet a changé. Relisez cette demande avant de l’autoriser."
+                : "The project has changed. Read this request again before you allow it.",
             ),
           );
         const shown = node("div", "wishLines", ...changesOf(lines));
