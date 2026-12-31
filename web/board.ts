@@ -48,7 +48,12 @@ type Cell = {
   styled?: boolean;
   runs?: Run[];
 };
-type Row = { key: string; title: number; cells: (Cell | null)[] };
+type Row = {
+  revision: string;
+  key: string;
+  title: number;
+  cells: (Cell | null)[];
+};
 type Data = {
   rows: Row[];
   token: string;
@@ -63,7 +68,17 @@ export type Version = {
   branch: string;
   names: string[];
 };
+export type RowProposal = {
+  row: string;
+  before: string;
+  words: string;
+  after: string;
+  reason: string;
+  changed?: boolean;
+  skip?: boolean;
+};
 type Host = {
+  reviewRows(): void;
   french: boolean;
   branches: () => string[];
   versions: () => Promise<Version[]>;
@@ -281,7 +296,7 @@ export function createBoard(host: Host) {
     await compare();
     loaded = now;
   }
-  async function compare() {
+  async function compare(draw = true) {
     live = table!.columns.filter((c) => known(c.at));
     if (!live.length) {
       const names = table!;
@@ -291,9 +306,10 @@ export function createBoard(host: Host) {
     table!.final.at ??= live[0].at;
     const answer: Data = await host.run({ do: "table", columns: request() });
     if (closed) return;
+    const unchanged = data?.token === answer.token;
     data = answer;
     await follow();
-    render();
+    if (draw || !unchanged) render();
   }
   /** Read the columns again after a change of what they are. */
   const again = () => run(compare);
@@ -427,14 +443,15 @@ export function createBoard(host: Host) {
     if (from && !back) fly(from, to());
     void land();
   }
-  async function write(row: Row, text: string) {
+  function chooseText(row: Row, text: string) {
     const clean = text.replace(/\r\n?/g, "\n").trim();
     const base = row.cells[last()]?.text ?? "";
-    change(() => {
-      if (clean === base) delete table!.picks[row.key];
-      else if (!clean) table!.picks[row.key] = { gone: true };
-      else table!.picks[row.key] = { text: clean };
-    });
+    if (clean === base) delete table!.picks[row.key];
+    else if (!clean) table!.picks[row.key] = { gone: true };
+    else table!.picks[row.key] = { text: clean };
+  }
+  async function write(row: Row, text: string) {
+    change(() => chooseText(row, text));
     await follow();
     redraw(row);
   }
@@ -963,6 +980,30 @@ export function createBoard(host: Host) {
         `${finalTitle()} · ${text || tr("No text", "Aucun texte")}`,
       );
       part.append(writing);
+    }
+    const proposal = proposals.get(row.key);
+    if (proposal) {
+      const changed = proposal.before !== rowState(row);
+      part.append(
+        node(
+          "aside",
+          "rowProposal",
+          node(
+            "strong",
+            "",
+            changed
+              ? tr("Row changed. Review again.", "Ligne modifiée. À revoir.")
+              : tr("Proposed text", "Texte proposé"),
+          ),
+          node("p", "", proposal.after),
+          node("small", "", proposal.reason),
+          button(
+            "chip",
+            [tr("Review proposals", "Examiner les propositions")],
+            host.reviewRows,
+          ),
+        ),
+      );
     }
     const foot = node("div", "chips");
     if (part.classList.contains("stale"))
@@ -2181,11 +2222,14 @@ export function createBoard(host: Host) {
 
   // An agent sees a row as it was read. A change to another row does not
   // invalidate its choice. Tokens are local to this open comparison.
+  let proposals = new Map<string, RowProposal>();
   const seenRows = new Map<string, { token: string; state: string }>();
   const rowState = (row: Row) =>
     JSON.stringify([
-      live.map((c) => c.id),
-      row.cells,
+      live.map((c) => c.at),
+      table!.final.at,
+      row.revision,
+      row.cells.map((c) => c?.moved),
       table!.picks[row.key],
       table!.rows[row.key],
     ]);
@@ -2196,14 +2240,33 @@ export function createBoard(host: Host) {
     token?: string;
     text?: string;
     reason?: string;
+    draft?: boolean;
+    applyRows?: RowProposal[];
+    allowed?: () => boolean;
   }) {
     let result: unknown;
     await run(async () => {
       await saving;
       if (!table) await reload();
-      else await compare();
+      else await compare(false);
       if (!data || !table || closed) return;
-      if (args.order) {
+      if (args.applyRows) {
+        const selected = args.applyRows.filter((p) => !p.skip);
+        if (!selected.length || !args.allowed?.()) return;
+        const choices: { row: Row; text: string }[] = [];
+        for (const p of selected) {
+          const row = data.rows.find((r) => r.key === p.row);
+          p.changed =
+            !row || row.cells[last()]?.fixed || rowState(row) !== p.before;
+          if (row && !p.changed) choices.push({ row, text: p.after });
+        }
+        // Validate the entire selection before taking the one undo snapshot.
+        if (choices.length !== selected.length) return;
+        change(() => choices.forEach(({ row, text }) => chooseText(row, text)));
+        await follow();
+        render();
+        result = { chosen: true, committed: false };
+      } else if (args.order) {
         const order = args.order;
         if (
           order.length !== live.length ||
@@ -2231,6 +2294,16 @@ export function createBoard(host: Host) {
           !args.reason?.trim()
         )
           return;
+        if (args.draft) {
+          result = {
+            row: row.key,
+            before: seen.state,
+            words: ending(row) ?? "",
+            after: args.text.trim(),
+            reason: args.reason,
+          } satisfies RowProposal;
+          return;
+        }
         await write(row, args.text);
         result = { chosen: true, committed: false };
       } else {
@@ -2263,6 +2336,23 @@ export function createBoard(host: Host) {
   return {
     element,
     agent,
+    preview(rows: RowProposal[]) {
+      if (!proposals.size && !rows.length) return;
+      const previous = proposals;
+      proposals = new Map(
+        rows.filter((p) => !p.skip).map((p) => [p.row, structuredClone(p)]),
+      );
+      if (!data || closed) return;
+      for (const row of data.rows) {
+        const old = previous.get(row.key),
+          next = proposals.get(row.key);
+        if (old === next || JSON.stringify(old) === JSON.stringify(next))
+          continue;
+        const cell = cellOf(row.key, "final");
+        if (cell && !cell.querySelector("textarea"))
+          cell.replaceWith(finalPart(row));
+      }
+    },
     /** The project is now in this state. */
     refresh(state: string) {
       if (wanted === state) return;

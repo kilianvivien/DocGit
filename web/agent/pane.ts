@@ -1,3 +1,5 @@
+import { formatLabel } from "../toolbar.js";
+import { upgradeDraft } from "./proposals.js";
 // The conversation beside the text: choosing an agent, what was said and done, the questions it
 // asks, and the message field.
 import { iconButton, iconOf } from "../icons.js";
@@ -160,7 +162,7 @@ export function createAgentPane(host: Host) {
     host.signal();
   }
   async function store() {
-    const about = chat?.keep();
+    const about = (chat ?? link)?.keep();
     if (!about?.title || !file) return;
     await host.call("agentKeep", { file, chat: about });
     past = undefined;
@@ -172,6 +174,9 @@ export function createAgentPane(host: Host) {
     tie?.close();
   }
   function begin(earlier?: Kept) {
+    // A resumed review has the same words but now belongs to a live agent.
+    // Replace the disabled controls and bind them to this conversation.
+    drawn = [];
     chat?.close();
     link?.close();
     reading = undefined;
@@ -197,7 +202,7 @@ export function createAgentPane(host: Host) {
     };
     chat = link = undefined;
     if (outside(agent)) {
-      link = new Link(agent, access, lent);
+      link = new Link(agent, access, lent, earlier);
       void link.start();
       changed();
       if (near) log.focus();
@@ -395,6 +400,11 @@ export function createAgentPane(host: Host) {
         const text = plain.join("\n\n");
         box.append(
           button(
+            french ? "Enregistrer le compte rendu…" : "Save briefing…",
+            () => host.desk.saveBriefing(text),
+            "plain",
+          ),
+          button(
             french ? "Copier le compte rendu" : "Copy briefing",
             () =>
               void navigator.clipboard
@@ -405,16 +415,19 @@ export function createAgentPane(host: Host) {
         );
         return box;
       }
+      case "rows":
       case "proposals": {
         const tr = (en: string, fr: string) => (french ? fr : en);
-        const work = chat ?? link;
+        const work = reading ? undefined : (chat ?? link);
         const box = node(
           "section",
           "wish proposals",
           node(
             "strong",
             "",
-            tr("Proposed edits", "Modifications proposées") +
+            (entry.kind === "rows"
+              ? tr("Proposed final text", "Texte final proposé")
+              : tr("Proposed edits", "Modifications proposées")) +
               " · " +
               entry.branch,
           ),
@@ -432,13 +445,19 @@ export function createAgentPane(host: Host) {
                   ),
             ),
           );
+        let article;
         for (const item of entry.items) {
+          if ("article" in item && item.article !== article) {
+            article = item.article;
+            if (article) box.append(node("h4", "", article));
+          }
           const check = node("input");
           check.type = "checkbox";
           check.checked = !item.skip;
           check.disabled = !!entry.state || !work;
           check.onchange = () => {
             item.skip = !check.checked;
+            if (entry.kind === "rows") host.desk.previewRows(entry.items);
             void store();
           };
           box.append(
@@ -446,7 +465,70 @@ export function createAgentPane(host: Host) {
               "label",
               "",
               check,
-              ...changesOf([{ del: item.words, ins: item.after }]),
+              ...("reason" in item
+                ? [node("strong", "", item.reason)]
+                : item.operations.flatMap(({ action: a }) => {
+                    let label = "";
+                    switch (a.kind) {
+                      case "move":
+                        label =
+                          tr("Move", "Déplacer") +
+                          (a.section ? tr(" section", " la section") : "") +
+                          (a.before
+                            ? tr(" before", " avant")
+                            : tr(" after", " après"));
+                        break;
+                      case "insert":
+                        label =
+                          tr("Insert", "Insérer") +
+                          " · " +
+                          a.passages
+                            .map((p) =>
+                              p.style ? acting(p.style, french) : "¶",
+                            )
+                            .join(", ");
+                        break;
+                      case "delete":
+                        label = tr("Delete", "Supprimer");
+                        break;
+                      case "style":
+                        label =
+                          tr("Style", "Style") +
+                          " · " +
+                          acting(a.style, french) +
+                          " " +
+                          (a.level ?? "");
+                        break;
+                      case "format": {
+                        const f = a.format;
+                        label = [
+                          tr("Format", "Mise en forme"),
+                          f.words,
+                          f.mark &&
+                            (f.remove ? "− " : "+ ") +
+                              formatLabel(f.mark, french),
+                          f.value,
+                          f.align && formatLabel(f.align, french),
+                          f.new_page === undefined
+                            ? ""
+                            : (f.new_page ? "+ " : "− ") +
+                              tr("page break", "saut de page"),
+                        ]
+                          .filter(Boolean)
+                          .join(" · ");
+                        break;
+                      }
+                      case "table":
+                        label = acting(a.action, french);
+                        break;
+                    }
+                    return label ? [node("strong", "", label)] : [];
+                  })),
+              ...changesOf(
+                item.words === item.after
+                  ? [{ text: item.words }]
+                  : [{ del: item.words, ins: item.after }],
+              ),
             ),
           );
           if (item.changed && !entry.state)
@@ -785,6 +867,10 @@ export function createAgentPane(host: Host) {
     if (!past && file) {
       const reply = await host.call("agentChats", { file });
       past = reply.chats ?? [];
+      for (const saved of past ?? [])
+        for (const entry of saved.entries) {
+          if (entry.kind === "proposals") upgradeDraft(entry);
+        }
       draw();
     }
   }
@@ -798,7 +884,7 @@ export function createAgentPane(host: Host) {
       const open = button(
         "",
         () => {
-          if (chat?.id === kept.id) reading = undefined;
+          if ((chat ?? link)?.id === kept.id) reading = undefined;
           else {
             reading = kept;
             drawn = [];
@@ -1276,6 +1362,10 @@ export function createAgentPane(host: Host) {
     soon = true;
     queueMicrotask(() => {
       soon = false;
+      const pending = (chat ?? link)?.entries.find(
+        (e) => e.kind === "rows" && !e.state,
+      );
+      host.desk.previewRows(pending?.kind === "rows" ? pending.items : []);
       heading();
       if (view === "past") pastPage();
       else if (reading) {
@@ -1379,8 +1469,13 @@ export function createAgentPane(host: Host) {
     pickProgram,
     /** The import dialog cannot host the consent screen or an outside agent's window. */
     connected() {
-      return chat && chat.state !== "ended"
-        ? agents[chat.agent].name
+      const work = chat ?? (link?.met && link.open ? link : undefined);
+      return work && work.state !== "ended"
+        ? {
+            id: work.id,
+            name: agents[work.agent].name,
+            external: work === link,
+          }
         : undefined;
     },
     /** The name of the agent that would do a new task, if one can. */

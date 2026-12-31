@@ -1143,3 +1143,8 @@ export class Toolbar {
 }
 export const styleLabel = (style: string, french: boolean) =>
   (french ? fr : en).styles[style] ?? style;
+
+export function formatLabel(name: string, french: boolean) {
+  const copy = french ? fr : en;
+  return copy.marks[name] ?? copy.align[name] ?? name;
+}

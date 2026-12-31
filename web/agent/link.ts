@@ -1,7 +1,7 @@
 // The tools of DocGit, open to an agent that the person runs outside of it, such as Claude Code. The
 // person talks to it in its own window. DocGit does not start it, sign it in or write to it: it only
 // answers its calls, with the same questions and the same undo as for any other agent.
-import { type Agent, agents } from "./chat.js";
+import { type Agent, type Kept, agents } from "./chat.js";
 import { introduction } from "./skills.js";
 import { descriptions } from "./tools.js";
 import { type Access, type Host, Work } from "./work.js";
@@ -21,12 +21,32 @@ export class Link extends Work {
   #news: string[] = [];
   #tries = 0;
 
+  readonly id: string;
   constructor(
     readonly agent: Agent,
     access: Access,
     host: Host,
+    earlier?: Kept,
   ) {
     super(agents[agent].name, access, host);
+    this.id = earlier?.id ?? crypto.randomUUID();
+    this.entries = earlier?.entries ?? [];
+  }
+
+  // The outside conversation belongs to its provider. Keep only the review
+  // sets here, never the connection command or the rest of the session.
+  keep(): Kept | undefined {
+    const entries = this.entries.filter(
+      (e) => e.kind === "proposals" || e.kind === "rows",
+    );
+    if (entries.length)
+      return {
+        id: this.id,
+        agent: this.agent,
+        title: this.name,
+        time: Date.now(),
+        entries,
+      };
   }
 
   /** With `fresh`, a new key. An agent that has only the old one is refused from then on. */
@@ -63,7 +83,12 @@ export class Link extends Work {
       }
       // A connection can stay open for days.
       const old = this.entries.length - LONG;
-      if (old > 0) this.entries.splice(0, old + LONG / 4);
+      if (old > 0)
+        this.entries = this.entries.filter(
+          (e, i) =>
+            i >= old + LONG / 4 ||
+            ((e.kind === "proposals" || e.kind === "rows") && !e.state),
+        );
       if (events.length) this.host.changed();
       await new Promise((go) => setTimeout(go, events.length ? 70 : 250));
     }

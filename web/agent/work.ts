@@ -2,14 +2,28 @@
 // are checked, allowed and run here, and become entries that the pane shows.
 import { type Desk, type Line, misfit, Refusal, tools } from "./tools.js";
 
-import { draft, propose, review, type Proposals } from "./proposals.js";
-import { replaceWords } from "../passages.js";
+import {
+  actions,
+  replay,
+  draft,
+  propose,
+  review,
+  type Proposals,
+} from "./proposals.js";
 
 /** Read only, ask before each change, or make changes. */
 export type Access = "read" | "ask" | "edit";
 export const accesses: Access[] = ["read", "ask", "edit"];
 
+type RowSet = {
+  kind: "rows";
+  branch: string;
+  items: import("../board.js").RowProposal[];
+  state?: "applied" | "discarded";
+  problem?: boolean;
+};
 export type Entry =
+  | RowSet
   | Proposals
   | {
       kind: "briefing";
@@ -153,7 +167,7 @@ export abstract class Work {
   }
 
   #applying = false;
-  async decide(set: Proposals, apply: boolean) {
+  async decide(set: Proposals | RowSet, apply: boolean) {
     if (
       set.state ||
       this.#applying ||
@@ -171,16 +185,41 @@ export abstract class Work {
     this.#applying = true;
     set.problem = false;
     try {
+      const selected = set.items.map((i) => !i.skip);
+      const unchanged = () =>
+        set.items.every((item, i) => !item.skip === selected[i]);
+      if (set.kind === "rows") {
+        if (
+          this.access === "read" ||
+          desk.now().branch !== set.branch ||
+          (await desk.save())
+        )
+          throw new Refusal("Save before reviewing the table.");
+        const revision = desk.revision();
+        const allowed = () =>
+          unchanged() &&
+          revision === desk.revision() &&
+          this.host.here() &&
+          this.access !== "read" &&
+          desk.now().branch === set.branch;
+        if (
+          !allowed() ||
+          !(await desk.table({ applyRows: set.items, allowed }))
+        )
+          throw new Refusal("Review the table again.");
+        set.state = "applied";
+        return;
+      }
       await desk.writing();
       if (
         !this.host.here() ||
+        !unchanged() ||
         this.access === "read" ||
         desk.now().branch !== set.branch
       )
         throw new Refusal("branch");
       if (!review(desk.editor.doc, set)) return;
-      const edits = set.items.filter((i) => !i.skip).flatMap((i) => i.edits);
-      if (!edits.length || !desk.editor.edit((tr) => replaceWords(tr, edits)))
+      if (!desk.editor.edit((tr) => replay(tr, set)))
         throw new Refusal("empty");
       set.state = "applied";
       if (await desk.save()) set.problem = true;
@@ -227,20 +266,52 @@ export abstract class Work {
     const pending = this.entries.find(
       (e): e is Proposals => e.kind === "proposals" && !e.state,
     );
+    const rows = this.entries.find(
+      (e): e is RowSet => e.kind === "rows" && !e.state,
+    );
     if (
-      name === "docgit_replace_text" &&
+      name === "docgit_propose_row" &&
+      this.access !== "read" &&
+      (rows || args.draft)
+    ) {
+      const branch = desk.now().branch;
+      const ready = () =>
+        here() &&
+        !this.#applying &&
+        !rows?.state &&
+        (!rows || rows.branch === branch) &&
+        branch === desk.now().branch &&
+        this.access !== "read";
+      const item =
+        ready() &&
+        ((await desk.table({ ...args, draft: true })) as
+          | RowSet["items"][number]
+          | undefined);
+      if (!item || !ready())
+        return answer("Read the comparison row again before proposing.", true);
+      const set: RowSet = rows ?? { kind: "rows", branch, items: [] };
+      const old = set.items.find((p) => p.row === item.row);
+      if (old?.skip) return answer("The person excluded this row.", true);
+      if (old) Object.assign(old, item);
+      else set.items.push(item);
+      if (!rows) this.entries.push(set);
+      this.host.changed();
+      this.host.rest();
+      return answer({ draft: true, rows: set.items.length, committed: false });
+    }
+    const edits = actions(name, args);
+    if (
+      edits &&
       this.access === "ask" &&
-      (pending || args.draft || args.edits.length > 1)
+      (pending ||
+        args.draft ||
+        edits.length > 1 ||
+        (name === "docgit_insert" && args.passages.length > 1))
     ) {
       try {
         if (!here() || this.#applying)
           throw new Refusal("Wait for the current review.");
-        const set = propose(
-          desk.editor.doc,
-          desk.now().branch,
-          args.edits,
-          pending,
-        );
+        const set = propose(desk.editor.doc, desk.now().branch, edits, pending);
         if (pending) Object.assign(pending, set);
         else this.entries.push(set);
         this.host.changed();

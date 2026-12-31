@@ -51,6 +51,8 @@ export type Looks = "write" | "tracks" | "compare" | "points" | "comments";
 export type Desk = {
   editor: Editor;
   table(args: object): Promise<unknown>;
+  saveBriefing(text: string): void;
+  previewRows(rows: import("../board.js").RowProposal[]): void;
   revision(): number;
   jump(commit: string, passage: string): Promise<void>;
   contribution(args: any): unknown;
@@ -148,7 +150,11 @@ const object = (properties: Record<string, object>, ...required: string[]) => ({
 const passageId = text("ID of a passage, from docgit_read.");
 const versionHelp =
   "A version: empty for the text as it is now, the name of a branch (as it is now), `last` for the last commit of this branch, a tag, or the first characters of a commit ID.";
+const draft = flag(
+  "With Ask before changes, set true on the FIRST edit of a task to collect all passage and table edits in one local review. Read and find see the draft. Nothing is applied until the person accepts.",
+);
 const places = {
+  draft,
   after: text("ID of the passage it goes after."),
   before: text("ID of the passage it goes before."),
 };
@@ -639,11 +645,13 @@ export const tools: Tool[] = [
       if (statements.length > 50) refuse("Give no more than 50 statements.");
       const cache = new Map<string, Map<string, string>>();
       const lines = [];
+      const versions = new Map<string, string>();
       for (const { statement, version, passage, quote } of statements) {
         let commit: string | undefined;
         if (version && passage && quote?.trim())
           try {
-            const id = await commitOf(desk, version);
+            const id = versions.get(version) ?? (await commitOf(desk, version));
+            versions.set(version, id);
             if (!cache.has(id)) {
               const doc = await docOf(desk, id);
               cache.set(
@@ -724,6 +732,9 @@ export const tools: Tool[] = [
       "Ask the person to put a compromise in one final cell. Use the row and token from docgit_table. Never commits.",
     inputSchema: object(
       {
+        draft: flag(
+          "Use true for a task with multiple rows. Collect compromises for one review and one table undo. No final cell changes until approval.",
+        ),
         row: text("Row key"),
         token: text("Row token"),
         text: text("Final wording"),
@@ -926,9 +937,7 @@ export const tools: Tool[] = [
       "Change words in passages, table cells or footnotes. `old` must be words of the passage exactly as docgit_read gives them, found only once in it. Only the words that differ are touched, so formatting, comments and footnotes stay. All edits of a call are one step to undo, and happen together or not at all.",
     inputSchema: object(
       {
-        draft: flag(
-          "With Ask before changes, collect replacements in one local review set. Use this from the first edit for multi-step work. Read and find see the draft. Multiple edits automatically form a set.",
-        ),
+        draft,
         edits: list(
           object(
             {
@@ -1000,7 +1009,7 @@ export const tools: Tool[] = [
     label: ["Removed passages", "Suppression de passages"],
     description: "Remove whole passages, tables or pictures from the text.",
     inputSchema: object(
-      { passages: list(passageId, "The passages to remove.") },
+      { draft, passages: list(passageId, "The passages to remove.") },
       "passages",
     ),
     preview: ({ passages = [] }, desk) =>
@@ -1041,6 +1050,7 @@ export const tools: Tool[] = [
     description: `Give passages a style: ${styleNames.join(", ")}.`,
     inputSchema: object(
       {
+        draft,
         passages: list(passageId, "The passages."),
         style: one(styleNames, "The style."),
         level: whole("For lists and numbered headings, from 1 to 4."),
@@ -1067,6 +1077,7 @@ export const tools: Tool[] = [
       "Format words or passages: marks such as bold (strong), italic (em), underline and links, the alignment, and page breaks.",
     inputSchema: object(
       {
+        draft,
         formats: list(
           object(
             {
@@ -1118,6 +1129,7 @@ export const tools: Tool[] = [
       "Add a row or a column after a cell, or remove the row, the column or the table of a cell. Write in cells with docgit_replace_text.",
     inputSchema: object(
       {
+        draft,
         cell: text("ID of a cell, from the rows of docgit_read."),
         action: one(Object.keys(tableActions), "What to do."),
       },

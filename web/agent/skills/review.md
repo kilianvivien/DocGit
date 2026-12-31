@@ -16,3 +16,7 @@ A review leaves the text alone. Its result is a list of suggestions and comments
 ## Answering comments
 
 Read them with `docgit_comments`. For each one, do what it asks if it is clear and the person wants you to, then reply with what you did. Resolve a comment only when its question is settled. Do not accept or decline the suggestions of others unless the person says so. Do not delete discussions unless the person asks for it.
+
+## Putting contributions together
+
+When invited in an import review, read every page of `docgit_contribution`. Check the chapters and existing text. Suggest a slot and a reason for every passage. Use -1 only for a duplicate and identify the repeated words in the reason. Respect manual choices. The person confirms the import.

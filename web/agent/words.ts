@@ -238,6 +238,16 @@ const en = {
       "compare",
     ],
     [
+      "Brief me on the last session",
+      "What changed since the last session? Check the starting version with me if it is unclear. Use docgit_briefing with exact quotations for changes, requests, decisions and open questions.",
+      "changes",
+    ],
+    [
+      "Propose compromises",
+      "Read the comparison table. Propose wording for disputed rows with docgit_propose_row and draft set to true. Explain each compromise. Leave the final choices and commit to me.",
+      "compare",
+    ],
+    [
       "Go through the comments",
       "Go through the open comments. For each one, tell me what you would do, then do it if I agree.",
       "comment",
@@ -503,6 +513,16 @@ const fr: typeof en = {
     [
       "Comparer les branches",
       "Compare les branches. Dis simplement ce qui les sépare sur le fond et ce qu’il faut décider.",
+      "compare",
+    ],
+    [
+      "Résumer la dernière séance",
+      "Qu’est-ce qui a changé depuis la dernière séance ? En cas de doute, demande-moi la version de départ. Utilise docgit_briefing avec des citations exactes pour les changements, les demandes, les décisions et les questions en suspens.",
+      "changes",
+    ],
+    [
+      "Proposer des compromis",
+      "Lis le tableau comparatif. Propose une rédaction pour les lignes en désaccord avec docgit_propose_row et draft à true. Explique chaque compromis. Laisse-moi les choix définitifs et la validation.",
       "compare",
     ],
     [

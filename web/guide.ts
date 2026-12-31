@@ -62,7 +62,7 @@ const en = {
     ],
     [
       "The agent (desktop app)",
-      "An AI assistant that works on your document, such as Mistral Vibe, Codex or Antigravity, with your own account. Choose Agent in the pane beside the text. You decide if it may only read, must ask before each change, or may make changes. What it reads is sent to its maker. It is experimental, so commit first.",
+      "An AI assistant that works on your document, such as Mistral Vibe, Codex or Antigravity, with your own account. Choose Agent in the pane beside the text. You decide if it may only read, must ask before changing anything, or may make changes. What it reads is sent to its maker. It is experimental, so commit first. Ask for a draft to review several edits together. Uncheck unwanted items and apply the selection, or discard all. Review proposed rows here before committing the final text in Compare. Open the sources in a briefing to check its claims.",
     ],
     [
       "A deadline in two versions",
@@ -162,7 +162,7 @@ const fr: typeof en = {
     ],
     [
       "L’agent (application de bureau)",
-      "Un assistant d’IA qui travaille sur votre document, comme Mistral Vibe, Codex ou Antigravity, avec votre propre compte. Choisissez Agent dans le volet à côté du texte. Vous décidez s’il peut seulement lire, s’il doit demander avant chaque modification ou s’il peut modifier. Ce qu’il lit est transmis à son éditeur. Il est expérimental : validez d’abord.",
+      "Un assistant d’IA qui travaille sur votre document, comme Mistral Vibe, Codex ou Antigravity, avec votre propre compte. Choisissez Agent dans le volet à côté du texte. Vous décidez s’il peut seulement lire, s’il doit demander votre accord ou s’il peut modifier. Ce qu’il lit est transmis à son éditeur. Il est expérimental. Validez d’abord. Demandez un brouillon pour relire plusieurs modifications ensemble. Décochez ce que vous écartez et appliquez la sélection, ou abandonnez tout. Examinez ici les lignes proposées avant de valider le texte final dans Comparer. Ouvrez les sources du compte rendu pour le vérifier.",
     ],
     [
       "Un délai en deux versions",

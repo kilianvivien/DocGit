@@ -48,10 +48,15 @@ const use = async (name, given) => {
   return [content[0].text, isError];
 };
 async function call(name, words) {
-  if (name === "docgit_propose_row" && words.includes('"first-row"')) {
+  if (name === "docgit_propose_row" && /"(first-row|row-\d+)"/.test(words)) {
     const [table] = await use("docgit_table", {});
-    const { row, token } = JSON.parse(table).rows[0];
+    const { row, token } = JSON.parse(table).rows[Number(words.match(/row-(\d+)/)?.[1]??0)];
     words = JSON.stringify({ ...JSON.parse(words), row, token });
+  }
+  if (words.includes('"first-cell"')) {
+    const [text] = await use("docgit_read", {});
+    const cell = JSON.parse(text).passages.find(p => p.rows).rows[0][0];
+    words = words.replace('"first-cell"', JSON.stringify(cell.id));
   }
   const named = [...words.matchAll(/"@([^"]+)"/g)];
   // For many passages, it reads the text once instead of searching for each.

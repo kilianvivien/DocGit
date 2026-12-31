@@ -92,7 +92,18 @@ try {
   const pane = page.locator("#points");
   const click = (name) =>
     pane.getByRole("button", { name, exact: true }).click();
+  // Optional Chromium counters separate script time from layout work.
+  const profile = process.argv.includes("--profile")
+    ? await page.context().newCDPSession(page)
+    : undefined;
+  await profile?.send("Performance.enable");
+  const sample = async () => {
+    const metrics =
+      (await profile?.send("Performance.getMetrics"))?.metrics ?? [];
+    return Object.fromEntries(metrics.map(({ name, value }) => [name, value]));
+  };
   const measure = async (label, run) => {
+    const before = await sample();
     const start = performance.now();
     await run();
     await page.evaluate(
@@ -102,6 +113,17 @@ try {
         ),
     );
     console.log(label, Math.round(performance.now() - start), "ms");
+    if (profile) {
+      const after = await sample();
+      const elapsed = (key) => Math.round(1000 * (after[key] - before[key]));
+      console.log({
+        scriptMs: elapsed("ScriptDuration"),
+        layoutMs: elapsed("LayoutDuration"),
+        styleMs: elapsed("RecalcStyleDuration"),
+        heapMB: Math.round(after.JSHeapUsedSize / 1e6),
+        nodes: after.Nodes,
+      });
+    }
   };
   await measure("Write", async () => {
     await page.locator("#projectList button").first().click();

@@ -688,6 +688,8 @@ export function createPoints(root: HTMLElement, host: Host) {
   const desk = node("section", "", "reviewDesk");
   const intake = node("details", "", "fold");
   let cards: HTMLElement[] = [];
+  let cardSources = "";
+  let makeCards: (() => void) | undefined;
   let historyBox: HTMLElement;
   let lensDestroy: (() => void) | undefined;
   const visible = () =>
@@ -1228,28 +1230,6 @@ export function createPoints(root: HTMLElement, host: Host) {
       desk.append(host.talk.element);
       return host.talk.refresh();
     }
-    const visibleNames = JSON.stringify(visible());
-    cards.forEach((card, i) => {
-      const p = panel.points[i];
-      for (const b of card.querySelectorAll<HTMLButtonElement>(
-        "button[data-source]",
-      )) {
-        b.hidden = hidden.has(b.dataset.source!);
-        if (b.hidden && b.getAttribute("aria-pressed") === "true") b.click();
-      }
-      const old = card.querySelector(".presentation");
-      const names = visibleNames;
-      if (old && old.getAttribute("data-names") !== names) {
-        const replacement = presentation(p);
-        replacement.dataset.names = names;
-        old.replaceWith(replacement);
-      }
-      const opts = card.querySelectorAll(":scope > .pointChoice");
-      p.options.forEach((o, j) => {
-        if (opts[j + 1])
-          (opts[j + 1] as HTMLElement).hidden = hidden.has(o.source);
-      });
-    });
     const groups = view === "session" ? agenda(active()) : [];
     const points = groups.length ? groups.flatMap((g) => g.points) : active();
     const pos = Math.max(
@@ -1302,6 +1282,34 @@ export function createPoints(root: HTMLElement, host: Host) {
       lens(current);
       return;
     }
+    // The lens, conversation, comments and comparison table need no
+    // decision forms. Build them only when we first show a list.
+    makeCards?.();
+    makeCards = undefined;
+    const visibleNames = JSON.stringify(visible());
+    if (cardSources !== visibleNames)
+      cards.forEach((card, i) => {
+        const p = panel.points[i];
+        for (const b of card.querySelectorAll<HTMLButtonElement>(
+          "button[data-source]",
+        )) {
+          b.hidden = hidden.has(b.dataset.source!);
+          if (b.hidden && b.getAttribute("aria-pressed") === "true") b.click();
+        }
+        const old = card.querySelector(".presentation");
+        const names = visibleNames;
+        if (old && old.getAttribute("data-names") !== names) {
+          const replacement = presentation(p);
+          replacement.dataset.names = names;
+          old.replaceWith(replacement);
+        }
+        const opts = card.querySelectorAll(":scope > .pointChoice");
+        p.options.forEach((o, j) => {
+          if (opts[j + 1])
+            (opts[j + 1] as HTMLElement).hidden = hidden.has(o.source);
+        });
+      });
+    cardSources = visibleNames;
     const getCard = (p: Point) => cards[panel.points.indexOf(p)];
     if (view === "session") {
       const stats = Object.entries(t.states).flatMap(([state, name]) => {
@@ -1356,6 +1364,7 @@ export function createPoints(root: HTMLElement, host: Host) {
     if (view === "session") {
       if (points.length) meeting(groups, getCard);
     } else {
+      const names = visible();
       const list = node("div", "", "pointList");
       for (const p of points) {
         const row = node("section", "", "pointRow");
@@ -1366,7 +1375,6 @@ export function createPoints(root: HTMLElement, host: Host) {
             row.append(
               node("p", t.original + " · " + wording(p.base, "place")),
             );
-          const names = visible();
           const some = names.filter((name) => position(p, name));
           for (const same of alike(some, [p])) {
             const i = names.indexOf(same[0]);
@@ -1775,27 +1783,31 @@ export function createPoints(root: HTMLElement, host: Host) {
     order = [...new Set([...order, ...Object.keys(panel.sources)])].filter(
       (s) => Object.hasOwn(panel.sources, s),
     );
-    cards = Array.from(
-      list(panel.points, !locked).querySelectorAll<HTMLElement>(
-        ":scope > details",
-      ),
-    );
-    cards.forEach((card, i) => {
-      const p = panel.points[i];
-      card.append(node("div", "", "presentation"));
-      card.append(node("small", "№ " + p.number));
-      card.addEventListener("focusin", () => pick(p));
-      // Opening a point shows its place on the page. The click comes before the card opens.
-      const summary = card.querySelector("summary")!;
-      summary.addEventListener("click", () => {
-        const opens = !(card as HTMLDetailsElement).open;
-        opened = opens ? p.key : "";
-        if (!opens) return;
-        pick(p);
-        host.reveal(blockOf(p));
+    cards = [];
+    cardSources = "";
+    makeCards = () => {
+      cards = Array.from(
+        list(panel.points, !locked).querySelectorAll<HTMLElement>(
+          ":scope > details",
+        ),
+      );
+      cards.forEach((card, i) => {
+        const p = panel.points[i];
+        card.append(node("div", "", "presentation"));
+        card.append(node("small", "№ " + p.number));
+        card.addEventListener("focusin", () => pick(p));
+        // Opening a point shows its place on the page. The click comes before the card opens.
+        const summary = card.querySelector("summary")!;
+        summary.addEventListener("click", () => {
+          const opens = !(card as HTMLDetailsElement).open;
+          opened = opens ? p.key : "";
+          if (!opens) return;
+          pick(p);
+          host.reveal(blockOf(p));
+        });
+        if (p.key === opened) (card as HTMLDetailsElement).open = true;
       });
-      if (p.key === opened) (card as HTMLDetailsElement).open = true;
-    });
+    };
     historyBox = origins();
     body.append(desk, intake, historyBox);
     if (!locked) {

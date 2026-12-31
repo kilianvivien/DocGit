@@ -368,7 +368,10 @@ pub(crate) fn describe(docs: &[Document], columns: &[Value]) -> Result<Value> {
             }
             cells.push(entry);
         }
-        out.push(json!({"key": row.key, "title": row.title, "cells": cells}));
+        // Even a change that has no visible text (for example a mark)
+        // invalidates a proposed choice for this row only.
+        let revision = token(std::slice::from_ref(row));
+        out.push(json!({"key": row.key, "title": row.title, "cells": cells,"revision":revision}));
     }
     let token = token(&rows);
     Ok(json!({"rows": out, "token": token}))
