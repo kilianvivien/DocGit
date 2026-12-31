@@ -1616,6 +1616,12 @@ function flush(background = false): Promise<boolean> {
   clearTimeout(pause);
   clearTimeout(latest);
   latest = undefined;
+  // Without this, the work below would end before `saving` has a value. It would then keep one that
+  // is over, and nothing would be saved any more.
+  if (!saving && !dirty()) {
+    hurry = false;
+    return Promise.resolve(true);
+  }
   saving ??= (async () => {
     while (dirty()) {
       const now = editor.doc;

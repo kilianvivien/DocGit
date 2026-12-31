@@ -1530,3 +1530,21 @@ test("parts of another build are not run", async ({ page }) => {
   await page.locator("#quickGuide").click();
   expect(await told).toContain("did not load");
 });
+
+test("typing that is taken back at once does not stop what is saved later", async ({
+  page,
+}) => {
+  await start(page);
+  await create(page, "Ferry", "First line");
+  await page.locator("#writing .text p").first().click();
+  await page.keyboard.press("End");
+  await page.keyboard.type("x");
+  await page.keyboard.press("Backspace");
+  // The save that this called for finds nothing to do.
+  await page.waitForTimeout(1200);
+  await page.keyboard.type(" and more");
+  await expect(page.locator("#saved")).toHaveText("Saved, not committed");
+  await page.reload();
+  await page.locator("#projectList button").click();
+  await expectText(page, "First line and more");
+});
