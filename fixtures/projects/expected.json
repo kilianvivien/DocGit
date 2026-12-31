@@ -34,5 +34,14 @@
       "refs/heads/main": "4f92a250c4b1a9d35659354bdbc53e30324f4fe97373c47e44c168180f4d77e6",
       "refs/tags/sent": "09bcf0d492c55b69bdb56313f7d6999764386ac0366d69c9369af0e6d87d4f3e"
     }
+  },
+  "0.3.0-dev": {
+    "version": 1,
+    "refs": {
+      "refs/heads/delegation-a": "fca355d724149336de7480e80f465ad77f5e0eb60813f2c004c1cce109bcdd8e",
+      "refs/heads/delegation-b": "924af6a746133708dff313612828925cb72b100c5188f816b44f4b8513cb7b40",
+      "refs/heads/main": "4f92a250c4b1a9d35659354bdbc53e30324f4fe97373c47e44c168180f4d77e6",
+      "refs/tags/sent": "09bcf0d492c55b69bdb56313f7d6999764386ac0366d69c9369af0e6d87d4f3e"
+    }
   }
 }
