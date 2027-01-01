@@ -24,7 +24,7 @@ use std::{
 };
 
 /// The version of this app, as in the names of the releases. It is raised with each release.
-pub const VERSION: &str = "0.2.1";
+pub const VERSION: &str = "0.3.0";
 /// The public keys of the owner, in base64, made by `npm run update:key`. As long as there is
 /// none, the app looks for nothing.
 const KEYS: &[&str] = &["cBfijlK7PBUI+DHUdGQyBEJjPFCGrlvsZuZ4kto6bVM="];

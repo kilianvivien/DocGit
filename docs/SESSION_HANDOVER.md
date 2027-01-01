@@ -2,32 +2,32 @@
 
 Read this first to go on with the work. Last changed on 1 January 2027.
 
-**The work on 0.3.0 is on `main` since 1 January 2027**, merged as `79cc188` from `feature/0.3.0` with [pull request 3](https://github.com/kilianvivien/DocGit/pull/3). Start from `main`, and do not go on with the old branch. The published version is 0.2.1, and the version number was not raised. No app of 0.3.0 is published. The web demo is built from `main`, so it gets this work before any release.
+**The work on 0.3.0 is on `main` since 1 January 2027**, merged as `79cc188` from `feature/0.3.0` with [pull request 3](https://github.com/kilianvivien/DocGit/pull/3). Start from `main`, and do not go on with the old branch. **The owner decided on 1 January 2027 to release 0.3.0 for the Mac, Linux and Windows** with the automated checks in Word, without waiting for the rest of the plan. The source says 0.3.0. Until it is out, the published version is 0.2.1. The web demo is built from `main`, so it gets this work before any release.
 
 ## Where 0.3.0 stands
 
 The [plan](IMPLEMENTATION_PLAN.md) has the full scope. The [handover](HANDOVER.md#state-by-theme) has the details of what is built.
 
-| Milestone          | Built                                                                          | Still to do                                                                     |
-| ------------------ | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------- |
-| M1 Measure         | Benchmarks, a size check, projects of 0.1.0 and 0.2.1, a script for Word       | The 20 files made in Word, the script on a Mac, and measurements of the Mac app |
-| M2 Never lose work | Backups, approvals that are asked again, tests that stop each write            | Backups and their dialogs in the real Mac app                                   |
-| M3 Word files      | Untouched passages, references, pictures, marked objects, review of formatting | The six promises in Microsoft Word, which has opened none of these copies       |
-| M4 Light and fast  | The page starts with 181 KB compressed, from 289 KB. The rest loads after it   | Start time and memory of the Mac app, and memory across repeated sessions       |
-| M5 Agent           | Mixed drafts, comparison row sets, sourced briefings and contribution review   | Real accounts in both languages                                                 |
-| M6 Polish          | PDF language tags, plainer words and backup list focus                         | The three walkthroughs, VoiceOver, a French reader                              |
-| M7 Release         | Bilingual draft notes and a development fixture                                | Freeze, qualify, sign, publish and check the update                             |
+| Milestone          | Built                                                                          | Still to do                                                               |
+| ------------------ | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------- |
+| M1 Measure         | Benchmarks, a size check, projects of 0.1.0 and 0.2.1, a script for Word       | The 20 files made in Word, and measurements of the Mac app                |
+| M2 Never lose work | Backups, approvals that are asked again, tests that stop each write            | Backups and their dialogs in the real Mac app                             |
+| M3 Word files      | Untouched passages, references, pictures, marked objects, review of formatting | The 20 files made in Word, long documents, and Word for Windows           |
+| M4 Light and fast  | The page starts with 181 KB compressed, from 289 KB. The rest loads after it   | Start time and memory of the Mac app, and memory across repeated sessions |
+| M5 Agent           | Mixed drafts, comparison row sets, sourced briefings and contribution review   | Real accounts in both languages                                           |
+| M6 Polish          | PDF language tags, plainer words and backup list focus                         | The three walkthroughs, VoiceOver, a French reader                        |
+| M7 Release         | Bilingual notes, packaging by hand for Linux and Windows                       | Sign, publish, check the update, and try the Linux and Windows apps       |
 
 ## Latest implementation
 
 - **Agent.** [Tool behavior](AGENT_MODE.md#review-tools-in-030) and [draft replay](../web/agent/proposals.ts). Use `draft: true` from the first edit for multi-call tasks. Document edits share a selection and undo step. Comparison rows have their own selection and table undo. A proposed choice never commits the final text. Briefings can be copied or saved as text.
 - **Performance.** The project controller now imports [its words](../web/project-words.ts) and [browser updates](../web/watch-build.ts). The points pane defers decision forms until they are needed. The history rail and comparison table skip redundant redraws. Run `node bench/negotiation.js --profile` after building for timing and memory counters.
 - **Accessibility.** PDF language detection includes cells and footnotes. The list of backups retains expanded rows and returns focus to the restored row.
-- **Release.** [Draft notes in both languages](drafts/v0.3.0.md). Keep the published version at 0.2.1 pending qualification. Generate the final compatibility fixture from the frozen release per the [fixture instructions](../fixtures/projects/README.md).
+- **Release.** [Notes in both languages](releases/v0.3.0.md). The Linux and Windows packages come from the [Desktop workflow](../.github/workflows/desktop.yml), which only starts by hand: `gh workflow run desktop.yml`. The Mac app is built on the owner’s Mac from the same commit. Generate the final compatibility fixture from the frozen release per the [fixture instructions](../fixtures/projects/README.md).
 
 ## Waiting for the owner
 
-- **Word files.** At least 20 fictional or public documents saved by Microsoft Word, then the [check with Word](QUALIFICATION.md#030-checks-in-progress).
+- **Word files.** At least 20 fictional or public documents written in Microsoft Word, then the same [check](QUALIFICATION.md#microsoft-word-1-january-2027) as for the fixtures.
 - **A Mac.** The app was built and passed its own checks on 1 January 2027. Its start time and memory are still to be measured, 30 runs each.
 - **Accounts.** One task in French and one in English with each [agent](IMPLEMENTATION_PLAN.md#real-accounts).
 - **People.** A French reader for every text.
@@ -64,7 +64,7 @@ On an M4 Pro Mac on 1 January 2027, from `1d4c588` with the corrections below: t
 
 - **Corrected.** A click on a point could miss it after another one was open: a rule of the style sheet from `f52e0f7` changed the height of the row that lost the focus. The rule is gone, and a test covers it.
 - The benchmarks now set their language. On a Mac in French, the one with six sources looked for English buttons.
-- The draft notes are in `docs/drafts` until the version is raised. A test refuses notes of a version newer than the app in `docs/releases`.
+- Notes of a version newer than the app may not be in `docs/releases`: a test refuses them. Raise the version first.
 - **Known.** The Undo button does nothing while a change is being saved, as in 0.2.1. Two agent tests now wait for the save.
 
 On Linux after the mixed-draft changes, the release WebAssembly build and Linux desktop bridge built. The size check passed (181 KB compressed at startup). All 34 tests in the Rust pages, reference, table and versions suites passed, including the development fixture. The 11 script tests, fixture generator check and two document experiments passed. Targeted Chromium checks covered both 20-edit restart scenarios, stale approvals, mixed edits and table resizing, five proposed rows with one changed choice, ten briefing links and text export in each language, an outside agent invited to place a contribution, resuming five contributions, backup focus, Points, sessions, Tracks and table keyboard operations. These used stand-ins. The full browser and Rust suites and Clippy remain to be rerun before release.

@@ -1,9 +1,23 @@
 name: Desktop
-on: [push, pull_request]
+# Started by hand, for a commit that is ready to be packaged. The Mac app is built on the computer of
+# the owner, so its job only runs when it is asked for.
+on:
+  workflow_dispatch:
+    inputs:
+      linux:
+        type: boolean
+        default: true
+      windows:
+        type: boolean
+        default: true
+      mac:
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
   mac:
+    if: inputs.mac
     runs-on: macos-26
     steps:
       - uses: actions/checkout@v6
@@ -20,6 +34,7 @@ jobs:
             target/mac/DocGit-mac-arm64.zip*
             target/mac/checks/*.png
   linux:
+    if: inputs.linux
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
@@ -35,6 +50,7 @@ jobs:
           name: linux
           path: target/linux/*.deb*
   windows:
+    if: inputs.windows
     runs-on: windows-2025
     steps:
       - uses: actions/checkout@v6

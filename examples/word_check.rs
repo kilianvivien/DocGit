@@ -6,8 +6,15 @@ use docgit_core::{
 };
 use serde_json::{Value, json};
 
-/// `save` is where the copies go, to open them in a word processor beside the originals.
+/// `save` is where the copies go, to open them in a word processor beside the originals: clean,
+/// with comments, with one edit, and with that edit tracked.
 fn check(file: &[u8], save: Option<&std::path::Path>) -> Result<Value, &'static str> {
+    let keep = |kind: &str, bytes: &[u8]| match save {
+        Some(stem) => {
+            std::fs::write(format!("{}{kind}.docx", stem.display()), bytes).map_err(|_| "save")
+        }
+        None => Ok(()),
+    };
     let input = docx::read(file).map_err(|_| "read")?;
     let first = json!({"title":"Test","file":"input.docx","message":"Start","who":"Tester","time":1767600000,"offset":0,"seed":"0".repeat(32)});
     let mut project =
@@ -20,9 +27,7 @@ fn check(file: &[u8], save: Option<&std::path::Path>) -> Result<Value, &'static 
         request["comments"] = json!(comments);
         let status = match project.export(&request) {
             Ok(bytes) => {
-                if let Some(path) = save.filter(|_| !comments) {
-                    std::fs::write(path, &bytes).map_err(|_| "save")?;
-                }
+                keep(if comments { "-comments" } else { "" }, &bytes)?;
                 let copy = docx::read(&bytes).map_err(|_| "reopen")?;
                 json!({"same_lines":input.lines==copy.lines,"same_page":input.page==copy.page,"comments":copy.remarks.len(),"tracked":copy.rejected.is_some()})
             }
@@ -80,9 +85,11 @@ fn check(file: &[u8], save: Option<&std::path::Path>) -> Result<Value, &'static 
             if tracked {
                 request["since"] = before.clone()
             }
-            let status = project
-                .export(&request)
-                .ok()
+            let copy = project.export(&request).ok();
+            if let Some(bytes) = &copy {
+                keep(if tracked { "-tracked" } else { "-edit" }, bytes)?;
+            }
+            let status = copy
                 .and_then(|bytes| docx::read(&bytes).ok())
                 .is_some_and(|copy| {
                     let mut lines = copy.lines;
@@ -112,7 +119,7 @@ fn main() {
         std::path::PathBuf::from(args.remove(0))
     });
     for (i, path) in args.into_iter().enumerate() {
-        let save = folder.as_ref().map(|f| f.join(format!("{}.docx", i + 1)));
+        let save = folder.as_ref().map(|f| f.join((i + 1).to_string()));
         let result = std::fs::read(path)
             .map_err(|_| "file")
             .and_then(|bytes| check(&bytes, save.as_deref()))

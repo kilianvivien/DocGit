@@ -1,6 +1,7 @@
 """Run on a Mac with Word. Use fictional test documents only, with Word closed."""
 import argparse
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
@@ -17,8 +18,10 @@ on run argv
         try
             if decision is "accept" then accept all revisions specimen
             if decision is "reject" then reject all revisions specimen
+            -- Word writes nothing when it thinks that nothing changed.
+            set saved of specimen to false
             save specimen
-            save as specimen file name pdfPath file format format PDF
+            if pdfPath is not "" then save as specimen file name pdfPath file format format PDF
             close specimen saving no
         on error errText number errNumber
             close specimen saving no
@@ -29,26 +32,39 @@ end run
 """
 
 
-def check(source, output):
+def check(source, output, pages):
     # Word must never save over an input or a previous run.
     with zipfile.ZipFile(source) as package:
         if "word/document.xml" not in package.namelist():
             raise ValueError("Expected a Word document")
-    for mode in ("save", "accept", "reject"):
+        parts = [package.read(n) for n in package.namelist()
+                 if n.startswith("word/") and n.endswith(".xml")]
+    tracked = any(re.search(rb"<w:(ins|del|moveFrom|moveTo|[a-zA-Z]+Change)[ >]", p)
+                  for p in parts)
+    for mode in ("save", "accept", "reject") if tracked else ("save",):
+        # Word asks for access to each new path. One working file means one question.
+        work, paper = output / "work.docx", output / "work.pdf"
+        shutil.copyfile(source, work)
+        subprocess.run(["osascript", "-", work, paper if pages else "", mode], input=SCRIPT,
+                       text=True, check=True, timeout=180)
         copy = output / f"{source.stem}-{mode}.docx"
         pdf = copy.with_suffix(".pdf")
-        shutil.copyfile(source, copy)
-        subprocess.run(["osascript", "-", copy, pdf, mode], input=SCRIPT,
-                       text=True, check=True, timeout=180)
+        shutil.copyfile(work, copy)
+        if pages:
+            shutil.copyfile(paper, pdf)
+        if copy.read_bytes() == source.read_bytes():
+            raise ValueError("Word did not write the file")
         with zipfile.ZipFile(copy) as package:
-            if package.testzip() or not pdf.read_bytes().startswith(b"%PDF"):
+            if package.testzip() or pages and not pdf.read_bytes().startswith(b"%PDF"):
                 raise ValueError("Invalid Word output")
-        print(source.name, mode, "saved")
+        print(source.name, mode, "saved", flush=True)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("folder", type=Path)
+    parser.add_argument("--no-pdf", action="store_true",
+                        help="skip the PDF, which takes Word about 20 s for each file")
     args = parser.parse_args()
     files = sorted(args.folder.resolve().glob("*.docx"))
     if not files:
@@ -60,4 +76,4 @@ if __name__ == "__main__":
         text=True)
     (output / "version.txt").write_text(version)
     for source in files:
-        check(source, output)
+        check(source, output, not args.no_pdf)

@@ -85,6 +85,21 @@ The [core scenarios](../tests/points.rs) exercise three sessions with a late man
 
 Run `npm run bench:measure` for the compressed sizes and the two Chromium measurements in sequence. A size over 105% of the rounded baseline or typing over budget fails the command. These are browser observations only. The Mac measurements still need 30 runs on the reference machine.
 
-On a Mac with Word closed, run `python3 bench/word.py FOLDER` on a folder of fictional DOCX specimens. This untested AppleScript driver records the Word version and works on new copies for save, accept and reject. Inspect repair prompts, compare each PDF and check the words, comments and revisions against the expected result by hand. Record a failed automation step and perform it manually on a fresh copy. The twenty Word-authored specimens and real Word results are still outstanding.
+On a Mac with Word closed, run `python3 bench/word.py FOLDER` on a folder of fictional DOCX files. It records the version of Word, then saves each file, and accepts and refuses all changes where there are some, always on copies. Word asks once for access to the working file. `--no-pdf` takes about a second for each file. With PDF, Word needs about 20 seconds, and it may use the online service of Microsoft, so never use private files. Do not stop the script while Word makes a PDF: the conversion can stay open there.
+
+### Microsoft Word, 1 January 2027
+
+Word 16.118.1 for Mac, macOS 27.3, with the 14 [fictional files](../fixtures/documents) and, for each, our clean copy, a copy with comments, one with an edit and one with that edit tracked.
+
+| Promise | Result |
+|---|---|
+| Word opens our copy | All 56 copies opened, were saved and closed without an error |
+| Nothing changes by itself | The words stayed the same in 69 of 70 files. In `en-mixed`, Word brought an automatic date up to date in the original |
+| Changes survive | In all 14, accepting all gave our new version and refusing all gave the earlier one |
+| It looks the same | In PDFs made by Word, 11 of 14 clean copies had not one different pixel. `en-mixed` shows its hidden text and an ordinary date, and `en-objects` rebuilds a drawing: DocGit warns of these. `fr-library-returned` differs by the marks of its tracked changes |
+| Comments survive | In two more files, in English and French, two comments each kept their words, author and date. Answers to comments were not tried. The clean copies had none |
+| An edit stays local | The 14 originals, saved again by Word, came back with the same lines, with one edit too |
+
+**Not proven by this.** The files are short, and none was written in Word from the start: the 20 of the [plan](IMPLEMENTATION_PLAN.md#m1-measure-first) do not exist. The owner decided on 1 January 2027 to release 0.3.0 with these checks. Word was driven by a script, which may hide a message that a person would see. Word for Windows was not tried.
 
 For a local, in-memory check, run `cargo run --locked --example word_check -- FOLDER/*.docx`. Output uses input order and reports counts and categories only: `plan`, `edit_plan` and `tracked_plan` count the passages kept, shaped and made anew. `--save FOLDER` before the files writes the clean copies, to open them in Word or compare their PDFs. On Linux, three privately supplied files reopened with matching imported lines and page settings in clean and commented exports. The commented export of the tracked specimen kept 32 comments. Clean copies contained no comments or revisions. Existing revisions are flattened in both modes. The reader flagged numbering, cells, flow, frames, headers, bookmarks, inline objects and styles across these files. Input files are deliberately excluded from the repository. This check compares DocGit’s interpretation on each side. It cannot verify pagination or losses at import.
