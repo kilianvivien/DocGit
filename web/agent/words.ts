@@ -29,16 +29,16 @@ const en = {
   missing: "Not installed",
   start: "Start",
   setUp: "Set up",
-  setUpHint: "Two commands in a terminal, once:",
+  setUpHint: "Run these two commands in a terminal, once:",
   installIt: "Install",
   signIn: "Sign in",
   check: "Check again",
   switchAgent: "Change agent",
   isUsual: "Default",
   staysUsual:
-    "The agent you start opens by itself next time. Its name above the conversation leads to the others.",
+    "This agent will open by itself next time. To change it, click its name above the conversation.",
   lostAgent: (name: string) =>
-    `${name} is your default agent, but DocGit does not find it on this computer. Set it up again, or choose another one.`,
+    `DocGit cannot find ${name}, your default agent, on this computer. Set it up again, or choose another one.`,
   askThere: (name: string) => `Ask this in the window of ${name}:`,
   pick: "Choose the program…",
   usual: "Look for it again",
@@ -51,17 +51,17 @@ const en = {
   retry: "Try again",
   consentTitle: (name: string) => `Before you use ${name}`,
   consent: (name: string, from: string) => [
-    `What you write, and the parts of this project that the agent reads, go to ${from} through your own account with them.`,
-    "It can read the text, the history, the comments, the points and the context documents of this project. Never your private notes, the original files you imported or your other projects.",
-    `DocGit does not know what ${from} keeps, or whether it learns from it. See their terms and the settings of your account.`,
-    `${name} also has its own settings and tools. When it wants to use one of those, DocGit asks you each time.`,
+    `Your messages and what the agent reads in this project are sent to ${from}, through your own account.`,
+    "It can read this project’s text, history, comments, points and context documents. It cannot read your private notes, your imported files or your other projects.",
+    `DocGit does not know if ${from} keeps this data or trains AI with it. Check their terms and your account settings.`,
+    `${name} also has its own tools. DocGit asks you each time it wants to use one.`,
   ],
   service: "Service",
   serviceTitle: "Connect a service",
   serviceWeb:
-    "Use any service with the API of OpenAI that accepts calls from web pages, with a key of your own.",
+    "Use an AI service with your own API key. It must work like the OpenAI API and accept calls from web pages.",
   serviceAbout:
-    "Albert API, or any other service with the API of OpenAI, with a key of your own. There is nothing to install.",
+    "Use Albert API, or another service that works like the OpenAI API, with your own key. Nothing to install.",
   setUpService: "Set up…",
   serviceNone: "Service with an API key",
   serviceFrom: () =>
@@ -74,7 +74,7 @@ const en = {
   otherService: "Another service",
   otherAbout: "Any compatible address",
   albertWho:
-    "Albert API is run by the DINUM, the digital department of the French State. You create a key in its own site.",
+    "Albert API is run by DINUM, the French State’s digital department. You create your key on its site.",
   albertGuide: "Guide of Albert API",
   address: "Address",
   key: "API key",
@@ -82,7 +82,7 @@ const en = {
   keyOptional: "Not needed by some services",
   keyStays: "Keep the key in this browser",
   keyBrowser:
-    "Without this, the key is forgotten when you close the tab. Do not keep it on a computer that you share.",
+    "Otherwise, the key is forgotten when you close the tab. Do not keep it on a shared computer.",
   keyPlace: (): string =>
     window.docgitHost?.platform === "mac"
       ? "The key is kept in the Keychain of this Mac, and is sent only to this address."
@@ -94,27 +94,27 @@ const en = {
   keyReady: "Connected",
   keyMissing: "Not set up",
   serviceText: (name: string, model: string) =>
-    `${name} answers with ${model}. Smaller models can make more mistakes than the other agents.`,
+    `${name} answers with ${model}. Small models make more mistakes.`,
   consentService: (name: string) => [
-    `What you write, and the parts of this project that the agent reads, go to ${name} with your key. So do the words that you correct, rephrase or define from the right-click menu.`,
-    "It can read the text, the history, the comments, the points and the context documents of this project. Never your private notes, the original files you imported or your other projects.",
-    `DocGit does not know what ${name} keeps, or whether it learns from it. Check its terms, and whether you may send it this document.`,
+    `Your messages and what the agent reads in this project are sent to ${name}, with your key. So are the words you correct, rephrase or define with a right-click.`,
+    "It can read this project’s text, history, comments, points and context documents. It cannot read your private notes, your imported files or your other projects.",
+    `DocGit does not know if ${name} keeps this data or trains AI with it. Check its terms, and that you are allowed to send it this document.`,
   ],
   pause: (seconds: number) =>
-    `The service asks for a break. Going on in ${seconds} s…`,
+    `The service is busy. Trying again in ${seconds} s…`,
   browserMore:
     "The desktop app also works with Albert API, Mistral Vibe, Codex, Antigravity and Claude Code.",
   connect: "Connect",
   disconnect: "Disconnect",
   outsideText: (name: string) =>
-    `${name} stays in its own window. You talk to it there, and it works in this project. DocGit does not start it or sign you in.`,
+    `${name} has its own window. Start it and sign in there, then ask it to work on this project.`,
   outsideMissing: (name: string) =>
     `DocGit did not find ${name} on this computer. To install it:`,
   consentOutside: (name: string, from: string) => [
-    `The parts of this project that ${name} reads go to ${from} through your own account with them.`,
-    "It can read the text, the history, the comments, the points and the context documents of this project. Never your private notes, the original files you imported or your other projects.",
-    `DocGit does not know what ${from} keeps, or whether it learns from it. See their terms and the settings of your account.`,
-    `The project stays open to it until you disconnect, open another project or close the window. ${name} also has its own tools on your computer. DocGit does not see them and cannot ask you about them.`,
+    `What ${name} reads in this project is sent to ${from}, through your own account.`,
+    "It can read this project’s text, history, comments, points and context documents. It cannot read your private notes, your imported files or your other projects.",
+    `DocGit does not know if ${from} keeps this data or trains AI with it. Check their terms and your account settings.`,
+    `${name} can use the project until you disconnect it, open another project or close the window. It also has its own tools on your computer. DocGit cannot see or control them.`,
   ],
   opening: "Opening the project to it…",
   waitsFor: (name: string) => `Waiting for ${name}…`,
@@ -127,7 +127,7 @@ const en = {
   thenStart: (name: string) =>
     `Then start ${name}, or start it again, and ask it to work on the open document:`,
   keyHint:
-    "The command holds the key to your open project. Do not share it. Claude Code keeps it in its settings.",
+    "This command contains the key to your open project. Do not share it.",
   setUpAgain: "It does not find DocGit",
   newKey: "Make a new key",
   agree: "Continue",
@@ -144,7 +144,7 @@ const en = {
   wants: "wants to",
   ownTool: "wants to use its own tool",
   ownToolHint:
-    "This does not come from DocGit and may act outside this project.",
+    "This tool is not part of DocGit. It may act outside this project.",
   answers: {
     yes: "Allowed",
     no: "Refused",
@@ -167,38 +167,37 @@ const en = {
   errors: {
     missing: "The program was not found.",
     program: "This program could not be started.",
-    closed: "The agent has stopped. Its program may have ended by itself.",
-    version: "This version of the agent speaks another protocol. Update it.",
+    closed: "The agent has stopped. Start it again.",
+    version: "This version of the agent does not work with DocGit. Update it.",
     tools:
-      "This version of the agent cannot use the tools of DocGit. Update it.",
-    slow: "The agent does not answer. Try again.",
+      "This version of the agent cannot work on documents in DocGit. Update it.",
+    slow: "The agent is not answering. Try again.",
     "sign-in": "The sign-in did not work. Try again.",
     limit: "The message is too long.",
-    link: "The project could not be opened to it. Try again.",
+    link: "The agent could not open the project. Try again.",
     elsewhere:
-      "Another window is connected now, or DocGit has started again. Only one project is open to it at a time.",
-    offline:
-      "The service cannot be reached. Check the address and the network.",
+      "The agent is now connected to another window, or DocGit has restarted. It can use one project at a time.",
+    offline: "Cannot reach the service. Check the address and your connection.",
     browser:
-      "This page cannot reach the service. It may be away, or it may not accept calls from web pages. The desktop app has no such limit.",
+      "Cannot reach the service from this page. It may be down, or may refuse web pages. Try the desktop app.",
     albertWeb:
-      "Albert API does not accept calls from web pages, to protect the keys. Use it in the desktop app, or enter another address here.",
+      "Albert API does not work from web pages. Use the desktop app, or enter another address here.",
     address:
-      "There is no such service at this address. It begins with https:// and often ends with /v1.",
+      "No service was found at this address. It should start with https:// and often ends with /v1.",
     keyless: "Enter your key first.",
     key: "The service does not accept this key.",
     keychain: "The key could not be read from the Keychain. Enter it again.",
-    rate: "You have used up what the service allows for now. Try again later.",
-    credit: "Your account at the service has no credit left.",
-    long: "The conversation is too long for this model. Start a new one, or choose a model with more room.",
+    rate: "You have reached the service’s limit for now. Try again later.",
+    credit: "Your account with this service has no credit left.",
+    long: "This conversation is too long for the model. Start a new one, or choose a larger model.",
     toolless:
-      "This model cannot use the tools of DocGit. Choose another one below.",
-    model: "The service does not offer this model. Choose another one.",
-    down: "The service has a problem of its own. Try again later.",
+      "This model cannot work on documents in DocGit. Choose another one below.",
+    model: "The service does not have this model. Choose another one.",
+    down: "The service is having a problem. Try again later.",
     refused: "The service did not accept the request.",
     broken: "The answer was cut off. Try again.",
-    busy: "Too many questions at once. Wait for the others.",
-    storage: "The settings could not be kept on this device.",
+    busy: "Too many requests at once. Wait for the others to finish.",
+    storage: "The settings could not be saved on this device.",
   } as Record<string, string>,
   again: "Start again",
   access: "What the agent may do",
@@ -209,14 +208,14 @@ const en = {
   } as Record<Access, string>,
   accessHints: {
     read: "The agent answers and changes nothing.",
-    ask: "You see each change first, and allow it or not.",
-    edit: "Changes happen at once, and can be undone. Deleting a branch and decisions on points still ask.",
+    ask: "You approve or refuse each change first.",
+    edit: "Changes are made at once. You can undo them. The agent still asks before deleting a branch or deciding a point.",
   } as Record<Access, string>,
   selection: "Selection",
   dropSelection: "Leave the selection out",
   queued: "Next",
   for: "for",
-  experimental: "Experimental. Commit first, and read what it writes.",
+  experimental: "Experimental. Commit first, and check what it writes.",
   prompts: [
     [
       "Review the text",
@@ -236,6 +235,16 @@ const en = {
     [
       "Compare the branches",
       "Compare the branches. Say in plain words where they differ in substance and what has to be decided.",
+      "compare",
+    ],
+    [
+      "Brief me on the last session",
+      "What changed since the last session? Check the starting version with me if it is unclear. Use docgit_briefing with exact quotations for changes, requests, decisions and open questions.",
+      "changes",
+    ],
+    [
+      "Propose compromises",
+      "Read the comparison table. Propose wording for disputed rows with docgit_propose_row and draft set to true. Explain each compromise. Leave the final choices and commit to me.",
       "compare",
     ],
     [
@@ -265,9 +274,9 @@ const en = {
   defaultAccess: "What a new conversation may do",
   installed: "Agents",
   settingsHint:
-    "The agent runs on your computer with your own account at its maker. DocGit has no account and no server of its own, and sends nothing by itself. A service with an API key is reached straight from here.",
+    "The agent runs on your computer, with your own account. DocGit has no server and sends nothing by itself. What the agent reads goes to its maker, or to the service whose key you use.",
   settingsBrowser:
-    "Here, the agent is a model from a service that you have a key for. Your words, and the parts of the project it reads, go to that service and nowhere else.",
+    "Here, the agent uses a service you have a key for. Your messages and what the agent reads go only to that service.",
 };
 const fr: typeof en = {
   title: "Agent",
@@ -294,16 +303,17 @@ const fr: typeof en = {
   missing: "Non installé",
   start: "Commencer",
   setUp: "Installer",
-  setUpHint: "Deux commandes dans un terminal, une seule fois\u00a0:",
+  setUpHint:
+    "Lancez ces deux commandes dans un terminal, une seule fois\u00a0:",
   installIt: "Installer",
   signIn: "Se connecter",
   check: "Vérifier à nouveau",
   switchAgent: "Changer d’agent",
   isUsual: "Par défaut",
   staysUsual:
-    "L’agent que vous lancez s’ouvrira de lui-même la prochaine fois. Son nom, au-dessus de la conversation, mène aux autres.",
+    "Cet agent s’ouvrira tout seul la prochaine fois. Pour en changer, cliquez sur son nom au-dessus de la conversation.",
   lostAgent: (name) =>
-    `${name} est votre agent par défaut, mais DocGit ne le trouve pas sur cet ordinateur. Réinstallez-le, ou choisissez-en un autre.`,
+    `DocGit ne trouve pas ${name}, votre agent par défaut, sur cet ordinateur. Réinstallez-le, ou choisissez-en un autre.`,
   askThere: (name) => `Demandez ceci dans la fenêtre de ${name}\u00a0:`,
   pick: "Choisir le programme…",
   usual: "Le rechercher à nouveau",
@@ -316,17 +326,17 @@ const fr: typeof en = {
   retry: "Réessayer",
   consentTitle: (name) => `Avant d’utiliser ${name}`,
   consent: (name, from) => [
-    `Ce que vous écrivez et les parties du projet que lit l’agent sont transmis à ${from}, avec votre propre compte.`,
-    "L’agent peut lire le texte, l’historique, les commentaires, les points et les documents du contexte de ce projet. Jamais vos notes privées, les fichiers d’origine importés ni vos autres projets.",
-    `DocGit ne sait pas ce que ${from} conserve ni si ces données servent à l’entraînement. Consultez ses conditions et les réglages de votre compte.`,
-    `${name} a aussi ses propres réglages et outils. S’il veut utiliser l’un d’eux, DocGit vous le demande à chaque fois.`,
+    `Vos messages et ce que lit l’agent dans ce projet sont transmis à ${from}, avec votre propre compte.`,
+    "L’agent peut lire le texte, l’historique, les commentaires, les points et les documents du contexte de ce projet. Il ne peut pas lire vos notes privées, vos fichiers importés ni vos autres projets.",
+    `DocGit ne sait pas si ${from} garde ces données ou s’en sert pour entraîner une IA. Consultez ses conditions et les réglages de votre compte.`,
+    `${name} a aussi ses propres outils. DocGit vous demande votre accord à chaque fois qu’il veut en utiliser un.`,
   ],
   service: "Service",
   serviceTitle: "Connecter un service",
   serviceWeb:
-    "Utilisez tout service compatible avec l’API d’OpenAI qui accepte les appels des pages web, avec votre propre clé.",
+    "Utilisez un service d’IA avec votre propre clé d’API. Il doit fonctionner comme l’API d’OpenAI et accepter les appels des pages web.",
   serviceAbout:
-    "Albert API, ou tout autre service compatible avec l’API d’OpenAI, avec votre propre clé. Il n’y a rien à installer.",
+    "Utilisez Albert API, ou un autre service qui fonctionne comme l’API d’OpenAI, avec votre propre clé. Rien à installer.",
   setUpService: "Configurer…",
   serviceNone: "Service avec une clé d’API",
   serviceFrom: () =>
@@ -339,7 +349,7 @@ const fr: typeof en = {
   otherService: "Un autre service",
   otherAbout: "Toute adresse compatible",
   albertWho:
-    "Albert API est géré par la DINUM, la direction du numérique de l’État. La clé se crée sur son propre site.",
+    "Albert API est géré par la DINUM, la direction du numérique de l’État. Vous créez votre clé sur son site.",
   albertGuide: "Guide d’Albert API",
   address: "Adresse",
   key: "Clé d’API",
@@ -347,7 +357,7 @@ const fr: typeof en = {
   keyOptional: "Inutile pour certains services",
   keyStays: "Garder la clé dans ce navigateur",
   keyBrowser:
-    "Sinon, la clé est oubliée à la fermeture de l’onglet. Ne la gardez pas sur un ordinateur partagé.",
+    "Sinon, la clé est oubliée quand vous fermez l’onglet. Ne la gardez pas sur un ordinateur partagé.",
   keyPlace: () =>
     window.docgitHost?.platform === "mac"
       ? "La clé est gardée dans le trousseau de ce Mac et n’est envoyée qu’à cette adresse."
@@ -359,27 +369,27 @@ const fr: typeof en = {
   keyReady: "Connecté",
   keyMissing: "Non configuré",
   serviceText: (name, model) =>
-    `${name} répond avec ${model}. Les petits modèles peuvent se tromper plus souvent que les autres agents.`,
+    `${name} répond avec ${model}. Les petits modèles se trompent plus souvent.`,
   consentService: (name) => [
-    `Ce que vous écrivez et les parties du projet que lit l’agent sont transmis à ${name} avec votre clé. Il en va de même des mots que vous corrigez, reformulez ou définissez par un clic droit.`,
-    "L’agent peut lire le texte, l’historique, les commentaires, les points et les documents du contexte de ce projet. Jamais vos notes privées, les fichiers d’origine importés ni vos autres projets.",
-    `DocGit ne sait pas ce que ${name} conserve ni si ces données servent à l’entraînement. Vérifiez ses conditions, et si vous avez le droit de lui transmettre ce document.`,
+    `Vos messages et ce que lit l’agent dans ce projet sont transmis à ${name}, avec votre clé. Les mots que vous corrigez, reformulez ou définissez par un clic droit aussi.`,
+    "L’agent peut lire le texte, l’historique, les commentaires, les points et les documents du contexte de ce projet. Il ne peut pas lire vos notes privées, vos fichiers importés ni vos autres projets.",
+    `DocGit ne sait pas si ${name} garde ces données ou s’en sert pour entraîner une IA. Vérifiez ses conditions, et que vous avez le droit de lui transmettre ce document.`,
   ],
   pause: (seconds) =>
-    `Le service demande une pause. Reprise dans ${seconds}\u00a0s…`,
+    `Le service est occupé. Nouvel essai dans ${seconds}\u00a0s…`,
   browserMore:
     "L’application de bureau fonctionne aussi avec Albert API, Mistral Vibe, Codex, Antigravity et Claude Code.",
   connect: "Connecter",
   disconnect: "Déconnecter",
   outsideText: (name) =>
-    `${name} reste dans sa propre fenêtre. Vous lui parlez là-bas, et il travaille dans ce projet. DocGit ne le lance pas et ne vous connecte pas à votre compte.`,
+    `${name} a sa propre fenêtre. Lancez-le et connectez-vous là-bas, puis demandez-lui de travailler sur ce projet.`,
   outsideMissing: (name) =>
     `DocGit n’a pas trouvé ${name} sur cet ordinateur. Pour l’installer\u00a0:`,
   consentOutside: (name, from) => [
-    `Les parties du projet que lit ${name} sont transmises à ${from}, avec votre propre compte.`,
-    "Il peut lire le texte, l’historique, les commentaires, les points et les documents du contexte de ce projet. Jamais vos notes privées, les fichiers d’origine importés ni vos autres projets.",
-    `DocGit ne sait pas ce que ${from} conserve ni si ces données servent à l’entraînement. Consultez ses conditions et les réglages de votre compte.`,
-    `Le projet lui reste ouvert jusqu’à ce que vous le déconnectiez, ouvriez un autre projet ou fermiez la fenêtre. ${name} a aussi ses propres outils sur votre ordinateur. DocGit ne les voit pas et ne peut pas vous demander votre accord pour eux.`,
+    `Ce que ${name} lit dans ce projet est transmis à ${from}, avec votre propre compte.`,
+    "Il peut lire le texte, l’historique, les commentaires, les points et les documents du contexte de ce projet. Il ne peut pas lire vos notes privées, vos fichiers importés ni vos autres projets.",
+    `DocGit ne sait pas si ${from} garde ces données ou s’en sert pour entraîner une IA. Consultez ses conditions et les réglages de votre compte.`,
+    `${name} peut utiliser le projet jusqu’à ce que vous le déconnectiez, ouvriez un autre projet ou fermiez la fenêtre. Il a aussi ses propres outils sur votre ordinateur. DocGit ne peut ni les voir ni les contrôler.`,
   ],
   opening: "Ouverture du projet…",
   waitsFor: (name) => `En attente de ${name}…`,
@@ -392,7 +402,7 @@ const fr: typeof en = {
   thenStart: (name) =>
     `Lancez ensuite ${name}, ou relancez-le, et demandez-lui de travailler sur le document ouvert\u00a0:`,
   keyHint:
-    "La commande contient la clé du projet ouvert. Ne la partagez pas. Claude Code la garde dans ses réglages.",
+    "Cette commande contient la clé de votre projet ouvert. Ne la partagez pas.",
   setUpAgain: "Il ne trouve pas DocGit",
   newKey: "Créer une nouvelle clé",
   agree: "Continuer",
@@ -408,7 +418,8 @@ const fr: typeof en = {
   refuse: "Refuser",
   wants: "veut",
   ownTool: "veut utiliser son propre outil",
-  ownToolHint: "Il ne vient pas de DocGit et peut agir en dehors de ce projet.",
+  ownToolHint:
+    "Cet outil ne vient pas de DocGit. Il peut agir en dehors de ce projet.",
   answers: {
     yes: "Autorisé",
     no: "Refusé",
@@ -431,40 +442,40 @@ const fr: typeof en = {
   errors: {
     missing: "Le programme est introuvable.",
     program: "Ce programme n’a pas pu démarrer.",
-    closed: "L’agent s’est arrêté. Son programme s’est peut-être fermé seul.",
+    closed: "L’agent s’est arrêté. Relancez-le.",
     version:
-      "Cette version de l’agent utilise un autre protocole. Mettez-la à jour.",
+      "Cette version de l’agent ne fonctionne pas avec DocGit. Mettez-la à jour.",
     tools:
-      "Cette version de l’agent ne peut pas utiliser les outils de DocGit. Mettez-la à jour.",
+      "Cette version de l’agent ne peut pas travailler sur les documents de DocGit. Mettez-la à jour.",
     slow: "L’agent ne répond pas. Réessayez.",
     "sign-in": "La connexion n’a pas abouti. Réessayez.",
     limit: "Le message est trop long.",
-    link: "Le projet n’a pas pu lui être ouvert. Réessayez.",
+    link: "L’agent n’a pas pu ouvrir le projet. Réessayez.",
     elsewhere:
-      "Une autre fenêtre est maintenant connectée, ou DocGit a redémarré. Un seul projet lui est ouvert à la fois.",
+      "L’agent est maintenant connecté à une autre fenêtre, ou DocGit a redémarré. Il ne peut utiliser qu’un projet à la fois.",
     offline:
-      "Le service est injoignable. Vérifiez l’adresse et la connexion au réseau.",
+      "Le service est injoignable. Vérifiez l’adresse et votre connexion.",
     browser:
-      "Cette page ne peut pas joindre le service. Il est peut-être indisponible, ou il refuse les appels des pages web. L’application de bureau n’a pas cette limite.",
+      "Le service est injoignable depuis cette page. Il est peut-être en panne, ou refuse les pages web. Essayez l’application de bureau.",
     albertWeb:
-      "Albert API refuse les appels des pages web, pour protéger les clés. Utilisez-le dans l’application de bureau, ou saisissez une autre adresse ici.",
+      "Albert API ne fonctionne pas depuis une page web. Utilisez l’application de bureau, ou saisissez une autre adresse ici.",
     address:
-      "Aucun service de ce type à cette adresse. Elle commence par https:// et finit souvent par /v1.",
+      "Aucun service trouvé à cette adresse. Elle doit commencer par https:// et finit souvent par /v1.",
     keyless: "Saisissez d’abord votre clé.",
     key: "Le service refuse cette clé.",
     keychain:
       "La clé n’a pas pu être lue dans le trousseau. Saisissez-la à nouveau.",
     rate: "Vous avez atteint la limite du service pour le moment. Réessayez plus tard.",
-    credit: "Votre compte auprès du service n’a plus de crédit.",
-    long: "La conversation est trop longue pour ce modèle. Commencez-en une autre, ou choisissez un modèle plus grand.",
+    credit: "Votre compte auprès de ce service n’a plus de crédit.",
+    long: "Cette conversation est trop longue pour le modèle. Commencez-en une autre, ou choisissez un modèle plus grand.",
     toolless:
-      "Ce modèle ne sait pas utiliser les outils de DocGit. Choisissez-en un autre ci-dessous.",
-    model: "Le service ne propose pas ce modèle. Choisissez-en un autre.",
+      "Ce modèle ne peut pas travailler sur les documents de DocGit. Choisissez-en un autre ci-dessous.",
+    model: "Le service n’a pas ce modèle. Choisissez-en un autre.",
     down: "Le service rencontre un problème. Réessayez plus tard.",
     refused: "Le service a refusé la demande.",
     broken: "La réponse a été coupée. Réessayez.",
     busy: "Trop de demandes à la fois. Attendez la fin des autres.",
-    storage: "Les réglages n’ont pas pu être gardés sur cet appareil.",
+    storage: "Les réglages n’ont pas pu être enregistrés sur cet appareil.",
   },
   again: "Recommencer",
   access: "Ce que l’agent peut faire",
@@ -475,8 +486,8 @@ const fr: typeof en = {
   },
   accessHints: {
     read: "L’agent répond et ne change rien.",
-    ask: "Vous voyez chaque modification avant de l’autoriser ou non.",
-    edit: "Les modifications sont immédiates et peuvent être annulées. Supprimer une branche et décider d’un point demandent toujours votre accord.",
+    ask: "Vous acceptez ou refusez chaque modification d’abord.",
+    edit: "Les modifications sont faites tout de suite. Vous pouvez les annuler. L’agent demande toujours avant de supprimer une branche ou de décider d’un point.",
   },
   selection: "Sélection",
   dropSelection: "Ne pas joindre la sélection",
@@ -505,6 +516,16 @@ const fr: typeof en = {
       "compare",
     ],
     [
+      "Résumer la dernière séance",
+      "Qu’est-ce qui a changé depuis la dernière séance ? En cas de doute, demande-moi la version de départ. Utilise docgit_briefing avec des citations exactes pour les changements, les demandes, les décisions et les questions en suspens.",
+      "changes",
+    ],
+    [
+      "Proposer des compromis",
+      "Lis le tableau comparatif. Propose une rédaction pour les lignes en désaccord avec docgit_propose_row et draft à true. Explique chaque compromis. Laisse-moi les choix définitifs et la validation.",
+      "compare",
+    ],
+    [
       "Traiter les commentaires",
       "Parcours les commentaires ouverts. Pour chacun, dis-moi ce que tu ferais, puis fais-le si je suis d’accord.",
       "comment",
@@ -530,9 +551,9 @@ const fr: typeof en = {
   defaultAccess: "Ce que peut faire une nouvelle conversation",
   installed: "Agents",
   settingsHint:
-    "L’agent fonctionne sur votre ordinateur avec votre propre compte chez son éditeur. DocGit n’a ni compte ni serveur, et n’envoie rien de lui-même. Un service avec une clé d’API est appelé directement d’ici.",
+    "L’agent fonctionne sur votre ordinateur, avec votre propre compte. DocGit n’a pas de serveur et n’envoie rien de lui-même. Ce que lit l’agent est transmis à son éditeur, ou au service dont vous utilisez la clé.",
   settingsBrowser:
-    "Ici, l’agent est un modèle d’un service dont vous avez une clé. Vos mots et les parties du projet qu’il lit vont à ce service, et nulle part ailleurs.",
+    "Ici, l’agent utilise un service dont vous avez une clé. Vos messages et ce que lit l’agent ne vont qu’à ce service.",
 };
 /** What is going to happen, for the question on a card: "Vibe wants to …". */
 const wishes: Record<string, [string, string]> = {
@@ -554,6 +575,14 @@ const wishes: Record<string, [string, string]> = {
   docgit_delete_branch: ["delete a branch", "supprimer une branche"],
   docgit_tag: ["change a tag", "modifier une étiquette"],
   docgit_restore: ["restore a version", "restaurer une version"],
+  docgit_arrange_columns: [
+    "reorder the comparison columns",
+    "réorganiser les colonnes du tableau",
+  ],
+  docgit_propose_row: [
+    "propose final text for a row",
+    "proposer le texte final d’une ligne",
+  ],
   docgit_merge: ["merge branches", "fusionner des branches"],
   docgit_decide_point: ["decide a point", "décider d’un point"],
   docgit_undo: ["undo or redo", "annuler ou rétablir"],

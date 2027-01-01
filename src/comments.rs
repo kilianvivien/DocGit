@@ -370,6 +370,9 @@ fn places(request: &Value, doc: &Document, before: Option<&Document>) -> Result<
             let text = said(block);
             let all = text.chars().count();
             let whole = place["whole"] == true;
+            if matches!(block.style, Style::Object(_)) && !whole {
+                return Err(wrong());
+            }
             let number = |key: &str| place[key].as_u64().and_then(|n| usize::try_from(n).ok());
             let (from, to) = match whole {
                 true => (0, all),

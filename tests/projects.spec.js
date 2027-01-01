@@ -321,12 +321,12 @@ test("text stays on screen when the browser has no room for it", async ({
   const large = lines.join("\n");
   await write(page, large);
   await expect(page.locator("#saved")).toHaveText("Not saved");
-  await expect(page.locator("#notice")).toContainText("out of space");
+  await expect(page.locator("#notice")).toContainText("may be full");
   // Leaving the branch or the project would lose the text, so it is refused.
   await more(page, "New branch");
   await page.getByLabel("Branch name").fill("other");
   await page.getByRole("button", { name: "Create" }).click();
-  await expect(page.locator("#askFeedback")).toContainText("out of space");
+  await expect(page.locator("#askFeedback")).toContainText("may be full");
   await page.keyboard.press("Escape");
   await expectText(page, large);
   await quota(undefined);
@@ -415,7 +415,7 @@ test("project files move between the browser and the desktop", async ({
   damage.run(found[0].id);
   file.close();
   await openFile(other, damaged);
-  await expect(other.locator("#notice")).toContainText("Damaged items");
+  await expect(other.locator("#notice")).toContainText("Damaged parts");
   await expectText(other, text);
   await context.close();
 });
@@ -799,7 +799,9 @@ test("Points preserve a decision, show origins and block clean copies while open
   await page.locator("#openPoints").click();
   await more(page, "Export Word copy");
   await page.locator("#askOk").click();
-  await expect(page.locator("#askFeedback")).toContainText("bracketed");
+  await expect(page.locator("#askFeedback")).toContainText(
+    "copy with brackets",
+  );
   const [copy] = await Promise.all([
     page.waitForEvent("download"),
     page.locator("#askExtra").click(),
@@ -1335,7 +1337,9 @@ test("permanent masking requires review and survives reopening", async ({
   await more(page, "Project maintenance");
   await page.getByRole("textbox", { name: "Exact text" }).fill("nowhere");
   await page.locator("#askOk").click();
-  await expect(page.locator("#askFeedback")).toContainText("nowhere in");
+  await expect(page.locator("#askFeedback")).toContainText(
+    "is not in the project",
+  );
   await page.getByRole("textbox", { name: "Exact text" }).fill("synthetic");
   await page.locator("#askOk").click();
   await expect(page.locator("#askPreview")).toContainText("text");
@@ -1475,4 +1479,72 @@ test("figure filters keep the spelling and separate amount formatting from chang
   await expect(page.locator("#changed p")).toHaveCount(4);
   await useFrench(page);
   await expect(page.getByLabel("Vérifier les chiffres")).toBeVisible();
+});
+
+test("the text can be edited before the rest of the page arrives, or without it", async ({
+  page,
+}) => {
+  await page.route("**/later.js", (route) => route.abort());
+  const told = [];
+  page.on("dialog", (dialog) => {
+    told.push(dialog.message());
+    void dialog.accept();
+  });
+  await start(page);
+  await create(page);
+  await write(page, longer);
+  await saved(page);
+  // Nobody asked for the rest yet.
+  expect(told).toEqual([]);
+  await page.locator("#quickGuide").click();
+  await expect.poll(() => told.length).toBeGreaterThan(0);
+  expect(told.at(-1)).toContain("did not load");
+  await expect(page.locator("#handbook")).toBeHidden();
+  // The connection is back.
+  await page.unroute("**/later.js");
+  await page.locator("#quickGuide").click();
+  await expect(page.locator("#handbook")).toBeVisible();
+  await expectText(page, longer);
+});
+
+test("parts of another build are not run", async ({ page }) => {
+  await page.route("**/later.js", async (route) => {
+    const response = await route.fetch();
+    const text = await response.text();
+    const version = readFileSync(
+      new URL("../dist/version.txt", import.meta.url),
+      "utf8",
+    );
+    await route.fulfill({
+      response,
+      body: text.replaceAll(version, "0".repeat(64)),
+    });
+  });
+  const told = new Promise((done) =>
+    page.on("dialog", (dialog) => {
+      done(dialog.message());
+      void dialog.accept();
+    }),
+  );
+  await start(page);
+  await page.locator("#quickGuide").click();
+  expect(await told).toContain("did not load");
+});
+
+test("typing that is taken back at once does not stop what is saved later", async ({
+  page,
+}) => {
+  await start(page);
+  await create(page, "Ferry", "First line");
+  await page.locator("#writing .text p").first().click();
+  await page.keyboard.press("End");
+  await page.keyboard.type("x");
+  await page.keyboard.press("Backspace");
+  // The save that this called for finds nothing to do.
+  await page.waitForTimeout(1200);
+  await page.keyboard.type(" and more");
+  await expect(page.locator("#saved")).toHaveText("Saved, not committed");
+  await page.reload();
+  await page.locator("#projectList button").click();
+  await expectText(page, "First line and more");
 });

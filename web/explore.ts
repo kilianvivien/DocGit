@@ -341,8 +341,8 @@ export function explore(host: Host) {
             node(
               "p",
               t(
-                "Possible split, copy or deletion. Choose the next passage.",
-                "Scission, copie ou suppression possible. Choisissez la suite.",
+                "This passage may have been split, copied or deleted. Choose the one that follows it.",
+                "Ce passage a peut-être été divisé, copié ou supprimé. Choisissez celui qui le suit.",
               ),
             ),
           );
@@ -397,8 +397,8 @@ export function explore(host: Host) {
     if (at < 0) {
       clear();
       status.textContent = t(
-        "Choose a starting version on the same first-parent history.",
-        "Choisissez une version de départ sur la même lignée de premiers parents.",
+        "Choose an earlier version of the same branch.",
+        "Choisissez une version plus ancienne de la même branche.",
       );
       return;
     }
@@ -478,8 +478,8 @@ export function explore(host: Host) {
         ),
       ].join("\n\n");
       status.textContent = t(
-        "Includes reasons, conditions and earlier wording. Private notes are excluded.",
-        "Inclut les motifs, conditions et formulations antérieures. Les notes privées sont exclues.",
+        "Contains reasons, conditions and earlier wording, but not your private notes.",
+        "Contient les motifs, les conditions et les anciennes formulations, mais pas vos notes privées.",
       );
       results.append(
         node("p", text),

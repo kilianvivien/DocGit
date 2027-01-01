@@ -1,8 +1,75 @@
 # Session handover
 
-Read [AGENTS.md](../AGENTS.md) first and sync main. The latest work is the project context and the default agent, which started from `d919fd6`. The one before is the comparison table of 0.2.0, which started from `025729d`. The session before it started from `a211fa7`. **The next work is [version 0.3.0](IMPLEMENTATION_PLAN.md), planned on 30 December 2026.** See also the [build instructions](HANDOVER.md#build-and-check).
+Read this first to go on with the work. Last changed on 31 December 2026.
 
-## Done
+**The work is on the branch `feature/0.3.0`, not on `main`.** `main` stays at `a70d4a0`, which has only the plan. Follow [AGENTS.md](../AGENTS.md): fetch every branch, start from `feature/0.3.0` and push to it, whatever branch name the session was given. The published version is 0.2.1, and the version number was not raised. Nothing of 0.3.0 is published, and there is no pull request.
+
+## Where 0.3.0 stands
+
+The [plan](IMPLEMENTATION_PLAN.md) has the full scope. The [handover](HANDOVER.md#state-by-theme) has the details of what is built.
+
+| Milestone          | Built                                                                          | Still to do                                                                     |
+| ------------------ | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------- |
+| M1 Measure         | Benchmarks, a size check, projects of 0.1.0 and 0.2.1, a script for Word       | The 20 files made in Word, the script on a Mac, and measurements of the Mac app |
+| M2 Never lose work | Backups, approvals that are asked again, tests that stop each write            | Backups and their dialogs in the real Mac app                                   |
+| M3 Word files      | Untouched passages, references, pictures, marked objects, review of formatting | The six promises in Microsoft Word, which has opened none of these copies       |
+| M4 Light and fast  | The page starts with 181 KB compressed, from 289 KB. The rest loads after it   | Measure on a Mac and check memory across repeated sessions                      |
+| M5 Agent           | Mixed drafts, comparison row sets, sourced briefings and contribution review   | Real accounts in both languages                                                 |
+| M6 Polish          | PDF language tags, plainer words and backup list focus                         | The three walkthroughs, VoiceOver, a French reader                              |
+| M7 Release         | Bilingual draft notes and a development fixture                                | Freeze, qualify, sign, publish and check the update                             |
+
+## Latest implementation
+
+- **Agent.** [Tool behavior](AGENT_MODE.md#review-tools-on-the-030-branch) and [draft replay](../web/agent/proposals.ts). Use `draft: true` from the first edit for multi-call tasks. Document edits share a selection and undo step. Comparison rows have their own selection and table undo. A proposed choice never commits the final text. Briefings can be copied or saved as text.
+- **Performance.** The project controller now imports [its words](../web/project-words.ts) and [browser updates](../web/watch-build.ts). The points pane defers decision forms until they are needed. The history rail and comparison table skip redundant redraws. Run `node bench/negotiation.js --profile` after building for timing and memory counters.
+- **Accessibility.** PDF language detection includes cells and footnotes. The list of backups retains expanded rows and returns focus to the restored row.
+- **Release.** [Draft notes in both languages](drafts/v0.3.0.md). Keep the published version at 0.2.1 pending qualification. Generate the final compatibility fixture from the frozen release per the [fixture instructions](../fixtures/projects/README.md).
+
+## Waiting for the owner
+
+- **Word files.** At least 20 fictional or public documents saved by Microsoft Word, then the [check with Word](QUALIFICATION.md#030-checks-in-progress).
+- **A Mac.** Build the app with `sh mac/build.sh`: it was not built since the page was cut into parts. Then measure it.
+- **Accounts.** One task in French and one in English with each [agent](IMPLEMENTATION_PLAN.md#real-accounts).
+- **People.** A French reader for every text.
+
+## Decisions
+
+- **Decided on 31 December 2026:** the correction to saving goes out with 0.3.0, without a 0.2.2.
+- **Decided on 31 December 2026:** 0.2 does not need to read projects of 0.3.
+- **Kept, and open to change:** any edit while an approval card waits makes DocGit ask again, not only an edit of the passage in question.
+- **Decided: Albert API stays in the desktop apps.** It refuses calls from web pages, and the web demo gets no relay.
+- **Recommended, for the owner to decide:** no [embeddings](PROJECT_CONTEXT.md#embeddings) for now. Nothing was downloaded and no dependency was added.
+- **Decided: the project context and the default agent are part of 0.2.0.** The [notes](releases/v0.2.0.md) have them.
+- **Decided on 31 December 2026:** the Mac app may take about 30 MB, and up to 40 MB. It had 28 MB in 0.2.1. “Light” is relative: work on speed and memory, not on sizes.
+- **Decided on 31 December 2026: `anydoc` stays**, as the layer that lets DocGit open almost any file. It is young and its version is fixed. With files saved by LibreOffice it keeps deleted words beside inserted ones in tracked `.doc` and `.rtf` files, and joined two rows of a table in a PDF. The import warns of both.
+
+## Good to know
+
+- The first browser tests that use the desktop host compile it, which can take longer than a test may last. Run `cargo build --locked -p docgit-desktop --example bridge` before them. Otherwise tests of `agent.spec.js` can fail with “Test timeout … while setting up "desk"”.
+- With several workers on a small machine, a test sometimes runs out of time. Run it alone before looking for a fault.
+- The reference PDFs change when the structure of a PDF changes. After `DOCGIT_APPROVE=1 cargo test --test reference`, check that the pictures of the pages are the same.
+- A cloud session may be refused when it deletes a branch on GitHub. The owner then does it.
+
+## Test record
+
+On an M4 Pro Mac on 1 January 2027, from `1d4c588` with the corrections below: the Mac app was built with the split page for the first time and passed its own 65 checks. 281 Rust tests and 228 browser tests passed, with Clippy, formatting, the script tests, the fixture check, the two document experiments and the size check. The two browser tests for the Linux package were skipped. Typing in 150,000 words took 27.7 ms at the 95th percentile in Chromium. With six sources and 200 points, each view opened in less than 0.5 s. These are single runs in Chromium, not the 30 runs of the Mac app that the plan asks for. Not run: Microsoft Word, a real agent account, VoiceOver, and the interruption tests, which need Linux.
+
+- **Corrected.** A click on a point could miss it after another one was open: a rule of the style sheet from `f52e0f7` changed the height of the row that lost the focus. The rule is gone, and a test covers it.
+- The benchmarks now set their language. On a Mac in French, the one with six sources looked for English buttons.
+- The draft notes are in `docs/drafts` until the version is raised. A test refuses notes of a version newer than the app in `docs/releases`.
+- **Known.** The Undo button does nothing while a change is being saved, as in 0.2.1. Two agent tests now wait for the save.
+
+On Linux after the mixed-draft changes, the release WebAssembly build and Linux desktop bridge built. The size check passed (181 KB compressed at startup). All 34 tests in the Rust pages, reference, table and versions suites passed, including the development fixture. The 11 script tests, fixture generator check and two document experiments passed. Targeted Chromium checks covered both 20-edit restart scenarios, stale approvals, mixed edits and table resizing, five proposed rows with one changed choice, ten briefing links and text export in each language, an outside agent invited to place a contribution, resuming five contributions, backup focus, Points, sessions, Tracks and table keyboard operations. These used stand-ins. The full browser and Rust suites and Clippy remain to be rerun before release.
+
+**Performance remains open.** Chromium 156 on this two-CPU Linux host completed the six-source profile. Opening the comparison table was slowest at 6.7 s. On the 150,000-word typing test, all input checks passed and four saves completed, but p95 was 642.8 ms against a 50 ms budget. The frontend from `cd1a061` with the same new WebAssembly files measured 635.8 ms on this host. These single runs do not establish a speed change. Repeat on the reference Mac. The budget has not been raised.
+
+At `906baf1`, on Linux in a cloud session with Node 22, on 31 December 2026: 222 browser tests in Chromium passed in one run, and 285 Rust tests. The interruption tests of the desktop host and of the core, the two document experiments, Clippy, formatting, the script tests, the fixture check and the size check passed too. The pictures of the reference PDF pages did not change. Not run on this commit: the typing and table benchmarks, a Mac, Microsoft Word, a screen reader, a real agent account, Firefox, WebKit and Windows.
+
+Earlier runs of 0.3.0 are in the [handover](HANDOVER.md#resume-the-030-branch).
+
+## Before 0.3.0
+
+### Done
 
 - **Version 0.2.1 for the Mac**, published on 30 December 2026 with [notes](releases/v0.2.1.md). Windows keep their size. Its update is signed for the Mac.
 - **Table cells** with paragraphs, lists, colours, lines and a vertical place, **capitals**, and an import that names every loss. See the [handover](HANDOVER.md#built-last).
@@ -20,16 +87,7 @@ Read [AGENTS.md](../AGENTS.md) first and sync main. The latest work is the proje
 - **F4 to F7 of the plan**: progress of a review, an agenda, identical positions together, and a room that returns blank after its display was away.
 - **Faults repaired.** The welcome page could start its clip behind an open guide. A commit right after typing failed while the Points pane was open, because reading the points discarded the prepared commit. The tool server did not wait for its port to be free, so a quick reconnection could change the address for no reason.
 
-## Decisions
-
-- **Decided: Albert API stays in the desktop apps.** It refuses calls from web pages, and the web demo gets no relay.
-- **Recommended, for the owner to decide:** no [embeddings](PROJECT_CONTEXT.md#embeddings) for now. Nothing was downloaded and no dependency was added.
-- **Decided: the project context and the default agent are part of 0.2.0.** The [notes](releases/v0.2.0.md) have them.
-- **Open for the owner:** **`anydoc`** as the reader of other files. It is young and its version is fixed. With files saved by LibreOffice it keeps deleted words beside inserted ones in tracked `.doc` and `.rtf` files, and joined two rows of a table in a PDF. The import warns of both.
-
-## To do next
-
-Start with [M1 of the plan](IMPLEMENTATION_PLAN.md#m1-measure-first). These trials of 0.2 are still open, and the plan takes up those of the Mac and the agents:
+### Trials of 0.2 still open
 
 1. Try the project context with a real agent and real documents, and the default agent on each system.
 2. Try the comparison table on real work, and an update from 0.1.0 to 0.2.0 in the Mac app and on Linux. The update is signed for both. See [desktop updates](UPDATES.md#what-is-not-checked).
@@ -37,7 +95,7 @@ Start with [M1 of the plan](IMPLEMENTATION_PLAN.md#m1-measure-first). These tria
 4. Try Claude Code with a real account. It is in its test list.
 5. On Windows the key is kept in a file, and a second file exists for the time of a request.
 
-## Test record
+### Test record
 
 For the release of 0.2.1, on a Mac, on 30 December 2026, from `a65a42c`: the Rust workspace, Clippy, formatting, the script tests, 196 browser tests and the checks of the Mac app passed. The two browser tests for the Linux package were skipped. A copy of the app was started twice with a saved size and kept it. The published file was downloaded again and is identical. Not run: the fixture check, the two document experiments, an update through the app, a first start with the warning of macOS, windows with tabs and a second display.
 

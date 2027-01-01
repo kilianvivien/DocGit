@@ -110,9 +110,7 @@ test("a copy from elsewhere joins, and undo takes it away", async ({
   await expect(preview).toContainText("main-copy");
   await page.locator("#askOk").click();
   await expect(page.locator("#ask")).toBeHidden();
-  await expect(page.locator("#notice")).toContainText(
-    "Added from the other copy",
-  );
+  await expect(page.locator("#notice")).toContainText("Added. Open Compare");
   await expect(page.locator("#branchList button")).toHaveCount(4);
   await expectText(page, here);
   const joined = page.locator("#branchList").getByText("main-copy");
@@ -136,7 +134,7 @@ test("a copy from elsewhere joins, and undo takes it away", async ({
   await page.locator("#projectList button").click();
   await expect(page.locator("#branchList button")).toHaveCount(4);
   await join(page, copy);
-  await expect(page.locator("#askHint")).toContainText("already here");
+  await expect(page.locator("#askHint")).toContainText("already have");
   await expect(page.locator("#askOk")).toBeHidden();
   await page.locator("#askCancel").click();
 

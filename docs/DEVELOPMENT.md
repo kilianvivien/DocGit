@@ -22,7 +22,7 @@ To try a round trip, open [terms.md](../fixtures/documents/terms.md). Choose **E
 
 Select or drop several Word or Markdown files into an open project to review them in any order. Closing the list clears the waiting files. Cancelling a review discards that review. The waiting list stays in memory.
 
-Choose **Separate contribution** for an independent chapter. Check the target version. Choose the beginning, a section end or **Leave out** for each passage. Commit creates a new branch with two commits in one transaction. The first preserves the original and the second places the selected blocks in source order. The current branch stays as it was.
+Choose **Separate contribution** for an independent chapter. Check the target version. Choose the beginning, a section end or **Leave out** for each passage. Commit creates a new branch with two commits in one transaction. The first preserves the original and the second places the selected blocks in source order. The current branch stays as it was. A review closed halfway goes on when you choose the same file again on this device.
 
 The two arrows beside DocGit undo and redo project actions. Hover or focus to identify the action. The ⋯ menu provides the same commands. Repeated clicks go back or forward in order. A new history action clears redo. Undoing a commit keeps edits on the page. Undoing an import removes its effect in one step. The editor’s own undo applies to typing.
 
@@ -54,7 +54,7 @@ Pour essayer un aller-retour, ouvrez [terms.md](../fixtures/documents/terms.md).
 
 **Importer des documents**, en bas du volet latéral, ouvre une vérification. Vous pouvez aussi déposer le fichier sur la fenêtre. Elle indique la version de départ et la raison de ce choix, les changements, et ce que le fichier contient sans que DocGit le lise. Choisissez une autre version si nécessaire. Quand un passage n’est pas reconnu avec certitude, **Quel passage était-ce ?** permet de le relier à l’original ou de confirmer qu’il est nouveau. **Valider sur** place le document sur la branche de sa source. La branche affichée ne change pas. **Annuler l’import**, dans le menu ⋯, revient en arrière. Dans **Pistes**, **Enregistrer une copie** rend le fichier d’origine.
 
-Sélectionnez ou déposez plusieurs fichiers Word ou Markdown dans un projet ouvert. Vous pouvez les examiner dans l’ordre souhaité. Fermer la liste retire les fichiers en attente. Pour un chapitre indépendant, choisissez **Contribution distincte** et vérifiez la version de destination. Placez chaque passage au début ou en fin de section, ou choisissez **Écarter**. La validation crée une branche avec deux commits, le document reçu puis le texte assemblé. La branche active reste intacte.
+Sélectionnez ou déposez plusieurs fichiers Word ou Markdown dans un projet ouvert. Vous pouvez les examiner dans l’ordre souhaité. Fermer la liste retire les fichiers en attente. Pour un chapitre indépendant, choisissez **Contribution distincte** et vérifiez la version de destination. Placez chaque passage au début ou en fin de section, ou choisissez **Écarter**. La validation crée une branche avec deux commits, le document reçu puis le texte assemblé. La branche active reste intacte. Si vous fermez l’examen en cours de route, choisissez de nouveau le même fichier sur cet appareil pour continuer.
 
 Les flèches à côté de DocGit et le menu ⋯ permettent d’annuler et de rétablir les actions du projet dans l’ordre. Une nouvelle action sur l’historique efface la liste des actions à rétablir. Annuler un commit conserve le texte sur la page. Une annulation suffit pour revenir sur un import entier. L’éditeur garde sa propre commande d’annulation pour la saisie.
 
@@ -112,7 +112,7 @@ The [tracked check](#markdown-and-word-copies) below accepts and refuses every c
 
 [Markdown and text export](../src/formats/text.rs) names what the copy leaves out before it is written, such as footnotes, page setup or colours.
 
-[Word export](../src/formats/export.rs) builds a fresh package from committed blocks. It includes visible text, links, footnotes and the page setup. Check the content before sharing, especially hidden text that became visible on import. Original XML, revision history and author metadata are omitted. Open comments are written only when the dialog says so, with their answers. A suggestion becomes a comment with the proposed words. A comment that comes back is known by its author, minute and text, so it is not added twice, and two branches that receive it agree on its name. Word does not say who settled a comment. `DOCGIT_COMMENTS=folder cargo test --test comments` writes a copy to look at. Layout, list numbering and styling may change. The app reads the package again and refuses a mismatch in text, structure, footnote text or page setup. Links in footnotes currently prevent export. Test in Microsoft Word and Writer before relying on fidelity.
+[Word export](../src/formats/export.rs) starts from the [first Word file of the project](ARCHITECTURE.md#10-document-formats), or builds a fresh package when there is none. It includes visible text, links, footnotes and the page setup. Check the content before sharing, especially hidden text that became visible on import. Only listed parts of the original XML pass. Revision history and author metadata are omitted. `cargo test --test word` checks what is kept and what must not leave. Open comments are written only when the dialog says so, with their answers. A suggestion becomes a comment with the proposed words. A comment that comes back is known by its author, minute and text, so it is not added twice, and two branches that receive it agree on its name. Word does not say who settled a comment. `DOCGIT_COMMENTS=folder cargo test --test comments` writes a copy to look at. Passages that are made anew can look simpler. The app reads the package again and refuses a mismatch in text, structure, footnote text or page setup. Test in Microsoft Word and Writer before relying on fidelity.
 
 A copy with tracked changes compares two committed versions block by block. A moved passage is removed in one place and added in the other. New styles and formatting are written as they are now, and listed in the dialog because Word cannot track them here. When the last paragraph is added or removed, refusing the changes can leave it with the style of its neighbour. The text is exact. `cargo test --test tracked` checks both readings. Each case also writes an ODT copy. To check them in LibreOffice Writer too, which accepts and refuses every change of each copy:
 
@@ -145,6 +145,14 @@ The [reference pages](../fixtures/pages/README.md) are the pages expected for th
 
 [`src/formats`](../src/formats/docx.rs) reads a `.docx`, and [`src/received.rs`](../src/received.rs) compares it with the version it started from. This is the first part of [Phase 04](archive/PLAN_TO_0.2.md#phase-04-import-and-export).
 
+**Marked Word objects on the 0.3 branch.** A main-text object is read-only. You can move it with Alt and an up or down arrow, drag it or delete it. Search selects the whole object. Text in a table cell or note stays part of that cell or note.
+
+- Supported equations include literal runs, fractions, subscripts and superscripts. For example, a fraction reads as `(12)/(5)`. Complex expressions may lose their meaning when reduced to words.
+- Simple WordprocessingShape drawings and text boxes can retain position, dimensions, basic geometry, plain text and solid RGB colours. Old VML boxes and unsupported shapes keep only the literal words the reader can identify. An embedded file is never opened or copied into a Word export.
+- The export dialog names losses. Writer, PDF, Markdown and plain text use the readable words. A project retains the original file until it is explicitly removed. Removing a whole passage from history removes its XML asset everywhere it occurs. Exact masking refuses a partial change that would leave the original words inside an XML asset.
+
+In the editor a picture stands on its own line. A Word copy made from the original can put it back among the words or beside them, with its crop. The [drawing filter](../src/formats/reuse/drawing.rs) accepts embedded PNG and JPEG pictures with rectangular geometry and common wrapping options. It drops private names and extension data. The [writer](../src/formats/export.rs) checks the whole group of blocks, including the picture descriptions, before putting the paragraph back together. The export preview warns even when only some pictures lose their placement.
+
 | What                    | How                                                                                                                                                                                                                                                                                                                                                                                                               |
 | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Structure               | Headings, from styles or outline levels, with numbered articles. Clauses such as 1.1, lists with four levels, counted 1, a or i, quotes, tables with merged cells or without lines, a table of contents, footnotes, links, marks, fonts, sizes, colours, alignment, indentation and spacing. Table cells keep their paragraphs, lists, colour, lines and vertical place. Letters keep capitals and small capitals |
@@ -152,7 +160,7 @@ The [reference pages](../fixtures/pages/README.md) are the pages expected for th
 | Tracked changes         | Insertions, deletions, moves, joined and split paragraphs, table rows and cells. The file is read twice, with them accepted and rejected                                                                                                                                                                                                                                                                          |
 | Pictures                | PNG and JPEG in the text, table cells, headers and footers, with their size and description. One that stood in a line, floated or was cropped gets its own line, whole, and the review says so                                                                                                                                                                                                                    |
 | Comments                | With their answers, authors, dates and state. One whose words were deleted needs a place                                                                                                                                                                                                                                                                                                                          |
-| Not read, and said so   | Pictures of other formats or in footnotes, tables in headers, text boxes, equations, embedded objects, lines and colours around paragraphs, tab stops, “keep with next”, bookmarks, names of styles, columns                                                                                                                                                                                                      |
+| Not read, and said so   | Pictures of other formats or in footnotes, tables in headers, embedded file contents, lines and colours around paragraphs, tab stops, “keep with next”, bookmarks, names of styles, columns                                                                                                                                                                                                                       |
 | Refused                 | Passwords, the old `.doc` format, damaged packages, repeated part names, document types and entities, more than 20 MB, a text above 32 MB of XML or 2 MB of text                                                                                                                                                                                                                                                  |
 
 - **The original file** is kept byte for byte in `import/`, with a record of its hash, its starting version and the reason for it, the answers given and the unmarked changes. It belongs to its own commit: later commits do not repeat it.
@@ -165,6 +173,11 @@ The [reference pages](../fixtures/pages/README.md) are the pages expected for th
 - **Projects imported before the editor existed** hold plain paragraphs. Their original file is still inside. Start a new project from it to get the structure.
 - **An automatic match cannot be corrected yet** in the review. Only doubtful and new passages can.
 - [Separate contributions](../src/contribution.rs) use words unique to one heading to suggest a section. A matched heading guides the following paragraphs. Identical visible text is flagged and initially omitted. The comparison ignores styling and footnotes, so check such passages before committing. Each table moves as a whole. A section ends at the next heading, regardless of level.
+
+### Unfinished reviews of received files
+
+Closing the review of a received file keeps the answers given so far, and choosing the same file again brings them back. [`web/local.ts`](../web/local.ts) keeps them on this device only, for the last 10 files of a project. It holds the SHA-256 of the file, the starting version, the places and answers as numbers, and the source and branch names that the person typed. The name of the file, its words and the reasons of an agent are not kept, so the file has to be chosen again. **Start again** drops the answers. They also go when the file is committed or the project is deleted. If the starting version is gone, or the file is now read in another number of passages, the review starts afresh.
+
 - Chronological version series and reuse of original Word XML on export are still planned.
 
 `cargo test --test documents` covers reading, hostile files, the starting version, identities, answers and undo. It also cuts a file at every byte and changes every byte in turn. [`fixtures/import.json`](../fixtures/import.json) lists requests and answers that memory, native SQLite and the browser must all give. `tests/documents.spec.js` covers the review itself.
@@ -210,7 +223,23 @@ The edit experiment only changes one unique text node in the generated XML. It c
 - Damaging an object names exactly the commits that need it. The others still open.
 - A project with a newer format opens read-only and its file is not modified.
 
-`cargo test --test versions` opens [one project from each published release](../fixtures/projects/README.md), written by that release, and carries on in it. The [browser test](../tests/join.spec.js) opens the same files and finds the same commit IDs. The storage format has had one version so far, so no upgrade has been written or tested.
+`cargo test --test versions` opens [one project from each published release](../fixtures/projects/README.md), written by that release, and carries on in it. The [browser test](../tests/join.spec.js) opens the same files and finds the same commit IDs. The storage format has had one version so far, so no real upgrade has been written. The steps are tested with an invented next version.
+
+### Interruptions
+
+On Linux with `strace`, these tests do one thing again and again, with a fault at each call that writes, syncs, renames or removes:
+
+```bash
+cargo test --locked -p docgit-core --lib -- --ignored
+cargo test --locked -p docgit-desktop --test interrupted -- --ignored
+```
+
+- The faults are a program stopped just before the call, a disk that is full from then on, and a drive that is gone from then on, for reading too.
+- The core test covers a storage upgrade and the copy made before it. The desktop tests cover a save, a commit with its backup, a restored backup and the save of an ordinary file.
+- After each fault, the project opens, all its objects are checked, and the text is the old or the new one. An action that said it worked did work. Every backup in the list opens. The same action then succeeds.
+- A stopped program can leave a hidden `.docgit-…` file. `sweep` in `desktop/src/files.rs` removes it after a day, from the folders of the app at the start and from the folder of a project when it opens. A project replaced by a synced folder is in `desktop/tests/desk.rs`. Loss of power during a write of the disk itself is not covered.
+
+The shared part is [`tests/strace/mod.rs`](../tests/strace/mod.rs). The tests are ignored by default, because other systems do not have `strace`.
 
 `cargo test --test join` checks how two copies of a project come together:
 

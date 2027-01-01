@@ -1,5 +1,5 @@
 // The agent of a service with an API key, in the desktop app and on a web page, and the same service
-// in the right-click menu.
+// in the with a right-click.
 import { test as web } from "@playwright/test";
 import { expect, test as desktop } from "./desk.js";
 import { service } from "./service.js";
@@ -41,8 +41,8 @@ async function begin(page, at) {
   // Embeddings hold no conversation.
   await expect(pane(page).getByLabel("Model").locator("option")).toHaveCount(2);
   await button(page, "Use this model").click();
-  await expect(log(page)).toContainText("go to 127.0.0.1:");
-  await expect(log(page)).toContainText("right-click menu");
+  await expect(log(page)).toContainText("sent to 127.0.0.1:");
+  await expect(log(page)).toContainText("with a right-click");
   await button(page, "Continue").click();
   await expect(field(page)).toBeVisible();
 }
@@ -149,7 +149,7 @@ web(
     await address.fill("https://albert.api.etalab.gouv.fr/v1");
     await button(page, "Connect").click();
     await expect(pane(page).getByRole("alert")).toContainText(
-      "does not accept calls from web pages",
+      "does not work from web pages",
     );
     await expect(address).toBeFocused();
     await begin(page, at);
@@ -197,12 +197,12 @@ desktop(
       .getByRole("textbox", { name: "Address" })
       .fill("http://example.com/v1");
     await button(page, "Connect").click();
-    await expect(why).toContainText("no such service at this address");
+    await expect(why).toContainText("No service was found at this address");
     await expect(
       pane(page).getByRole("textbox", { name: "Address" }),
     ).toBeFocused();
     await connect(page, { url: "http://127.0.0.1:9/v1" });
-    await expect(why).toContainText("cannot be reached");
+    await expect(why).toContainText("Cannot reach the service");
     await connect(page, at, "sk-wrong");
     await expect(why).toHaveText("The service does not accept this key.");
     await begin(page, at);
@@ -219,20 +219,20 @@ desktop(
       },
     });
     await ask(page, "One");
-    await expect(log(page)).toContainText("The service asks for a break");
+    await expect(log(page)).toContainText("The service is busy");
     await expect(log(page)).toContainText("You said: One");
     at.plan.push({ status: 429, heads: { "Retry-After": "3600" } });
     await ask(page, "Two");
-    await expect(log(page)).toContainText("You have used up");
+    await expect(log(page)).toContainText("reached the service’s limit");
     at.plan.push({
       status: 400,
       body: { message: "tool choice is not enabled" },
     });
     await ask(page, "Three");
-    await expect(log(page)).toContainText("cannot use the tools of DocGit");
+    await expect(log(page)).toContainText("cannot work on documents in DocGit");
     at.plan.push({ status: 400, body: { message: "maximum context length" } });
     await ask(page, "Four");
-    await expect(log(page)).toContainText("too long for this model");
+    await expect(log(page)).toContainText("too long for the model");
     at.plan.push({ text: "Half an ans", cut: true });
     await ask(page, "Five");
     await expect(log(page)).toContainText("The answer was cut off");

@@ -154,7 +154,7 @@ impl Writer {
     }
 
     /// Words with one look.
-    fn run(&mut self, piece: &Piece, text: &str, note: bool) -> Result<String, Error> {
+    fn run(&mut self, piece: &Piece, text: &str) -> Result<String, Error> {
         let mut props = String::new();
         let (mut code, mut link) = (false, None);
         for mark in &piece.marks {
@@ -182,7 +182,7 @@ impl Writer {
                 // Only while a file is read.
                 Mark::Remark(_) | Mark::Para(_) => String::new(),
                 Mark::Link(to) => {
-                    if note || Mark::parse(&mark.name()).is_none() {
+                    if Mark::parse(&mark.name()).is_none() {
                         return Err(Error::Unreadable);
                     }
                     link = Some(escape(to));
@@ -253,7 +253,7 @@ impl Writer {
                         at += step;
                     }
                     self.size += run.len();
-                    inner += &self.run(&piece, &run, block.style == Style::Note)?;
+                    inner += &self.run(&piece, &run)?;
                 }
                 if self.size > docx::LIMIT || out.len() + inner.len() > docx::LIMIT {
                     return Err(Error::TooLarge);
@@ -1081,8 +1081,15 @@ pub(crate) fn write_with(
     let page = &page.fitted();
     let tracked = tracking.is_some();
     let (old, stamp) = tracking.unwrap_or((blocks, None));
-    let old: Vec<_> = old.iter().map(|b| ready(b, page)).collect();
-    let new: Vec<_> = blocks.iter().map(|b| ready(b, page)).collect();
+    let plain = |b: &Block| {
+        let mut b = ready(b, page);
+        if matches!(b.style, Style::Object(_)) {
+            b.style = Style::Paragraph;
+        }
+        b
+    };
+    let old: Vec<_> = old.iter().map(plain).collect();
+    let new: Vec<_> = blocks.iter().map(plain).collect();
     let mut writer = Writer::default();
     writer.parts.stamp = stamp;
     writer.parts.revisions = revisions;

@@ -2,11 +2,38 @@
 // are checked, allowed and run here, and become entries that the pane shows.
 import { type Desk, type Line, misfit, Refusal, tools } from "./tools.js";
 
+import {
+  actions,
+  replay,
+  draft,
+  propose,
+  review,
+  type Proposals,
+} from "./proposals.js";
+
 /** Read only, ask before each change, or make changes. */
 export type Access = "read" | "ask" | "edit";
 export const accesses: Access[] = ["read", "ask", "edit"];
 
+type RowSet = {
+  kind: "rows";
+  branch: string;
+  items: import("../board.js").RowProposal[];
+  state?: "applied" | "discarded";
+  problem?: boolean;
+};
 export type Entry =
+  | RowSet
+  | Proposals
+  | {
+      kind: "briefing";
+      lines: {
+        statement: string;
+        commit?: string;
+        passage?: string;
+        quote?: string;
+      }[];
+    }
   | { kind: "you"; text: string; about?: string }
   | { kind: "agent" | "thought"; text: string }
   | {
@@ -25,6 +52,7 @@ export type Entry =
       own: boolean;
       name: string;
       lines: Line[];
+      changed?: boolean;
       /** `late`: the agent no longer waits, but the person can still answer. */
       answer?: "yes" | "no" | "late" | "gone";
     }
@@ -113,10 +141,16 @@ export abstract class Work {
       });
     });
   }
+  #checks = new Map<string, () => boolean>();
   #late = new Map<string, () => Promise<unknown>>();
   /** The person allows an action or not. With `always`, later changes need no question. */
   async answer(id: string, yes: boolean, always = false) {
-    if (always) this.access = "edit";
+    if (yes && this.#checks.get(id)?.() === false) {
+      this.host.changed();
+      return;
+    }
+    this.#checks.delete(id);
+    if (always && this.#answers.has(id)) this.access = "edit";
     const now = this.#answers.get(id);
     if (now) return now(yes);
     const late = this.#late.get(id);
@@ -132,6 +166,71 @@ export abstract class Work {
     );
   }
 
+  #applying = false;
+  async decide(set: Proposals | RowSet, apply: boolean) {
+    if (
+      set.state ||
+      this.#applying ||
+      !this.entries.includes(set) ||
+      !this.host.here()
+    )
+      return;
+    if (!apply) {
+      set.state = "discarded";
+      this.host.changed();
+      this.host.rest();
+      return;
+    }
+    const { desk } = this.host;
+    this.#applying = true;
+    set.problem = false;
+    try {
+      const selected = set.items.map((i) => !i.skip);
+      const unchanged = () =>
+        set.items.every((item, i) => !item.skip === selected[i]);
+      if (set.kind === "rows") {
+        if (
+          this.access === "read" ||
+          desk.now().branch !== set.branch ||
+          (await desk.save())
+        )
+          throw new Refusal("Save before reviewing the table.");
+        const revision = desk.revision();
+        const allowed = () =>
+          unchanged() &&
+          revision === desk.revision() &&
+          this.host.here() &&
+          this.access !== "read" &&
+          desk.now().branch === set.branch;
+        if (
+          !allowed() ||
+          !(await desk.table({ applyRows: set.items, allowed }))
+        )
+          throw new Refusal("Review the table again.");
+        set.state = "applied";
+        return;
+      }
+      await desk.writing();
+      if (
+        !this.host.here() ||
+        !unchanged() ||
+        this.access === "read" ||
+        desk.now().branch !== set.branch
+      )
+        throw new Refusal("branch");
+      if (!review(desk.editor.doc, set)) return;
+      if (!desk.editor.edit((tr) => replay(tr, set)))
+        throw new Refusal("empty");
+      set.state = "applied";
+      if (await desk.save()) set.problem = true;
+    } catch {
+      set.problem = true;
+    } finally {
+      this.#applying = false;
+      this.host.changed();
+      this.host.rest();
+    }
+  }
   // ---- The tools ----
 
   protected call({ call, tool: name, arguments: args }: any) {
@@ -164,6 +263,71 @@ export abstract class Work {
     const wrong = misfit(tool.inputSchema, args);
     if (wrong) return answer(wrong, true);
     const { desk, here, who } = this.host;
+    const pending = this.entries.find(
+      (e): e is Proposals => e.kind === "proposals" && !e.state,
+    );
+    const rows = this.entries.find(
+      (e): e is RowSet => e.kind === "rows" && !e.state,
+    );
+    if (
+      name === "docgit_propose_row" &&
+      this.access !== "read" &&
+      (rows || args.draft)
+    ) {
+      const branch = desk.now().branch;
+      const ready = () =>
+        here() &&
+        !this.#applying &&
+        !rows?.state &&
+        (!rows || rows.branch === branch) &&
+        branch === desk.now().branch &&
+        this.access !== "read";
+      const item =
+        ready() &&
+        ((await desk.table({ ...args, draft: true })) as
+          | RowSet["items"][number]
+          | undefined);
+      if (!item || !ready())
+        return answer("Read the comparison row again before proposing.", true);
+      const set: RowSet = rows ?? { kind: "rows", branch, items: [] };
+      const old = set.items.find((p) => p.row === item.row);
+      if (old?.skip) return answer("The person excluded this row.", true);
+      if (old) Object.assign(old, item);
+      else set.items.push(item);
+      if (!rows) this.entries.push(set);
+      this.host.changed();
+      this.host.rest();
+      return answer({ draft: true, rows: set.items.length, committed: false });
+    }
+    const edits = actions(name, args);
+    if (
+      edits &&
+      this.access === "ask" &&
+      (pending ||
+        args.draft ||
+        edits.length > 1 ||
+        (name === "docgit_insert" && args.passages.length > 1))
+    ) {
+      try {
+        if (!here() || this.#applying)
+          throw new Refusal("Wait for the current review.");
+        const set = propose(desk.editor.doc, desk.now().branch, edits, pending);
+        if (pending) Object.assign(pending, set);
+        else this.entries.push(set);
+        this.host.changed();
+        this.host.rest();
+        return answer({
+          draft: true,
+          passages: set.items.length,
+          applied: false,
+        });
+      } catch (e) {
+        return answer(
+          e instanceof Refusal ? e.message : "Could not prepare the draft.",
+          true,
+        );
+      }
+    }
     let lines: Line[] = [];
     try {
       lines = tool.kind === "read" ? [] : (tool.preview?.(args, desk) ?? []);
@@ -181,7 +345,20 @@ export abstract class Work {
           throw new Refusal(
             "The person has opened another project. This conversation is about the one before.",
           );
-        const result = await tool.run(args, desk, who(this.name));
+        const withDraft =
+          pending &&
+          pending.branch === desk.now().branch &&
+          ["docgit_read", "docgit_find"].includes(name) &&
+          !args.version;
+        const result = await tool.run(
+          args,
+          withDraft
+            ? { ...desk, draft: draft(desk.editor.doc, pending) }
+            : desk,
+          who(this.name),
+        );
+        if (name === "docgit_briefing" && Array.isArray(result) && here())
+          this.entries.push({ kind: "briefing", lines: result });
         entry.state = "done";
         return { result, failed: false };
       } catch (error) {
@@ -203,6 +380,55 @@ export abstract class Work {
       }
       if (tool.always || this.access === "ask") {
         const id = crypto.randomUUID();
+        // The editor document is immutable. Include unsaved typing as well as
+        // changes to history, decisions, context, comments and branch names.
+        const snapshot = () => {
+          // Saving the very same editor document refreshes the computed diff.
+          // That refresh is not another change for the person to approve.
+          const {
+            branch,
+            branches,
+            history,
+            comments,
+            page,
+            context,
+            undo,
+            redo,
+          } = desk.now();
+          return JSON.stringify([
+            desk.revision(),
+            branch,
+            branches,
+            history[0]?.id,
+            comments,
+            page,
+            context,
+            undo,
+            redo,
+          ]);
+        };
+        let shown = snapshot();
+        let doc = desk.editor.doc;
+        this.#checks.set(id, () => {
+          if (!here()) return false;
+          const state = snapshot();
+          if (state === shown && doc.eq(desk.editor.doc)) return true;
+          const card = this.entries.find(
+            (e) => e.kind === "ask" && e.id === id,
+          );
+          if (card?.kind === "ask") {
+            card.changed = true;
+            card.lines = [{ text: desk.now().branch }];
+            try {
+              card.lines.push(...(tool.preview?.(args, desk) ?? []));
+            } catch {
+              return false;
+            }
+            shown = state;
+            doc = desk.editor.doc;
+          }
+          return false;
+        });
         const said = await this.question(true, name, lines, this.patience, id);
         if (said === "late") {
           this.#late.set(id, act);
@@ -233,6 +459,7 @@ export abstract class Work {
   protected settle() {
     this.decline();
     this.#late.clear();
+    this.#checks.clear();
     for (const entry of this.entries)
       if (entry.kind === "ask" && entry.answer === "late")
         entry.answer = "gone";

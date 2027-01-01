@@ -12,6 +12,7 @@
     <link rel="icon" type="image/svg+xml" href="favicon.svg" />
     <link rel="stylesheet" href="editor.css" />
     <link rel="stylesheet" href="style.css" />
+    <link rel="modulepreload" href="chunk.js" />
     <script type="module" src="app.js"></script>
   </head>
   <body>
@@ -1166,7 +1167,7 @@
                   </button>
                 </div>
                 <p class="fine">
-                  <strong id="publicOnly"></strong>
+                  <span id="publicOnly"></span>
                   <span id="welcomeText"></span>
                 </p>
               </div>
@@ -1373,6 +1374,7 @@
           <h3 id="storedTitle"></h3>
           <p id="storedNote" role="status"></p>
           <div id="storedList"></div>
+          <div id="backupList"></div>
         </section>
         <section data-category="keys">
           <h3 id="keysTitle"></h3>
@@ -1435,6 +1437,10 @@
           ><select id="started" aria-describedby="reason" required></select>
         </label>
         <p id="reason" aria-live="polite"></p>
+        <p id="resumed" role="status" hidden>
+          <span></span>
+          <button type="button" class="plain" id="startAgain"></button>
+        </p>
         <div class="inputs">
           <label
             ><span id="sourceLabel"></span><input id="source" required />
@@ -1450,7 +1456,14 @@
         <h3 id="incomingChanges" aria-live="polite"></h3>
         <p id="marked"></p>
         <p id="openHint"></p>
+        <button type="button" class="plain" id="placeAgent" hidden></button>
+        <p id="placeOutside" role="status" hidden></p>
         <div id="incomingList"></div>
+        <details id="beyond" hidden>
+          <summary></summary>
+          <p></p>
+          <div></div>
+        </details>
         <div id="pageActions" hidden>
           <button type="button" class="plain" id="previousPage"></button
           ><span id="pageNumber"></span

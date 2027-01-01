@@ -506,6 +506,11 @@ impl Goal {
     }
 
     fn picture(&mut self, block: &Json) {
+        // A Word object can repeat the passage in its XML, split across multiple runs.
+        if block["kind"] == "object" {
+            self.pictures
+                .extend(block["xml"].as_str().map(str::to_owned));
+        }
         let own = block["pictures"].as_array().into_iter().flatten();
         for picture in own.chain([block]) {
             self.pictures
@@ -640,6 +645,10 @@ impl Goal {
             let id = path.rsplit('/').next().unwrap_or_default();
             let whole = self.passages.contains(id);
             let mut body = body.strip_suffix('\n').unwrap_or(body).to_owned();
+            if header["xml"].is_string() && self.names(&body) && !self.gone(&header, whole) {
+                // A literal mask cannot safely change part of an opaque asset.
+                return Err(fixed());
+            }
             if self.gone(&header, whole) {
                 header = json!({"kind":"paragraph"});
                 body = black("gone");
@@ -680,7 +689,11 @@ impl Goal {
 
     /// A picture that has to go. A line of black squares takes its place.
     fn gone(&self, block: &Json, whole: bool) -> bool {
-        let asset = block["asset"].as_str();
+        let asset = if block["kind"] == "object" {
+            block["xml"].as_str()
+        } else {
+            block["asset"].as_str()
+        };
         asset.is_some_and(|asset| whole || self.pictures.contains(asset))
     }
 

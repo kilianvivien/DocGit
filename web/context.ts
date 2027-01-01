@@ -1,4 +1,4 @@
-import { signOf } from "./commands.js";
+import { signOf } from "./icons.js";
 import { still } from "./motion.js";
 import { native } from "./native.js";
 

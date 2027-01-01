@@ -1,5 +1,5 @@
 // What DocGit is, what it is made with, and the licences of all of it.
-import { iconOf } from "./points.js";
+import { iconOf } from "./icons.js";
 import { appVersion } from "./updates.js";
 
 /** What each does here. */

@@ -1,7 +1,7 @@
 // The context of a project: documents to consult beside the text. They are kept as Markdown in the
 // project file, and the agent can search them. They are never part of the text or of an export.
 import { accepted } from "./files.js";
-import { iconOf } from "./points.js";
+import { iconOf } from "./icons.js";
 import type { Source } from "./agent/tools.js";
 import { readable } from "./editor.js";
 
@@ -39,11 +39,11 @@ export const APPLE = "Apple";
 const en = {
   title: "Project context",
   about:
-    "Rules, reports, earlier contracts: you and your agent can search them. They never enter the text, its versions or its exports.",
+    "Add rules, reports or old contracts. You and your agent can search them. They are never added to the text or its exports.",
   add: "Add documents…",
   start: "Keep your sources beside the text",
   none: "This project has no context documents.",
-  drop: "Or drop them here. Word, PDF, Writer, slides, tables and text become Markdown.",
+  drop: "Or drop them here: Word, PDF, Writer, slides, tables or text.",
   list: "Documents",
   find: "Search the documents",
   noAnswer: "No passage has these words.",
@@ -65,8 +65,8 @@ const en = {
   removed: (name: string) => `“${name}” removed.`,
   undo: "Undo",
   same: "This text is already in the context.",
-  twin: "Another document already had this name. Both are kept. To update one, use Replace.",
-  full: "The context is full: 200 documents and 16 MB of text at most. Remove some first.",
+  twin: "Two documents now have this name. To update the first one instead, use Replace.",
+  full: "The context is full (200 documents or 16 MB of text). Remove some first.",
   blank: "There is no text in this file.",
   left: "What the conversion left out or changed",
   /** Said here in other words than for a text that will be edited. */
@@ -93,7 +93,7 @@ const en = {
   words: (n: string) => `${n} characters`,
   check: "Check the conversion",
   checkAll:
-    "Some lost something in the conversion. Open the ones marked “Check the conversion”.",
+    "Some documents lost content. Open the ones marked “Check the conversion”.",
   summed: "Summary",
   noSummary: "No summary yet",
   stale: "Summary out of date",
@@ -103,7 +103,7 @@ const en = {
       : `Summary by ${who}. Check it before you rely on it.`,
   index: "Index",
   indexAbout:
-    "Summaries that help the agent open the right document. Search works without them.",
+    "Summaries help the agent find the right document. Search works without them.",
   indexDone: "Every document is in the index.",
   indexLeft: (n: number, all: number) =>
     n === all
@@ -114,7 +114,7 @@ const en = {
   agentHint: (name: string) =>
     `With ${name}, the documents it reads go to its provider.`,
   noModel:
-    "To write them, choose an agent in the pane beside the text. On a Mac with Apple Intelligence, DocGit can also do it.",
+    "To create them, choose an agent beside the text. A Mac with Apple Intelligence can also do it.",
   building: (name: string, at: number, all: number) =>
     `Reading ${name} (${at} of ${all})…`,
   stop: "Stop",
@@ -125,16 +125,16 @@ const en = {
   count: (n: number, used: string) =>
     `${n} ${n === 1 ? "document" : "documents"} · ${used} of 16 MB`,
   travels:
-    "These documents travel in the project file, to everyone you send it to. The original files are not kept.",
+    "Everyone who gets the project file gets these documents too. The original files are not kept.",
 };
 const fr: typeof en = {
   title: "Contexte du projet",
   about:
-    "Règles, rapports, anciens contrats\u00a0: vous et votre agent pouvez y chercher. Ils n’entrent jamais dans le texte, ses versions ou ses exports.",
+    "Ajoutez des règles, des rapports ou d’anciens contrats. Vous et votre agent pouvez y chercher. Ils ne sont jamais ajoutés au texte ni à ses exports.",
   add: "Ajouter des documents…",
   start: "Gardez vos sources à côté du texte",
   none: "Ce projet n’a pas de documents de contexte.",
-  drop: "Ou déposez-les ici. Word, PDF, Writer, diapositives, tableaux et textes deviennent du Markdown.",
+  drop: "Ou déposez-les ici\u00a0: Word, PDF, Writer, diapos, tableaux ou texte.",
   list: "Documents",
   find: "Chercher dans les documents",
   noAnswer: "Aucun passage ne contient ces mots.",
@@ -156,8 +156,8 @@ const fr: typeof en = {
   removed: (name) => `«\u00a0${name}\u00a0» retiré.`,
   undo: "Annuler",
   same: "Ce texte est déjà dans le contexte.",
-  twin: "Un autre document portait déjà ce nom. Les deux sont gardés. Pour en mettre un à jour, utilisez Remplacer.",
-  full: "Le contexte est plein\u00a0: 200 documents et 16\u00a0Mo de texte au plus. Retirez-en d’abord.",
+  twin: "Deux documents portent maintenant ce nom. Pour plutôt mettre à jour le premier, utilisez Remplacer.",
+  full: "Le contexte est plein (200 documents ou 16\u00a0Mo de texte). Retirez-en d’abord.",
   blank: "Il n’y a pas de texte dans ce fichier.",
   left: "Ce que la conversion a omis ou changé",
   lost: {
@@ -185,7 +185,7 @@ const fr: typeof en = {
   words: (n) => `${n} caractères`,
   check: "Conversion à vérifier",
   checkAll:
-    "Certains ont perdu quelque chose à la conversion. Ouvrez ceux marqués «\u00a0Conversion à vérifier\u00a0».",
+    "Certains documents ont perdu du contenu. Ouvrez ceux marqués «\u00a0Conversion à vérifier\u00a0».",
   summed: "Résumé",
   noSummary: "Pas encore de résumé",
   stale: "Résumé à refaire",
@@ -195,7 +195,7 @@ const fr: typeof en = {
       : `Résumé de ${who}. Vérifiez-le avant de vous y fier.`,
   index: "Index",
   indexAbout:
-    "Des résumés qui aident l’agent à ouvrir le bon document. La recherche fonctionne sans eux.",
+    "Les résumés aident l’agent à trouver le bon document. La recherche fonctionne sans eux.",
   indexDone: "Tous les documents sont dans l’index.",
   indexLeft: (n, all) =>
     n === all
@@ -206,7 +206,7 @@ const fr: typeof en = {
   agentHint: (name) =>
     `Avec ${name}, les documents qu’il lit sont transmis à son fournisseur.`,
   noModel:
-    "Pour les écrire, choisissez un agent dans le volet à côté du texte. Sur un Mac avec Apple Intelligence, DocGit peut aussi s’en charger.",
+    "Pour les créer, choisissez un agent à côté du texte. Un Mac avec Apple Intelligence peut aussi le faire.",
   building: (name, at, all) => `Lecture de ${name} (${at} sur ${all})…`,
   stop: "Arrêter",
   stopped: "Arrêté. Les résumés déjà écrits sont gardés.",
@@ -216,7 +216,7 @@ const fr: typeof en = {
   count: (n, used) =>
     `${n} ${n === 1 ? "document" : "documents"} · ${used} sur 16\u00a0Mo`,
   travels:
-    "Ces documents voyagent dans le fichier du projet, chez toute personne à qui vous l’envoyez. Les fichiers d’origine ne sont pas gardés.",
+    "Toute personne qui reçoit le fichier du projet reçoit aussi ces documents. Les fichiers d’origine ne sont pas gardés.",
 };
 
 function node<K extends keyof HTMLElementTagNameMap>(

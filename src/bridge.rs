@@ -132,7 +132,7 @@ pub extern "C" fn project_run() -> *const u8 {
                             ) =>
                         {
                             let output = if kind == Some("export") {
-                                project.export(&request)
+                                project.export_with(&request, file)
                             } else {
                                 project.original(&request)
                             };

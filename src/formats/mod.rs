@@ -3,11 +3,14 @@
 pub mod docx;
 pub mod export;
 pub mod markdown;
+pub(crate) mod objects;
 pub mod odt;
 pub mod other;
 pub mod pdf;
+mod reuse;
 mod tags;
 pub mod text;
+pub use reuse::Tally;
 pub(crate) mod zip;
 
 /// A comment as a file has it.

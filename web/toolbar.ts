@@ -2,7 +2,7 @@
 import type { Item } from "./context.js";
 import type { Block, Change, CommandName, Editor, Layout } from "./editor.js";
 import { readable, setPictures, setSigning } from "./editor.js";
-import type { Page } from "./pages.js";
+import type { Page } from "./paper.js";
 
 const en = {
   format: "Formatting",
@@ -1143,3 +1143,8 @@ export class Toolbar {
 }
 export const styleLabel = (style: string, french: boolean) =>
   (french ? fr : en).styles[style] ?? style;
+
+export function formatLabel(name: string, french: boolean) {
+  const copy = french ? fr : en;
+  return copy.marks[name] ?? copy.align[name] ?? name;
+}

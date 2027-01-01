@@ -1,12 +1,13 @@
-//! Build a fresh package from public document blocks only. Never copy unknown parts,
-//! revision XML, author metadata or attachments from an imported file.
+//! Build a package from public document blocks. What it takes from an imported file has passed
+//! the list in `reuse.rs`: never unknown parts, revision XML, author metadata or attachments.
+use super::reuse::{self, Kept, Tally};
 use super::zip::Archive;
 use super::{Error, Remark, docx};
 use crate::{
     compare,
     document::{
-        Align, BREAK, Block, Document, Form, Join, Mark, NOTE, Page, Para, Paragraph, SIDES, Stand,
-        Style, leaves,
+        Align, BREAK, Block, Document, Form, Join, Layout, Mark, NOTE, Page, Para, Paragraph,
+        SIDES, Stand, Style, leaves,
     },
     numbers::{Number, Numbers},
     pages,
@@ -15,6 +16,7 @@ use crate::{
 use std::{
     collections::{BTreeMap, BTreeSet},
     iter::Peekable,
+    rc::Rc,
     sync::Arc,
     vec,
 };
@@ -103,8 +105,11 @@ impl Counter {
     }
 }
 
-fn numbering(lists: &[Counter]) -> String {
-    let mut xml = format!(r#"<w:numbering xmlns:w="{W}"><w:abstractNum w:abstractNumId="1">"#);
+/// `theirs` has the lists that come from the original, with numbers up to `base`.
+fn numbering(lists: &[Counter], base: usize, theirs: (String, String)) -> String {
+    let (mut xml, mut instances) = theirs;
+    let first = base + 1;
+    xml = format!(r#"<w:numbering xmlns:w="{W}">{xml}<w:abstractNum w:abstractNumId="{first}">"#);
     for i in 0..4 {
         let left = 400 * (i + 1);
         let sign = if i % 2 == 0 { "•" } else { "◦" };
@@ -113,11 +118,12 @@ fn numbering(lists: &[Counter]) -> String {
         );
     }
     xml += "</w:abstractNum>";
-    let mut instances = String::new();
     for id in 1..lists.len() + 2 {
+        let own = base + id;
         if id > 1 {
-            xml += &lists[id - 2].xml(id);
+            xml += &lists[id - 2].xml(own);
         }
+        let id = own;
         instances += &format!(r#"<w:num w:numId="{id}"><w:abstractNumId w:val="{id}"/></w:num>"#);
     }
     xml + &instances + "</w:numbering>"
@@ -274,6 +280,7 @@ pub(super) type Edge = (usize, u8, usize);
 #[derive(Default)]
 pub(super) struct Parts {
     pub(super) links: String,
+    note_links: String,
     pub(super) notes: String,
     pub(super) count: usize,
     pub(super) stamp: Option<Stamp>,
@@ -289,9 +296,177 @@ pub(super) struct Parts {
     pub(super) edges: BTreeMap<String, Vec<Edge>>,
     /// The headings by ID: their level, name and page. Only for a table of contents.
     pub(super) headings: Vec<(String, u8, String, usize)>,
+    /// The properties of the paragraphs of the cell being written, the last one first.
+    shapes: Vec<reuse::Shape>,
+    /// What the copy keeps of the file that the project began with.
+    kept: Option<Rc<Kept>>,
 }
 
 impl Parts {
+    /// The name of one of our styles in this copy.
+    fn style(&self, ours: &str) -> String {
+        match &self.kept {
+            Some(kept) => reuse::escaped(&kept.style(ours)),
+            None => ours.to_owned(),
+        }
+    }
+
+    fn base(&self) -> usize {
+        self.kept.as_ref().map_or(0, |kept| kept.base)
+    }
+
+    /// Where the table of contents finds a heading.
+    fn anchor(&self, block: &Block) -> String {
+        let at = self.headings.iter().position(|h| h.0 == block.id);
+        at.map_or_else(String::new, |i| {
+            format!(r#"<w:bookmarkStart w:id="{i}" w:name="_Toc{i}"/><w:bookmarkEnd w:id="{i}"/>"#)
+        })
+    }
+
+    /// A passage that nobody touched, with its original XML.
+    fn untouched(&mut self, block: &Block) -> Result<Option<String>, Error> {
+        let Some(kept) = self.kept.clone() else {
+            return Ok(None);
+        };
+        let cells = block.rows.iter().flatten();
+        if { cells }
+            .chain([block])
+            .any(|b| self.edges.contains_key(&b.id) || self.revisions.contains_key(&b.id))
+        {
+            return Ok(None);
+        }
+        let Some((shape, body)) = kept.whole(block) else {
+            return Ok(None);
+        };
+        if block.style == Style::Table {
+            return self.pieces(body).map(Some);
+        }
+        self.numbers.next(block);
+        let start = shape.xml("") + &self.anchor(block);
+        Ok(Some(format!("<w:p>{start}{}</w:p>", self.pieces(body)?)))
+    }
+
+    /// Only join a picture paragraph when every member still stands beside the others.
+    /// In a tracked copy a deletion between two members also breaks the group.
+    fn group<'a>(
+        &mut self,
+        first: &Block,
+        mut following: impl Iterator<Item = &'a Block>,
+    ) -> Result<Option<(String, usize)>, Error> {
+        let Some(kept) = self.kept.clone() else {
+            return Ok(None);
+        };
+        let Some(group) = kept.groups.get(&first.id) else {
+            return Ok(None);
+        };
+        if group.blocks.iter().any(|b| {
+            following.next() != Some(b)
+                || kept.refused.contains(&b.id)
+                || self.edges.contains_key(&b.id)
+                || self.revisions.contains_key(&b.id)
+        }) {
+            return Ok(None);
+        }
+        let mut start = group.shape.xml("");
+        for b in &group.blocks {
+            if !matches!(b.style, Style::Image(_) | Style::Object(_)) {
+                self.numbers.next(b);
+                start += &self.anchor(b);
+            }
+        }
+        kept.grouped(group);
+        let body = self.pieces(&group.body)?;
+        Ok(Some((
+            format!("<w:p>{start}{body}</w:p>"),
+            group.blocks.len(),
+        )))
+    }
+
+    /// Give what comes from the original the numbers of this copy.
+    fn pieces(&mut self, pieces: &[reuse::Piece]) -> Result<String, Error> {
+        let mut xml = String::new();
+        for piece in pieces {
+            match piece {
+                reuse::Piece::Xml(own) => xml += own,
+                reuse::Piece::Shape(layout) => xml += &self.shape_xml(layout),
+                reuse::Piece::Drawing(layout, picture) => {
+                    let id = self.register(picture)?;
+                    xml += &layout.replace('\x01', &id.to_string());
+                }
+                reuse::Piece::Link(to) => {
+                    let id = self.links.len();
+                    self.links += &format!(
+                        r#"<Relationship Id="link{id}" Type="{R}/hyperlink" Target="{to}" TargetMode="External"/>"#
+                    );
+                    xml += &format!(r#"<w:hyperlink r:id="link{id}">"#);
+                }
+                reuse::Piece::Note(body) => {
+                    self.count += 1;
+                    let id = self.count;
+                    self.notes += &format!(r#"<w:footnote w:id="{id}">{body}</w:footnote>"#);
+                    xml += &format!(r#"<w:footnoteReference w:id="{id}"/>"#);
+                }
+                reuse::Piece::Cell(_, _, cell) => xml += &self.pieces(&cell.inner)?,
+                reuse::Piece::Live(live) => xml += &live.waiting(),
+            }
+            if xml.len() + self.links.len() + self.notes.len() > docx::LIMIT {
+                return Err(Error::TooLarge);
+            }
+        }
+        Ok(xml)
+    }
+
+    /// A table of the original with other words in some cells. The others keep their XML.
+    fn edited(&mut self, old: &Block, new: &Block) -> Result<Option<String>, Error> {
+        let Some(kept) = self.kept.clone() else {
+            return Ok(None);
+        };
+        let names = |b: &Block| -> Vec<Vec<String>> {
+            let row = |row: &Vec<Block>| row.iter().map(|c| c.id.clone()).collect();
+            b.rows.iter().map(row).collect()
+        };
+        let Some((first, body)) = kept.table(new).filter(|_| names(old) == names(new)) else {
+            return Ok(None);
+        };
+        let mut xml = String::new();
+        for piece in body {
+            let reuse::Piece::Cell(row, column, own) = piece else {
+                xml += &self.pieces(std::slice::from_ref(piece))?;
+                continue;
+            };
+            let get = |b: &'_ Block| b.rows.get(*row).and_then(|r| r.get(*column)).cloned();
+            let (Some(first), Some(old), Some(new)) = (get(first), get(old), get(new)) else {
+                return Ok(None);
+            };
+            let one = std::slice::from_ref::<Block>;
+            let named = [
+                &self.edges.contains_key(&new.id),
+                &self.revisions.contains_key(&new.id),
+            ]
+            .iter()
+            .any(|b| **b);
+            if !named && same(one(&first), one(&new)) && same(one(&old), one(&new)) {
+                xml += &self.pieces(&own.inner)?;
+                continue;
+            }
+            xml += &self.pictured(&new, Kind::Same)?;
+            let pieces = both(&old, &new, &mut self.revisions);
+            // Paragraph by paragraph, as long as they are the same ones.
+            let kinds = |b: &Block| -> Vec<_> {
+                b.paragraphs().iter().map(|p| (p.item, p.align)).collect()
+            };
+            if own.shapes.len() == kinds(&first).len()
+                && kinds(&first) == kinds(&new)
+                && kinds(&old) == kinds(&new)
+            {
+                self.shapes = own.shapes.iter().rev().cloned().collect();
+            }
+            xml += &self.written(&new, pieces, Kind::Same)?;
+            self.shapes.clear();
+        }
+        Ok(Some(xml))
+    }
+
     /// The element that says who added or removed something, still open.
     fn change(&mut self, kind: Kind) -> String {
         self.attributed(kind, None)
@@ -382,7 +557,8 @@ impl Parts {
         for i in 0..count {
             let entry = headings.get(i);
             let level = entry.map_or(1, |e| e.1);
-            out += &format!(r#"<w:p><w:pPr><w:pStyle w:val="TOC{level}"/>"#);
+            let style = self.style(&format!("TOC{level}"));
+            out += &format!(r#"<w:p><w:pPr><w:pStyle w:val="{style}"/>"#);
             if turn && i == 0 {
                 out += "<w:pageBreakBefore/>";
             }
@@ -411,12 +587,16 @@ impl Parts {
         out
     }
 
-    /// A picture among the words of a paragraph.
-    fn drawing(&mut self, picture: &Picture) -> Result<String, Error> {
+    fn register(&mut self, picture: &Picture) -> Result<usize, Error> {
         let file = picture.bytes.0.clone().ok_or(Error::Unreadable)?;
         self.pictures.insert(picture.asset.clone(), file);
         self.drawings += 1;
-        let id = self.drawings;
+        Ok(self.drawings)
+    }
+
+    /// A picture among the words of a paragraph.
+    fn drawing(&mut self, picture: &Picture) -> Result<String, Error> {
+        let id = self.register(picture)?;
         let (name, alt) = (&picture.asset[..40], escape(&picture.alt));
         let (w, h) = (
             u32::from(picture.width) * 635,
@@ -441,6 +621,33 @@ impl Parts {
     /// A picture, alone in its paragraph.
     fn picture(&mut self, block: &Block, picture: &Picture, kind: Kind) -> Result<String, Error> {
         let drawing = self.drawing(picture)?;
+        self.atomic(block, &drawing, kind)
+    }
+
+    fn shape_xml(&mut self, xml: &str) -> String {
+        self.drawings += 1;
+        xml.replacen(
+            r#"<wp:docPr id="1""#,
+            &format!(r#"<wp:docPr id="{}""#, self.drawings),
+            1,
+        )
+    }
+
+    fn object(&mut self, block: &Block, kind: Kind) -> Result<String, Error> {
+        let Style::Object(o) = &block.style else {
+            return Err(Error::Unreadable);
+        };
+        let bytes = o.bytes.0.as_ref().ok_or(Error::Unreadable)?;
+        let xml = super::objects::checked(bytes, o.kind, &block.text).ok_or(Error::Unreadable)?;
+        let body = if o.kind == "equation" {
+            xml
+        } else {
+            format!("<w:r>{}</w:r>", self.shape_xml(&xml))
+        };
+        self.atomic(block, &body, kind)
+    }
+
+    fn atomic(&mut self, block: &Block, drawing: &str, kind: Kind) -> Result<String, Error> {
         let mut xml = String::from("<w:p><w:pPr>");
         if block.layout.page {
             xml += "<w:pageBreakBefore/>";
@@ -506,6 +713,13 @@ impl Parts {
     fn part(&mut self, part: Part, numbers: &mut Numbers) -> String {
         let mut xml = String::from("<w:p><w:pPr>");
         let number = numbers.next(&part.paragraph.block());
+        if let Some(shape) = self.shapes.pop() {
+            let change = match part.end {
+                Kind::Same => String::new(),
+                end => self.attributed(end, part.author.as_deref()) + "/>",
+            };
+            return format!("<w:p>{}", shape.xml(&change));
+        }
         if let Some(item) = part.paragraph.item {
             let level = item.level.into();
             let (id, at) = match number {
@@ -513,7 +727,9 @@ impl Parts {
                 None => (1, level as usize - 1),
             };
             xml += &format!(
-                r#"<w:pStyle w:val="Item"/><w:numPr><w:ilvl w:val="{at}"/><w:numId w:val="{id}"/></w:numPr>"#
+                r#"<w:pStyle w:val="{}"/><w:numPr><w:ilvl w:val="{at}"/><w:numId w:val="{}"/></w:numPr>"#,
+                self.style("Item"),
+                self.base() + id
             );
         }
         xml += aligned(part.paragraph.align);
@@ -525,8 +741,33 @@ impl Parts {
     }
 
     /// `end` says whether the end of the paragraph itself was added or removed.
-    fn written(&mut self, block: &Block, pieces: Vec<Piece>, end: Kind) -> Result<String, Error> {
+    fn written(
+        &mut self,
+        block: &Block,
+        mut pieces: Vec<Piece>,
+        end: Kind,
+    ) -> Result<String, Error> {
         let cell = matches!(block.style, Style::Cell { .. });
+        let kept = self.kept.clone();
+        let refused = (kept.as_ref()).is_some_and(|kept| kept.refused.contains(&block.id));
+        let shape = (kept.as_ref()).and_then(|kept| kept.shape(block).cloned());
+        if let Some(kept) = &kept
+            && !matches!(block.style, Style::Heading { .. } | Style::Note)
+        {
+            // The file has another usual size or font than most of its words.
+            for piece in pieces.iter_mut().filter(|p| p.char != NOTE) {
+                let has = |kind: fn(&Mark) -> bool| piece.marks.iter().any(kind);
+                let (sized, faced) = (
+                    has(|m| matches!(m, Mark::Size(_))),
+                    has(|m| matches!(m, Mark::Font(_) | Mark::Code)),
+                );
+                piece
+                    .marks
+                    .extend(kept.size.filter(|_| !sized).map(Mark::Size));
+                let font = kept.font.clone().filter(|_| !faced);
+                piece.marks.extend(font.map(Mark::Font));
+            }
+        }
         let mut inner = match cell {
             true => parts(block, &pieces).into_iter(),
             false => Vec::new().into_iter(),
@@ -559,19 +800,33 @@ impl Parts {
             tail += &format!(r#"<w:ind w:left="{}"{first}/>"#, layout.indent);
         }
         let number = self.numbers.next(block);
+        let base = self.base();
         let list = |id: usize, level: usize| {
+            let id = base + id;
             format!(r#"<w:numPr><w:ilvl w:val="{level}"/><w:numId w:val="{id}"/></w:numPr>"#)
         };
         match block.style {
+            _ if shape.is_some() => {}
             Style::Heading { level, numbered } => {
-                xml += &format!(r#"<w:pStyle w:val="Heading{level}"/>{page}"#);
-                if let (true, Some(number)) = (numbered, number) {
-                    let (id, at) = self.place(&number, level);
-                    xml += &list(id, at);
+                let style = self.style(&format!("Heading{level}"));
+                xml += &format!(r#"<w:pStyle w:val="{style}"/>{page}"#);
+                let lends = kept.as_ref().and_then(|kept| kept.lends);
+                let theirs = lends == Some(reuse::Numbering::Theirs)
+                    && (kept.as_ref()).is_some_and(|kept| kept.numbers(&format!("Heading{level}")));
+                match number.filter(|_| numbered) {
+                    Some(_) if theirs => {}
+                    Some(number) => {
+                        let (id, at) = self.place(&number, level);
+                        xml += &list(id, at);
+                    }
+                    // The words may have a number already.
+                    None if theirs => xml += r#"<w:numPr><w:numId w:val="0"/></w:numPr>"#,
+                    None => {}
                 }
             }
             Style::Item { level, .. } => {
-                xml += &format!(r#"<w:pStyle w:val="Item"/>{page}"#);
+                let style = self.style("Item");
+                xml += &format!(r#"<w:pStyle w:val="{style}"/>{page}"#);
                 let clause = number.as_ref().is_some_and(|n| n.form.is_none());
                 let (id, at) = match number {
                     Some(number) => self.place(&number, level),
@@ -585,25 +840,53 @@ impl Parts {
                     );
                 }
             }
-            Style::Quote => xml += &format!(r#"<w:pStyle w:val="Quote"/>{page}"#),
+            Style::Quote => {
+                let style = self.style("Quote");
+                xml += &format!(r#"<w:pStyle w:val="{style}"/>{page}"#);
+            }
+            Style::Note if kept.as_ref().is_some_and(|kept| kept.has("Note")) => {
+                xml += &format!(r#"<w:pStyle w:val="{}"/>"#, self.style("Note"));
+            }
             _ => xml += page,
         }
-        xml += &tail;
-        xml += aligned(block.layout.align);
-        if end != Kind::Same {
-            xml += &format!("<w:rPr>{}/></w:rPr>", self.change(end));
+        let change = match end {
+            Kind::Same => String::new(),
+            _ => self.change(end) + "/>",
+        };
+        if let Some(shape) = shape {
+            xml = format!("<w:p>{}", shape.xml(&change));
+        } else {
+            if refused && layout.indent == 0 && layout.first == 0 && !tail.contains("<w:ind") {
+                tail += r#"<w:ind w:left="0" w:firstLine="0"/>"#;
+            }
+            xml += &tail;
+            xml += match layout.align {
+                Align::Start if refused => r#"<w:jc w:val="left"/>"#,
+                align => aligned(align),
+            };
+            if !change.is_empty() {
+                xml += &format!("<w:rPr>{change}</w:rPr>");
+            }
+            xml += "</w:pPr>";
         }
-        xml += "</w:pPr>";
         if let Some(first) = inner.next() {
             xml = self.part(first, &mut counts);
         }
-        if let Some(i) = self.headings.iter().position(|h| h.0 == block.id) {
-            xml += &format!(
-                r#"<w:bookmarkStart w:id="{i}" w:name="_Toc{i}"/><w:bookmarkEnd w:id="{i}"/>"#
-            );
-        }
+        xml += &self.anchor(block);
+        // What refers to these words goes on leading here.
+        let [open, close] = kept
+            .as_ref()
+            .map(|kept| kept.edges(block))
+            .unwrap_or_default();
+        xml += &open;
+        // Word itself never raises the number of a note.
+        let raised = match kept.as_ref().is_some_and(|kept| kept.has("NoteNumber")) {
+            true => format!(r#"<w:rStyle w:val="{}"/>"#, self.style("NoteNumber")),
+            false => r#"<w:vertAlign w:val="superscript"/>"#.to_owned(),
+        };
         if block.style == Style::Note {
-            xml += "<w:r><w:footnoteRef/><w:tab/></w:r>";
+            xml +=
+                &format!("<w:r><w:rPr>{raised}</w:rPr><w:footnoteRef/></w:r><w:r><w:tab/></w:r>");
         }
         let mut edges = self.edges(block);
         let mut at = 0;
@@ -615,7 +898,8 @@ impl Parts {
                 xml += &Self::edge(&mut edges, at);
             }
             at += step;
-            if xml.len() + self.links.len() + self.notes.len() > docx::LIMIT {
+            if xml.len() + self.links.len() + self.note_links.len() + self.notes.len() > docx::LIMIT
+            {
                 return Err(Error::TooLarge);
             }
             if piece.para().is_some()
@@ -648,16 +932,40 @@ impl Parts {
                     None => self.paragraph(note)?,
                 };
                 self.notes += &format!(r#"<w:footnote w:id="{id}">{body}</w:footnote>"#);
-                xml += &format!(r#"{open}<w:r><w:footnoteReference w:id="{id}"/></w:r>{close}"#);
+                xml += &format!(
+                    r#"{open}<w:r><w:rPr>{raised}</w:rPr><w:footnoteReference w:id="{id}"/></w:r>{close}"#
+                );
                 continue;
             }
             // Word wants them in this order.
             let mut props: Vec<(u8, String)> = Vec::new();
             let mut link = false;
+            if refused {
+                // Whatever the style of the file says of the look, these words do not have it.
+                let caps = [Mark::Caps, Mark::SmallCaps];
+                for (rank, mark, off) in [
+                    (2, Mark::Strong, r#"<w:b w:val="0"/>"#),
+                    (3, Mark::Em, r#"<w:i w:val="0"/>"#),
+                    (4, Mark::Caps, r#"<w:caps w:val="0"/>"#),
+                    (4, Mark::SmallCaps, r#"<w:smallCaps w:val="0"/>"#),
+                    (4, Mark::Strike, r#"<w:strike w:val="0"/>"#),
+                    (8, Mark::Underline, r#"<w:u w:val="none"/>"#),
+                ] {
+                    let own = matches!(mark, Mark::Strong)
+                        && matches!(block.style, Style::Heading { .. });
+                    let other =
+                        caps.contains(&mark) && caps.iter().any(|m| piece.marks.contains(m));
+                    let linked = matches!(mark, Mark::Underline)
+                        && piece.marks.iter().any(|m| matches!(m, Mark::Link(_)));
+                    if !own && !other && !linked && !piece.marks.contains(&mark) {
+                        props.push((rank, off.into()));
+                    }
+                }
+            }
             let colored = piece.marks.iter().any(|m| matches!(m, Mark::Color(_)));
             for mark in &piece.marks {
                 let prop = match mark {
-                    Mark::Code => (0, r#"<w:rStyle w:val="Code"/>"#.to_owned()),
+                    Mark::Code => (0, format!(r#"<w:rStyle w:val="{}"/>"#, self.style("Code"))),
                     Mark::Font(name) => (
                         1,
                         format!(
@@ -682,11 +990,16 @@ impl Parts {
                     // Only while a file is read.
                     Mark::Remark(_) | Mark::Para(_) => continue,
                     Mark::Link(url) => {
-                        if Mark::parse(&mark.name()).is_none() || block.style == Style::Note {
+                        if Mark::parse(&mark.name()).is_none() {
                             return Err(Error::Unreadable);
                         }
-                        let id = self.links.len();
-                        self.links += &format!(
+                        let links = if block.style == Style::Note {
+                            &mut self.note_links
+                        } else {
+                            &mut self.links
+                        };
+                        let id = links.len();
+                        *links += &format!(
                             r#"<Relationship Id="link{id}" Type="{R}/hyperlink" Target="{}" TargetMode="External"/>"#,
                             escape(url)
                         );
@@ -735,7 +1048,7 @@ impl Parts {
             }
         }
         xml += &Self::edge(&mut edges, usize::MAX);
-        Ok(xml + "</w:p>")
+        Ok(xml + &close + "</w:p>")
     }
 
     /// `places` says which cells of the row are there, and `ups` which ones go on from above.
@@ -861,6 +1174,12 @@ impl Parts {
         } else {
             r#"<w:tbl><w:tblPr><w:tblStyle w:val="Grid"/><w:tblW w:w="5000" w:type="pct"/><w:tblLook w:val="0000" w:firstRow="0"/></w:tblPr><w:tblGrid>"#
         });
+        if self.kept.is_some() {
+            for ours in ["Plain", "Grid"] {
+                let name = |id: &str| format!(r#"<w:tblStyle w:val="{id}"/>"#);
+                xml = xml.replace(&name(ours), &name(&self.style(ours)));
+            }
+        }
         // The first row stands out only when it holds titles.
         let titles = (new.rows.first()).is_some_and(|row| row.iter().all(|c| c.style.titled()));
         if titles {
@@ -943,6 +1262,9 @@ pub(super) fn steps<'a, T, K: Ord>(
 /// A block as the pages show it: joined cells fit together, and a picture fits the page.
 pub(super) fn ready(block: &Block, page: &Page) -> Block {
     let mut block = block.tidy();
+    if matches!(&block.style,Style::Object(o) if o.xml.is_none()) {
+        block.style = Style::Paragraph;
+    }
     if block.style == Style::Table {
         block.trim();
     }
@@ -972,10 +1294,26 @@ pub(crate) fn tracked_with(
     remarks: &[Remark],
     revisions: Revisions,
 ) -> Result<Option<Vec<u8>>, Error> {
+    let mut misses = BTreeSet::new();
+    track(old, new, page, stamp, remarks, revisions, None, &mut misses)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn track(
+    old: &[Block],
+    new: &[Block],
+    page: &Page,
+    stamp: Option<Stamp>,
+    remarks: &[Remark],
+    revisions: Revisions,
+    kept: Option<Rc<Kept>>,
+    misses: &mut BTreeSet<String>,
+) -> Result<Option<Vec<u8>>, Error> {
     let page = &page.fitted();
     let mut parts = Parts {
         stamp,
         revisions,
+        kept: kept.clone(),
         ..Parts::default()
     };
     let (old, new): (&Vec<_>, &Vec<_>) = (
@@ -985,7 +1323,12 @@ pub(crate) fn tracked_with(
     parts.index(new, page);
     parts.remark(new, remarks);
     // Neither has a paragraph of its own to change.
-    let is_table = |b: &Block| matches!(b.style, Style::Table | Style::Contents | Style::Image(_));
+    let is_table = |b: &Block| {
+        matches!(
+            b.style,
+            Style::Table | Style::Contents | Style::Image(_) | Style::Object(_)
+        )
+    };
     // Cells that are joined another way cannot be shown as a change of their text.
     let joins = |b: &Block| -> Vec<Vec<Join>> {
         let row = |row: &Vec<Block>| row.iter().map(|c| c.layout.join).collect();
@@ -1043,15 +1386,56 @@ pub(crate) fn tracked_with(
     }
     let mut body = String::new();
     let count = steps.len();
-    for (i, (step, end)) in steps.iter().zip(ends).enumerate() {
+    let mut resume = 0;
+    for (i, (step, end)) in steps.iter().zip(ends.iter().copied()).enumerate() {
+        if i < resume {
+            continue;
+        }
+        if let Step::Keep(_, first) = step {
+            let following = steps[i..]
+                .iter()
+                .zip(&ends[i..])
+                .map_while(|(step, end)| match step {
+                    Step::Keep(a, b) if *end == Kind::Same && a == b => Some(*b),
+                    _ => None,
+                });
+            if let Some((xml, len)) = parts.group(first, following)? {
+                body += &xml;
+                if body.len() > docx::LIMIT {
+                    return Err(Error::TooLarge);
+                }
+                resume = i + len;
+                continue;
+            }
+        }
         let (block, own) = match step {
             Step::Keep(_, b) => (b, Kind::Same),
             Step::Del(b) => (b, Kind::Del),
             Step::Ins(b) => (b, Kind::Ins),
         };
+        if matches!(block.style, Style::Object(_)) {
+            body += &parts.object(block, own)?;
+            continue;
+        }
         if let Style::Image(picture) = &block.style {
             body += &parts.picture(block, picture, own)?;
             continue;
+        }
+        if let Step::Keep(old, new) = step
+            && end == Kind::Same
+        {
+            let one = std::slice::from_ref::<Block>;
+            let mut known = None;
+            if same(one(old), one(new)) {
+                known = parts.untouched(new)?;
+            }
+            if known.is_none() && new.style == Style::Table {
+                known = parts.edited(old, new)?;
+            }
+            if let Some(known) = known {
+                body += &known;
+                continue;
+            }
         }
         body += &match step {
             Step::Keep(_, b) if b.style == Style::Contents => {
@@ -1095,43 +1479,334 @@ pub(crate) fn tracked_with(
     let check = docx::read(&file)?;
     let (new, page) = &settled(new, page);
     let lines: Vec<_> = leaves(old).map(Block::bare).collect();
-    let kept = heard(remarks, &check.remarks);
-    match same(new, &check.blocks) && check.rejected == Some(lines) && check.page == *page && kept {
+    differ(new, &check.blocks, misses);
+    let heard = heard(remarks, &check.remarks) && counted(kept.as_deref(), &check.found);
+    let returned = returned(kept.as_deref(), (new, page), (&check.blocks, &check.page));
+    match returned && check.rejected == Some(lines) && heard {
         true => Ok(Some(file)),
         false => Err(Error::Unreadable),
     }
 }
 
+/// Which blocks did not come back as they were written.
+fn differ(written: &[Block], read: &[Block], misses: &mut BTreeSet<String>) {
+    if written.len() == read.len() {
+        let pairs = written.chunks(1).zip(read.chunks(1));
+        misses.extend(
+            pairs
+                .filter(|(a, b)| !same(a, b))
+                .map(|(a, _)| a[0].id.clone()),
+        );
+    }
+}
+
+/// Whether the lists of a copy count as before.
+fn counted(kept: Option<&Kept>, found: &docx::Found) -> bool {
+    kept.is_none_or(|kept| {
+        (kept.lends.is_none() && kept.found.contains("numbering")) || !found.contains("numbering")
+    })
+}
+
+/// Whether a copy reads as it was written. One in the look of a template has the same words,
+/// structure and emphasis, and may look otherwise.
+fn returned(kept: Option<&Kept>, written: (&[Block], &Page), read: (&[Block], &Page)) -> bool {
+    if kept.is_none_or(|kept| kept.lends.is_none()) {
+        return same(written.0, read.0) && written.1 == read.1;
+    }
+    let paper = |page: &Page| Page {
+        text: 0,
+        font: String::new(),
+        ..page.clone()
+    };
+    alike(written.0, read.0) && paper(written.1) == paper(read.1)
+}
+
+/// The same words, structure, links, notes and emphasis.
+fn alike(written: &[Block], read: &[Block]) -> bool {
+    // What a style adds is the look of the template. What the text says itself has to be there.
+    let said = |b: &Block| -> Vec<BTreeSet<Mark>> {
+        let says = |m: &Mark| {
+            matches!(
+                m,
+                Mark::Strong
+                    | Mark::Em
+                    | Mark::Underline
+                    | Mark::Strike
+                    | Mark::Super
+                    | Mark::Sub
+                    | Mark::Highlight(_)
+            )
+        };
+        let marks = b.marks().into_iter();
+        marks
+            .map(|m| m.into_iter().filter(says).collect())
+            .collect()
+    };
+    let links = |b: &Block| -> Vec<Vec<Mark>> {
+        let marks = b.marks().into_iter();
+        marks
+            .map(|m| {
+                (m.into_iter())
+                    .filter(|m| matches!(m, Mark::Link(_)))
+                    .collect()
+            })
+            .collect()
+    };
+    let items = |b: &Block| -> Vec<_> { b.paragraphs().iter().map(|p| p.item).collect() };
+    written.len() == read.len()
+        && written.iter().zip(read).all(|(a, b)| {
+            a.text == b.text
+                && a.style == b.style
+                && a.layout.form == b.layout.form
+                && a.layout.join == b.layout.join
+                && (!a.layout.page || b.layout.page)
+                && items(a) == items(b)
+                && links(a) == links(b)
+                && said(a).iter().zip(&said(b)).all(|(a, b)| a.is_subset(b))
+                && alike(&a.notes, &b.notes)
+                && a.rows.len() == b.rows.len()
+                && a.rows.iter().zip(&b.rows).all(|(l, r)| alike(l, r))
+        })
+}
+
+/// A block without the look that a template decides: sizes, fonts and spaces, and in a heading
+/// also colours and capitals.
+fn undressed(block: &Block) -> Block {
+    let mut block = block.clone();
+    let heading = matches!(block.style, Style::Heading { .. });
+    block.only(|m| match m {
+        Mark::Size(_) | Mark::Font(_) => false,
+        Mark::Color(_) | Mark::Caps | Mark::SmallCaps => !heading,
+        _ => true,
+    });
+    let layout = &mut block.layout;
+    (layout.indent, layout.first) = (0, 0);
+    (layout.before, layout.after, layout.line) = (None, None, None);
+    if layout.align == Align::Justify {
+        layout.align = Align::Start;
+    }
+    block.notes = block.notes.iter().map(undressed).collect();
+    for cell in block.rows.iter_mut().flatten() {
+        *cell = undressed(cell);
+    }
+    block
+}
+
+/// Only the words and the structure, to compare a copy that has the look of a template.
+pub(crate) fn plain(blocks: &[Block]) -> Vec<Block> {
+    let plain = |block: &Block| {
+        let mut block = block.clone();
+        block.only(|m| matches!(m, Mark::Link(_) | Mark::Para(_)));
+        block.layout = Layout {
+            form: block.layout.form,
+            join: block.layout.join,
+            item: block.layout.item,
+            ..Layout::default()
+        };
+        block.notes = plain(&block.notes);
+        block.rows = block.rows.iter().map(|row| plain(row)).collect();
+        block
+    };
+    blocks.iter().map(plain).collect()
+}
+
+/// A copy in the look of another file. Its styles, lists, headers, margins and settings are taken,
+/// and none of its words. It is refused rather than written another way.
+pub(crate) fn from_template(
+    earlier: Earlier,
+    blocks: &[Block],
+    page: &Page,
+    remarks: &[Remark],
+    template: &[u8],
+) -> Result<Option<Vec<u8>>, Error> {
+    let word = docx::read(template)?;
+    let mut kept = Kept::template(template, &word).ok_or(Error::Unreadable)?;
+    let mut paper = word.page.clone();
+    // Headers of the project stay when the template has none.
+    let empty = |page: &Page| {
+        [&page.header, &page.footer]
+            .into_iter()
+            .flatten()
+            .all(String::is_empty)
+            && ([&page.header_pictures, &page.footer_pictures].into_iter())
+                .flatten()
+                .all(Option::is_none)
+    };
+    if empty(&paper) && !empty(page) {
+        paper.header.clone_from(&page.header);
+        paper.footer.clone_from(&page.footer);
+        paper.header_pictures.clone_from(&page.header_pictures);
+        paper.footer_pictures.clone_from(&page.footer_pictures);
+        paper.cover = page.cover;
+    }
+    if paper != word.page || paper != paper.fitted() {
+        kept.repaginate();
+    }
+    let undress = |blocks: &[Block]| -> Vec<_> { blocks.iter().map(undressed).collect() };
+    let blocks = undress(blocks);
+    let earlier = earlier.map(|(old, stamp, edits)| (undress(old), stamp, edits));
+    let mut kept = Rc::new(kept);
+    for again in [true, false] {
+        let own = Some(kept.clone());
+        let mut misses = BTreeSet::new();
+        let result = match &earlier {
+            Some((old, stamp, edits)) => {
+                let (stamp, edits) = (stamp.clone(), edits.clone());
+                track(
+                    old,
+                    &blocks,
+                    &paper,
+                    stamp,
+                    remarks,
+                    edits,
+                    own,
+                    &mut misses,
+                )
+            }
+            None => write_copy(&blocks, &paper, remarks, false, own, &mut misses).map(Some),
+        };
+        match result {
+            Err(Error::Unreadable) if again => {}
+            result => return result,
+        }
+        (Rc::get_mut(&mut kept).ok_or(Error::Unreadable)?).count_ourselves();
+    }
+    Err(Error::Unreadable)
+}
+
 pub fn clean(blocks: &[Block], page: &Page) -> Result<Vec<u8>, Error> {
-    write_copy(blocks, page, &[], false)
+    commented(blocks, page, &[])
 }
 /// The same with comments, which Word shows beside the text.
 pub fn commented(blocks: &[Block], page: &Page, remarks: &[Remark]) -> Result<Vec<u8>, Error> {
-    write_copy(blocks, page, remarks, false)
+    write_copy(blocks, page, remarks, false, None, &mut BTreeSet::new())
 }
 /// The table of positions. The names of its rows and columns stay in sight.
 pub fn table(blocks: &[Block], page: &Page) -> Result<Vec<u8>, Error> {
-    write_copy(blocks, page, &[], true)
+    write_copy(blocks, page, &[], true, None, &mut BTreeSet::new())
 }
+
+/// The Word file that a project began with, and what the project read in it.
+pub(crate) struct Source {
+    pub(crate) file: Vec<u8>,
+    pub(crate) blocks: Vec<Block>,
+    pub(crate) page: Page,
+}
+
+/// An earlier text whose differences show as tracked changes, and who made them: one person, or
+/// those that each change names.
+pub(crate) type Earlier<'a> = Option<(&'a [Block], Option<Stamp>, Revisions)>;
+
+/// A copy that starts from the original file. Whatever cannot be kept safely, or does not come
+/// back as it was, is written anew. Without anything to keep, the copy is that of `commented`.
+pub(crate) fn from_original(
+    earlier: Earlier,
+    blocks: &[Block],
+    page: &Page,
+    remarks: &[Remark],
+    source: &Source,
+) -> Result<(Option<Vec<u8>>, Tally), Error> {
+    let none = Vec::new();
+    let old = earlier.as_ref().map_or(&none[..], |e| e.0);
+    let mut kept = Kept::read(&source.file, &source.blocks, &source.page);
+    let same_words = (page.text, &page.font) == (source.page.text, &source.page.font);
+    if let Some(kept) = &mut kept
+        && *page != source.page
+    {
+        kept.repaginate();
+    }
+    // Each round makes anew what the last one got wrong. Two are enough for what is known.
+    let mut kept = kept.filter(|_| same_words).map(Rc::new);
+    for _ in 0..3 {
+        let Some(own) = &mut kept else { break };
+        let plan = Rc::get_mut(own).expect("nothing else holds it between two rounds");
+        let mut tally = plan.plan(blocks, old);
+        let mut misses = BTreeSet::new();
+        let result = match &earlier {
+            Some((old, stamp, edits)) => track(
+                old,
+                blocks,
+                page,
+                stamp.clone(),
+                remarks,
+                edits.clone(),
+                Some(own.clone()),
+                &mut misses,
+            ),
+            None => {
+                write_copy(blocks, page, remarks, false, Some(own.clone()), &mut misses).map(Some)
+            }
+        };
+        match result {
+            Ok(None) => return Ok((None, tally)),
+            Ok(file) => {
+                own.finish(blocks, &mut tally);
+                return Ok((file, tally));
+            }
+            Err(Error::TooLarge) => break,
+            Err(_) => {}
+        }
+        let plan = Rc::get_mut(own).expect("the copy is written");
+        let before = plan.refused.len();
+        plan.refused.extend(misses);
+        if plan.refused.len() == before {
+            break;
+        }
+    }
+    let file = match earlier {
+        Some((old, stamp, edits)) => tracked_with(old, blocks, page, stamp, remarks, edits)?,
+        None => Some(commented(blocks, page, remarks)?),
+    };
+    let made = blocks.len();
+    Ok((
+        file,
+        Tally {
+            made,
+            ..Tally::default()
+        },
+    ))
+}
+
 fn write_copy(
     blocks: &[Block],
     page: &Page,
     remarks: &[Remark],
     wide: bool,
+    kept: Option<Rc<Kept>>,
+    misses: &mut BTreeSet<String>,
 ) -> Result<Vec<u8>, Error> {
     let page = &page.fitted();
-    let mut parts = Parts::default();
+    let mut parts = Parts {
+        kept: kept.clone(),
+        ..Parts::default()
+    };
     let blocks = &(blocks.iter().map(|b| ready(b, page))).collect::<Vec<_>>();
     if !wide {
         parts.index(blocks, page);
         parts.remark(blocks, remarks);
     }
     let mut body = String::new();
-    for block in blocks {
-        body += &match &block.style {
-            Style::Image(picture) => parts.picture(block, picture, Kind::Same)?,
-            Style::Contents => parts.contents(page, block.layout.page, Kind::Same),
-            Style::Table => parts.table(None, block, Kind::Same, wide)?,
+    let mut remaining = blocks.iter();
+    while let Some(block) = remaining.clone().next() {
+        if let Some((xml, len)) = parts.group(block, remaining.clone())? {
+            body += &xml;
+            if body.len() > docx::LIMIT {
+                return Err(Error::TooLarge);
+            }
+            remaining.nth(len - 1);
+            continue;
+        }
+        remaining.next();
+        let mut known = parts.untouched(block)?;
+        if known.is_none() && block.style == Style::Table && !wide {
+            known = parts.edited(block, block)?;
+        }
+        body += &match (known, &block.style) {
+            (Some(known), _) => known,
+            (_, Style::Object(_)) => parts.object(block, Kind::Same)?,
+            (_, Style::Image(picture)) => parts.picture(block, picture, Kind::Same)?,
+            (_, Style::Contents) => parts.contents(page, block.layout.page, Kind::Same),
+            (_, Style::Table) => parts.table(None, block, Kind::Same, wide)?,
             _ => parts.paragraph(block)?,
         };
         if body.len() > docx::LIMIT {
@@ -1151,8 +1826,11 @@ fn write_copy(
             }
         }
     }
-    let kept = heard(remarks, &check.remarks) && check.rejected.is_none();
-    match kept && same(&blocks, &read) && check.page == page {
+    differ(&blocks, &read, misses);
+    let heard = heard(remarks, &check.remarks)
+        && check.rejected.is_none()
+        && counted(kept.as_deref(), &check.found);
+    match heard && returned(kept.as_deref(), (&blocks, &page), (&read, &check.page)) {
         true => Ok(file),
         false => Err(Error::Unreadable),
     }
@@ -1309,7 +1987,8 @@ fn section(page: &Page, all: &mut Parts, spaces: &str) -> Result<Section, Error>
         parts.push((
             name,
             format!(
-                r#"<w:{tag} {spaces}><w:p><w:pPr><w:pStyle w:val="PageText"/><w:tabs><w:tab w:val="center" w:pos="{}"/><w:tab w:val="right" w:pos="{width}"/></w:tabs>{middle}</w:pPr>{line}</w:p></w:{tag}>"#,
+                r#"<w:{tag} {spaces}><w:p><w:pPr><w:pStyle w:val="{}"/><w:tabs><w:tab w:val="center" w:pos="{}"/><w:tab w:val="right" w:pos="{width}"/></w:tabs>{middle}</w:pPr>{line}</w:p></w:{tag}>"#,
+                all.style("PageText"),
                 width / 2
             ),
         ));
@@ -1333,9 +2012,26 @@ fn section(page: &Page, all: &mut Parts, spaces: &str) -> Result<Section, Error>
 
 fn package(content: &str, mut parts: Parts, page: &Page) -> Result<Vec<u8>, Error> {
     let spaces = spaces();
+    let kept = parts.kept.clone();
+    let settled = kept.as_ref().map(|kept| kept.settle(content));
+    let content = settled.as_deref().unwrap_or(content);
     let mut body = format!(r#"<w:document {spaces}><w:body>{content}"#);
-    let (setup, around) = section(page, &mut parts, &spaces)?;
-    body += &setup;
+    let (setup, mut around) = section(page, &mut parts, &spaces)?;
+    body += kept
+        .as_ref()
+        .and_then(|kept| kept.section.as_ref())
+        .unwrap_or(&setup);
+    if kept.is_some() {
+        // Sections of the file stay. Ours stand only for the headers that could not be kept.
+        for kind in ["header", "footer"] {
+            let name = format!(r#"<w:{kind}Reference w:type="default" r:id="{kind}"/>"#);
+            if !around.iter().any(|(own, _)| *own == kind) {
+                body = body.replace(&name, "");
+            } else if !body.contains(&name) {
+                around.retain(|(own, _)| *own != kind);
+            }
+        }
+    }
     body += "</w:body></w:document>";
     // The same measures as in `pages.rs`, so that both cut the text at about the same places.
     let font = match page.font.as_str() {
@@ -1375,13 +2071,76 @@ fn package(content: &str, mut parts: Parts, page: &Page) -> Result<Vec<u8>, Erro
         .into_bytes(),
     )?;
     add("word/document.xml", body.as_bytes())?;
+    if !parts.note_links.is_empty() {
+        let links = format!(
+            r#"<Relationships xmlns="{REL}">{}</Relationships>"#,
+            parts.note_links
+        );
+        add("word/_rels/footnotes.xml.rels", links.as_bytes())?;
+    }
     let notes = format!(
-        r#"<w:footnotes xmlns:w="{W}">{}</w:footnotes>"#,
+        r#"<w:footnotes xmlns:w="{W}" xmlns:r="{R}">{}</w:footnotes>"#,
         parts.notes
     );
+    let mut theirs = <(String, String)>::default();
+    if let Some(kept) = &kept {
+        let ours: BTreeMap<_, _> = (styles.trim_end_matches("</w:styles>"))
+            .split("<w:style ")
+            .skip(1)
+            .filter_map(|style| {
+                let id = style.split(r#"w:styleId=""#).nth(1)?.split('"').next()?;
+                let own = parts.style(id);
+                let named = |id: &str| format!(r#"w:styleId="{id}""#);
+                Some((
+                    own.clone(),
+                    format!("<w:style {}", style.replacen(&named(id), &named(&own), 1)),
+                ))
+            })
+            .collect();
+        let mut used: String = body.clone() + &notes;
+        used.extend(around.iter().map(|(_, xml)| xml.as_str()));
+        for (id, (kind, inner)) in &kept.around {
+            if !body.contains(&format!(r#"r:id="{}""#, reuse::escaped(id))) {
+                continue;
+            }
+            used += inner;
+            let tag = if *kind == "header" { "hdr" } else { "ftr" };
+            let file = format!("original{}", used.len());
+            types += &format!(
+                r#"<Override PartName="/word/{file}.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.{kind}+xml"/>"#
+            );
+            rels += &format!(
+                r#"<Relationship Id="{}" Type="{R}/{kind}" Target="{file}.xml"/>"#,
+                reuse::escaped(id)
+            );
+            let xml = format!("<w:{tag} {spaces}>{inner}</w:{tag}>");
+            add(&format!("word/{file}.xml"), xml.as_bytes())?;
+        }
+        styles = kept.sheet(&used, &ours);
+        used += &styles;
+        theirs = kept.lists_for(&used).ok_or(Error::Unreadable)?;
+        if let Some(theme) = &kept.theme {
+            types += r#"<Override PartName="/word/theme/theme1.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/>"#;
+            rels += &format!(
+                r#"<Relationship Id="theme" Type="{R}/theme" Target="theme/theme1.xml"/>"#
+            );
+            add("word/theme/theme1.xml", theme.as_bytes())?;
+        }
+        let mut settings = kept.settings.clone();
+        if kept.section.is_none() {
+            // Our pages are alike on both sides.
+            settings = settings.replace("<w:evenAndOddHeaders/>", "");
+        }
+        types += r#"<Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/>"#;
+        rels +=
+            &format!(r#"<Relationship Id="settings" Type="{R}/settings" Target="settings.xml"/>"#);
+        let settings = format!(r#"<w:settings xmlns:w="{W}">{settings}</w:settings>"#);
+        add("word/settings.xml", settings.as_bytes())?;
+    }
+    let numbers = numbering(&parts.lists, parts.base(), theirs);
     for (kind, data) in [
         ("styles", styles),
-        ("numbering", numbering(&parts.lists)),
+        ("numbering", numbers),
         ("footnotes", notes),
     ] {
         if kind == "footnotes" && parts.count == 0 {

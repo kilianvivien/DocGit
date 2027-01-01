@@ -150,31 +150,52 @@ impl Sqlite {
         Ok(project)
     }
 
-    /// A copy beside the project, as it was. An earlier one is never replaced.
+    /// A copy beside the project, as it was. An earlier one is never replaced, and it has its name
+    /// only once it is whole.
     fn keep_before(&self, path: &Path) -> Result<PathBuf> {
+        let storage = |e: std::io::Error| Error::Storage(e.to_string());
         let name = path.file_stem().unwrap_or_default().to_string_lossy();
         // Room for the rest of the name on a disk that counts bytes.
         let name: String = name.chars().take(50).collect();
-        for n in 1..100 {
-            let more = if n == 1 {
-                String::new()
-            } else {
-                format!(" {n}")
-            };
-            let copy = path.with_file_name(format!("{name} (before upgrade{more}).docgit"));
-            match self.copy_to(&copy) {
-                Err(Error::Exists(_)) => continue,
-                done => done?,
-            }
-            let kept = connect(&copy, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
-            let whole = kept.run("PRAGMA quick_check", &[])? == [[Value::Text("ok".into())]];
-            return if whole {
-                Ok(copy)
-            } else {
-                Err(Error::Unsupported)
-            };
+        let part = path.with_file_name(format!(".docgit-before-{name}"));
+        let journal = path.with_file_name(format!(".docgit-before-{name}-journal"));
+        let clean = || {
+            let _ = std::fs::remove_file(&part);
+            let _ = std::fs::remove_file(&journal);
+        };
+        // A program that was stopped can have left a part of one.
+        clean();
+        let whole = || -> Result<bool> {
+            self.copy_to(&part)?;
+            let kept = connect(&part, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+            Ok(kept.run("PRAGMA quick_check", &[])? == [[Value::Text("ok".into())]])
+        };
+        let done = match whole() {
+            Ok(true) => (1..100)
+                .map(|n| match n {
+                    1 => format!("{name} (before upgrade).docgit"),
+                    n => format!("{name} (before upgrade {n}).docgit"),
+                })
+                .map(|name| path.with_file_name(name))
+                .find(|copy| copy.symlink_metadata().is_err())
+                .ok_or_else(|| Error::Exists(path.display().to_string()))
+                .and_then(|copy| {
+                    std::fs::rename(&part, &copy)
+                        .map(|()| copy)
+                        .map_err(storage)
+                }),
+            Ok(false) => Err(Error::Unsupported),
+            Err(error) => Err(error),
+        };
+        if done.is_err() {
+            clean();
         }
-        Err(Error::Exists(path.display().to_string()))
+        // The name is safe only once its folder is stored. Some disks refuse this.
+        #[cfg(unix)]
+        if let (Ok(_), Some(folder)) = (&done, path.parent()) {
+            let _ = std::fs::File::open(folder).and_then(|folder| folder.sync_all());
+        }
+        done
     }
 
     /// Keep the write lock of a project until it is closed.
@@ -291,6 +312,10 @@ fn interrupted_masking_restores_history_and_allows_retry() {
     assert!(project.store().verify().unwrap().is_empty());
 }
 
+#[cfg(all(test, target_os = "linux"))]
+#[path = "../../tests/strace/mod.rs"]
+mod strace;
+
 #[cfg(test)]
 mod upgrade {
     use super::*;
@@ -362,5 +387,64 @@ mod upgrade {
         assert_eq!(kept.store().branches().unwrap(), heads);
         drop(kept);
         std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    /// Run it with `cargo test -p docgit-core --lib -- --ignored`.
+    #[cfg(target_os = "linux")]
+    #[test]
+    #[ignore = "needs strace"]
+    fn an_upgrade_stopped_at_each_write_loses_nothing() {
+        use super::strace::{self, End, Fault};
+        const NAME: &str = "Plan.docgit";
+        let messages = |path: &Path| {
+            let store = Sqlite::open_as(path, &next(&[NEW])).unwrap();
+            assert!(store.sound().unwrap(), "{path:?}");
+            let older = store.older();
+            let project = Project::open(store).unwrap();
+            assert!(project.store().verify().unwrap().is_empty(), "{path:?}");
+            (older, project.store().branches().unwrap())
+        };
+        if let Some(folder) = strace::child() {
+            strace::ready();
+            let project = Sqlite::hold_as(&folder.join(NAME), &next(&[NEW]));
+            strace::end(project.is_ok_and(|project| project.writable()));
+        }
+        let set = |folder: &Path| {
+            let first = json!({"title": "Plan", "message": "First", "text": "One", "who": "Chair",
+                "seed": "1".repeat(32), "time": 1_700_000_000});
+            Project::create(Sqlite::create(&folder.join(NAME)).unwrap(), &first).unwrap();
+        };
+        let root = std::env::temp_dir().join(format!("docgit-steps-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let sample = root.join("sample");
+        std::fs::create_dir_all(&sample).unwrap();
+        set(&sample);
+        let heads = messages(&sample.join(NAME)).1;
+        let test = "store::sqlite::upgrade::an_upgrade_stopped_at_each_write_loses_nothing";
+        strace::each(test, &root, set, |folder, fault, end| {
+            let path = folder.join(NAME);
+            let (older, now) = messages(&path);
+            assert_eq!(now, heads);
+            assert!(end != End::Done || !older);
+            // Once the project has changed, the copy from before is whole.
+            let copy = folder.join("Plan (before upgrade).docgit");
+            if !older {
+                assert_eq!(messages(&copy), (true, heads.clone()));
+            } else if copy.exists() {
+                // It has its name only when it is whole. A refused upgrade takes it away again.
+                assert_eq!(messages(&copy), (true, heads.clone()));
+                assert_ne!(fault, Fault::Full);
+            }
+            if fault == Fault::Full {
+                assert_eq!(copies(folder).len(), if older { 1 } else { 2 });
+            }
+            // The next time, it works.
+            let project = Sqlite::hold_as(&path, &next(&[NEW])).unwrap();
+            assert!(project.writable() && !project.older());
+            drop(project);
+            assert_eq!(messages(&path), (false, heads.clone()));
+            assert!(!copies(folder).iter().any(|name| name.starts_with('.')));
+        });
+        std::fs::remove_dir_all(&root).unwrap();
     }
 }

@@ -554,7 +554,7 @@ impl<'a> Walk<'a> {
                 if apart || own.cut || turned || attr(node, "anchor-type") != Some("as-char") {
                     self.find("inline");
                 }
-                self.to.drawn.push((self.to.text.len(), picture));
+                self.to.image(picture);
                 return;
             }
             self.find("images");

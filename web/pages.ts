@@ -1,35 +1,9 @@
 // The document as pages. The core cuts it, and the PDF is drawn from the same places, so what is
 // on screen is what will be printed.
 import { call } from "./native.js";
+import { changedWords, frenchPages, missingText, type Page } from "./paper.js";
 import { add as addPicture, source, type Picture } from "./pictures.js";
 
-export type Page = {
-  paper: "a4" | "letter";
-  landscape: boolean;
-  /** Top, right, bottom and left, in twentieths of a point. */
-  margins: number[];
-  /** At the left, in the middle and at the right. */
-  header: string[];
-  footer: string[];
-  /** One before the text at each place, if there are any. */
-  headerPictures?: (Picture | null)[];
-  footerPictures?: (Picture | null)[];
-  /** The first page has no header and no footer. */
-  cover: boolean;
-  /** The font and the size of the text, in half points. Without a name, it is that of DocGit. */
-  font: string;
-  text: number;
-};
-export const usualPage: Page = {
-  paper: "a4",
-  landscape: false,
-  margins: [1417, 1417, 1417, 1417],
-  header: ["", "", ""],
-  footer: ["", "", ""],
-  cover: false,
-  font: "",
-  text: 22,
-};
 type Text = [number, number, number, number, number, string, number];
 type Image = [
   x: number,
@@ -84,23 +58,9 @@ const en = {
   apply: "Apply",
   page: "Page",
   of: "of",
-  missing: "No glyph for these characters, shown as \ufffd:",
   preview: "Preview",
-  changed: {
-    paper: "Paper",
-    landscape: "Orientation",
-    margins: "Margins",
-    header: "Header",
-    footer: "Footer",
-    headerPictures: "Image in the header",
-    footerPictures: "Image in the footer",
-    cover: "First page",
-    font: "Font",
-    text: "Size",
-  } as Record<string, string>,
   font: "Font and size of the text",
   own: "DocGit Serif",
-  absent: "Not on this device, so another font takes its place:",
 };
 const fr: typeof en = {
   setup: "Mise en page",
@@ -127,31 +87,14 @@ const fr: typeof en = {
   apply: "Appliquer",
   page: "Page",
   of: "sur",
-  missing: "Caractères absents de la police, affichés \ufffd\u00a0:",
   preview: "Aperçu",
-  changed: {
-    paper: "Papier",
-    landscape: "Orientation",
-    margins: "Marges",
-    header: "En-tête",
-    footer: "Pied de page",
-    headerPictures: "Image d’en-tête",
-    footerPictures: "Image de pied de page",
-    cover: "Première page",
-    font: "Police",
-    text: "Taille",
-  },
   font: "Police et taille du texte",
   own: "DocGit Serif",
-  absent: "Absente de cet appareil et remplacée par une autre police\u00a0:",
 };
-let copy = en;
-export const setPagesLanguage = (french: boolean) => {
-  copy = french ? fr : en;
-};
-
 const el = <T extends HTMLElement = HTMLElement>(id: string) =>
   document.getElementById(id) as T;
+/** The words of the language on screen. */
+const words = () => (frenchPages() ? fr : en);
 const drawing = "http://www.w3.org/2000/svg";
 const colour = (n: number) => "#" + n.toString(16).padStart(6, "0");
 
@@ -285,7 +228,7 @@ export class Pages {
       leaf.setAttribute("role", "group");
       leaf.setAttribute(
         "aria-label",
-        `${copy.page} ${i + 1} ${copy.of} ${count}`,
+        `${words().page} ${i + 1} ${words().of} ${count}`,
       );
       leaf.style.setProperty(
         "aspect-ratio",
@@ -311,24 +254,6 @@ export class Pages {
   }
 }
 
-/** What the pages cannot show as it was written. */
-export const missingText = ({ missing, absent }: Sheets) => [
-  ...(missing ? [`${copy.missing} ${[...missing].join(" ")}`] : []),
-  ...(absent.length ? [`${copy.absent} ${absent.join(", ")}`] : []),
-];
-
-/** What changed in the setup of the pages. */
-export const pageNotes = (was: Page, now: Page) =>
-  `${copy.setup} · ` +
-  Object.keys(copy.changed)
-    .filter(
-      (key) =>
-        JSON.stringify(was[key as keyof Page]) !==
-        JSON.stringify(now[key as keyof Page]),
-    )
-    .map((key) => copy.changed[key])
-    .join(", ");
-
 /** The dialog for the paper, the margins, the header and the footer, with the pages beside it. */
 export function setupPages(
   page: Page,
@@ -336,32 +261,32 @@ export function setupPages(
   submit: (page: Page) => Promise<string>,
 ) {
   const dialog = el<HTMLDialogElement>("pageSetup");
-  const number = new Intl.NumberFormat(copy === fr ? "fr" : "en", {
+  const number = new Intl.NumberFormat(frenchPages() ? "fr" : "en", {
     maximumFractionDigits: 2,
     useGrouping: false,
   });
   for (const [id, text] of Object.entries({
-    setupTitle: copy.setup,
-    paperLabel: copy.paper,
-    portrait: copy.portrait,
-    landscape: copy.landscape,
-    marginsLabel: copy.margins,
-    headerLabel: copy.header,
-    footerLabel: copy.footer,
-    coverLabel: copy.cover,
-    addNumber: copy.number,
-    setupCancel: copy.cancel,
-    setupOk: copy.apply,
+    setupTitle: words().setup,
+    paperLabel: words().paper,
+    portrait: words().portrait,
+    landscape: words().landscape,
+    marginsLabel: words().margins,
+    headerLabel: words().header,
+    footerLabel: words().footer,
+    coverLabel: words().cover,
+    addNumber: words().number,
+    setupCancel: words().cancel,
+    setupOk: words().apply,
   }))
     el(id).textContent = text;
-  el("addNumber").title = copy.numberHint;
+  el("addNumber").title = words().numberHint;
   const paper = el<HTMLSelectElement>("paper");
   paper.replaceChildren(
-    new Option(copy.a4, "a4"),
-    new Option(copy.letter, "letter"),
+    new Option(words().a4, "a4"),
+    new Option(words().letter, "letter"),
   );
   paper.value = page.paper;
-  el("setupFontLabel").textContent = copy.font;
+  el("setupFontLabel").textContent = words().font;
   const font = el<HTMLSelectElement>("setupFont");
   const listed = (names: string[]) => {
     const all = [...new Set([page.font, ...names])].filter(
@@ -369,7 +294,7 @@ export function setupPages(
     );
     const chosen = font.value || page.font;
     font.replaceChildren(
-      new Option(copy.own, ""),
+      new Option(words().own, ""),
       ...all.sort().map((name) => new Option(name, name)),
     );
     font.value = chosen;
@@ -386,8 +311,8 @@ export function setupPages(
   );
   text.value = String(page.text);
   for (const [select, name] of [
-    [font, copy.changed.font],
-    [text, copy.changed.text],
+    [font, changedWords().font],
+    [text, changedWords().text],
   ] as const)
     select.setAttribute("aria-label", name);
   font.onchange = text.onchange = () => later();
@@ -412,15 +337,15 @@ export function setupPages(
   };
   const margins = inputs(
     "margins",
-    copy.marginNames,
+    words().marginNames,
     page.margins.map((n) => number.format(n / 566.93)),
   );
   for (const [i, input] of margins.entries()) {
     input.inputMode = "decimal";
-    input.title = copy.marginNames[i];
+    input.title = words().marginNames[i];
   }
-  const header = inputs("header", copy.places, page.header);
-  const footer = inputs("footer", copy.places, page.footer);
+  const header = inputs("header", words().places, page.header);
+  const footer = inputs("footer", words().places, page.footer);
   for (const input of [...header, ...footer]) input.maxLength = 200;
   const drawn = {
     header: [...(page.headerPictures ?? [null, null, null])],
@@ -431,7 +356,7 @@ export function setupPages(
     const name = el(part + "Label").textContent;
     const all = drawn[part].map((picture, i) => {
       const cell = document.createElement("div");
-      const place = `${name} (${copy.places[i]})`;
+      const place = `${name} (${words().places[i]})`;
       const button = document.createElement("button");
       button.type = "button";
       button.className = "plain";
@@ -440,16 +365,16 @@ export function setupPages(
         picker.type = "file";
         picker.accept = "image/*";
         picker.hidden = true;
-        button.textContent = `+ ${copy.picture}`;
-        button.title = copy.addPicture;
-        button.setAttribute("aria-label", `${copy.addPicture}, ${place}`);
+        button.textContent = `+ ${words().picture}`;
+        button.title = words().addPicture;
+        button.setAttribute("aria-label", `${words().addPicture}, ${place}`);
         button.onclick = () => picker.click();
         picker.onchange = async () => {
           const file = picker.files?.[0];
           if (!file) return;
           const added = await addPicture(file);
           if (typeof added === "string")
-            return void (about.textContent = copy.wrongPicture);
+            return void (about.textContent = words().wrongPicture);
           // A usual logo is one centimetre and a half high.
           const scale = Math.min(1, 850 / added.height, 3400 / added.width);
           drawn[part][i] = {
@@ -469,8 +394,8 @@ export function setupPages(
       const width = document.createElement("input");
       width.inputMode = "decimal";
       width.value = number.format(picture.width / 566.93);
-      width.title = copy.pictureWidth;
-      width.setAttribute("aria-label", `${copy.pictureWidth}, ${place}`);
+      width.title = words().pictureWidth;
+      width.setAttribute("aria-label", `${words().pictureWidth}, ${place}`);
       width.oninput = () => {
         const cm = Number(width.value.trim().replace(",", ".") || NaN);
         const wide = Math.round(cm * 566.93);
@@ -482,8 +407,8 @@ export function setupPages(
         later();
       };
       button.textContent = "×";
-      button.title = copy.removePicture;
-      button.setAttribute("aria-label", `${copy.removePicture}, ${place}`);
+      button.title = words().removePicture;
+      button.setAttribute("aria-label", `${words().removePicture}, ${place}`);
       button.onclick = () => {
         drawn[part][i] = null;
         show(part, i);
@@ -522,7 +447,7 @@ export function setupPages(
   const ok = el<HTMLButtonElement>("setupOk");
   const about = el("setupFeedback");
   const preview = el("setupPreview");
-  preview.setAttribute("aria-label", copy.preview);
+  preview.setAttribute("aria-label", words().preview);
   show("header");
   show("footer");
   let turn = 0;
@@ -536,7 +461,7 @@ export function setupPages(
       await loadFonts(ask, fontsOn(sheets, sheets.pages.slice(0, 1)));
     if (own !== turn || !dialog.open) return;
     const wrong = !sheets || !!sheets.error;
-    about.textContent = wrong ? copy.tooWide : "";
+    about.textContent = wrong ? words().tooWide : "";
     ok.disabled = wrong;
     if (wrong) return;
     // The first page may have no header, so the second one is there too.
@@ -635,7 +560,7 @@ export async function comparePages(
   );
   for (const s of pair) if (s.error) return s.error;
   await loadFonts(ask, [...new Set(pair.flatMap((s) => fontsOn(s)))]);
-  const french = copy === fr;
+  const french = frenchPages();
   const dialog = document.createElement("dialog");
   dialog.id = "pageComparison";
   dialog.setAttribute(
@@ -739,13 +664,13 @@ export async function comparePages(
     rail.querySelector("[aria-current]")?.removeAttribute("aria-current");
     rail.children[at].setAttribute("aria-current", "page");
     status.textContent =
-      copy.page + " " + (at + 1) + " " + copy.of + " " + count;
+      words().page + " " + (at + 1) + " " + words().of + " " + count;
     draw(at, stage);
     stage.scrollTop = 0;
   }
   for (let at = 0; at < count; at++) {
     const button = document.createElement("button");
-    button.setAttribute("aria-label", copy.page + " " + (at + 1));
+    button.setAttribute("aria-label", words().page + " " + (at + 1));
     button.dataset.index = String(at);
     button.onclick = () => select(at);
     rail.append(button);

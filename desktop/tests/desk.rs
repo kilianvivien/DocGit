@@ -216,6 +216,37 @@ fn a_file_replaced_by_a_sync_service_keeps_both_versions() {
 
 #[test]
 #[cfg(unix)]
+fn a_commit_and_a_restore_survive_a_replaced_file() {
+    let place = Place::new();
+    let mut desk = place.desk();
+    let path = place.at("Plan.docgit");
+    let state = create(&mut desk, 1, &path);
+    let theirs = place.at("incoming");
+    let export = json!({"action": "export", "file": state["file"]});
+    send(&mut desk, 1, export, Some(&theirs));
+    let was = fs::read(&theirs).unwrap();
+    edit(&mut desk, 1, &state, "Ours");
+    fs::rename(&theirs, &path).unwrap();
+    // The commit and its backup go to the copy beside it.
+    let prepare = run(&state["file"], json!({"do": "prepare", "branch": "main"}));
+    let ready = desk.call(1, &prepare, None);
+    assert_eq!(ready["conflict"], "Plan (DocGit).docgit");
+    let commit =
+        json!({"do": "commit", "branch": "main", "message": "Next", "seed": "f".repeat(32)});
+    let done = send(&mut desk, 1, run(&state["file"], commit), None);
+    assert_eq!(done["backupFailed"], Value::Null);
+    // A restored copy never lands on either of them.
+    let list = send(&mut desk, 1, json!({"action": "backups"}), None);
+    let restore = json!({"action": "backupRestore", "key": list["copies"][0]["key"]});
+    send(&mut desk, 1, restore, None);
+    desk.leave(1);
+    assert_eq!(fs::read(&path).unwrap(), was);
+    assert!(text(&place.at("Plan (DocGit).docgit")).contains("Ours"));
+    assert_eq!(place.names().len(), 3, "{:?}", place.names());
+}
+
+#[test]
+#[cfg(unix)]
 fn a_file_overwritten_in_place_is_never_written_again() {
     let place = Place::new();
     let mut desk = place.desk();
@@ -877,4 +908,173 @@ fn the_key_of_a_service_stays_with_its_address() {
     );
     let gone = ask(json!({"action": "serviceAsk", "path": "models"}));
     assert_eq!(attempt(&mut desk, 1, gone, None)["error"], "missing");
+}
+
+#[test]
+fn backups_survive_damage_and_restore_beside_the_original() {
+    let place = Place::new();
+    let mut desk = place.desk();
+    let path = place.at("First.docgit");
+    let state = create(&mut desk, 1, &path);
+    let list = json!({"action":"backups"});
+    let file = &state["file"];
+    edit(&mut desk, 1, &state, "Two changed");
+    assert_eq!(
+        send(&mut desk, 1, list.clone(), None)["copies"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    send(
+        &mut desk,
+        1,
+        run(file, json!({"do":"prepare","branch":"main"})),
+        None,
+    );
+    send(
+        &mut desk,
+        1,
+        run(
+            file,
+            json!({"do":"commit","branch":"main","message":"Next","seed":"f".repeat(32)}),
+        ),
+        None,
+    );
+    drop(desk);
+    let mut desk = place.desk();
+    let result = send(&mut desk, 1, list.clone(), None);
+    let copies = result["copies"].as_array().unwrap();
+    assert_eq!(copies.len(), 2);
+    assert_eq!(copies[0]["branches"], json!(["main"]));
+    let restore = |key: &Value| json!({"action":"backupRestore","key":key});
+    let key = &copies[0]["key"];
+    let broken = Path::new(result["folder"].as_str().unwrap())
+        .join(format!("{}.docgit", key.as_str().unwrap()));
+    fs::write(broken, b"broken").unwrap();
+    assert_eq!(
+        attempt(&mut desk, 1, restore(key), None)["error"],
+        "damaged"
+    );
+    assert_eq!(place.names(), ["First.docgit"]);
+    let old = &copies[1]["key"];
+    send(&mut desk, 1, restore(old), None);
+    assert!(text(&path).contains("Two changed"));
+    assert!(!text(&place.at("First (Restored).docgit")).contains("Two changed"));
+    send(
+        &mut desk,
+        1,
+        json!({"action":"backupEnable","enabled":false}),
+        None,
+    );
+    create(&mut desk, 1, &place.at("Other.docgit"));
+    send(
+        &mut desk,
+        1,
+        json!({"action":"backupDelete","key":key}),
+        None,
+    );
+    assert_eq!(
+        send(&mut desk, 1, list, None)["copies"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+}
+
+#[test]
+fn what_a_stopped_app_left_is_removed_after_a_day() {
+    let place = Place::new();
+    let mut desk = place.desk();
+    let path = place.at("Plan.docgit");
+    let state = create(&mut desk, 1, &path);
+    drop(desk);
+    let key = "0123456789abcdef".repeat(2);
+    let mut others = vec![
+        format!(".docgit-{}", "f".repeat(32)),
+        ".docgit-mine".into(),
+        format!("docgit-{key}"),
+        format!(".docgit-{key}.docx"),
+    ];
+    let mut gone = Vec::new();
+    for folder in ["files", "app", "app/Backups"].map(|f| place.0.join(f)) {
+        for name in [format!(".docgit-{key}"), format!(".docgit-{key}-journal")] {
+            gone.push(folder.join(name));
+        }
+        for name in &others {
+            fs::write(folder.join(name), b"kept").unwrap();
+        }
+    }
+    let old = std::time::SystemTime::now() - std::time::Duration::from_secs(2 * 86400);
+    let age = |path: &Path| {
+        let file = fs::File::options().write(true).open(path).unwrap();
+        file.set_modified(old).unwrap();
+    };
+    for path in &gone {
+        fs::write(path, b"half").unwrap();
+        age(path);
+    }
+    // The first of the others has such a name, but it is new. The rest are old.
+    for name in &others[1..] {
+        age(&place.at(name));
+    }
+    let mut desk = place.desk();
+    send(
+        &mut desk,
+        1,
+        run(&state["file"], json!({"do": "state"})),
+        None,
+    );
+    assert!(gone.iter().all(|path| !path.exists()), "{gone:?}");
+    others.push("Plan.docgit".into());
+    others.sort();
+    assert_eq!(place.names(), others);
+}
+
+fn backups(desk: &mut Desk, file: &Value) -> Vec<Value> {
+    let list = send(desk, 1, json!({"action": "backups", "file": file}), None);
+    list["copies"].as_array().unwrap().clone()
+}
+
+#[test]
+fn a_project_knows_the_backups_of_its_other_files() {
+    let place = Place::new();
+    let mut desk = place.desk();
+    let state = create(&mut desk, 1, &place.at("First.docgit"));
+    let other = stamp(json!({"title": "Other", "text": "Three", "message": "First"}));
+    let other = json!({"action": "create", "request": other});
+    send(&mut desk, 1, other, Some(&place.at("Other.docgit")));
+    let all = backups(&mut desk, &state["file"]);
+    let own = |c: &&Value| c["same"] == json!(true);
+    assert_eq!((all.len(), all.iter().filter(own).count()), (2, 1));
+    // The project that comes from a copy has the same words, so the copy counts for it as well.
+    let key = &all.iter().find(own).unwrap()["key"];
+    let restore = json!({"action": "backupRestore", "key": key});
+    let file = send(&mut desk, 1, restore, None)["file"].clone();
+    assert_ne!(file, state["file"]);
+    send(&mut desk, 1, run(&file, json!({"do": "state"})), None);
+    let all = backups(&mut desk, &file);
+    let mine: Vec<_> = all.iter().filter(own).collect();
+    assert_eq!(mine.len(), 1);
+    assert_eq!(&mine[0]["key"], key);
+}
+
+#[test]
+fn a_backup_whose_file_is_gone_leaves_the_list_but_not_while_its_drive_is_away() {
+    let place = Place::new();
+    let mut desk = place.desk();
+    let state = create(&mut desk, 1, &place.at("First.docgit"));
+    let folder = place.0.join("app/Backups");
+    let away = place.0.join("away");
+    let key = backups(&mut desk, &state["file"])[0]["key"].clone();
+    let delete = json!({"action": "backupDelete", "key": key});
+    fs::rename(&folder, &away).unwrap();
+    assert_eq!(backups(&mut desk, &state["file"])[0]["gone"], false);
+    assert!(attempt(&mut desk, 1, delete.clone(), None)["error"].is_string());
+    fs::rename(&away, &folder).unwrap();
+    fs::remove_file(folder.join(format!("{}.docgit", key.as_str().unwrap()))).unwrap();
+    assert_eq!(backups(&mut desk, &state["file"])[0]["gone"], true);
+    send(&mut desk, 1, delete, None);
+    assert!(backups(&mut desk, &state["file"]).is_empty());
 }

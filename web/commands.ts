@@ -2,7 +2,7 @@
  * Every command in one list, found by typing. It presses the buttons of the page, so a command is
  * here only when it can be used, and does the same thing from both places.
  */
-import { iconOf } from "./points.js";
+import { signOf } from "./icons.js";
 
 export type Command = {
   label: string;
@@ -12,20 +12,6 @@ export type Command = {
   keys?: string;
   run(): void;
 };
-
-/** The place of an icon, kept when there is none so that the words stay in line. */
-export function signOf(icon?: string | Element) {
-  const sign = document.createElement("i");
-  sign.className = "sign";
-  sign.setAttribute("aria-hidden", "true");
-  if (typeof icon === "string") sign.append(iconOf(icon));
-  else if (icon) {
-    const drawing = icon.cloneNode(true) as Element;
-    drawing.removeAttribute("id");
-    sign.append(drawing);
-  }
-  return sign;
-}
 
 const el = <T extends HTMLElement>(id: string) =>
   document.getElementById(id) as T;

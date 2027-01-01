@@ -373,3 +373,22 @@ fn the_table_is_kept_in_the_project_and_forgets_what_is_removed() {
     assert!(!raw.windows(16).any(|w| w == b"The secret price"));
     std::fs::remove_file(&file).unwrap();
 }
+
+#[test]
+fn a_change_of_style_invalidates_only_the_affected_row() {
+    let mut p = project("One\nTwo\nThree\nFour\nFive");
+    offer(&mut p, "north", "One\nTwo\nThree\nFour\nFive north");
+    offer(&mut p, "south", "One\nTwo south\nThree\nFour\nFive");
+    let columns = at(&["main", "north", "south", "main"]);
+    let before = table(&mut p, &columns);
+    let mut doc = run(&mut p, json!({"do":"state","branch":"north"}))["doc"].clone();
+    doc[2]["runs"] = json!([["Three", "strong"]]);
+    run(&mut p, json!({"do":"save","branch":"north","doc":doc}));
+    let after = table(&mut p, &columns);
+    assert_eq!(grid(&before), grid(&after));
+    for i in 0..5 {
+        let first = &before["rows"][i]["revision"];
+        assert!(first.is_string());
+        assert_eq!(first != &after["rows"][i]["revision"], i == 2);
+    }
+}

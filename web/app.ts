@@ -2,14 +2,13 @@ import { markShortcuts, shortcutList } from "./shortcuts.js";
 import { keepStill, still, system } from "./motion.js";
 import { native, tell } from "./native.js";
 import { textFormat, versioned } from "./preflight.js";
-import { drawSettings } from "./agent/settings.js";
-import { drawAbout } from "./about.js";
-import { iconOf } from "./points.js";
-import { cancelRestart, drawUpdates, startUpdates } from "./updates.js";
+import { iconOf } from "./icons.js";
+import type { Later } from "./load.js";
 import {
   agentPane,
   agentTurned,
   describeStorage,
+  later,
   listStored,
   setLanguage,
   startProjects,
@@ -222,6 +221,9 @@ function magnify(to: number) {
   }
 }
 
+/** The parts that load after the page. */
+let late: Later | undefined;
+
 // The settings, one category at a time.
 type Category = keyof typeof en.categories;
 const icons: Record<Category, string> = {
@@ -252,18 +254,23 @@ const tabs = (Object.keys(icons) as Category[]).map((name) => {
 el("categories").append(...tabs.map(([, tab]) => tab));
 /** Open the settings at one of their parts, for example from the agent's pane. */
 function categorize(name: Category) {
-  if (name !== "updates") cancelRestart();
+  if (name !== "updates") late?.cancelRestart();
   for (const [each, tab, part] of tabs) {
     part.hidden = each !== name;
     tab.setAttribute("aria-selected", String(each === name));
     tab.tabIndex = each === name ? 0 : -1;
   }
   el("category").scrollTop = 0;
-  if (name === "agent")
-    drawSettings(el("agentSettings"), copy === fr, agentPane, agentTurned);
-  if (name === "about") drawAbout(el("about"), copy === fr);
+  if (name === "agent" || name === "about") drawLate(name);
   if (name === "documents") drawExports();
   if (name === "storage") void listStored();
+}
+/** These two come with the parts that load after the page. */
+function drawLate(name: "agent" | "about") {
+  later(({ drawAbout, drawSettings }) => {
+    if (name === "about") drawAbout(el("about"), copy === fr);
+    else drawSettings(el("agentSettings"), copy === fr, agentPane, agentTurned);
+  });
 }
 el("categories").onkeydown = (event) => {
   const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[
@@ -314,8 +321,8 @@ function render() {
   for (const [name, tab] of tabs)
     tab.lastElementChild!.textContent = copy.categories[name];
   el("categories").setAttribute("aria-label", copy.heading);
-  drawUpdates(copy === fr);
-  drawAbout(el("about"), copy === fr);
+  late?.drawUpdates(copy === fr);
+  if (dialog.open && !el("about").closest("[hidden]")) drawLate("about");
   drawExports();
   el("keys").replaceChildren(...shortcutList(copy === fr));
   markShortcuts(copy === fr);
@@ -460,5 +467,8 @@ el("sidebar").addEventListener("click", (event) => {
 });
 setLanguage(copy === fr);
 render();
-startProjects();
-startUpdates();
+startProjects((loaded) => {
+  late = loaded;
+  late.drawUpdates(copy === fr);
+  late.startUpdates();
+});

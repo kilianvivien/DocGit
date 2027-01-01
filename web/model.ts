@@ -1,25 +1,13 @@
 // Apple's language model on a Mac corrects, rephrases and explains words of the text. The shell of
 // the Mac runs it. Where there is none, the service that the person has a key for does it. Here the answer becomes something the person can look at before using it.
-import { atHand, complete, Trouble } from "./agent/service.js";
+import { complete, Trouble } from "./agent/service.js";
 import type { Passage } from "./editor.js";
+import { modelState } from "./helper.js";
 import { call } from "./native.js";
 
 export type Task = "correct" | "rephrase" | "define";
 /** What an index is made of: notes on each part, then a summary of the whole. */
 type Reading = "note" | "describe";
-export type State = "ready" | "off" | "loading" | "service" | "";
-/** Its memory holds about this much with the answer. */
-export const longest = 4000;
-
-let state: State = "";
-/** Never the service in place of a model that this Mac has, even while that one is turned off. */
-export const modelState = (): State => (!state && atHand() ? "service" : state);
-/** Ask again, because the person can turn it on while DocGit is open. */
-export async function lookForModel() {
-  if (window.docgitHost?.platform !== "mac") return;
-  state = (await call("model", { kind: "state" })).state ?? "";
-}
-
 /** The spaces around the words are not its business, and it can add quotation marks. */
 export function tidy(answer: string, asked: string) {
   let text = answer.replace(/\s*[\r\n\u2028]+\s*/g, " ").trim();
@@ -243,5 +231,6 @@ export async function ask(task: Task, passage: Passage, again: boolean) {
 export function stop() {
   turn++;
   running?.abort();
-  if (state) void call("model", { kind: "stop" });
+  if (!["", "service"].includes(modelState()))
+    void call("model", { kind: "stop" });
 }

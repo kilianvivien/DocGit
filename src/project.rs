@@ -41,7 +41,11 @@ struct Received {
     word: Word,
     /// Exactly what the review shows.
     candidate: Option<Candidate>,
+    /// The text it started from, as such a file gives it back. Each answer compares with it again.
+    given: Option<(Id, bool, GivenBack)>,
 }
+/// Nothing for the kinds that DocGit only reads.
+type GivenBack = Option<(Vec<Block>, Page)>;
 
 fn odt(name: &str) -> bool {
     name.to_ascii_lowercase().ends_with(".odt")
@@ -93,6 +97,7 @@ fn received(request: &Value, file: &[u8]) -> Result<Received> {
         file: file.to_vec(),
         word,
         candidate: None,
+        given: None,
     })
 }
 
@@ -148,6 +153,7 @@ pub fn code(error: &Error) -> &'static str {
         Error::Unknown(key) if key == "tableEdit" => "tableEdit",
         Error::Unknown(key) if key == "originals" => "originals",
         Error::Unknown(key) if key == "unused" => "unused",
+        Error::Unknown(key) if key == "template" => "template",
         Error::Unknown(key) if key == "fixed" => "fixed",
         Error::Unknown(key) if key == "overlap" => "overlap",
         Error::Unknown(key) if key == "anchor" => "anchor",
@@ -253,6 +259,11 @@ fn who(request: &Value) -> Result<Signature> {
     })
 }
 
+/// A copy, if there is anything to write. When the project began with a Word file: how much of the
+/// text kept its original form, and that file.
+type WordCopy =
+    std::result::Result<(Option<Vec<u8>>, Option<(formats::Tally, Vec<u8>)>), formats::Error>;
+
 impl<B: Backend> Project<B> {
     pub fn create(backend: B, request: &Value) -> Result<Self> {
         let title = title(request)?;
@@ -338,6 +349,15 @@ impl<B: Backend> Project<B> {
 
     /// Only a stable, committed version can be identified later by a receipt.
     pub fn export(&mut self, request: &Value) -> Result<Vec<u8>> {
+        self.export_with(request, &[])
+    }
+
+    /// The same for a Word copy that takes the look of another file. That file is not kept.
+    pub fn export_with(&mut self, request: &Value, template: &[u8]) -> Result<Vec<u8>> {
+        let word = matches!(request["format"].as_str(), None | Some("docx"));
+        if !template.is_empty() && (!word || request["columns"].is_object()) {
+            return Err(Error::Unsupported);
+        }
         if request["format"] == "git" {
             return self.store.git_archive(text(request, "branch")?);
         }
@@ -345,8 +365,12 @@ impl<B: Backend> Project<B> {
             let (docs, columns, _) = self.columns(&request["table"])?;
             let mut doc = crate::table::sheet(&docs, &columns, &request["table"])?;
             return match request["format"].as_str() {
-                Some("pdf") => formats::pdf::write(&mut layout(&doc), &doc.title)
-                    .ok_or(formats::Error::Unreadable),
+                Some("pdf") => formats::pdf::write_language(
+                    &mut layout(&doc),
+                    &doc.title,
+                    request["language"].as_str().unwrap_or_default(),
+                )
+                .ok_or(formats::Error::Unreadable),
                 Some("docx") => {
                     self.fill(&mut doc)?;
                     formats::export::table(&doc.blocks, &doc.page)
@@ -359,8 +383,12 @@ impl<B: Backend> Project<B> {
             // An ordinary file has no commits.
             let mut doc = Document::read(&self.store.current(text(request, "branch")?)?)?;
             self.fill(&mut doc)?;
-            return formats::pdf::write(&mut layout(&doc), &doc.title)
-                .ok_or(Error::Document(formats::Error::Unreadable));
+            return formats::pdf::write_language(
+                &mut layout(&doc),
+                &doc.title,
+                request["language"].as_str().unwrap_or_default(),
+            )
+            .ok_or(Error::Document(formats::Error::Unreadable));
         }
         let id = if request["commit"].is_string() {
             commit(&request["commit"])?
@@ -451,7 +479,10 @@ impl<B: Backend> Project<B> {
                     edits,
                 )
             } else {
-                formats::export::tracked_with(&doc.blocks, &proposed, &doc.page, None, &[], edits)
+                let before = std::mem::replace(&mut doc.blocks, proposed);
+                let copy = self.word(id, Some((&before, None, edits)), &doc, &[], template)?;
+                doc.blocks = before;
+                copy.map(|(copy, _)| copy)
             };
             (
                 Ok(copy
@@ -468,7 +499,14 @@ impl<B: Backend> Project<B> {
             let copy = if writer {
                 formats::odt::write(&doc.blocks, &doc.page, &talk, Some((&old, &stamp)))
             } else {
-                formats::export::tracked(&old, &doc.blocks, &doc.page, stamp, &talk)
+                self.word(
+                    id,
+                    Some((&old, Some(stamp), BTreeMap::new())),
+                    &doc,
+                    &talk,
+                    template,
+                )?
+                .map(|(copy, _)| copy)
             };
             let copy = copy.map_err(Error::Document)?;
             (Ok(copy.ok_or(Error::NothingToCommit)?), marked)
@@ -505,18 +543,27 @@ impl<B: Backend> Project<B> {
                 }
             }
             let copy = match pdf {
-                true => formats::pdf::write(&mut layout(&doc), &doc.title)
-                    .ok_or(formats::Error::Unreadable),
+                true => formats::pdf::write_language(
+                    &mut layout(&doc),
+                    &doc.title,
+                    request["language"].as_str().unwrap_or_default(),
+                )
+                .ok_or(formats::Error::Unreadable),
                 false => formats::export::table(&doc.blocks, &doc.page),
             };
             (copy, true)
         } else {
             let marked = crate::points::export(&files, &mut doc, request["bracketed"] == true)?;
             let copy = match pdf {
-                true => formats::pdf::write(&mut layout(&doc), &doc.title)
-                    .ok_or(formats::Error::Unreadable),
+                true => formats::pdf::write_language(
+                    &mut layout(&doc),
+                    &doc.title,
+                    request["language"].as_str().unwrap_or_default(),
+                )
+                .ok_or(formats::Error::Unreadable),
                 false if writer => writer_copy(&doc, &talk),
-                false => formats::export::commented(&doc.blocks, &doc.page, &talk),
+                false => (self.word(id, None, &doc, &talk, template)?)
+                    .and_then(|(copy, _)| copy.ok_or(formats::Error::Unreadable)),
             };
             (copy, marked)
         };
@@ -528,9 +575,119 @@ impl<B: Backend> Project<B> {
         if since.is_object() {
             receipt["tracked"] = since;
         }
+        if !template.is_empty() {
+            // When the copy comes back, its look is not that of the project.
+            receipt["template"] = json!(true);
+        }
         self.store
             .receipt(receipt.to_string().into_bytes(), &who(request)?)?;
         Ok(file)
+    }
+
+    /// The first commit before this one, and the Word file that it began with.
+    fn begun(&self, id: Id) -> Result<(Id, Option<Vec<u8>>)> {
+        let mut root = id;
+        while let Some(parent) = self.store.commit_at(root)?.parents.first() {
+            root = *parent;
+        }
+        let file = self.store.file(root, &format!("{ONCE}/original.docx"))?;
+        Ok((root, file))
+    }
+
+    /// A Word copy that keeps what it can of the document that the project began with.
+    fn word(
+        &self,
+        id: Id,
+        earlier: formats::export::Earlier,
+        doc: &Document,
+        talk: &[formats::Remark],
+        template: &[u8],
+    ) -> Result<WordCopy> {
+        if !template.is_empty() {
+            let copy =
+                formats::export::from_template(earlier, &doc.blocks, &doc.page, talk, template);
+            return match copy {
+                Ok(copy) => Ok(Ok((copy, None))),
+                Err(_) => Err(Error::Unknown("template".into())),
+            };
+        }
+        let (root, file) = self.begun(id)?;
+        let Some(file) = file else {
+            let copy = match earlier {
+                Some((old, stamp, edits)) => {
+                    formats::export::tracked_with(old, &doc.blocks, &doc.page, stamp, talk, edits)
+                }
+                None => formats::export::commented(&doc.blocks, &doc.page, talk).map(Some),
+            };
+            return Ok(copy.map(|copy| (copy, None)));
+        };
+        let original = Document::read(&self.store.files(root)?)?;
+        let source = formats::export::Source {
+            file,
+            blocks: original.blocks,
+            page: original.page,
+        };
+        let copy = formats::export::from_original(earlier, &doc.blocks, &doc.page, talk, &source);
+        Ok(copy.map(|(copy, tally)| (copy, Some((tally, source.file)))))
+    }
+
+    /// What a Word copy would keep of the original file, and what the import had to leave out
+    /// that the copy does not have either. Nothing is written.
+    fn rehearse(&self, request: &Value, template: &[u8]) -> Result<Value> {
+        let id = match &request["commit"] {
+            Value::Null => self.head(text(request, "branch")?)?,
+            id => commit(id)?,
+        };
+        let files = self.store.files(id)?;
+        let mut doc = Document::read(&files)?;
+        self.fill(&mut doc)?;
+        let talk = match request["comments"] == true {
+            true => crate::comments::remarks(&files, &doc, false, false)?.0,
+            false => Vec::new(),
+        };
+        crate::points::export(&files, &mut doc, true)?;
+        let old = match &request["since"] {
+            Value::Null => None,
+            from => Some(self.sent(commit(from)?)?.blocks),
+        };
+        let earlier = match &old {
+            Some(old) => Some((&old[..], Some(self.stamp(id)?), BTreeMap::new())),
+            None => None,
+        };
+        let (copy, kept) =
+            (self.word(id, earlier, &doc, &talk, template)?).map_err(Error::Document)?;
+        let read = |file: &[u8]| docx::read(file).map(|word| word.found);
+        if !template.is_empty() {
+            // The look of the original goes with the choice of a template. The rest is named.
+            let look = "effects frames tabs flow styles columns cells spacing shades paper headers";
+            let before = self.begun(id)?.1;
+            let before = before.map_or(Ok(BTreeSet::new()), |file| read(&file));
+            let after = copy.map_or(Ok(BTreeSet::new()), |file| read(&file));
+            let after = after.map_err(Error::Document)?;
+            let lost: Vec<_> = (before.map_err(Error::Document)?.into_iter())
+                .filter(|kind| !after.contains(kind) && !look.split(' ').any(|l| l == *kind))
+                .collect();
+            return Ok(json!({"template": true, "lost": lost}));
+        }
+        let (Some(copy), Some((tally, original))) = (copy, kept) else {
+            return Ok(json!({"original": false}));
+        };
+        let after = read(&copy).map_err(Error::Document)?;
+        let before = read(&original).map_err(Error::Document)?;
+        let mut lost: BTreeSet<_> = before.difference(&after).copied().collect();
+        if tally.simplified_picture {
+            lost.insert("inline");
+        }
+        // Some of them can work in the copy, and others not.
+        for (kind, count) in ["fields", "bookmarks"].into_iter().zip(tally.settled) {
+            if count > 0 {
+                lost.insert(kind);
+            }
+        }
+        Ok(
+            json!({"original": true, "kept": tally.kept, "shaped": tally.shaped,
+            "made": tally.made, "lost": lost}),
+        )
     }
 
     /// The text of a commit as a reader received it, with its open points in brackets.
@@ -542,8 +699,44 @@ impl<B: Backend> Project<B> {
         Ok(doc)
     }
 
+    /// A text as a file of this kind gives it back, before anybody has changed it. Nothing for the
+    /// kinds that DocGit only reads: their formatting is not that of the text.
+    fn given_back(&self, id: Id, doc: &Document, name: &str) -> Result<GivenBack> {
+        if formats::other::ending(name).is_some() || plain(name) {
+            return Ok(None);
+        }
+        let mut doc = doc.with(doc.blocks.clone());
+        self.fill(&mut doc)?;
+        let read = if markdown(name) {
+            formats::markdown::write(&doc.blocks).and_then(|file| formats::markdown::read(&file))
+        } else if odt(name) {
+            writer_copy(&doc, &[]).and_then(|file| formats::odt::read(&file))
+        } else {
+            (self.word(id, None, &doc, &[], &[])?)
+                .and_then(|(copy, _)| copy.ok_or(formats::Error::Unreadable))
+                .and_then(|file| docx::read(&file))
+        };
+        // A text that cannot be written was not sent like this. It is compared as it is.
+        let same = |word: &Word| {
+            let lines = doc.lines();
+            word.lines.iter().eq(lines.iter().map(|(_, line)| line))
+        };
+        Ok(Some(match read {
+            Ok(word) if same(&word) => (word.blocks, word.page),
+            _ => (doc.blocks, doc.page),
+        }))
+    }
+
     /// Bring the pictures of a document that is about to be written as a file.
     fn fill(&self, doc: &mut Document) -> Result<()> {
+        for block in &mut doc.blocks {
+            if let Style::Object(object) = &mut block.style
+                && let Some(name) = &object.xml
+            {
+                let id = Id::parse(name).ok_or(Error::Unsupported)?;
+                object.bytes = Bytes(Some(Arc::new(self.store.asset(id)?)));
+            }
+        }
         for picture in doc.pictures_mut() {
             let id = Id::parse(&picture.asset).ok_or(Error::Unsupported)?;
             picture.bytes = Bytes(Some(Arc::new(self.store.asset(id)?)));
@@ -695,7 +888,9 @@ impl<B: Backend> Project<B> {
             }
             "md" => formats::markdown::write(&doc.blocks),
             "txt" => formats::text::write(&doc.blocks),
-            _ => formats::export::commented(&doc.blocks, &doc.page, &talk),
+            // Saved over the file it came from, it keeps what nobody changed there.
+            _ => (self.word(self.head(branch)?, None, &doc, &talk, &[])?)
+                .and_then(|(copy, _)| copy.ok_or(formats::Error::Unreadable)),
         };
         written.map_err(Error::Document)
     }
@@ -793,6 +988,18 @@ impl<B: Backend> Project<B> {
                 let before = self.store.current(&branch)?;
                 let next = Document::read(&before)?.edited(&request["doc"], LIMIT)?;
                 self.owns(next.pictures(), &before)?;
+                for block in &next.blocks {
+                    if let Style::Object(object) = &block.style
+                        && let Some(name) = &object.xml
+                        && !before.contains_key(&format!("assets/{name}"))
+                    {
+                        let data = self
+                            .store
+                            .asset(Id::parse(name).ok_or(Error::Unsupported)?)?;
+                        formats::objects::checked(&data, object.kind, &block.text)
+                            .ok_or(Error::Unsupported)?;
+                    }
+                }
                 let discussed = before
                     .keys()
                     .any(|k| k.starts_with(crate::comments::FOLDER));
@@ -965,9 +1172,28 @@ impl<B: Backend> Project<B> {
                         let open = threads.iter().filter(|t| t["state"] == "open");
                         let suggestions = open.clone().filter(|t| t["instead"].is_string()).count();
                         let lost = crate::comments::remarks(&files, &doc, false, false)?.1;
-                        return Ok(
-                            json!({"open":open.count(),"suggestions":suggestions,"lost":lost}),
-                        );
+                        let objects: BTreeSet<_> = doc
+                            .blocks
+                            .iter()
+                            .filter_map(|b| {
+                                let Style::Object(o) = &b.style else {
+                                    return None;
+                                };
+                                Some(match (o.kind, o.xml.is_some()) {
+                                    ("equation", true) => "math",
+                                    ("box", true) => "textbox",
+                                    ("drawing", true) => "shape",
+                                    _ => o.kind,
+                                })
+                            })
+                            .collect();
+                        let missing: Vec<_> = doc
+                            .pictures()
+                            .enumerate()
+                            .filter_map(|(i, p)| p.alt.trim().is_empty().then_some(i + 1))
+                            .collect();
+                        return Ok(json!({"open":open.count(),"suggestions":suggestions,
+                            "objects":objects,"lost":lost,"missingAlt":missing}));
                     }
                     "passages" => {
                         let query = request["query"].as_str().unwrap_or("").to_lowercase();
@@ -987,6 +1213,7 @@ impl<B: Backend> Project<B> {
                 }
             }
             "tracking" => return self.tracking(request),
+            "rehearse" => return self.rehearse(request, file),
             "losses" => {
                 let files = self.store.files(commit(&request["commit"])?)?;
                 let mut doc = Document::read(&files)?;
@@ -1153,6 +1380,7 @@ impl<B: Backend> Project<B> {
                 }
                 answer["from"] = json!(from.map(|id| id.to_string()));
                 answer["reason"] = json!(reason);
+                answer["sha256"] = json!(digest);
                 answer["sources"] = json!(self.sources()?);
                 self.received = Some(new);
                 return Ok(answer);
@@ -1582,6 +1810,18 @@ impl<B: Backend> Project<B> {
         })
     }
 
+    /// Whether a Word copy of this version was made in the look of a template.
+    fn templated(&self, from: Id) -> Result<bool> {
+        for receipt in self.store.receipts()? {
+            let Some(data) = receipt? else { continue };
+            let record: Value = serde_json::from_slice(&data).unwrap_or_default();
+            if record["template"] == true && record["commit"] == from.to_string() {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
     /// Compare the received document with the version it started from, and prepare its commit.
     fn review(&mut self, request: &Value) -> Result<Value> {
         let from = commit(&request["from"])?;
@@ -1639,7 +1879,37 @@ impl<B: Backend> Project<B> {
             &mut ids,
         )
         .ok_or_else(|| Error::Unknown("line".into()));
+        let templated = new.name.to_lowercase().ends_with(".docx") && self.templated(from)?;
+        // What it changed beyond the words is not taken in, so it is named.
+        let compared = if marked { &sent } else { &start };
+        let beyond = match &found {
+            // The look of a template is not that of the project. Its words are compared.
+            Ok(found) if templated && !landscape => {
+                let plain = formats::export::plain;
+                let page = &new.word.page;
+                let copy = (plain(&compared.blocks), page.clone());
+                let read = (&plain(&new.word.blocks)[..], page);
+                Ok(received::beyond(compared, &copy, read, &found.lines))
+            }
+            Ok(found) if !landscape => {
+                let known = new.given.take().filter(|g| (g.0, g.1) == (from, marked));
+                let copy = match known {
+                    Some((.., copy)) => Ok(copy),
+                    None => self.given_back(from, compared, &new.name),
+                };
+                copy.map(|copy| {
+                    let rows = copy.as_ref().map_or_else(Vec::new, |copy| {
+                        let read = (&new.word.blocks[..], &new.word.page);
+                        received::beyond(compared, copy, read, &found.lines)
+                    });
+                    new.given = Some((from, marked, copy));
+                    rows
+                })
+            }
+            _ => Ok(Vec::new()),
+        };
         let ready = found.and_then(|found| {
+            let beyond = beyond?;
             let answered: Vec<_> = answers.iter().map(|(i, j)| json!([i, j])).collect();
             let mut text = found.text;
             // The setup of the pages is not compared. The branch keeps its own.
@@ -1713,23 +1983,33 @@ impl<B: Backend> Project<B> {
             let next = self.store.arrival(onto, from, &files)?;
             Ok((
                 (found.changes, found.left, found.open, pictures, comments),
-                next,
+                (next, beyond),
             ))
         });
-        let ready = ready.map(|((changes, left, open, pictures, comments), next)| {
-            new.candidate = Some(next);
-            let mut result = json!({"changes": changes, "left": left, "open": open});
-            if !changes.is_empty() && new.word.lines.iter().any(|line| line.contains(['[', ']'])) {
-                result["brackets"] = json!(true);
-            }
-            if pictures {
-                result["pictures"] = json!(true);
-            }
-            if comments > 0 {
-                result["comments"] = json!(comments);
-            }
-            result
-        });
+        let ready = ready.map(
+            |((changes, left, open, pictures, comments), (next, beyond))| {
+                new.candidate = Some(next);
+                let mut result = json!({"changes": changes, "left": left, "open": open});
+                if !changes.is_empty()
+                    && new.word.lines.iter().any(|line| line.contains(['[', ']']))
+                {
+                    result["brackets"] = json!(true);
+                }
+                if pictures {
+                    result["pictures"] = json!(true);
+                }
+                if comments > 0 {
+                    result["comments"] = json!(comments);
+                }
+                if templated {
+                    result["template"] = json!(true);
+                }
+                if !beyond.is_empty() {
+                    result["beyond"] = json!(beyond);
+                }
+                result
+            },
+        );
         self.received = Some(new);
         ready
     }

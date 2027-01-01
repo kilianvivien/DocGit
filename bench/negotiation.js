@@ -15,6 +15,7 @@ try {
     (existsSync("/usr/bin/chromium") ? "/usr/bin/chromium" : undefined);
   browser = await chromium.launch({ executablePath });
   const page = await browser.newPage({
+    locale: "en-US",
     viewport: { width: 1440, height: 900 },
   });
   const failures = [];
@@ -72,13 +73,38 @@ try {
       head,
     });
     await run({ do: "finish", token, message: "Session" });
+    // A fresh table starts with just four other branches. Keep all six for this workload.
+    await run({
+      do: "arrange",
+      table: {
+        columns: ["main", ...sources].map((branch, hue) => ({
+          id: "col" + hue,
+          at: { branch },
+          hue,
+        })),
+        final: { at: { branch: "main" } },
+        rows: {},
+        picks: {},
+      },
+    });
     worker.terminate();
   });
   await page.goto(url);
   const pane = page.locator("#points");
   const click = (name) =>
     pane.getByRole("button", { name, exact: true }).click();
+  // Optional Chromium counters separate script time from layout work.
+  const profile = process.argv.includes("--profile")
+    ? await page.context().newCDPSession(page)
+    : undefined;
+  await profile?.send("Performance.enable");
+  const sample = async () => {
+    const metrics =
+      (await profile?.send("Performance.getMetrics"))?.metrics ?? [];
+    return Object.fromEntries(metrics.map(({ name, value }) => [name, value]));
+  };
   const measure = async (label, run) => {
+    const before = await sample();
     const start = performance.now();
     await run();
     await page.evaluate(
@@ -88,6 +114,17 @@ try {
         ),
     );
     console.log(label, Math.round(performance.now() - start), "ms");
+    if (profile) {
+      const after = await sample();
+      const elapsed = (key) => Math.round(1000 * (after[key] - before[key]));
+      console.log({
+        scriptMs: elapsed("ScriptDuration"),
+        layoutMs: elapsed("LayoutDuration"),
+        styleMs: elapsed("RecalcStyleDuration"),
+        heapMB: Math.round(after.JSHeapUsedSize / 1e6),
+        nodes: after.Nodes,
+      });
+    }
   };
   await measure("Write", async () => {
     await page.locator("#projectList button").first().click();
@@ -114,11 +151,15 @@ try {
   });
   await measure("Table", async () => {
     await click("Table");
-    await expect(pane.locator("tbody tr[data-point]")).toHaveCount(200, {
+    await expect(
+      pane.locator("section.board .line:not(.boardHead)"),
+    ).toHaveCount(200, {
       timeout: 30000,
     });
     for (let i = 1; i <= 6; i++)
-      await expect(pane.locator("thead")).toContainText("source-" + i);
+      await expect(pane.locator("section.board .boardHead")).toContainText(
+        "source-" + i,
+      );
   });
   await measure("Session", async () => {
     await click("Session");

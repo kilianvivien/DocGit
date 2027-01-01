@@ -200,6 +200,8 @@ pub fn read(file: &[u8]) -> Result<Word, Error> {
         return Err(Error::NotADocument);
     }
     Ok(Word {
+        sources: Vec::new(),
+        usual: (None, None),
         remarks: Vec::new(),
         lines: leaves(&blocks).map(Block::bare).collect(),
         blocks,
@@ -276,7 +278,11 @@ pub fn write(blocks: &[Block]) -> Result<Vec<u8>, Error> {
                 }
             }
             // A table of contents follows the headings, and Markdown has none.
-            Style::Cell { .. } | Style::Note | Style::Contents | Style::Image(_) => {
+            Style::Cell { .. }
+            | Style::Note
+            | Style::Contents
+            | Style::Image(_)
+            | Style::Object(_) => {
                 return Err(Error::Unreadable);
             }
         }

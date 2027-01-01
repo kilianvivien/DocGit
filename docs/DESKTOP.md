@@ -130,3 +130,11 @@ To publish, add the notes as `docs/releases/<version>.md`, with the commit on th
 - [ ] Budgets on the reference Mac
 
 On Linux and Windows: a screen reader, a real projector, several scalings of the display, and on Linux Wayland. On Windows also everything above that is not about the Mac.
+
+## Automatic backups on the 0.3.0 branch
+
+Desktop projects get a local SQLite copy at creation, after commits and on the next editing operation at least an hour after the last copy. Samples and ordinary documents are excluded. Copies include all branches, original files and deleted text. **Settings → Storage** lists them newest first. A copy whose file was deleted can be removed from the list. While its drive is away it stays there. Disable future backups or choose a different folder there. Existing copies stay where they were. Restoration creates a separate project and requires a filesystem supporting hard links. If a copy fails verification, try an earlier one.
+
+**Réglages → Stockage** permet de consulter les sauvegardes locales, de les désactiver ou de changer le dossier des prochaines copies. Elles contiennent toutes les branches, les originaux et les textes supprimés. La restauration crée un autre projet et nécessite un système de fichiers acceptant les liens physiques. Si la vérification échoue, essayez une copie antérieure.
+
+After 24 hours, thinning keeps one copy per UTC day for 30 days and one per calendar month thereafter. The 1 GB budget yields to the newest verified copy of each project. Permanent removal offers to delete the copies listed for that project. Copies made independently or registered as other projects are separate.

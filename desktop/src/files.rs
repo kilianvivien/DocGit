@@ -154,6 +154,26 @@ pub fn place(
     done
 }
 
+/// Remove what an app that was stopped left half written in this folder, with the words that it
+/// holds. Only names that `place` makes, and only after a day: another copy of the app, or another
+/// computer in a shared folder, can be writing one now.
+pub fn sweep(folder: &Path) {
+    let ours = |name: &str| {
+        let key = name.strip_prefix(".docgit-").unwrap_or_default();
+        let key = key.strip_suffix("-journal").unwrap_or(key);
+        key.len() == 32 && key.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+    };
+    for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
+        let old = |m: fs::Metadata| {
+            let age = m.modified().ok().and_then(|t| t.elapsed().ok());
+            m.is_file() && age.is_some_and(|age| age.as_secs() > 86400)
+        };
+        if entry.file_name().to_str().is_some_and(ours) && entry.metadata().is_ok_and(old) {
+            let _ = fs::remove_file(entry.path());
+        }
+    }
+}
+
 pub fn write(path: &Path, bytes: &[u8]) -> io::Result<()> {
     place(path, |new| {
         (fs::File::create_new(new))

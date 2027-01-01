@@ -184,6 +184,12 @@ fn facets(old: &Block, new: &Block, out: &mut Positions) {
     let mut add = |facet: &str| {
         out.insert(format!("{}.{facet}", old.id), whole());
     };
+    if matches!(old.style, Style::Object(_)) || matches!(new.style, Style::Object(_)) {
+        if old != new {
+            add("presence");
+        }
+        return;
+    }
     if old.style == Style::Table || new.style == Style::Table {
         let layout = |b: &Block| {
             b.rows

@@ -2,6 +2,7 @@
 //! folders. A shell owns the windows and dialogs, and passes the messages of the page along.
 mod abi;
 mod agent;
+mod backups;
 mod files;
 mod fonts;
 mod library;
@@ -73,6 +74,9 @@ impl Desk {
         std::fs::create_dir_all(folder)?;
         fonts::offer();
         agent::sweep(folder);
+        for own in ["", "Backups", "Drafts", "Samples", "Recovered"] {
+            files::sweep(&folder.join(own));
+        }
         Ok(Self {
             folder: folder.to_owned(),
             library: Library::read(folder)?,
@@ -130,6 +134,9 @@ impl Desk {
             request = &converted;
         }
         match message["action"].as_str().unwrap_or_default() {
+            "backups" | "backupEnable" | "backupFolder" | "backupDelete" | "backupRestore" => {
+                self.backups(message, chosen)
+            }
             "storage" => {
                 let sizes: Vec<_> = self
                     .library
@@ -168,7 +175,13 @@ impl Desk {
                 let kind = sample.filter(|s| {
                     s.bytes().all(|b| b.is_ascii_lowercase() || b == b'-') && s.len() < 40
                 });
-                self.create(window, kind, &path, request, &bytes()?)
+                let mut answer = self.create(window, kind, &path, request, &bytes()?)?;
+                if let Some(id) = answer["file"].as_str()
+                    && self.backup(id, true).is_err()
+                {
+                    answer["backupFailed"] = json!(true);
+                }
+                Ok(answer)
             }
             "import" => {
                 // A project dropped on the page arrives as bytes, without its place on the disk.
@@ -200,14 +213,40 @@ impl Desk {
                     "original" | "font" | "asset" => {
                         encoded(open.project.original(request).map_err(short)?)
                     }
-                    "export" => encoded(open.project.export(request).map_err(|e| match e {
-                        Error::Document(_) => "exportFailed",
-                        error => code(&error),
-                    })?),
+                    "export" => encoded(open.project.export_with(request, &bytes).map_err(
+                        |e| match e {
+                            Error::Document(_) => "exportFailed",
+                            error => code(&error),
+                        },
+                    )?),
                     // These would start another project over this one.
                     "create" | "open" => return Err("unknown"),
                     _ => open.project.run_with(request, &bytes),
                 };
+                if answer["error"].is_null()
+                    && matches!(
+                        kind,
+                        "save"
+                            | "commit"
+                            | "finish"
+                            | "discuss"
+                            | "page"
+                            | "branch"
+                            | "tag"
+                            | "rename"
+                            | "delete"
+                            | "undo"
+                            | "redo"
+                            | "attach"
+                            | "detach"
+                            | "index"
+                    )
+                    && self
+                        .backup(id, matches!(kind, "commit" | "finish"))
+                        .is_err()
+                {
+                    answer["backupFailed"] = json!(true);
+                }
                 // A conversation can quote the words that were just removed for good.
                 if kind == "cleanup"
                     && answer["matches"].is_number()
@@ -508,6 +547,9 @@ impl Desk {
             let path = entry.path.clone();
             let project = (Sqlite::hold(&path).and_then(Project::open)).map_err(short)?;
             self.release(window);
+            if let Some(folder) = path.parent() {
+                files::sweep(folder);
+            }
             let seen = Seen::of(&path);
             let open = Open {
                 window,

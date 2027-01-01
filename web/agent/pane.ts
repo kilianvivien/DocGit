@@ -1,6 +1,8 @@
+import { formatLabel } from "../toolbar.js";
+import { upgradeDraft } from "./proposals.js";
 // The conversation beside the text: choosing an agent, what was said and done, the questions it
 // asks, and the message field.
-import { iconButton, iconOf } from "../points.js";
+import { iconButton, iconOf } from "../icons.js";
 import { readable } from "../editor.js";
 import {
   type Agent,
@@ -60,7 +62,6 @@ export const usualAccess = (): Access => {
   const kept = keep("access") as Access;
   return accesses.includes(kept) ? kept : "ask";
 };
-export const turnedOn = () => keep("use") !== "off";
 
 function node<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -161,7 +162,7 @@ export function createAgentPane(host: Host) {
     host.signal();
   }
   async function store() {
-    const about = chat?.keep();
+    const about = (chat ?? link)?.keep();
     if (!about?.title || !file) return;
     await host.call("agentKeep", { file, chat: about });
     past = undefined;
@@ -173,6 +174,9 @@ export function createAgentPane(host: Host) {
     tie?.close();
   }
   function begin(earlier?: Kept) {
+    // A resumed review has the same words but now belongs to a live agent.
+    // Replace the disabled controls and bind them to this conversation.
+    drawn = [];
     chat?.close();
     link?.close();
     reading = undefined;
@@ -198,7 +202,7 @@ export function createAgentPane(host: Host) {
     };
     chat = link = undefined;
     if (outside(agent)) {
-      link = new Link(agent, access, lent);
+      link = new Link(agent, access, lent, earlier);
       void link.start();
       changed();
       if (near) log.focus();
@@ -368,6 +372,216 @@ export function createAgentPane(host: Host) {
   }
   function draught(entry: Entry): HTMLElement {
     switch (entry.kind) {
+      case "briefing": {
+        const box = node("section", "answer");
+        const plain = [];
+        for (const { statement, commit, passage, quote } of entry.lines) {
+          const source =
+            commit && passage
+              ? commit.slice(0, 10) + " · " + passage
+              : french
+                ? "Source non vérifiée"
+                : "Unverified source";
+          box.append(node("p", "", statement));
+          if (commit && passage) {
+            box.append(
+              node("blockquote", "", quote ?? ""),
+              button(
+                source,
+                () => void host.desk.jump(commit, passage),
+                "plain",
+              ),
+            );
+          } else box.append(node("strong", "why", source));
+          plain.push(
+            statement + "\n" + source + (commit ? " “" + quote + "”" : ""),
+          );
+        }
+        const text = plain.join("\n\n");
+        box.append(
+          button(
+            french ? "Enregistrer le compte rendu…" : "Save briefing…",
+            () => host.desk.saveBriefing(text),
+            "plain",
+          ),
+          button(
+            french ? "Copier le compte rendu" : "Copy briefing",
+            () =>
+              void navigator.clipboard
+                .writeText(text)
+                .catch(() => box.append(node("pre", "", text))),
+            "plain",
+          ),
+        );
+        return box;
+      }
+      case "rows":
+      case "proposals": {
+        const tr = (en: string, fr: string) => (french ? fr : en);
+        const work = reading ? undefined : (chat ?? link);
+        const box = node(
+          "section",
+          "wish proposals",
+          node(
+            "strong",
+            "",
+            (entry.kind === "rows"
+              ? tr("Proposed final text", "Texte final proposé")
+              : tr("Proposed edits", "Modifications proposées")) +
+              " · " +
+              entry.branch,
+          ),
+        );
+        if (entry.problem)
+          box.append(
+            node(
+              "p",
+              "why",
+              entry.state
+                ? tr("Check the save status.", "Vérifiez l’enregistrement.")
+                : tr(
+                    "Check the branch and what the agent may do, or leave out the passages that conflict.",
+                    "Vérifiez la branche et ce que l’agent peut faire, ou écartez les passages en conflit.",
+                  ),
+            ),
+          );
+        let article;
+        for (const item of entry.items) {
+          if ("article" in item && item.article !== article) {
+            article = item.article;
+            if (article) box.append(node("h4", "", article));
+          }
+          const check = node("input");
+          check.type = "checkbox";
+          check.checked = !item.skip;
+          check.disabled = !!entry.state || !work;
+          check.onchange = () => {
+            item.skip = !check.checked;
+            if (entry.kind === "rows") host.desk.previewRows(entry.items);
+            void store();
+          };
+          box.append(
+            node(
+              "label",
+              "",
+              check,
+              ...("reason" in item
+                ? [node("strong", "", item.reason)]
+                : item.operations.flatMap(({ action: a }) => {
+                    let label = "";
+                    switch (a.kind) {
+                      case "move":
+                        label =
+                          tr("Move", "Déplacer") +
+                          (a.section ? tr(" section", " la section") : "") +
+                          (a.before
+                            ? tr(" before", " avant")
+                            : tr(" after", " après"));
+                        break;
+                      case "insert":
+                        label =
+                          tr("Insert", "Insérer") +
+                          " · " +
+                          a.passages
+                            .map((p) =>
+                              p.style ? acting(p.style, french) : "¶",
+                            )
+                            .join(", ");
+                        break;
+                      case "delete":
+                        label = tr("Delete", "Supprimer");
+                        break;
+                      case "style":
+                        label =
+                          tr("Style", "Style") +
+                          " · " +
+                          acting(a.style, french) +
+                          " " +
+                          (a.level ?? "");
+                        break;
+                      case "format": {
+                        const f = a.format;
+                        label = [
+                          tr("Format", "Mise en forme"),
+                          f.words,
+                          f.mark &&
+                            (f.remove ? "− " : "+ ") +
+                              formatLabel(f.mark, french),
+                          f.value,
+                          f.align && formatLabel(f.align, french),
+                          f.new_page === undefined
+                            ? ""
+                            : (f.new_page ? "+ " : "− ") +
+                              tr("page break", "saut de page"),
+                        ]
+                          .filter(Boolean)
+                          .join(" · ");
+                        break;
+                      }
+                      case "table":
+                        label = acting(a.action, french);
+                        break;
+                    }
+                    return label ? [node("strong", "", label)] : [];
+                  })),
+              ...changesOf(
+                item.words === item.after
+                  ? [{ text: item.words }]
+                  : [{ del: item.words, ins: item.after }],
+              ),
+            ),
+          );
+          if (item.changed && !entry.state)
+            box.append(
+              node(
+                "p",
+                "why",
+                tr(
+                  "Passage changed. Review it again.",
+                  "Passage modifié. Vérifiez-le à nouveau.",
+                ),
+              ),
+            );
+        }
+        if (entry.state)
+          box.append(
+            node(
+              "small",
+              "",
+              entry.state === "applied"
+                ? tr("Applied selection", "Sélection appliquée")
+                : tr("Discarded", "Abandonné"),
+            ),
+          );
+        else if (work)
+          box.append(
+            node(
+              "div",
+              "pointTools",
+              button(
+                tr("Apply selected", "Appliquer la sélection"),
+                () => void work.decide(entry, true),
+                "prime",
+              ),
+              button(
+                tr("Discard all", "Tout abandonner"),
+                () => void work.decide(entry, false),
+              ),
+            ),
+          );
+        else
+          box.append(
+            node(
+              "small",
+              "",
+              tr(
+                "Resume the conversation to review.",
+                "Reprenez la conversation pour examiner les propositions.",
+              ),
+            ),
+          );
+        return box;
+      }
       case "you": {
         const said = node("div", "you", node("p", "", entry.text));
         if (entry.about)
@@ -411,6 +625,16 @@ export function createAgentPane(host: Host) {
         card.classList.toggle("open", open);
         if (!own)
           card.append(node("code", "", name), node("small", "", t.ownToolHint));
+        if (entry.changed && open)
+          card.append(
+            node(
+              "p",
+              "why",
+              french
+                ? "Le projet a changé. Relisez cette demande avant de l’autoriser."
+                : "The project has changed. Read this request again before you allow it.",
+            ),
+          );
         const shown = node("div", "wishLines", ...changesOf(lines));
         if (lines.length) card.append(shown);
         if (answer) card.append(node("small", "", t.answers[answer]));
@@ -419,8 +643,8 @@ export function createAgentPane(host: Host) {
         const reply =
           (yes: boolean, always = false) =>
           () => {
-            if (always) access = "edit";
             void work.answer(id, yes, always);
+            access = work.access;
             if (chat) field.focus();
             else log.focus();
           };
@@ -643,6 +867,10 @@ export function createAgentPane(host: Host) {
     if (!past && file) {
       const reply = await host.call("agentChats", { file });
       past = reply.chats ?? [];
+      for (const saved of past ?? [])
+        for (const entry of saved.entries) {
+          if (entry.kind === "proposals") upgradeDraft(entry);
+        }
       draw();
     }
   }
@@ -656,7 +884,7 @@ export function createAgentPane(host: Host) {
       const open = button(
         "",
         () => {
-          if (chat?.id === kept.id) reading = undefined;
+          if ((chat ?? link)?.id === kept.id) reading = undefined;
           else {
             reading = kept;
             drawn = [];
@@ -1134,6 +1362,10 @@ export function createAgentPane(host: Host) {
     soon = true;
     queueMicrotask(() => {
       soon = false;
+      const pending = (chat ?? link)?.entries.find(
+        (e) => e.kind === "rows" && !e.state,
+      );
+      host.desk.previewRows(pending?.kind === "rows" ? pending.items : []);
       heading();
       if (view === "past") pastPage();
       else if (reading) {
@@ -1235,6 +1467,17 @@ export function createAgentPane(host: Host) {
       void look();
     },
     pickProgram,
+    /** The import dialog cannot host the consent screen or an outside agent's window. */
+    connected() {
+      const work = chat ?? (link?.met && link.open ? link : undefined);
+      return work && work.state !== "ended"
+        ? {
+            id: work.id,
+            name: agents[work.agent].name,
+            external: work === link,
+          }
+        : undefined;
+    },
     /** The name of the agent that would do a new task, if one can. */
     usual() {
       const one = (chat ?? link)?.agent ?? chosenAgent();

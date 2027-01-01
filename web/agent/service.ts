@@ -80,11 +80,13 @@ export const service = {
 };
 /** The consent is for one address. */
 export const consent = () => "api " + now.url;
+/** The settings can turn the agent off. */
+export const turnedOn = () => setting("use") !== "off";
 /** Whether it can also help from the right-click menu. */
 export const atHand = () =>
   !!now.url &&
   !!service.model &&
-  setting("use") !== "off" &&
+  turnedOn() &&
   (setting("agreed") ?? "").split(",").includes(consent());
 
 const listeners = new Set<() => void>();

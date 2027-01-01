@@ -1,6 +1,6 @@
 # Plan for DocGit 0.3.0
 
-**Status, 30 December 2026:** planned, nothing started. It starts from 0.2.1.
+**Status, 31 December 2026.** Work is under way on `feature/0.3.0`, based on `a70d4a0` after 0.2.1. The baseline and acceptance criteria below describe the original plan. See the [handover](HANDOVER.md#work-towards-030) for current scope and remaining checks. The review of what comes back (part of M3), resuming a contribution review (M5), tagged links (M6) and the interruption tests (M2) are written and pass on Linux. No milestone is closed yet.
 
 DocGit does enough. Version 0.3.0 makes what is there **polished, light, fast and reliable**, and makes **Microsoft Word** files come back as they left. The one area that grows is the **agent**.
 
@@ -115,7 +115,7 @@ An edited passage must keep its properties too. In this order:
 3. Bookmarks and live cross-references.
 4. Text boxes, equations, drawings and embedded objects: shown as a marked block that can be moved or deleted whole, and not edited.
 
-DocGit **keeps** these properties. It gets no new tool to edit them, except for choosing among the named styles of the document. Decide before coding how 0.2 reads a project that has them: it must refuse to write rather than drop them.
+DocGit **keeps** these properties. It gets no new tool to edit them, except for choosing among the named styles of the document. The owner decided on 31 December 2026 that 0.2 does not need to read or protect such projects, as the app has no real users yet.
 
 ### 3. Review what comes back
 
@@ -129,17 +129,19 @@ Writer files must not get worse. They gain the properties of part 2 where the fo
 
 ## M4: Light and fast
 
+**“Light” is relative**, as the owner said on 31 December 2026. The app has to feel light: it starts fast, types smoothly and uses little memory. The sizes below are guides. Do not remove a function or spend a session to save a few kilobytes.
+
 | Measure | Target for 0.3.0 |
 |---|---|
-| Mac app | 20 MB or less |
-| Page code at the start | 180 KB compressed or less |
+| Mac app | About 30 MB, and never above 40 MB. The owner raised it from 20 MB on 31 December 2026 |
+| Page code at the start | About 180 KB compressed. Reached, with 181 KB |
 | Core for the browser | No larger than today, with M3 inside |
 | Start to an editable page | 1.5 s |
 | Typing, 95th percentile | 50 ms, on the reference Mac |
 | Opening and comparing | The [budgets of the PRD](PRD.md#proposed-performance-budgets) |
 | Memory | The same budgets, and no growth after 20 cycles of opening and closing |
 
-1. **Find the weight first.** List what fills the program by package. The reader of other files is the largest part in the browser, so decide with the owner whether [`anydoc`](HANDOVER.md#built-last) stays, is reduced or is replaced. Optimizing at link time is not enough: a trial made the compressed core only 3% smaller and the reader 4%.
+1. **Find the weight first.** List what fills the program by package. The reader of other files is the largest part in the browser. The owner decided on 31 December 2026 that [`anydoc`](HANDOVER.md#built-last) stays, so that DocGit opens almost any file. The size of the Mac app is no longer a reason to remove anything, so put speed and memory first. Optimizing at link time is not enough: a trial made the compressed core only 3% smaller and the reader 4%.
 2. **Load later.** The agent, the guide and its animations, the comparison table, reports and settings do not have to load with the first page.
 3. **Do less.** Profile the slowest actions of M1. Recompute only what an edit touched in Points, Changes, Tracks and the comparison table.
 4. **Stay quiet.** No work in a window that is hidden or idle, apart from saving, watched folders and backups.
@@ -230,9 +232,8 @@ Linux must compile and pass its tests throughout. Its package follows from the s
 Drop in this order, and say so in the notes:
 
 1. In M3, properties of part 2 that only appear in one file of the set. They stay intact in untouched passages.
-2. In M4, the size target of the app, but not speed or memory.
-3. In M6, the tagged links of PDF.
-4. In M5, resuming an unfinished review of contributions.
+2. In M6, the tagged links of PDF.
+3. In M5, resuming an unfinished review of contributions.
 
 **Never dropped:** verified backups, fresh approvals, untouched Word passages kept as they were, every loss named, and the four agent improvements.
 
@@ -251,7 +252,7 @@ The [older proposals](archive/PLAN_TO_0.2.md#proposed-feature-milestones-after-v
 |---|---|---|
 | M1 | Who provides real Word layouts to imitate, and which matter most? | The owner names five typical documents. Rebuild them with fictional text |
 | M3, after the five files | Can untouched passages be kept safely? | Continue only if the filter finds every private marker |
-| M4 | Does `anydoc` stay? | Decide from its measured weight and from how often people open such files |
+| M4 | Does `anydoc` stay? | **Decided on 31 December 2026: yes**, as the layer that opens almost any file |
 | M7 | Does an agent that fails its task delay the release? | No. It keeps the word **Experimental** |
 
 ## Rules for each change

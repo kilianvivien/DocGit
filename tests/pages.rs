@@ -642,18 +642,11 @@ fn parts(file: &[u8]) -> String {
         let body = object.0.split("endobj").next().unwrap();
         let role = body.split('/').next().unwrap().to_owned();
         let kids = body.split("/K[").nth(1).unwrap().split(']').next().unwrap();
-        let plain = kids
-            .split("<</Type/MCR")
-            .flat_map(|k| k.rsplit(">>"))
-            .next()
-            .unwrap();
-        let kids: Vec<_> = (plain.split(" 0 R").map(|k| k.trim().to_owned()))
-            .chain(kids.split(">>").skip(1).flat_map(|k| {
-                let k = k.split("<<").next().unwrap();
-                k.split(" 0 R")
-                    .map(|k| k.trim().to_owned())
-                    .collect::<Vec<_>>()
-            }))
+        // Pieces of the page and areas of links are in brackets of their own.
+        let kids: Vec<_> = (kids.split("<<"))
+            .map(|k| k.split_once(">>").map_or(k, |(_, after)| after))
+            .flat_map(|k| k.split(" 0 R"))
+            .map(|k| k.trim().to_owned())
             .filter(|k| !k.is_empty() && k.bytes().all(|b| b.is_ascii_digit()))
             .collect();
         all.insert(id, (role, kids));
@@ -738,4 +731,122 @@ fn a_table_is_closed_where_a_page_cuts_it() {
     assert_eq!(across(table(5, json!({}))), [vec![0.0; 0]]);
     let bare = across(table(60, json!({"bare": true})));
     assert!(bare.iter().all(Vec::is_empty), "{bare:?}");
+}
+
+#[test]
+fn pdf_language_uses_only_the_chosen_values() {
+    for language in ["fr", "en", "untrusted"] {
+        let file = pdf::write_language(&mut layout(&contract()), "Test", language).unwrap();
+        let data = String::from_utf8_lossy(&file);
+        assert_eq!(
+            data.contains(&format!("/Lang({language})")),
+            language != "untrusted"
+        );
+    }
+}
+
+#[test]
+fn a_link_is_read_with_its_words() {
+    let to = |words: &str| json!([words, "link:https://example.com/a"]);
+    let long = "a long link that goes on over more than one line of the page ".repeat(4);
+    let note = block("note", json!([["See "], to("the site")]));
+    let mut doc = document(
+        json!([
+            block(
+                "paragraph",
+                json!([
+                    ["Read "],
+                    to("the "),
+                    ["terms", "link:https://example.com/a", "strong"],
+                    [" or "],
+                    to("ask"),
+                    ["."]
+                ])
+            ),
+            with(
+                block("paragraph", json!([to(&long)])),
+                json!({"align": "justify"})
+            ),
+            cells(json!([["Port", "Time"]])),
+            block("paragraph", json!([["With a note"], {"note": note}])),
+        ]),
+        Page {
+            header: ["https://example.com".into(), String::new(), String::new()],
+            ..Page::default()
+        },
+    );
+    let mut heading = document(
+        json!([head("Ferry", 1, json!({})), contents()]),
+        Page::default(),
+    );
+    doc.blocks.append(&mut heading.blocks);
+    let file = pdf::write(&mut layout(&doc), "x").unwrap();
+    if let Some(to) = std::env::var_os("DOCGIT_LINKS") {
+        std::fs::write(to, &file).unwrap();
+    }
+    // Two words in two looks are one link, and so are the lines of a long one.
+    assert_eq!(
+        parts(&file),
+        "Document(P(Link Link) P(Link) Table(TR(TD TD)) P(Note(Lbl Link)) H1 TOC(TOCI(Link)))"
+    );
+    // Each area leads to its part, and that part names the area.
+    let text = String::from_utf8_lossy(&file);
+    let objects: std::collections::BTreeMap<&str, &str> = (text.split("endobj\n"))
+        .filter_map(|o| o.split_once(" 0 obj\n"))
+        .map(|(id, body)| (id.rsplit('\n').next().unwrap(), body))
+        .collect();
+    let numbers = text.split("/ParentTree<</Nums[").nth(1).unwrap();
+    let mut areas = 0;
+    for (id, body) in &objects {
+        let Some((_, key)) = body.split_once("/StructParent ") else {
+            continue;
+        };
+        areas += 1;
+        let key = key.split('/').next().unwrap();
+        let lead = numbers.split_once(&format!(" {key} ")).unwrap().1;
+        let part = objects[lead.split(' ').next().unwrap()];
+        assert!(part.contains("/StructElem/S/Link"), "{part}");
+        assert!(part.contains(&format!("/Obj {id} 0 R")), "{id} {part}");
+    }
+    // One for each line of a link, not for each word of a justified one.
+    let words = long.split(' ').count();
+    assert!(areas > 5 && areas < words / 3, "{areas}");
+}
+
+#[test]
+fn a_paragraph_in_the_other_language_says_so() {
+    let p = |text: &str| block("paragraph", json!([[text]]));
+    let english = "The text of the note is in the annex, and that is all.";
+    let french = "La suite est dans le texte de la note, et dans les annexes.";
+    let doc = document(
+        json!([p(english), p(french), p("Annexe 2")]),
+        Page::default(),
+    );
+    for (language, french, english) in [("en", 1, 1), ("fr", 1, 1), ("", 1, 1)] {
+        let file = pdf::write_language(&mut layout(&doc), "Test", language).unwrap();
+        let file = String::from_utf8_lossy(&file).into_owned();
+        // The document says its language once. Then only what differs from it says its own.
+        assert_eq!(file.matches("/Lang(fr)").count(), french, "{language}");
+        assert_eq!(file.matches("/Lang(en)").count(), english, "{language}");
+    }
+}
+
+#[test]
+fn cells_and_notes_can_switch_language() {
+    let en = "The words of the note are in the annex.";
+    let fr = "Le texte de la note est dans les annexes.";
+    for (language, main, other, code) in [("en", en, fr, "fr"), ("fr", fr, en, "en")] {
+        let note = block("note", json!([[main]]));
+        let doc = document(
+            json!([
+                cells(json!([[main, other]])),
+                block("paragraph", json!([[other],{"note":note}]))
+            ]),
+            Page::default(),
+        );
+        let file = pdf::write_language(&mut layout(&doc), "Test", language).unwrap();
+        let data = String::from_utf8_lossy(&file);
+        assert_eq!(data.matches(&format!("/Lang({code})")).count(), 2);
+        assert!(data.contains(&format!("/ID(note1)/Lang({language})")));
+    }
 }

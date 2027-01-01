@@ -1,248 +1,234 @@
 import { Clip } from "./clip.js";
 import { still } from "./motion.js";
-import { lessons } from "./lessons.js";
-import { guideWords, native } from "./native.js";
-import { Stage } from "./scenes.js";
+import { hints } from "./hints.js";
+import { native } from "./native.js";
+import type { Stage } from "./scenes.js";
 import { shortcutList } from "./shortcuts.js";
 
 const en = {
-  warning: "Web prototype · Use only fictional or public texts.",
-  samples: "Try a sample",
-  river: "River Marel agreement",
-  riverTask: "Compare two mandates and settle the reporting deadline.",
-  plan: "Regional climate plan",
-  planTask: "Combine three departments’ proposals in the order you choose.",
-  reset: "Reset sample",
-  fresh:
-    "A fresh sample will open. Your current version will stay in My projects.",
-  help: "Guide",
-  intro: "Commit saves a named version. Tracks shows them all.",
-  sampleTip:
-    "Open Compare → Table: each version has a column, and the last one is the final text.",
-  dismiss: "Got it",
-  backup: "Download backup",
   glossary: [
     [
       "Working copy",
-      "The text you are editing. DocGit saves it locally as you type. Commit it to add a version to history.",
+      "The text you are editing. DocGit saves it as you type. Commit it to add a version to the history.",
     ],
     [
       "Branch",
-      "A separate line of work for one contributor or idea. The initial branch is called main.",
+      "A separate copy of the text, for one person or one idea. The first branch is called main.",
     ],
     [
       "Commit",
-      "A saved version with an author and a message. DocGit proposes the message from the changes, and you can write your own. Tracks keeps earlier versions, and lists what changed by kind, by person or with comments only. Choose Check figures to narrow the list. Explore… searches earlier wording, follows a clause or prepares session minutes.",
+      "A saved version, with your name and a short message. DocGit suggests the message, and you can change it. Tracks shows all the versions and what changed in each. Explore… finds earlier wording.",
     ],
-    [
-      "Tag",
-      "A name for one fixed commit, such as the version you sent for review.",
-    ],
+    ["Tag", "A name for one version, such as the one you sent for review."],
     [
       "Comment and suggestion",
-      "Select words, then use Comment. A suggestion proposes other words and leaves the text as it is until someone accepts it. When its words are gone, it needs a new place. Discussions belong to the branch and are committed with it.",
+      "Select words, then choose Comment. A suggestion proposes other words. The text changes only when someone accepts it. If the words it is about are deleted, choose a new place for it.",
     ],
     [
       "Source and position",
-      "A source is a contributor. A position is what they asked for. Silence does not mean agreement.",
+      "A source is a person or group that contributes. A position is what they ask for. No answer does not mean they agree.",
     ],
     [
       "Comparison table",
-      "Compare → Table has a row for each paragraph or each article, and a column for each version: a branch, a commit or a file. The first column is the source. Choose the name of a column to show another version, rename it or compare it with the one before. Drag the names to change the order, or press Alt with an arrow key. A passage that lines up badly can be dragged to another row. The arrangement stays with the project.",
+      "Open Compare → Table. Each row is a passage and each column is a version. Click a column’s name to change or rename it. Drag the names to change their order, or press Alt with an arrow key. If a passage is on the wrong row, drag it to the right one.",
     ],
     [
       "Final text",
-      "The last column of the table. It starts from a version that you choose, and changes only where you take a passage or write. Commit final text saves it on a new branch or on the one it starts from. The status and note of each row are for your own work, and go into the exported table while they are shown.",
+      "The last column of the table. It starts from a version you choose. It changes only where you take a passage or write your own. Commit final text saves it as a new version. The status and note of each row are included in the exported table if they are shown.",
     ],
     [
       "Point",
-      "A passage where branches disagree, with a decision that is recorded: proposed, parked, agreed or approved. Points, Changes and Session follow a negotiation. The table needs none of them.",
+      "A passage where branches disagree, with the decision made about it: proposed, parked, agreed or approved. Use Points for a negotiation. To compare versions, the table is enough.",
     ],
     [
       "Take in",
-      "Bring a source’s positions into Points for review. This leaves decisions unchanged.",
+      "Add what a source asks for to Points, to review it. Your decisions do not change.",
     ],
     [
       "Merge",
-      "Combine working branches. Independent edits apply together. Competing edits stay open for a decision.",
+      "Combine branches. Separate changes are applied together. If two changes conflict, you choose.",
     ],
     [
       "Restore, undo and redo",
-      "Restore adds an old version as a new commit. The project arrows undo or redo recent actions. Undoing a commit keeps your text on the page.",
+      "Restore brings an old version back as a new commit. The arrows beside DocGit undo and redo recent actions. If you undo a commit, your text stays on the page.",
     ],
     [
       "Undo anything",
-      "Ctrl or ⌘ + Z goes back through your typing, comments, page setup and project actions of this session, in the order you did them. The arrows beside DocGit go further back. The comparison table has arrows of its own, for choices that are not committed yet. Only the permanent masking of a text cannot be undone.",
+      "Ctrl or ⌘ + Z undoes what you did since you opened the project, step by step. The arrows beside DocGit go back further. The comparison table has its own arrows. Only permanently hiding a text cannot be undone.",
     ],
     [
       "Project context",
-      "Right-click a project, or open its menu ⋯, and choose Project context. Add rules, reports or notes there: Word, PDF, Writer, slides, tables, Markdown or text. DocGit keeps them as Markdown in the project file and says what the conversion left out. They are never part of the text, its versions or its exports, but everyone who gets the project gets them. Search finds words, also without accents. An index gives each document a summary. The agent can write it, and so can Apple’s model on a Mac, where nothing leaves the Mac. Read a summary before you rely on it.",
+      "Keep rules, reports or notes beside your text. Open the project’s ⋯ menu and choose Project context. These documents never enter the text or its exports, but everyone who gets the project file gets them. You can search them. The agent, or Apple’s model on a Mac, can write summaries: check them.",
     ],
     [
       "The agent (desktop app)",
-      "Open the pane and choose Agent to work with Mistral Vibe, Codex or Antigravity, with your own account. It reads, edits, comments, compares, commits and merges. You choose whether it may only read, has to ask before each change, or may go ahead. The one that you use becomes your default: it starts when you open the pane, and its name there opens a menu with the others. What it reads goes to its maker. It is experimental, so commit first.",
+      "An AI assistant that works on your document, such as Mistral Vibe, Codex or Antigravity, with your own account. Choose Agent in the pane beside the text. You decide if it may only read, must ask before changing anything, or may make changes. What it reads is sent to its maker. It is experimental, so commit first. Ask for a draft to review several edits together. Uncheck unwanted items and apply the selection, or discard all. Review proposed rows here before committing the final text in Compare. Open the sources in a briefing to check its claims.",
     ],
     [
       "A deadline in two versions",
-      "Commit “30 days” on main. Make a Council branch, replace 30 with 45 and commit. Open Compare → Table: the two stand side by side. Take the 45 days into the final text, then commit it on a new branch or on main. To record who agreed, and to show a wording to the room, take the positions into Points.",
+      "Commit “30 days” on main. Create a Council branch, change 30 to 45 and commit. Open Compare → Table to see both side by side. Take the 45 days into the final text, then commit it.",
     ],
     [
       "Table cells",
-      "A cell holds paragraphs and lists: Enter starts a paragraph, Shift + Enter a line, and the style list makes a list. The Table menu gives the cells you selected a colour, the lines of each side, and a place for the words: top, middle or bottom. Word, Writer and PDF copies keep all of it.",
+      "Press Enter for a new paragraph and Shift + Enter for a new line. The list of styles makes lists. In the Table menu, choose the colour, the borders and the position of the text.",
     ],
     [
       "PDF, slides, sheets and older files",
-      "Also .doc, .rtf, .epub, .pptx, .ppt, .xlsx, .xls, .ods, .odp and .csv. Their words, titles, lists and tables become editable, and the original is kept. Pictures, page setup, headers and comments are left out, and the import says so. A scanned PDF holds only pictures of words and cannot be read.",
+      "You can also open .doc, .rtf, .epub, .pptx, .ppt, .xlsx, .xls, .ods, .odp and .csv files. You can edit their text, headings, lists and tables. Pictures, page setup, headers and comments are left out. The original is kept. A scanned PDF cannot be read.",
     ],
     [
       "Writer (.odt)",
-      "The same as Word, with the same limits: styles, tables, footnotes, pictures, comments and tracked changes. A highlight colour that DocGit does not have becomes the nearest one.",
+      "Works like Word, with the same limits. A highlight colour that DocGit does not have becomes the closest one.",
     ],
     [
       "Word (.docx)",
-      "Up to 20 MiB per file, 32 MiB per unpacked part and 2 MiB of text. Returned copies are compared as text, and their new comments are added. Export asks whether open comments go along. Drawings are omitted. The import names each thing that DocGit cannot keep, such as tab stops, columns or lines around paragraphs.",
+      "Files up to 20 MB, with up to 2 MB of text. When you import a file, DocGit lists what it cannot keep, such as drawings, columns or tab stops. When a copy comes back, DocGit compares its text and adds its new comments. When you export, you choose whether to include comments.",
     ],
     [
       "Markdown and text (.md, .txt)",
-      "UTF-8 up to 2 MiB. Code becomes text. Raw HTML and images are omitted. Export says what the copy leaves out before you download it.",
+      "Files up to 2 MB, saved as UTF-8. HTML code and pictures are left out. Before you export, DocGit says what the copy leaves out.",
     ],
     [
       "Project (.docgit)",
-      "Download the entire history and originals. Use Open project to restore a separate copy. Available memory and browser storage limit project size. The project is not encrypted. Use device encryption and protect downloaded copies.",
+      "One file with the whole history and the original documents. Download it to keep a copy, and use Open project to open it again. It is not encrypted, so store it in a safe place.",
     ],
     [
       "Sharing",
-      "Export a clean or bracketed Word copy, or the comparison table as a landscape Word or PDF file. It has the columns and rows on screen, with their names, statuses and notes. Settings > Documents shows what is new in colours, or in bold italics as in EU documents. Check the preview before publishing to the room. For a fixed layout export a PDF. HTML reports can include deleted words. A Git export contains the history and originals.",
+      "Export a Word copy, a PDF or the comparison table. The table has the columns and rows on screen, with their notes. Settings > Documents changes how new words are shown. Check the preview before you show it to the room. An HTML report can contain deleted words. A Git export or a project file contains the whole history.",
     ],
     [
       "Browser",
-      "Use a recent Chromium browser in a regular window. Local file storage, WebAssembly and Web Locks must be available. Settings shows whether storage is persistent. If startup fails, check site permissions or close other DocGit tabs.",
+      "Use a recent version of Chrome, Edge or another Chromium browser, not in a private window. If DocGit does not start, close its other tabs and check the permissions of the site.",
     ],
   ],
 };
 const fr: typeof en = {
-  warning: "Prototype web · Utilisez uniquement des textes fictifs ou publics.",
-  samples: "Essayer un exemple",
-  river: "Accord sur la rivière Marel",
-  riverTask: "Comparez deux mandats et fixez le délai de publication.",
-  plan: "Plan climat régional",
-  planTask:
-    "Réunissez les propositions de trois services dans l’ordre de votre choix.",
-  reset: "Réinitialiser l’exemple",
-  fresh:
-    "Un nouvel exemple s’ouvrira. Votre version actuelle restera dans Mes projets.",
-  help: "Guide",
-  intro: "Valider enregistre une version nommée. Pistes les montre toutes.",
-  sampleTip:
-    "Ouvrez Comparer → Tableau : chaque version a sa colonne, et la dernière est le texte final.",
-  dismiss: "Compris",
-  backup: "Télécharger une copie",
   glossary: [
     [
       "Copie de travail",
-      "Le texte en cours de rédaction. DocGit l’enregistre localement au fil de la saisie. Validez pour ajouter une version à l’historique.",
+      "Le texte que vous écrivez. DocGit l’enregistre pendant la saisie. Validez pour ajouter une version à l’historique.",
     ],
     [
       "Branche",
-      "Une piste de travail indépendante pour chaque contribution ou idée. La branche initiale se nomme main.",
+      "Une copie du texte à part, pour une personne ou une idée. La première branche s’appelle main.",
     ],
     [
       "Commit et validation",
-      "Valider crée un commit, une version accompagnée d’un nom et d’un message. DocGit propose le message à partir des modifications, et vous pouvez écrire le vôtre. Pistes conserve les versions antérieures et liste les modifications par type, par personne ou seulement avec commentaires. Vérifier les chiffres affine la liste. Explorer… permet de retrouver une formulation, de suivre une clause ou de préparer un compte rendu de séance.",
+      "Valider crée un commit : une version enregistrée, avec votre nom et un court message. DocGit propose le message, et vous pouvez le changer. Pistes montre toutes les versions et ce qui a changé dans chacune. Explorer… retrouve une ancienne formulation.",
     ],
     [
       "Étiquette",
-      "Un nom qui désigne un commit précis, par exemple la version envoyée pour relecture.",
+      "Un nom donné à une version, par exemple celle envoyée pour relecture.",
     ],
     [
       "Commentaire et proposition",
-      "Sélectionnez des mots, puis Commenter. Une proposition suggère d’autres mots et laisse le texte intact jusqu’à ce que quelqu’un l’accepte. Si ses mots disparaissent, il faut la repositionner. Les discussions suivent la branche et se valident avec elle.",
+      "Sélectionnez des mots, puis Commenter. Une proposition suggère d’autres mots. Le texte ne change que si quelqu’un l’accepte. Si les mots concernés sont supprimés, choisissez un nouvel emplacement.",
     ],
     [
       "Source et position",
-      "Une source est une personne ou une organisation qui contribue au texte. Sa position est ce qu’elle demande. Son silence ne vaut pas accord.",
+      "Une source est une personne ou un groupe qui contribue. Sa position est ce qu’elle demande. Une absence de réponse ne vaut pas accord.",
     ],
     [
       "Tableau comparatif",
-      "Comparer → Tableau a une ligne par paragraphe ou par article, et une colonne par version : une branche, un commit ou un fichier. La première colonne est la source. Choisissez le nom d’une colonne pour afficher une autre version, la renommer ou la comparer à la précédente. Glissez les noms pour changer l’ordre, ou appuyez sur Alt avec une flèche. Un passage mal aligné peut être glissé vers une autre ligne. La disposition reste dans le projet.",
+      "Ouvrez Comparer → Tableau. Chaque ligne est un passage et chaque colonne une version. Cliquez sur le nom d’une colonne pour la changer ou la renommer. Glissez les noms pour changer l’ordre, ou appuyez sur Alt avec une flèche. Si un passage est sur la mauvaise ligne, glissez-le sur la bonne.",
     ],
     [
       "Texte final",
-      "La dernière colonne du tableau. Il part d’une version de votre choix et ne change que là où vous reprenez un passage ou rédigez. Valider le texte final l’enregistre sur une nouvelle branche ou sur celle d’où il part. Le statut et la note de chaque ligne servent à votre travail, et figurent dans le tableau exporté tant qu’ils sont affichés.",
+      "La dernière colonne du tableau. Elle part d’une version que vous choisissez. Elle ne change que là où vous reprenez un passage ou écrivez le vôtre. Valider le texte final l’enregistre comme nouvelle version. Le statut et la note de chaque ligne sont dans le tableau exporté s’ils sont affichés.",
     ],
     [
       "Point",
-      "Un passage où les branches divergent, avec une décision consignée : proposée, mise en attente, convenue ou approuvée. Points, Modifications et Session suivent une négociation. Le tableau n’en a pas besoin.",
+      "Un passage où les branches diffèrent, avec la décision prise : proposée, en attente, convenue ou approuvée. Utilisez Points pour une négociation. Pour comparer des versions, le tableau suffit.",
     ],
     [
       "Intégrer",
-      "Ajoutez les positions d’une source dans Points pour les examiner. Les décisions restent inchangées.",
+      "Ajoute à Points ce que demande une source, pour l’examiner. Vos décisions ne changent pas.",
     ],
     [
       "Fusionner",
-      "Réunissez les branches de travail. Les modifications indépendantes s’appliquent ensemble. Les variantes concurrentes restent à trancher.",
+      "Réunit des branches. Les modifications séparées s’appliquent ensemble. Si deux modifications se contredisent, vous choisissez.",
     ],
     [
       "Restaurer, annuler et rétablir",
-      "Restaurer ajoute une ancienne version sous forme de nouveau commit. Les flèches du projet annulent ou rétablissent les actions récentes. Annuler un commit conserve le texte sur la page.",
+      "Restaurer ramène une ancienne version dans un nouveau commit. Les flèches à côté de DocGit annulent et rétablissent les actions récentes. Si vous annulez un commit, votre texte reste sur la page.",
     ],
     [
       "Tout annuler",
-      "Ctrl ou ⌘ + Z revient sur la saisie, les commentaires, la mise en page et les actions du projet de cette session, dans l’ordre où vous les avez faits. Les flèches à côté de DocGit remontent plus loin. Le tableau comparatif a ses propres flèches, pour les choix pas encore validés. Seul le masquage définitif d’un texte ne s’annule pas.",
+      "Ctrl ou ⌘ + Z annule, étape par étape, ce que vous avez fait depuis l’ouverture du projet. Les flèches à côté de DocGit remontent plus loin. Le tableau comparatif a ses propres flèches. Seul le masquage définitif d’un texte ne s’annule pas.",
     ],
     [
       "Contexte du projet",
-      "Faites un clic droit sur un projet, ou ouvrez son menu ⋯, puis choisissez Contexte du projet. Ajoutez-y des règles, des rapports ou des notes : Word, PDF, Writer, présentations, tableaux, Markdown ou texte. DocGit les garde en Markdown dans le fichier du projet et indique ce que la conversion a omis. Ils ne font jamais partie du texte, de ses versions ni de ses exports, mais toute personne qui reçoit le projet les reçoit. La recherche trouve des mots, même sans accents. Un index donne un résumé de chaque document. L’agent peut l’écrire, et le modèle d’Apple aussi sur un Mac, sans que rien ne quitte le Mac. Relisez un résumé avant de vous y fier.",
+      "Gardez des règles, des rapports ou des notes à côté du texte. Ouvrez le menu ⋯ du projet et choisissez Contexte du projet. Ces documents n’entrent jamais dans le texte ni ses exports, mais toute personne qui reçoit le fichier du projet les reçoit. Vous pouvez y chercher. L’agent, ou le modèle d’Apple sur un Mac, peut écrire des résumés : relisez-les.",
     ],
     [
       "L’agent (application de bureau)",
-      "Ouvrez le volet et choisissez Agent pour travailler avec Mistral Vibe, Codex ou Antigravity, avec votre propre compte. Il lit, modifie, commente, compare, valide et fusionne. Vous choisissez s’il peut seulement lire, s’il doit demander avant chaque modification ou s’il peut agir. Celui que vous utilisez devient votre agent par défaut : il démarre à l’ouverture du volet, et son nom y ouvre un menu avec les autres. Ce qu’il lit est transmis à son éditeur. Il est expérimental : validez d’abord.",
+      "Un assistant d’IA qui travaille sur votre document, comme Mistral Vibe, Codex ou Antigravity, avec votre propre compte. Choisissez Agent dans le volet à côté du texte. Vous décidez s’il peut seulement lire, s’il doit demander votre accord ou s’il peut modifier. Ce qu’il lit est transmis à son éditeur. Il est expérimental. Validez d’abord. Demandez un brouillon pour relire plusieurs modifications ensemble. Décochez ce que vous écartez et appliquez la sélection, ou abandonnez tout. Examinez ici les lignes proposées avant de valider le texte final dans Comparer. Ouvrez les sources du compte rendu pour le vérifier.",
     ],
     [
       "Un délai en deux versions",
-      "Validez « 30 jours » sur main. Créez une branche Conseil, remplacez 30 par 45 et validez. Ouvrez Comparer → Tableau : les deux sont côte à côte. Reprenez les 45 jours dans le texte final, puis validez-le sur une nouvelle branche ou sur main. Pour consigner les accords et projeter une formulation en salle, intégrez les positions aux points.",
+      "Validez « 30 jours » sur main. Créez une branche Conseil, remplacez 30 par 45 et validez. Ouvrez Comparer → Tableau pour voir les deux côte à côte. Reprenez les 45 jours dans le texte final, puis validez-le.",
     ],
     [
       "Cellules de tableau",
-      "Une cellule contient des paragraphes et des listes : Entrée commence un paragraphe, Maj + Entrée une ligne, et la liste des styles crée une liste. Le menu Tableau donne aux cellules sélectionnées une couleur, les traits de chaque côté et la place des mots : en haut, au milieu ou en bas. Les copies Word, Writer et PDF gardent tout cela.",
+      "Appuyez sur Entrée pour un nouveau paragraphe et sur Maj + Entrée pour une nouvelle ligne. La liste des styles crée des listes. Dans le menu Tableau, choisissez la couleur, les bordures et la position du texte.",
     ],
     [
       "PDF, diapos, tableurs et anciens fichiers",
-      "Aussi .doc, .rtf, .epub, .pptx, .ppt, .xlsx, .xls, .ods, .odp et .csv. Leurs mots, titres, listes et tableaux deviennent modifiables, et l’original est conservé. Les images, la mise en page, les en-têtes et les commentaires sont omis, et l’import le signale. Un PDF numérisé ne contient que des images de mots et ne peut pas être lu.",
+      "Vous pouvez aussi ouvrir des fichiers .doc, .rtf, .epub, .pptx, .ppt, .xlsx, .xls, .ods, .odp et .csv. Leur texte, leurs titres, leurs listes et leurs tableaux sont modifiables. Les images, la mise en page, les en-têtes et les commentaires sont omis. L’original est gardé. Un PDF numérisé ne peut pas être lu.",
     ],
     [
       "Writer (.odt)",
-      "Comme Word, avec les mêmes limites : styles, tableaux, notes, images, commentaires et suivi des modifications. Une couleur de surlignage absente de DocGit devient la plus proche.",
+      "Comme Word, avec les mêmes limites. Une couleur de surlignage absente de DocGit devient la plus proche.",
     ],
     [
       "Word (.docx)",
-      "20 Mio par fichier, 32 Mio par partie décompressée et 2 Mio de texte. Le texte des copies renvoyées est comparé et leurs nouveaux commentaires sont ajoutés. L’export demande s’il faut joindre les commentaires ouverts. Les dessins sont omis. L’import nomme ce que DocGit ne peut pas garder, comme les taquets de tabulation, les colonnes ou les traits autour des paragraphes.",
+      "Fichiers jusqu’à 20 Mo, avec 2 Mo de texte au plus. À l’import, DocGit indique ce qu’il ne peut pas garder, comme les dessins, les colonnes ou les taquets de tabulation. Quand une copie revient, DocGit compare son texte et ajoute ses nouveaux commentaires. À l’export, vous choisissez de joindre ou non les commentaires.",
     ],
     [
       "Markdown et texte (.md, .txt)",
-      "UTF-8 jusqu’à 2 Mio. Le code devient du texte. Le HTML brut et les images sont omis. Avant de télécharger une copie, l’export indique ce qu’elle laisse de côté.",
+      "Fichiers jusqu’à 2 Mo, enregistrés en UTF-8. Le code HTML et les images sont omis. Avant l’export, DocGit indique ce que la copie laisse de côté.",
     ],
     [
       "Projet (.docgit)",
-      "Téléchargez l’historique et les originaux. Ouvrir un projet restaure une copie distincte. La taille dépend de la mémoire et de l’espace du navigateur. Le projet n’est pas chiffré. Activez le chiffrement du disque et protégez les copies téléchargées.",
+      "Un seul fichier avec tout l’historique et les documents d’origine. Téléchargez-le pour en garder une copie, et utilisez Ouvrir un projet pour le rouvrir. Il n’est pas chiffré : rangez-le en lieu sûr.",
     ],
     [
       "Diffusion",
-      "Exportez une copie Word propre ou avec crochets, ou le tableau comparatif en paysage, en Word ou en PDF. Il reprend les colonnes et les lignes affichées, avec leurs noms, statuts et notes. Réglages > Documents montre les nouveautés en couleurs, ou en gras italique comme dans l’UE. Vérifiez l’aperçu avant de projeter en salle. Pour figer la mise en page, exportez un PDF. Un rapport HTML peut révéler des mots supprimés. Un dépôt Git contient l’historique et les originaux.",
+      "Exportez une copie Word, un PDF ou le tableau comparatif. Le tableau reprend les colonnes et les lignes affichées, avec leurs notes. Réglages > Documents change l’affichage des nouveautés. Vérifiez l’aperçu avant de projeter en salle. Un rapport HTML peut contenir des mots supprimés. Un dépôt Git ou un fichier de projet contient tout l’historique.",
     ],
     [
       "Navigateur",
-      "Utilisez un navigateur Chromium récent en navigation normale. Le stockage local de fichiers, WebAssembly et Web Locks sont nécessaires. Réglages indique si le stockage est persistant. En cas d’échec, vérifiez les autorisations du site ou fermez les autres onglets DocGit.",
+      "Utilisez une version récente de Chrome, d’Edge ou d’un autre navigateur Chromium, hors navigation privée. Si DocGit ne démarre pas, fermez ses autres onglets et vérifiez les autorisations du site.",
     ],
   ],
 };
+/** What is different in a desktop app. */
+const own = {
+  en: {
+    project:
+      "One file with the whole history and the original documents. Open it in one window and on one computer at a time. In a synced folder, close it before you open it elsewhere. If two versions appear, DocGit keeps both: use Join another copy in the project menu. The file is not encrypted.",
+    markdown:
+      "Files up to 2 MB, saved as UTF-8. HTML code and pictures are left out. A text file keeps only paragraphs. Markdown cannot keep underlined words, footnotes or numbered articles: use Word or a project for those.",
+    system: "Ordinary files",
+    systemText:
+      "You can edit a Word, Markdown or text file without a project. The file changes only when you save. The first time, DocGit says what the new file leaves out, and keeps the original beside it.",
+  },
+  fr: {
+    project:
+      "Un seul fichier avec tout l’historique et les documents d’origine. Ouvrez-le dans une seule fenêtre et sur un seul ordinateur à la fois. Dans un dossier synchronisé, fermez-le avant de l’ouvrir ailleurs. Si deux versions apparaissent, DocGit garde les deux : utilisez Réunir avec une autre copie dans le menu du projet. Le fichier n’est pas chiffré.",
+    markdown:
+      "Fichiers jusqu’à 2 Mo, enregistrés en UTF-8. Le code HTML et les images sont omis. Un fichier texte ne garde que les paragraphes. Le Markdown ne garde ni les mots soulignés, ni les notes, ni les articles numérotés : utilisez Word ou un projet.",
+    system: "Fichiers ordinaires",
+    systemText:
+      "Vous pouvez modifier un fichier Word, Markdown ou texte sans projet. Le fichier ne change que si vous l’enregistrez. La première fois, DocGit indique ce que le nouveau fichier omet, et garde l’original à côté.",
+  },
+};
 if (native)
   for (const [g, w] of [
-    [en, guideWords.en],
-    [fr, guideWords.fr],
+    [en, own.en],
+    [fr, own.fr],
   ] as const) {
-    const { project, markdown, system, systemText, ...rest } = w;
-    Object.assign(g, rest);
+    const { project, markdown, system, systemText } = w;
     // The last three parts are Markdown, projects, and, after sharing, the browser.
     const part = (start: string) =>
       g.glossary.findIndex(([name]) => name.startsWith(start));
@@ -251,7 +237,7 @@ if (native)
       project;
     g.glossary[g.glossary.length - 1] = [system, systemText];
   }
-export const guide = (french: boolean) => (french ? fr : en);
+const guide = (french: boolean) => (french ? fr : en);
 
 /** Where each part of the help begins, by the start of its first entry. */
 const chapters: [en: string, fr: string, from: string[]][] = [
@@ -291,7 +277,17 @@ try {
 } catch {}
 
 /** The guide has four parts: the clip, the tutorial, the shortcuts and the help. One shows at a time. */
-export function openGuide(french: boolean, first?: Tab) {
+export async function openGuide(french: boolean, first?: Tab) {
+  const tutorial = await import("./tutorial.js").catch(() => undefined);
+  if (!tutorial) {
+    window.alert(
+      french
+        ? "Le guide n’a pas pu être chargé. Rouvrez l’application puis réessayez."
+        : "Could not load the guide. Reopen the app and try again.",
+    );
+    return;
+  }
+  const { Stage, lessons } = tutorial;
   const g = guide(french);
   const t = (en: string, fr: string) => (french ? fr : en);
   const sheet = document.getElementById("handbook") as HTMLDialogElement;
@@ -454,7 +450,7 @@ export function openGuide(french: boolean, first?: Tab) {
   ];
   const tabs = make("div", "seg");
   tabs.setAttribute("role", "tablist");
-  tabs.setAttribute("aria-label", g.help);
+  tabs.setAttribute("aria-label", hints(french).help);
   const body = make("div", "handbookBody");
   const shown = parts.map(([name, label, inside]) => {
     const tab = make("button", "", label);
@@ -496,7 +492,7 @@ export function openGuide(french: boolean, first?: Tab) {
     next.tab.focus();
   };
 
-  const title = make("h2", "", g.help);
+  const title = make("h2", "", hints(french).help);
   title.id = "handbookTitle";
   const head = make("header");
   const close = make("button", "round");

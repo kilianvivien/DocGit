@@ -74,10 +74,10 @@ web(
     // What a conversion lost is seen without a click.
     const pdf = rows(page).filter({ hasText: "orchard.pdf" });
     await expect(pdf.locator(".warn")).toHaveText("Check the conversion");
-    await expect(sheet(page)).toContainText("Some lost something");
+    await expect(sheet(page)).toContainText("Some documents lost content");
     await pdf.locator("summary").click();
     await expect(pdf).toContainText("What the conversion left out or changed");
-    await expect(pdf).toContainText("A PDF does not say where paragraphs");
+    await expect(pdf).toContainText("DocGit has to guess the paragraphs");
 
     const search = sheet(page).getByLabel("Search the documents");
     await search.fill("delai paiements");
@@ -245,7 +245,7 @@ desktop(
     await open(page);
     await add(page, [rules]);
     // Nobody chose an agent yet.
-    await expect(sheet(page)).toContainText("choose an agent in the pane");
+    await expect(sheet(page)).toContainText("choose an agent beside the text");
     await page.keyboard.press("Escape");
     await page.locator("#openPoints").click();
     await page.getByRole("button", { name: "Agent", exact: true }).click();

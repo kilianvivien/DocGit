@@ -125,12 +125,12 @@ test("a comment whose words are gone needs a place, and gets one by hand", async
 
   await select(page, 1, 0, 1);
   await page.keyboard.press("Backspace");
-  await expect(threads(page)).toContainText("Needs placement");
+  await expect(threads(page)).toContainText("Choose a new place");
   await expect(marks(page)).toHaveCount(0);
   await select(page, 0, 0, 0, 7);
   await button(page, "Place on the selection").click();
   await expect(marks(page)).toHaveText("Payment");
-  await expect(threads(page)).not.toContainText("Needs placement");
+  await expect(threads(page)).not.toContainText("Choose a new place");
   await reopen(page);
   await expect(marks(page)).toHaveText("Payment");
 });
@@ -242,7 +242,7 @@ test("a deleted passage can be discussed", async ({ page }) => {
   const thread = threads(page).first();
   await expect(thread).toContainText("This passage was deleted.");
   await expect(thread.locator("del")).toHaveText(words[2]);
-  await expect(thread).not.toContainText("Needs placement");
+  await expect(thread).not.toContainText("Choose a new place");
   await reopen(page);
   await button(page, "Comments").click();
   await expect(thread).toContainText("Who asked for this?");

@@ -1337,6 +1337,25 @@ main.over.paned #zoom {
 .text .contents a[data-level="3"] {
   padding-left: 2.6em;
 }
+.text .word-object {
+  margin: 0.6em 0;
+  border-inline-start: 3px solid var(--blue);
+  padding: 0.35em 0.8em;
+  background: color-mix(in srgb, var(--blue) 6%, transparent);
+  cursor: grab;
+  overflow-wrap: anywhere;
+}
+.text .word-object > span {
+  font:
+    500 0.82rem system-ui,
+    sans-serif;
+  color: var(--blue);
+}
+html[lang="fr"] .word-object > [lang="en"],
+html[lang="en"] .word-object > [lang="fr"] {
+  display: none;
+}
+.text .ProseMirror-selectednode > .word-object,
 .text .contents.ProseMirror-selectednode {
   outline: 2px solid var(--blue);
 }
@@ -1723,6 +1742,7 @@ del + ins {
   margin-left: 0.2em;
 }
 #incomingList small,
+#beyond small,
 #changed small,
 #askPreview small {
   display: block;
@@ -1734,7 +1754,8 @@ del + ins {
   margin-left: 18px;
 }
 #changed [data-kind="heading"],
-#incomingList [data-kind="heading"] {
+#incomingList [data-kind="heading"],
+#beyond [data-kind="heading"] {
   font-weight: 600;
 }
 .spacing {
@@ -2020,6 +2041,37 @@ dialog textarea,
   font: 16px/1.5 var(--serif);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+#incomingList > div > button {
+  padding: 0;
+  background: none;
+  color: var(--dim);
+  font-size: 13px;
+  text-decoration: underline;
+}
+#beyond {
+  margin-top: 14px;
+}
+#beyond summary {
+  font: 600 15px/1.5 var(--ui);
+  cursor: pointer;
+}
+#beyond > div {
+  max-height: 30vh;
+  overflow: auto;
+  border-radius: 12px;
+  background: var(--paper);
+  box-shadow: 0 0 0 1px var(--line);
+}
+#beyond > div > p {
+  margin: 0;
+  padding: 8px 14px;
+  color: inherit;
+  font: 16px/1.5 var(--serif);
+  overflow-wrap: anywhere;
+}
+#beyond > div > p + p {
+  border-top: 1px solid var(--line);
 }
 #incoming .do {
   position: sticky;
@@ -6318,6 +6370,25 @@ body.projection {
   }
 }
 
+/* The look of a copy: what it is now, and how to choose another one. */
+#askFields > .look {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-top: 12px;
+}
+#askFields > .look > span:first-child {
+  font-weight: 600;
+}
+#askFields > .look > [role="status"] {
+  flex: 1 1 60%;
+  color: var(--dim);
+  overflow-wrap: anywhere;
+}
+#askFields > .look > button {
+  margin: 0;
+}
 #askFields > label:first-child {
   margin-top: 0;
 }
@@ -7414,4 +7485,10 @@ section.board {
 }
 #markingSample {
   margin-top: 6px;
+}
+
+.board .rowProposal {
+  border-inline-start: 3px solid var(--accent);
+  padding: 0.5em 0.8em;
+  overflow-wrap: anywhere;
 }

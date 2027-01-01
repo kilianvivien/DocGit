@@ -38,8 +38,8 @@ test("a missing core shows a translated error", async ({ page }) => {
   await page.route("**/*.wasm", (route) => route.abort());
   await page.goto("/");
   const note = page.locator("#projectsNote");
-  await expect(note).toContainText("cannot store projects");
+  await expect(note).toContainText("cannot save projects");
   await expect(page.locator("#startDocument")).toBeDisabled();
   await useFrench(page);
-  await expect(note).toContainText("Rechargez la page");
+  await expect(note).toContainText("rechargez la page");
 });

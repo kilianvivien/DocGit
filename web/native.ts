@@ -239,40 +239,40 @@ function chrome(agents: boolean) {
 export const words = {
   en: {
     welcomeText:
-      "Projects are files on this computer. DocGit sends them nowhere.",
+      "Projects are files on your computer. DocGit does not send them anywhere.",
     unavailable:
-      "DocGit cannot use its folder on this computer. Check the free space and the access rights, then start DocGit again.",
+      "DocGit cannot use its folder. Check that the disk is not full and that you can write to it, then restart DocGit.",
     download: "Save a copy of the project…",
     exportOk: "Save .docx…",
     exportOdt: "Save .odt…",
     bracketed: "With brackets…",
     deleteHint:
-      "The file moves to the Trash, with its history. To keep it, remove it from the list instead.",
+      "The file and its history go to the Trash. To keep the file, remove it from the list instead.",
     committed: "Changes committed.",
     deleted: "Branch deleted. Undo in the Branch menu brings it back.",
     readonly:
-      "A newer version of DocGit made this project, or its file is protected. You can read it and save a copy.",
+      "This project was made with a newer version of DocGit, or its file is protected. You can only read it or save a copy.",
     nativeStorage:
-      "Projects are files on this computer. They are not encrypted by DocGit. Turn on the encryption of the disk to protect them.",
+      "Projects are files on your computer. DocGit does not encrypt them. To protect them, turn on disk encryption.",
   },
   fr: {
     welcomeText:
-      "Les projets sont des fichiers sur cet ordinateur. DocGit ne les envoie nulle part.",
+      "Les projets sont des fichiers sur votre ordinateur. DocGit ne les envoie nulle part.",
     unavailable:
-      "DocGit ne peut pas utiliser son dossier sur cet ordinateur. Vérifiez l’espace libre et les droits d’accès, puis relancez DocGit.",
+      "DocGit ne peut pas utiliser son dossier. Vérifiez que le disque n’est pas plein et que vous pouvez y écrire, puis relancez DocGit.",
     download: "Enregistrer une copie du projet…",
     exportOk: "Enregistrer le .docx…",
     exportOdt: "Enregistrer le .odt…",
     bracketed: "Avec crochets…",
     deleteHint:
-      "Le fichier va dans la corbeille, avec son historique. Pour le garder, retirez-le plutôt de la liste.",
+      "Le fichier et son historique vont dans la corbeille. Pour garder le fichier, retirez-le plutôt de la liste.",
     committed: "Modifications validées.",
     deleted:
       "Branche supprimée. Annuler, dans le menu Branche, permet de la rétablir.",
     readonly:
-      "Ce projet vient d’une version plus récente de DocGit, ou son fichier est protégé. Vous pouvez le lire et en enregistrer une copie.",
+      "Ce projet a été fait avec une version plus récente de DocGit, ou son fichier est protégé. Vous pouvez seulement le lire ou en enregistrer une copie.",
     nativeStorage:
-      "Les projets sont des fichiers sur cet ordinateur. DocGit ne les chiffre pas. Activez le chiffrement du disque pour les protéger.",
+      "Les projets sont des fichiers sur votre ordinateur. DocGit ne les chiffre pas. Pour les protéger, activez le chiffrement du disque.",
   },
 };
 /** Only the Mac has a menu bar. */
@@ -281,27 +281,3 @@ export const deletedElsewhere = {
   fr: "Branche supprimée. Annuler, dans le menu ⋯, la rétablit.",
 };
 export const hasMenuBar = mac;
-export const guideWords = {
-  en: {
-    warning: "Preview · Use only fictional or public texts.",
-    backup: "Save a copy",
-    project:
-      "A project is one file with the entire history and the originals. Only one window or computer can write to it at a time. In a synced folder, close it before opening it on another computer. If a different version arrives meanwhile, DocGit keeps yours in a file beside it. Join another copy, in the project menu, brings the two together. The project is not encrypted.",
-    markdown:
-      "UTF-8 up to 2 MiB. Code becomes text. Raw HTML and images are omitted. An ordinary file can be edited and saved. Plain text keeps only its paragraphs. In Markdown, underlined text, footnotes and numbered articles need Word or a project.",
-    system: "Ordinary files",
-    systemText:
-      "Open a Word, Markdown or text file to edit it without a project. It changes only when you save. The first time, DocGit says what the new file leaves out and keeps the file as it was beside it.",
-  },
-  fr: {
-    warning: "Aperçu · Utilisez uniquement des textes fictifs ou publics.",
-    backup: "Enregistrer une copie",
-    project:
-      "Un projet est un seul fichier, avec tout l’historique et les originaux. Une seule fenêtre ou un seul ordinateur peut y écrire à la fois. Dans un dossier synchronisé, fermez-le avant de l’ouvrir ailleurs. Si une autre version arrive entre-temps, DocGit garde la vôtre dans un fichier voisin. Réunir avec une autre copie, dans le menu du projet, rassemble les deux. Le projet n’est pas chiffré.",
-    markdown:
-      "UTF-8 jusqu’à 2 Mio. Le code devient du texte. Le HTML brut et les images sont omis. Un fichier ordinaire peut être modifié et enregistré. Le texte brut ne garde que ses paragraphes. En Markdown, le texte souligné, les notes et les articles numérotés demandent Word ou un projet.",
-    system: "Fichiers ordinaires",
-    systemText:
-      "Ouvrez un fichier Word, Markdown ou texte pour le modifier sans projet. Il ne change que lorsque vous l’enregistrez. La première fois, DocGit indique ce que le nouveau fichier omet et garde le fichier d’origine à côté.",
-  },
-};

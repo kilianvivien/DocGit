@@ -2,7 +2,9 @@
 import type { Talk } from "./comments.js";
 import { apart, show, type Block, type Change } from "./editor.js";
 import { keep, kept } from "./local.js";
+import { iconButton, iconOf } from "./icons.js";
 import { arrive } from "./motion.js";
+import { paneViews, type View, wideViews } from "./views.js";
 import { native, tell } from "./native.js";
 import { key } from "./toolbar.js";
 
@@ -13,7 +15,7 @@ const english = {
   sources: "Add positions from other branches",
   take: "Take in positions",
   merge: "Merge branches",
-  hint: "Take in keeps every position for review. Merge applies the edits that do not compete.",
+  hint: "Take in adds every position for you to review. Merge applies the changes that do not conflict.",
   region: "Points and lens",
   detail: "Add a reason or condition",
   filter: "Filter",
@@ -71,7 +73,7 @@ const french: typeof english = {
   sources: "Ajouter les positions d’autres branches",
   take: "Intégrer les positions",
   merge: "Fusionner les branches",
-  hint: "Intégrer garde chaque position à examiner. Fusionner applique les modifications qui ne se contredisent pas.",
+  hint: "Intégrer ajoute chaque position, à examiner. Fusionner applique les modifications qui ne se contredisent pas.",
   region: "Points et loupe",
   detail: "Ajouter un motif ou une condition",
   filter: "Filtrer",
@@ -176,16 +178,6 @@ type Preview = {
   /** Both sides changed the same part of the page setup. */
   pageClash?: boolean;
 };
-export type View =
-  | "points"
-  | "comments"
-  | "lens"
-  | "agent"
-  | "columns"
-  | "changes"
-  | "session";
-export const paneViews: View[] = ["points", "comments", "lens", "agent"];
-export const wideViews: View[] = ["columns", "changes", "session"];
 type Host = {
   french: boolean;
   /** The project, for what is kept on this device. */
@@ -233,26 +225,6 @@ function button(label: string, action: () => void, primary = false) {
   const b = node("button", label, primary ? "prime" : "plain");
   b.type = "button";
   b.onclick = action;
-  return b;
-}
-/** An icon of the page. */
-export function iconOf(icon: string) {
-  const space = "http://www.w3.org/2000/svg";
-  const image = document.createElementNS(space, "svg");
-  image.setAttribute("class", "ic");
-  image.setAttribute("aria-hidden", "true");
-  const use = document.createElementNS(space, "use");
-  use.setAttribute("href", "#i-" + icon);
-  image.append(use);
-  return image;
-}
-/** A round button that shows only an icon of the page. */
-export function iconButton(icon: string, name: string, action: () => void) {
-  const b = button("", action);
-  b.className = "round";
-  b.title = name;
-  b.setAttribute("aria-label", name);
-  b.append(iconOf(icon));
   return b;
 }
 function field(name: string, value = "") {
@@ -589,8 +561,8 @@ export function createPoints(root: HTMLElement, host: Host) {
               node(
                 "p",
                 tr(
-                  "Both versions change the page setup. This branch keeps its own where they differ.",
-                  "Les deux versions changent la mise en page. Cette branche garde la sienne là où elles diffèrent.",
+                  "Both versions change the page setup. This branch keeps its own.",
+                  "Les deux versions changent la mise en page. Cette branche garde la sienne.",
                 ),
               ),
             ]
@@ -716,6 +688,8 @@ export function createPoints(root: HTMLElement, host: Host) {
   const desk = node("section", "", "reviewDesk");
   const intake = node("details", "", "fold");
   let cards: HTMLElement[] = [];
+  let cardSources = "";
+  let makeCards: (() => void) | undefined;
   let historyBox: HTMLElement;
   let lensDestroy: (() => void) | undefined;
   const visible = () =>
@@ -1037,8 +1011,8 @@ export function createPoints(root: HTMLElement, host: Host) {
       node(
         "p",
         tr(
-          "If the screen is unplugged, it comes back empty. Show the wording again when you are ready.",
-          "Si l’écran est débranché, il revient vide. Projetez de nouveau le texte quand vous êtes prêt.",
+          "If you unplug the screen, it is empty when it comes back. Show the text again when you are ready.",
+          "Si vous débranchez l’écran, il est vide à son retour. Projetez de nouveau le texte quand vous le voulez.",
         ),
         "pointHint",
       ),
@@ -1256,28 +1230,6 @@ export function createPoints(root: HTMLElement, host: Host) {
       desk.append(host.talk.element);
       return host.talk.refresh();
     }
-    const visibleNames = JSON.stringify(visible());
-    cards.forEach((card, i) => {
-      const p = panel.points[i];
-      for (const b of card.querySelectorAll<HTMLButtonElement>(
-        "button[data-source]",
-      )) {
-        b.hidden = hidden.has(b.dataset.source!);
-        if (b.hidden && b.getAttribute("aria-pressed") === "true") b.click();
-      }
-      const old = card.querySelector(".presentation");
-      const names = visibleNames;
-      if (old && old.getAttribute("data-names") !== names) {
-        const replacement = presentation(p);
-        replacement.dataset.names = names;
-        old.replaceWith(replacement);
-      }
-      const opts = card.querySelectorAll(":scope > .pointChoice");
-      p.options.forEach((o, j) => {
-        if (opts[j + 1])
-          (opts[j + 1] as HTMLElement).hidden = hidden.has(o.source);
-      });
-    });
     const groups = view === "session" ? agenda(active()) : [];
     const points = groups.length ? groups.flatMap((g) => g.points) : active();
     const pos = Math.max(
@@ -1330,6 +1282,34 @@ export function createPoints(root: HTMLElement, host: Host) {
       lens(current);
       return;
     }
+    // The lens, conversation, comments and comparison table need no
+    // decision forms. Build them only when we first show a list.
+    makeCards?.();
+    makeCards = undefined;
+    const visibleNames = JSON.stringify(visible());
+    if (cardSources !== visibleNames)
+      cards.forEach((card, i) => {
+        const p = panel.points[i];
+        for (const b of card.querySelectorAll<HTMLButtonElement>(
+          "button[data-source]",
+        )) {
+          b.hidden = hidden.has(b.dataset.source!);
+          if (b.hidden && b.getAttribute("aria-pressed") === "true") b.click();
+        }
+        const old = card.querySelector(".presentation");
+        const names = visibleNames;
+        if (old && old.getAttribute("data-names") !== names) {
+          const replacement = presentation(p);
+          replacement.dataset.names = names;
+          old.replaceWith(replacement);
+        }
+        const opts = card.querySelectorAll(":scope > .pointChoice");
+        p.options.forEach((o, j) => {
+          if (opts[j + 1])
+            (opts[j + 1] as HTMLElement).hidden = hidden.has(o.source);
+        });
+      });
+    cardSources = visibleNames;
     const getCard = (p: Point) => cards[panel.points.indexOf(p)];
     if (view === "session") {
       const stats = Object.entries(t.states).flatMap(([state, name]) => {
@@ -1384,6 +1364,7 @@ export function createPoints(root: HTMLElement, host: Host) {
     if (view === "session") {
       if (points.length) meeting(groups, getCard);
     } else {
+      const names = visible();
       const list = node("div", "", "pointList");
       for (const p of points) {
         const row = node("section", "", "pointRow");
@@ -1394,7 +1375,6 @@ export function createPoints(root: HTMLElement, host: Host) {
             row.append(
               node("p", t.original + " · " + wording(p.base, "place")),
             );
-          const names = visible();
           const some = names.filter((name) => position(p, name));
           for (const same of alike(some, [p])) {
             const i = names.indexOf(same[0]);
@@ -1640,8 +1620,8 @@ export function createPoints(root: HTMLElement, host: Host) {
       return lead(
         tr("One version so far", "Une seule version pour l’instant"),
         tr(
-          "DocGit shows where versions differ, side by side. Add a second one: a branch for another wording, or a copy that someone sent back.",
-          "DocGit montre côte à côte ce qui sépare des versions. Ajoutez-en une deuxième\u00a0: une branche pour une autre rédaction, ou une copie que quelqu’un vous a renvoyée.",
+          "Add a second version to compare: a new branch, or a copy someone sent back.",
+          "Ajoutez une deuxième version à comparer\u00a0: une nouvelle branche, ou une copie que l’on vous a renvoyée.",
         ),
         button(
           tr("New branch", "Nouvelle branche"),
@@ -1665,8 +1645,8 @@ export function createPoints(root: HTMLElement, host: Host) {
       return lead(
         tr("The branches have the same text", "Les branches ont le même texte"),
         tr(
-          "Edit and commit on one of them. The passages that differ then show here.",
-          "Modifiez l’une d’elles, puis validez. Les passages différents apparaîtront ici.",
+          "Edit one of them, then commit. The differences will appear here.",
+          "Modifiez l’une d’elles, puis validez. Les différences apparaîtront ici.",
         ),
         button(tr("Write", "Rédiger"), host.leave, true),
       );
@@ -1694,8 +1674,8 @@ export function createPoints(root: HTMLElement, host: Host) {
         ? host.locked()
           ? t.uncommitted
           : tr(
-              "Nothing is decided yet. Settling makes a point of each passage, to choose or write a wording.",
-              "Rien n’est encore décidé. Trancher fait un point de chaque passage, pour choisir ou écrire une formulation.",
+              "Nothing is decided yet. Settle the differences to choose or write the text of each passage.",
+              "Rien n’est encore décidé. Tranchez pour choisir ou écrire le texte de chaque passage.",
             )
         : tr(
             `Only ${host.branch} has changed. Go to ${target} to choose what it takes in.`,
@@ -1803,27 +1783,31 @@ export function createPoints(root: HTMLElement, host: Host) {
     order = [...new Set([...order, ...Object.keys(panel.sources)])].filter(
       (s) => Object.hasOwn(panel.sources, s),
     );
-    cards = Array.from(
-      list(panel.points, !locked).querySelectorAll<HTMLElement>(
-        ":scope > details",
-      ),
-    );
-    cards.forEach((card, i) => {
-      const p = panel.points[i];
-      card.append(node("div", "", "presentation"));
-      card.append(node("small", "№ " + p.number));
-      card.addEventListener("focusin", () => pick(p));
-      // Opening a point shows its place on the page. The click comes before the card opens.
-      const summary = card.querySelector("summary")!;
-      summary.addEventListener("click", () => {
-        const opens = !(card as HTMLDetailsElement).open;
-        opened = opens ? p.key : "";
-        if (!opens) return;
-        pick(p);
-        host.reveal(blockOf(p));
+    cards = [];
+    cardSources = "";
+    makeCards = () => {
+      cards = Array.from(
+        list(panel.points, !locked).querySelectorAll<HTMLElement>(
+          ":scope > details",
+        ),
+      );
+      cards.forEach((card, i) => {
+        const p = panel.points[i];
+        card.append(node("div", "", "presentation"));
+        card.append(node("small", "№ " + p.number));
+        card.addEventListener("focusin", () => pick(p));
+        // Opening a point shows its place on the page. The click comes before the card opens.
+        const summary = card.querySelector("summary")!;
+        summary.addEventListener("click", () => {
+          const opens = !(card as HTMLDetailsElement).open;
+          opened = opens ? p.key : "";
+          if (!opens) return;
+          pick(p);
+          host.reveal(blockOf(p));
+        });
+        if (p.key === opened) (card as HTMLDetailsElement).open = true;
       });
-      if (p.key === opened) (card as HTMLDetailsElement).open = true;
-    });
+    };
     historyBox = origins();
     body.append(desk, intake, historyBox);
     if (!locked) {
