@@ -280,7 +280,7 @@ Objects are already in Git’s encoding, so export copies them. Branches, tags a
 
 Readers and writers live in the core. Each reader returns blocks, a list of what it could not represent, and two texts when the file has tracked changes: one with them accepted, one with them rejected.
 
-**For DOCX, the steps below are built on `feature/0.3.0`**, in [`reuse.rs`](../src/formats/reuse.rs) and [`export.rs`](../src/formats/export.rs), from the document the project began with. ODT copies are still written from nothing.
+**For DOCX, the steps below are built for 0.3.0**, in [`reuse.rs`](../src/formats/reuse.rs) and [`export.rs`](../src/formats/export.rs), from the document the project began with. ODT copies are still written from nothing.
 
 **DOCX and ODT are zipped XML, and most of what they hold is not text.** To avoid damaging what DocGit does not understand:
 

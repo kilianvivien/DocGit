@@ -1,8 +1,8 @@
 # Session handover
 
-Read this first to go on with the work. Last changed on 31 December 2026.
+Read this first to go on with the work. Last changed on 1 January 2027.
 
-**The work is on the branch `feature/0.3.0`, not on `main`.** `main` stays at `a70d4a0`, which has only the plan. Follow [AGENTS.md](../AGENTS.md): fetch every branch, start from `feature/0.3.0` and push to it, whatever branch name the session was given. The published version is 0.2.1, and the version number was not raised. Nothing of 0.3.0 is published, and there is no pull request.
+**The work on 0.3.0 is on `main` since 1 January 2027**, merged as `79cc188` from `feature/0.3.0` with [pull request 3](https://github.com/kilianvivien/DocGit/pull/3). Start from `main`, and do not go on with the old branch. The published version is 0.2.1, and the version number was not raised. No app of 0.3.0 is published. The web demo is built from `main`, so it gets this work before any release.
 
 ## Where 0.3.0 stands
 
@@ -13,14 +13,14 @@ The [plan](IMPLEMENTATION_PLAN.md) has the full scope. The [handover](HANDOVER.m
 | M1 Measure         | Benchmarks, a size check, projects of 0.1.0 and 0.2.1, a script for Word       | The 20 files made in Word, the script on a Mac, and measurements of the Mac app |
 | M2 Never lose work | Backups, approvals that are asked again, tests that stop each write            | Backups and their dialogs in the real Mac app                                   |
 | M3 Word files      | Untouched passages, references, pictures, marked objects, review of formatting | The six promises in Microsoft Word, which has opened none of these copies       |
-| M4 Light and fast  | The page starts with 181 KB compressed, from 289 KB. The rest loads after it   | Measure on a Mac and check memory across repeated sessions                      |
+| M4 Light and fast  | The page starts with 181 KB compressed, from 289 KB. The rest loads after it   | Start time and memory of the Mac app, and memory across repeated sessions       |
 | M5 Agent           | Mixed drafts, comparison row sets, sourced briefings and contribution review   | Real accounts in both languages                                                 |
 | M6 Polish          | PDF language tags, plainer words and backup list focus                         | The three walkthroughs, VoiceOver, a French reader                              |
 | M7 Release         | Bilingual draft notes and a development fixture                                | Freeze, qualify, sign, publish and check the update                             |
 
 ## Latest implementation
 
-- **Agent.** [Tool behavior](AGENT_MODE.md#review-tools-on-the-030-branch) and [draft replay](../web/agent/proposals.ts). Use `draft: true` from the first edit for multi-call tasks. Document edits share a selection and undo step. Comparison rows have their own selection and table undo. A proposed choice never commits the final text. Briefings can be copied or saved as text.
+- **Agent.** [Tool behavior](AGENT_MODE.md#review-tools-in-030) and [draft replay](../web/agent/proposals.ts). Use `draft: true` from the first edit for multi-call tasks. Document edits share a selection and undo step. Comparison rows have their own selection and table undo. A proposed choice never commits the final text. Briefings can be copied or saved as text.
 - **Performance.** The project controller now imports [its words](../web/project-words.ts) and [browser updates](../web/watch-build.ts). The points pane defers decision forms until they are needed. The history rail and comparison table skip redundant redraws. Run `node bench/negotiation.js --profile` after building for timing and memory counters.
 - **Accessibility.** PDF language detection includes cells and footnotes. The list of backups retains expanded rows and returns focus to the restored row.
 - **Release.** [Draft notes in both languages](drafts/v0.3.0.md). Keep the published version at 0.2.1 pending qualification. Generate the final compatibility fixture from the frozen release per the [fixture instructions](../fixtures/projects/README.md).
@@ -28,7 +28,7 @@ The [plan](IMPLEMENTATION_PLAN.md) has the full scope. The [handover](HANDOVER.m
 ## Waiting for the owner
 
 - **Word files.** At least 20 fictional or public documents saved by Microsoft Word, then the [check with Word](QUALIFICATION.md#030-checks-in-progress).
-- **A Mac.** Build the app with `sh mac/build.sh`: it was not built since the page was cut into parts. Then measure it.
+- **A Mac.** The app was built and passed its own checks on 1 January 2027. Its start time and memory are still to be measured, 30 runs each.
 - **Accounts.** One task in French and one in English with each [agent](IMPLEMENTATION_PLAN.md#real-accounts).
 - **People.** A French reader for every text.
 
@@ -42,6 +42,14 @@ The [plan](IMPLEMENTATION_PLAN.md) has the full scope. The [handover](HANDOVER.m
 - **Decided: the project context and the default agent are part of 0.2.0.** The [notes](releases/v0.2.0.md) have them.
 - **Decided on 31 December 2026:** the Mac app may take about 30 MB, and up to 40 MB. It had 28 MB in 0.2.1. “Light” is relative: work on speed and memory, not on sizes.
 - **Decided on 31 December 2026: `anydoc` stays**, as the layer that lets DocGit open almost any file. It is young and its version is fixed. With files saved by LibreOffice it keeps deleted words beside inserted ones in tracked `.doc` and `.rtf` files, and joined two rows of a table in a PDF. The import warns of both.
+
+## Seen in the interface
+
+A sweep of the main screens on 1 January 2027, at 390, 640, 900 and 1,280 pixels, in English and light, and in French and dark. Nothing ran over the edge, no button was without a name and no contrast was too low. The backups and a connected agent were not looked at. Left for [M6](IMPLEMENTATION_PLAN.md#m6-polish):
+
+- On a phone, the text of a card in **Session** is squeezed into a narrow column.
+- On a phone, the floating bars for the zoom and the views cover some of the text.
+- The French says both “Session” and “séance”, and both “commit” and “Valider”.
 
 ## Good to know
 
@@ -65,7 +73,7 @@ On Linux after the mixed-draft changes, the release WebAssembly build and Linux 
 
 At `906baf1`, on Linux in a cloud session with Node 22, on 31 December 2026: 222 browser tests in Chromium passed in one run, and 285 Rust tests. The interruption tests of the desktop host and of the core, the two document experiments, Clippy, formatting, the script tests, the fixture check and the size check passed too. The pictures of the reference PDF pages did not change. Not run on this commit: the typing and table benchmarks, a Mac, Microsoft Word, a screen reader, a real agent account, Firefox, WebKit and Windows.
 
-Earlier runs of 0.3.0 are in the [handover](HANDOVER.md#resume-the-030-branch).
+Earlier runs of 0.3.0 are in the [handover](HANDOVER.md#resume-the-work-on-030).
 
 ## Before 0.3.0
 

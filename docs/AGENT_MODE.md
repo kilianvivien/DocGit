@@ -161,7 +161,7 @@ The way to find and start each agent comes from [Calqo](https://github.com/kilia
 
 DocGit checks the editor document and the project state displayed to the agent again when you allow a tool, including after a timeout. If they differ, the card shows the current branch and refreshed preview. Review it again or refuse it. Even an unrelated edit can trigger this conservative check. An outdated answer cannot grant permission for subsequent changes.
 
-### Review tools on the 0.3.0 branch
+### Review tools in 0.3.0
 
 - Under **Ask before changes**, multiple edits or a call to `docgit_replace_text`, `insert`, `move`, `delete`, `set_style`, `format` or `edit_table` with `draft: true` start a local proposal set. Read and find use the draft. Edits that share a passage, table or placement anchor stay together. Uncheck unwanted passages, then apply the selection as one undo step, or discard all. Pending sets travel with saved conversations. Single edits without a draft retain their approval cards. Branches, decisions and commits stay separate. For Claude Code, only review sets are saved here.
 - `docgit_table` reads rows in groups of ten. `docgit_arrange_columns` and `docgit_propose_row` require approval. The latter checks a row token and fills a final cell. Start with `draft: true` to collect several compromises. Each appears in its final cell with its reason. Review them in the Agent pane and apply the selection in one table undo step. Changed rows must be excluded or proposed again. Table choices and document edits have separate undo histories. Commit the table yourself.

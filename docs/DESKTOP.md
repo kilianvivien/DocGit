@@ -131,7 +131,7 @@ To publish, add the notes as `docs/releases/<version>.md`, with the commit on th
 
 On Linux and Windows: a screen reader, a real projector, several scalings of the display, and on Linux Wayland. On Windows also everything above that is not about the Mac.
 
-## Automatic backups on the 0.3.0 branch
+## Automatic backups in 0.3.0
 
 Desktop projects get a local SQLite copy at creation, after commits and on the next editing operation at least an hour after the last copy. Samples and ordinary documents are excluded. Copies include all branches, original files and deleted text. **Settings → Storage** lists them newest first. A copy whose file was deleted can be removed from the list. While its drive is away it stays there. Disable future backups or choose a different folder there. Existing copies stay where they were. Restoration creates a separate project and requires a filesystem supporting hard links. If a copy fails verification, try an earlier one.
 
