@@ -4,11 +4,11 @@
 
 **To go on with the work, read the [session handover](SESSION_HANDOVER.md) first.** It says what comes next, what waits for the owner and what was tested last.
 
-The work is on `main` since 1 January 2027, merged as `79cc188` from `feature/0.3.0`, which started at `a70d4a0`. Keep 0.2.1 as the published Mac version. The [plan](IMPLEMENTATION_PLAN.md) still governs release readiness.
+The work is on `main` since 1 January 2027, merged as `79cc188` from `feature/0.3.0`, which started at `a70d4a0`. It was published as 0.3.0 the same day. What the [plan](IMPLEMENTATION_PLAN.md) asked for and was not done is in the [session handover](SESSION_HANDOVER.md#where-030-stands).
 
 ### Marked Word objects
 
-After `8ec6d5a`, [M3](IMPLEMENTATION_PLAN.md) gained marked Word objects. The published version is still 0.2.1. The owner decided that 0.2 need not read 0.3 projects. The new `object` kind is the first block that 0.2 cannot read.
+After `8ec6d5a`, [M3](IMPLEMENTATION_PLAN.md) gained marked Word objects. The owner decided that 0.2 need not read 0.3 projects. The new `object` kind is the first block that 0.2 cannot read.
 
 - [The reader](../src/formats/docx.rs) gives each top-level equation, text box, drawing or embedded object a block. Search, comparison and the lines of a returned file see the readable words. [The editor](../web/editor.ts) lets you select the block, drag it, move it with Alt and an arrow, or delete it. Replace All skips it.
 - [The object filter](../src/formats/objects.rs) and [drawing filter](../src/formats/reuse/drawing.rs) rebuild a limited set of Office Math and Word shapes. They store the XML under its blob ID and check it again on export. Word copies give shapes fresh drawing IDs. The writer can put a whole paragraph back together when all its blocks are unchanged, together and free of new comments and revisions.
@@ -61,9 +61,11 @@ Evidence collected during implementation on Linux follows. These checks cover in
 
 ## Start here
 
-**[Version 0.2.1](https://github.com/kilianvivien/DocGit/releases/tag/v0.2.1) is published for the Mac since 30 December 2026**, from `a65a42c`. See its [notes](releases/v0.2.1.md). Its update is signed for the Mac. It was not tried through the app. Linux stays on 0.2.0.
+**[Version 0.3.0](https://github.com/kilianvivien/DocGit/releases/tag/v0.3.0) is published for the Mac, Linux and Windows since 1 January 2027**, from `f409731`. See its [notes](releases/v0.3.0.md). Its update is signed for the three systems. It was not tried through the app, and nobody has used the Windows app yet.
 
-**[Version 0.2.0](https://github.com/kilianvivien/DocGit/releases/tag/v0.2.0) is published for the Mac and Linux since 28 December 2026**, from `39dc414`. See its [notes](releases/v0.2.0.md). Windows stays on alpha 2. The Linux package came later that day, and the signed description of the update lists both systems. An update from 0.1.0 to 0.2.0 through the app was not tried on either. The [Mac release handover](MAC_RELEASE_HANDOVER.md) has the steps for the next version and what was not tried. See the [session handover](SESSION_HANDOVER.md) for the latest changes and checks.
+**[Version 0.2.1](https://github.com/kilianvivien/DocGit/releases/tag/v0.2.1) was published for the Mac on 30 December 2026**, from `a65a42c`. See its [notes](releases/v0.2.1.md). Its update is signed for the Mac. It was not tried through the app.
+
+**[Version 0.2.0](https://github.com/kilianvivien/DocGit/releases/tag/v0.2.0) is published for the Mac and Linux since 28 December 2026**, from `39dc414`. See its [notes](releases/v0.2.0.md). The Linux package came later that day, and the signed description of the update lists both systems. An update from 0.1.0 to 0.2.0 through the app was not tried on either. The [Mac release handover](MAC_RELEASE_HANDOVER.md) has the steps for the next version and what was not tried. See the [session handover](SESSION_HANDOVER.md) for the latest changes and checks.
 
 Follow the [repository instructions](../AGENTS.md) to fetch and verify main before starting a new task. [Phase 13](archive/PLAN_TO_0.2.md#phase-13-qualify-and-release-v1) qualification started on top of `d494583`, which combines the Phase 11 join and compatibility work with page comparison. Earlier gates remain open. The latest published desktop build at the start of this work was [alpha 2](https://github.com/kilianvivien/DocGit/releases/tag/v0.1.0-alpha.2).
 
@@ -77,7 +79,7 @@ See the [qualification record](QUALIFICATION.md) for all 35 requirements, the th
 for name in checks desktop release; do gh api -X PUT "repos/kilianvivien/DocGit/actions/workflows/$name.yml/enable"; done
 ```
 
-**What to do next.** Version 0.3.0, planned on 30 December 2026 and [under way](#work-towards-030). The [plan](IMPLEMENTATION_PLAN.md) puts polish, lightness, speed, reliability and Microsoft Word first, with four improvements of the agent. Some code is still to be written, first for the [agent](SESSION_HANDOVER.md#where-030-stands). The rest needs a Mac, Microsoft Word, real agent accounts and people.
+**What to do next.** Version 0.3.0 is out. First try its update on a Mac and its packages on Windows and Linux, then close what its plan left open. The [plan](IMPLEMENTATION_PLAN.md) puts polish, lightness, speed, reliability and Microsoft Word first, with four improvements of the agent. [Where it stands](SESSION_HANDOVER.md#where-030-stands) lists what is left, which mostly needs a Mac, Microsoft Word, real agent accounts and people.
 
 The [plan up to 0.2](archive/PLAN_TO_0.2.md) is archived. It has the [V1 qualification milestones](archive/PLAN_TO_0.2.md#v1-qualification-milestones), which wait until after 0.3.0, and the [proposed features after V1](archive/PLAN_TO_0.2.md#proposed-feature-milestones-after-v1). Record results in the qualification record before closing any gate.
 

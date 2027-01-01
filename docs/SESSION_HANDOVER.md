@@ -2,7 +2,7 @@
 
 Read this first to go on with the work. Last changed on 1 January 2027.
 
-**The work on 0.3.0 is on `main` since 1 January 2027**, merged as `79cc188` from `feature/0.3.0` with [pull request 3](https://github.com/kilianvivien/DocGit/pull/3). Start from `main`, and do not go on with the old branch. **The owner decided on 1 January 2027 to release 0.3.0 for the Mac, Linux and Windows** with the automated checks in Word, without waiting for the rest of the plan. The source says 0.3.0. Until it is out, the published version is 0.2.1. The web demo is built from `main`, so it gets this work before any release.
+**The work on 0.3.0 is on `main` since 1 January 2027**, merged as `79cc188` from `feature/0.3.0` with [pull request 3](https://github.com/kilianvivien/DocGit/pull/3). Start from `main`, and do not go on with the old branch. **[Version 0.3.0](https://github.com/kilianvivien/DocGit/releases/tag/v0.3.0) is published for the Mac, Linux and Windows since 1 January 2027**, from `f409731`, with a signed update for the three. The owner chose to release it with the automated checks in Word, without waiting for the rest of the plan. The web demo is built from `main`, so it gets new work before any release.
 
 ## Where 0.3.0 stands
 
@@ -16,17 +16,19 @@ The [plan](IMPLEMENTATION_PLAN.md) has the full scope. The [handover](HANDOVER.m
 | M4 Light and fast  | The page starts with 181 KB compressed, from 289 KB. The rest loads after it   | Start time and memory of the Mac app, and memory across repeated sessions |
 | M5 Agent           | Mixed drafts, comparison row sets, sourced briefings and contribution review   | Real accounts in both languages                                           |
 | M6 Polish          | PDF language tags, plainer words and backup list focus                         | The three walkthroughs, VoiceOver, a French reader                        |
-| M7 Release         | Bilingual notes, packaging by hand for Linux and Windows                       | Sign, publish, check the update, and try the Linux and Windows apps       |
+| M7 Release         | Published and signed for the three systems                                     | Check the update through the app, and try the Linux and Windows apps      |
 
 ## Latest implementation
 
 - **Agent.** [Tool behavior](AGENT_MODE.md#review-tools-in-030) and [draft replay](../web/agent/proposals.ts). Use `draft: true` from the first edit for multi-call tasks. Document edits share a selection and undo step. Comparison rows have their own selection and table undo. A proposed choice never commits the final text. Briefings can be copied or saved as text.
 - **Performance.** The project controller now imports [its words](../web/project-words.ts) and [browser updates](../web/watch-build.ts). The points pane defers decision forms until they are needed. The history rail and comparison table skip redundant redraws. Run `node bench/negotiation.js --profile` after building for timing and memory counters.
 - **Accessibility.** PDF language detection includes cells and footnotes. The list of backups retains expanded rows and returns focus to the restored row.
-- **Release.** [Notes in both languages](releases/v0.3.0.md). The Linux and Windows packages come from the [Desktop workflow](../.github/workflows/desktop.yml), which only starts by hand: `gh workflow run desktop.yml`. The Mac app is built on the owner’s Mac from the same commit. Generate the final compatibility fixture from the frozen release per the [fixture instructions](../fixtures/projects/README.md).
+- **Release.** [Notes in both languages](releases/v0.3.0.md). The Linux and Windows packages come from the [Desktop workflow](../.github/workflows/desktop.yml), which only starts by hand: `gh workflow run desktop.yml`. The Mac app is built on the owner’s Mac from the same commit. The release was made with `gh release create --draft`, signed by the owner, then published. The Checks and Release workflows are off. Release expects a commit in the first line of the notes, which those since 0.2 do not have.
 
 ## Waiting for the owner
 
+- **The update to 0.3.0** from 0.2.1 through **Settings > Updates** on a Mac. It was not tried.
+- **Windows and Linux.** Install the packages, open, write, save and restart. Nobody has used the Windows app yet.
 - **Word files.** At least 20 fictional or public documents written in Microsoft Word, then the same [check](QUALIFICATION.md#microsoft-word-1-january-2027) as for the fixtures.
 - **A Mac.** The app was built and passed its own checks on 1 January 2027. Its start time and memory are still to be measured, 30 runs each.
 - **Accounts.** One task in French and one in English with each [agent](IMPLEMENTATION_PLAN.md#real-accounts).
@@ -59,6 +61,10 @@ A sweep of the main screens on 1 January 2027, at 390, 640, 900 and 1,280 pixels
 - A cloud session may be refused when it deletes a branch on GitHub. The owner then does it.
 
 ## Test record
+
+For the release of 0.3.0, on an M4 Pro Mac with macOS 27.3, on 1 January 2027, with the files of `f409731`: 281 Rust tests and 228 browser tests passed, with Clippy, formatting, the script tests, the fixture check and the size check. The two browser tests for the Linux package were skipped. From a clean checkout of the commit, the Mac app was built and passed its 65 checks. GitHub built the Linux package, and the Windows packages after their 32 desktop tests. The seven published files were downloaded again and match the signature. [Microsoft Word](QUALIFICATION.md#microsoft-word-1-january-2027) opened, saved, accepted and refused as expected.
+
+Memory, two runs of each: 0.3.0 took about 266 MB with an empty project and 386 MB with columns, 0.2.1 from 271 to 286 MB and from 386 to 407 MB. The self-test prints more, because it counts the web views of every app on the Mac: take away what `ps` shows before it starts. Neither meets the [budget](PRD.md#proposed-performance-budgets) of 150 MB for an empty window.
 
 On an M4 Pro Mac on 1 January 2027, from `1d4c588` with the corrections below: the Mac app was built with the split page for the first time and passed its own 65 checks. 281 Rust tests and 228 browser tests passed, with Clippy, formatting, the script tests, the fixture check, the two document experiments and the size check. The two browser tests for the Linux package were skipped. Typing in 150,000 words took 27.7 ms at the 95th percentile in Chromium. With six sources and 200 points, each view opened in less than 0.5 s. These are single runs in Chromium, not the 30 runs of the Mac app that the plan asks for. Not run: Microsoft Word, a real agent account, VoiceOver, and the interruption tests, which need Linux.
 

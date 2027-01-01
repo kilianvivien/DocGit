@@ -74,18 +74,18 @@ Right-click a project and open its **context**: rules, reports, earlier contract
 | | |
 |---|---|
 | **Browser** | [docgit-demo.vercel.app](https://docgit-demo.vercel.app), in a recent Chromium browser. Start with the River Marel sample |
-| **Mac** | [Version 0.2.1](https://github.com/kilianvivien/DocGit/releases/tag/v0.2.1), with its limits, and [how to install it](docs/DESKTOP.md) |
-| **Linux** | [Version 0.2.0](https://github.com/kilianvivien/DocGit/releases/tag/v0.2.0) |
-| **Windows** | [Alpha 2](https://github.com/kilianvivien/DocGit/releases/tag/v0.1.0-alpha.2) |
+| **Mac** | [Version 0.3.0](https://github.com/kilianvivien/DocGit/releases/tag/v0.3.0), with its limits, and [how to install it](docs/DESKTOP.md) |
+| **Linux** | [Version 0.3.0](https://github.com/kilianvivien/DocGit/releases/tag/v0.3.0) |
+| **Windows** | [Version 0.3.0](https://github.com/kilianvivien/DocGit/releases/tag/v0.3.0). Nobody has used the Windows app yet |
 | **From the source** | [Build the desktop app](docs/DESKTOP.md#building) on your own computer, or start with the [development guide](docs/DEVELOPMENT.md) |
 
 Documents stay in your browser or in a file on your computer. DocGit has no account and no server for them. Only an agent or a service that you connect yourself receives what it reads.
 
 ## How far it is
 
-The features planned for version 1 are written, apart from a [short list](docs/HANDOVER.md#left-out-of-v1-or-waiting). What remains is mostly trying them: Microsoft Word, Windows computers, more Macs, the other agents with real accounts, and people who draft for a living. **In progress for 0.3.0:** a lighter, faster and more reliable app, Word files that come back intact, and a better agent. The [draft notes](docs/releases/v0.3.0.md) cover the saving fix, mixed agent drafts, proposed comparison rows, sourced briefings and contribution reviews. None of it is published yet. See the [plan](docs/IMPLEMENTATION_PLAN.md) and [where it stands](docs/SESSION_HANDOVER.md).
+The features planned for version 1 are written, apart from a [short list](docs/HANDOVER.md#left-out-of-v1-or-waiting). What remains is mostly trying them: Microsoft Word, Windows computers, more Macs, the other agents with real accounts, and people who draft for a living. **New in 0.3.0:** saving that no longer stops, automatic backups, Word copies that keep the layout of your file, and an agent whose changes you review in one list. See the [notes](docs/releases/v0.3.0.md), the [plan](docs/IMPLEMENTATION_PLAN.md) and [what is left](docs/SESSION_HANDOVER.md).
 
-**Since 0.1.0:** [updates](docs/UPDATES.md) of the desktop apps from GitHub, if you want them. **Since 0.2.0, on the Mac and Linux:** the [comparison table](docs/WEB_PROTOTYPE.md#compare-in-a-table) with columns of your choice, and the [project context](docs/PROJECT_CONTEXT.md). **Later:** working on one text at the same time.
+**Since 0.1.0:** [updates](docs/UPDATES.md) of the desktop apps from GitHub, if you want them. **Since 0.2.0:** the [comparison table](docs/WEB_PROTOTYPE.md#compare-in-a-table) with columns of your choice, and the [project context](docs/PROJECT_CONTEXT.md). **Later:** working on one text at the same time.
 
 [Product requirements](docs/PRD.md) · [Architecture](docs/ARCHITECTURE.md) · [Plan](docs/IMPLEMENTATION_PLAN.md) · [Evidence so far](docs/QUALIFICATION.md)
 
@@ -160,18 +160,18 @@ Faites un clic droit sur un projet et ouvrez son **contexte** : règles, rapport
 | | |
 |---|---|
 | **Navigateur** | [docgit-demo.vercel.app](https://docgit-demo.vercel.app), dans un navigateur Chromium récent. Commencez par l’exemple de la rivière Marel |
-| **Mac** | [Version 0.2.1](https://github.com/kilianvivien/DocGit/releases/tag/v0.2.1), avec ses limites, et [son installation](docs/DESKTOP.md#docgit-sur-votre-ordinateur) |
-| **Linux** | [Version 0.2.0](https://github.com/kilianvivien/DocGit/releases/tag/v0.2.0) |
-| **Windows** | [Alpha 2](https://github.com/kilianvivien/DocGit/releases/tag/v0.1.0-alpha.2) |
+| **Mac** | [Version 0.3.0](https://github.com/kilianvivien/DocGit/releases/tag/v0.3.0), avec ses limites, et [son installation](docs/DESKTOP.md#docgit-sur-votre-ordinateur) |
+| **Linux** | [Version 0.3.0](https://github.com/kilianvivien/DocGit/releases/tag/v0.3.0) |
+| **Windows** | [Version 0.3.0](https://github.com/kilianvivien/DocGit/releases/tag/v0.3.0). Personne n’a encore utilisé l’application Windows |
 | **Depuis le code source** | [Construire l’application](docs/DESKTOP.md#building) sur votre ordinateur (en anglais), ou commencer par le [guide de développement](docs/DEVELOPMENT.md#essai-en-français) |
 
 Vos documents restent dans votre navigateur ou dans un fichier sur votre ordinateur. DocGit n’a ni compte ni serveur pour eux. Seul un agent ou un service que vous connectez vous-même reçoit ce qu’il lit.
 
 ### Où en est le projet
 
-Les fonctions prévues pour la version 1 sont écrites, sauf une [courte liste](docs/HANDOVER.md#left-out-of-v1-or-waiting). Il reste surtout à les essayer : Microsoft Word, des PC sous Windows, d’autres Mac, les autres agents avec de vrais comptes, et des personnes dont le métier est de rédiger. **En cours pour la 0.3.0 :** une app plus légère, plus rapide et plus fiable, des fichiers Word qui reviennent intacts et un meilleur agent. Les [notes provisoires](docs/releases/v0.3.0.md#français) présentent la correction de l’enregistrement, les brouillons de l’agent, les compromis dans le tableau, les comptes rendus avec sources et la relecture des contributions. Rien n’en est encore publié. Voir le [plan](docs/IMPLEMENTATION_PLAN.md) et [où en est le travail](docs/SESSION_HANDOVER.md).
+Les fonctions prévues pour la version 1 sont écrites, sauf une [courte liste](docs/HANDOVER.md#left-out-of-v1-or-waiting). Il reste surtout à les essayer : Microsoft Word, des PC sous Windows, d’autres Mac, les autres agents avec de vrais comptes, et des personnes dont le métier est de rédiger. **Nouveau dans la 0.3.0 :** un enregistrement qui ne s’arrête plus, des sauvegardes automatiques, des copies Word qui gardent la mise en page de votre fichier, et un agent dont vous relisez les modifications dans une seule liste. Voir les [notes](docs/releases/v0.3.0.md#français), le [plan](docs/IMPLEMENTATION_PLAN.md) et [ce qui reste à faire](docs/SESSION_HANDOVER.md) (ces deux derniers en anglais).
 
-**Depuis la 0.1.0 :** la [mise à jour](docs/UPDATES.md) des applications de bureau depuis GitHub, si vous la souhaitez (en anglais). **Depuis la 0.2.0, sur Mac et Linux :** le [tableau comparatif](docs/WEB_PROTOTYPE.md#comparer-dans-un-tableau) avec les colonnes de votre choix, et le [contexte du projet](docs/PROJECT_CONTEXT.md) (en anglais). **Plus tard :** écrire à plusieurs en même temps.
+**Depuis la 0.1.0 :** la [mise à jour](docs/UPDATES.md) des applications de bureau depuis GitHub, si vous la souhaitez (en anglais). **Depuis la 0.2.0 :** le [tableau comparatif](docs/WEB_PROTOTYPE.md#comparer-dans-un-tableau) avec les colonnes de votre choix, et le [contexte du projet](docs/PROJECT_CONTEXT.md) (en anglais). **Plus tard :** écrire à plusieurs en même temps.
 
 ## License / Licence
 
