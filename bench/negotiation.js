@@ -15,6 +15,7 @@ try {
     (existsSync("/usr/bin/chromium") ? "/usr/bin/chromium" : undefined);
   browser = await chromium.launch({ executablePath });
   const page = await browser.newPage({
+    locale: "en-US",
     viewport: { width: 1440, height: 900 },
   });
   const failures = [];

@@ -811,6 +811,8 @@ for (const mixed of [false, true])
       await expect(page.locator("#writing .text h2")).toHaveCount(
         mixed ? 2 : 0,
       );
+      // A click while the change is being saved is ignored.
+      await expect(page.locator("#saved")).toContainText("Saved");
       await page.locator("#quickUndo").click();
       await expectText(page, lines.join("\n"));
     },
@@ -865,6 +867,8 @@ test("a mixed draft keeps new IDs, dependencies, and a single undo", async ({
   await box.getByText("Apply selected").click();
   await expectText(page, "Boats sail.\nAim\nShips wait.\nPort closed.\nEnd.");
   await expect(page.locator("#writing .text strong")).toContainText("closed");
+  // A click while the change is being saved is ignored.
+  await expect(page.locator("#saved")).toContainText("Saved");
   await page.locator("#quickUndo").click();
   await expectText(page, original);
 });

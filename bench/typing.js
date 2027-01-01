@@ -20,7 +20,7 @@ try {
     await new Promise((done) => setTimeout(done, 100));
   }
   browser = await chromium.launch({ executablePath });
-  const page = await browser.newPage();
+  const page = await browser.newPage({ locale: "en-US" });
   const failures = [];
   page.on("pageerror", (e) => failures.push(e));
 

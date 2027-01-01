@@ -161,6 +161,24 @@ for (const fr of [false, true]) {
   );
 }
 
+test("a point opens with one click after another one was open", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.locator("#plan").click();
+  await expect(page.locator("#branchList button")).toHaveCount(4);
+  await page.locator("#openPoints").click();
+  const card = (text) =>
+    page.locator("#points .pointRow > details").filter({
+      has: page.locator("summary", { hasText: text }),
+    });
+  // The row that loses the focus must keep its height, or the click lands elsewhere.
+  for (const text of ["300", "800", "300"]) {
+    await card(text).locator("summary").first().click();
+    await expect(card(text)).toHaveAttribute("open", "");
+  }
+});
+
 test("no outgoing requests during document processing, intact recovery in empty storage", async ({
   page,
   context,

@@ -23,7 +23,7 @@ The [plan](IMPLEMENTATION_PLAN.md) has the full scope. The [handover](HANDOVER.m
 - **Agent.** [Tool behavior](AGENT_MODE.md#review-tools-on-the-030-branch) and [draft replay](../web/agent/proposals.ts). Use `draft: true` from the first edit for multi-call tasks. Document edits share a selection and undo step. Comparison rows have their own selection and table undo. A proposed choice never commits the final text. Briefings can be copied or saved as text.
 - **Performance.** The project controller now imports [its words](../web/project-words.ts) and [browser updates](../web/watch-build.ts). The points pane defers decision forms until they are needed. The history rail and comparison table skip redundant redraws. Run `node bench/negotiation.js --profile` after building for timing and memory counters.
 - **Accessibility.** PDF language detection includes cells and footnotes. The list of backups retains expanded rows and returns focus to the restored row.
-- **Release.** [Draft notes in both languages](releases/v0.3.0.md). Keep the published version at 0.2.1 pending qualification. Generate the final compatibility fixture from the frozen release per the [fixture instructions](../fixtures/projects/README.md).
+- **Release.** [Draft notes in both languages](drafts/v0.3.0.md). Keep the published version at 0.2.1 pending qualification. Generate the final compatibility fixture from the frozen release per the [fixture instructions](../fixtures/projects/README.md).
 
 ## Waiting for the owner
 
@@ -51,6 +51,13 @@ The [plan](IMPLEMENTATION_PLAN.md) has the full scope. The [handover](HANDOVER.m
 - A cloud session may be refused when it deletes a branch on GitHub. The owner then does it.
 
 ## Test record
+
+On an M4 Pro Mac on 1 January 2027, from `1d4c588` with the corrections below: the Mac app was built with the split page for the first time and passed its own 65 checks. 281 Rust tests and 228 browser tests passed, with Clippy, formatting, the script tests, the fixture check, the two document experiments and the size check. The two browser tests for the Linux package were skipped. Typing in 150,000 words took 27.7 ms at the 95th percentile in Chromium. With six sources and 200 points, each view opened in less than 0.5 s. These are single runs in Chromium, not the 30 runs of the Mac app that the plan asks for. Not run: Microsoft Word, a real agent account, VoiceOver, and the interruption tests, which need Linux.
+
+- **Corrected.** A click on a point could miss it after another one was open: a rule of the style sheet from `f52e0f7` changed the height of the row that lost the focus. The rule is gone, and a test covers it.
+- The benchmarks now set their language. On a Mac in French, the one with six sources looked for English buttons.
+- The draft notes are in `docs/drafts` until the version is raised. A test refuses notes of a version newer than the app in `docs/releases`.
+- **Known.** The Undo button does nothing while a change is being saved, as in 0.2.1. Two agent tests now wait for the save.
 
 On Linux after the mixed-draft changes, the release WebAssembly build and Linux desktop bridge built. The size check passed (181 KB compressed at startup). All 34 tests in the Rust pages, reference, table and versions suites passed, including the development fixture. The 11 script tests, fixture generator check and two document experiments passed. Targeted Chromium checks covered both 20-edit restart scenarios, stale approvals, mixed edits and table resizing, five proposed rows with one changed choice, ten briefing links and text export in each language, an outside agent invited to place a contribution, resuming five contributions, backup focus, Points, sessions, Tracks and table keyboard operations. These used stand-ins. The full browser and Rust suites and Clippy remain to be rerun before release.
 

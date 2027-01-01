@@ -4448,15 +4448,6 @@ div.step,
   padding-inline-start: 10px;
   margin-inline-start: -13px;
 }
-/* Let the browser skip offscreen choices in long negotiations. Keep
-   focused controls and the printed document fully laid out. */
-@media screen {
-  .reviewDesk .pointRow:not(:focus-within) {
-    content-visibility: auto;
-    contain-intrinsic-size: auto 96px;
-    overflow-clip-margin: 24px;
-  }
-}
 .reviewDesk .pointRow.chosen {
   border-inline-start-color: var(--blue);
 }
